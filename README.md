@@ -29,6 +29,15 @@ cargo test -p xivsim-cli -- --test-threads=1
 Run the app from the repository root (it looks for `packs/` in the current folder). Local paths of external material are
 read from a `.env` file (copy `.env.example`); everything is optional for a plain build.
 
+On a Mac, one script builds the release binaries for Apple Silicon and Intel into `dist/release/`
+(`xivsim-macos-arm64`, `xivsim-macos-x86_64`):
+
+```sh
+xcode-select --install                               # once
+brew install rustup && rustup default stable         # once (or https://rustup.rs)
+sh tools/build-macos.sh
+```
+
 ## Related repositories
 
 - [xivsim-extract](https://github.com/ayoubleg/xivsim-extract) : reads your own game installation and completes a public pack.
