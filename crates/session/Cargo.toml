@@ -1,0 +1,39 @@
+[package]
+name = "xivsim-session"
+description = "Host-authoritative session of xivsim: protocol, transports, lobby, time control, client view (docs/design/04)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "xivsim_session"
+path = "src/lib.rs"
+
+[features]
+default = []
+# `pack_run`: the run factory over a mounted pack + the Rhai script host, shared by the cli and the app.
+packs = ["dep:xivsim-pack", "dep:xivsim-sim-script"]
+# `ws`: WebSocket transport through the session relay: `tungstenite` natively, the browser's own WebSocket on wasm32.
+ws = ["dep:tungstenite", "dep:rustls", "dep:webpki-roots","dep:serde_json", "dep:web-sys", "dep:js-sys", "dep:wasm-bindgen", "dep:wasm-bindgen-futures"]
+
+[dependencies]
+xivsim-sim-core = { path = "../sim-core" }
+xivsim-pack = { path = "../pack", optional = true }
+xivsim-sim-script = { path = "../sim-script", optional = true }
+serde = { workspace = true }
+postcard = { workspace = true }
+serde_json = { workspace = true, optional = true }
+thiserror = { workspace = true }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+tungstenite = { version = "0.29", default-features = false, features = ["handshake"], optional = true }
+# TLS for `wss://` (native client): rustls with the `ring` provider (no system library), Mozilla roots; extra roots from `XIVSIM_TLS_CA` (a PEM file, tests).
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"], optional = true }
+webpki-roots = { version = "1", optional = true }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+web-sys = { version = "0.3", optional = true, features = ["WebSocket", "BinaryType", "MessageEvent", "CloseEvent", "Event", "Window", "Request", "RequestInit", "RequestMode", "Response"] }
+js-sys = { version = "0.3", optional = true }
+wasm-bindgen = { version = "0.2", optional = true }
+wasm-bindgen-futures = { version = "0.4", optional = true }

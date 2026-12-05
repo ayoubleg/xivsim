@@ -1,0 +1,46 @@
+# Build output
+/target/
+/target-vfx/
+/target-app/
+/target-fmt/
+/dist/
+**/*.rs.bk
+
+# Game files and player exports: never committed, never published.
+/packs/*/game/**
+!/packs/*/game/index.toml
+/packs/*/players/
+# Written by xivsim-extract next to a public pack (docs/tech/extract.md): game files, never committed.
+extracted/
+# Written by `xivsim-cli pack manifest` for the browser build (pack over HTTP), regenerated before serving.
+/packs/*/manifest.json
+/packs/*/bundles/
+
+# (packs/*/locales/game.<lang>.toml, the game names by id, ARE committed: the names are public in the XIVAPI v2 API and
+# in the raw CSV; docs/tech/strats-and-names.md.)
+
+# Written by site/build.py from the packs (docs/tech/site.md), regenerated before serving.
+/site/data/
+
+# Python bytecode of tools/
+__pycache__/
+
+# Oracle journals are regenerated from Waju-Sims.
+/oracle/**/*.jsonl
+
+# Local settings and captures
+/local/
+/captures/
+*.log
+target-ui/
+
+target-vfx/
+/target-*/
+
+*.xpk
+
+# Local environment (personal paths), see .env.example
+/.env
+
+# Working folders, untracked scratch
+/x/

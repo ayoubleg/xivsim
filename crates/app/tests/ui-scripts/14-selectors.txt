@@ -1,0 +1,21 @@
+# Parcours 14 (home board 1440x900, settings in a scratch %APPDATA%): the selectors. Left arrow = previous choice, right arrow
+# = next (wraps), the value opens the list of every choice (Up / Down / Enter pick, Escape closes without leaving the
+# board, a click outside closes, a click on a row picks). Trace "XIVSIM_INPUT selector ..." and "XIVSIM_INPUT home pick ...".
+3 click 526 236
+3.4 click 283 236
+3.8 click 283 236
+4.2 click 526 236
+4.6 click 405 381
+5.2 shot captures/ui/selector-list.png
+5.4 key ArrowDown
+5.6 key ArrowDown
+5.8 key Enter
+6.3 click 405 421
+6.7 key Escape
+7.1 click 405 421
+7.5 click 700 700
+8.0 click 405 421
+8.4 click 405 500
+8.8 key Right
+9.2 key Left
+9.6 quit

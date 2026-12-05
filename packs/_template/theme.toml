@@ -1,0 +1,6 @@
+# Couleurs RGBA 0..1 (H001). "aoe" est la couleur par defaut de show_* ; packs/common n'a pas de theme.toml, donc chaque pack la definit.
+[telegraph]
+aoe = [1.0, 0.45, 0.15, 0.6]
+bait = [1.0, 0.55, 0.2, 0.28]
+
+[npc]

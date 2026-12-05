@@ -1,0 +1,49 @@
+# Constants of the P1 scripts, exposed as p::NAME (03-pack-format.md §3.6). Sizes in yalms, times in seconds.
+# P1 = scenes/tea/p1/tea_p1_seq.gd, SEQ = scenes/tea/tea_seq.gd (Waju-Sims). Source tags kept as in the GDScript.
+
+# Weather of the territory = entry of its environment file (genv_d2az.envb). Clear 2026.12.02 23.12.50, op 313: weather 2
+# from the start to the J Kick of P2 (docs/tech/p4-enrage-stasis-re.md B).
+WEATHER = 2
+
+# --- Shapes [BM / Log] (P1:42-55) ---
+FLUID_SWING_R = 11.5            # P1:43
+FLUID_STRIKE_R = 11.6           # P1:44
+FLUID_ANGLE = 90.0              # P1:315, P1:330 literal cone angle of Fluid Swing / Strike
+TORNADO_CONE_R = 40.0           # P1:45
+TORNADO_CONE_ANGLE = 30.0       # P1:46
+TORNADO_WAVE_KB = 10.0          # P1:47-48 [tester 22/11; distance Déduit]
+TORNADO_WAVE_KB_S = 0.5         # P1:439 knockback duration
+TORNADO_VOID_R = 7.6            # P1:49 [BM], "to confirm"
+PROTEAN_R = 40.0                # P1:50
+PROTEAN_ANGLE = 30.0            # P1:51
+SLUICE_R = 5.0                  # P1:52
+EXHAUST_R = 8.8                 # P1:53
+DRAINAGE_R = 6.0                # P1:54
+TORNADO_DIST = 15.0             # P1:55 [Log]
+TORNADO_BEARINGS = [270.0, 180.0, 90.0]   # P1:286: W / S / E of the relative north
+
+# --- Contact rules ---
+EMBOLUS_TOUCH_Y = 1.5           # P1:56 [Déduit]
+EMBOLUS_SPEED = 0.35            # P1:720, P1:726 drift outwards, yalms/s
+HAND_TOGETHER_Y = 10.0          # P1:57 [Déduit] Parting needs the bosses closer than this, Prayer farther
+DOLL_FEED_Y = 2.0               # P1:58 contact distance for Reducible Complexity [Log: 1.35 y]
+DOLL_FEED_FROM = 40.0           # P1:734 dolls are not absorbed before this phase time
+DOLL_FEED_EFFECT_S = 1.07       # P1:764 delay of Reducible Complexity after the contact
+DOLL_READY_MELEE = 44.0         # P1:763 (melee ~44 s, from the log feeding times, P1:756-757)
+DOLL_READY_RANGED = 52.0        # P1:763 (ranged ~52 s)
+VOID_TOLERANCE_S = 1.0          # P1:749 "more than a second (walking through is tolerated)"
+PLAYER_HITBOX = 0.5             # SEQ:686 PLAYER_HITBOX_Y, subtracted from the void radius (P1:747)
+
+# --- Durations ---
+WATER_VULN_S = 4.0              # P1:59
+THROTTLE_S = 10.0               # P1:60
+ESUNA_GCD = 2.5                 # P1:61
+ESUNA_STEPS = 6                 # P1:685 `for step in 6`
+SPLASH_EVERY = 1.11             # P1:640 `i * 1.11`
+
+# --- Arena facts ---
+# Doll positions are fixed in the arena [Log 31/31], XIV coordinates (P1:64-65 DOLL_POS_XIV).
+DOLL_POS = [[97.32, 93.53], [106.47, 97.32], [102.68, 106.47], [93.53, 102.68]]
+
+# --- Timeline thresholds ---
+SERIES2_AFTER = 90.0            # P1:301-302: _series2() is phase_time > 90.0

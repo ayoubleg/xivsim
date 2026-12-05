@@ -1,0 +1,12 @@
+[[choice]]
+key = "fx_side"
+label = "fx-choice-side"
+options = ["compass-n", "compass-e"]
+default = 1
+
+[[choice]]
+key = "fx_pair"
+label = "fx-choice-pair"
+options = { combinations = { of = "roles", k = 2 } }
+item_label = { join = "+", item = "role-short" }
+default = 0

@@ -1,0 +1,8 @@
+# 02 §10.2
+PROTEAN_R = 40.0            # P1:50
+PROTEAN_ANGLE = 30.0        # P1:51
+SLUICE_R = 5.0              # P1:52
+TORNADO_VOID_R = 7.6        # P1:49 [BM], "to confirm"
+TORNADO_DIST = 15.0         # P1:55
+WATER_VULN_S = 4.0          # P1:59
+SERIES2_AFTER = 90.0        # P1:301-302: _series2() is phase_time > 90.0

@@ -1,0 +1,3 @@
+# Parcours 4 (second launch, same settings file): the order dragged before is kept.
+8 shot target-ui/s04-relaunch.png
+9 quit

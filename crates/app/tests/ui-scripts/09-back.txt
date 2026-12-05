@@ -1,0 +1,2 @@
+# Parcours 9 (home board again after the refused connection).
+3 quit

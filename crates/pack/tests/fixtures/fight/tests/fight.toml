@@ -1,0 +1,9 @@
+[run]
+phase = "p1"
+mechanic = "m"
+strat = "a"
+choices = { north = 1 }
+
+[expect]
+clean = true
+fail_count = 0

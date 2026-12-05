@@ -1,0 +1,6 @@
+# Parcours 8, window B (guest), home board 1440x900: nickname, the code A wrote (typed from the file), Join.
+3.5 click 750 236
+4.0 text Waju
+4.5 click 750 404
+5.0 textfile target-ui/session.code
+5.5 click 750 444

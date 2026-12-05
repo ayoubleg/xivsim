@@ -1,0 +1,3 @@
+# Parcours 13 (--phase 2): the timeline strip where the mechanic windows overlap.
+9 shot captures/ui/r2-strip-p2.png
+10 quit

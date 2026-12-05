@@ -1,0 +1,136 @@
+# LPDU strat for DSR P1 (places and decisions only, never combat rules). Absolute XIV coordinates.
+# Merge rule (user, 04/12/2026): the LPDU sheet (LPDU community strat, DSR P1) wins where it speaks (waymarks, first beams north / second
+# south, the Heavensflame knockback lineup, Charibert baits H > M > R > T alternating sides starting east, MT = Grinnaux, OT = Adelphel).
+# Where it is silent (exact coordinates, when to move, order of moves) the behaviour of AsuMech's Toolbox PF bots is used, rewritten here:
+# "[AS Ai:N]" = AsuMech/Scenarios/Dsr/P1Knights/DsrP1KnightsAi.cs line N (AGPL: facts only, offsets from the arena centre (100, 100),
+# AsuMech x -> x, z -> y). "[inferred]" = still ours. Roles: AsuMech MainTank = t1, OffTank = t2, RegenHealer h1, ShieldHealer h2,
+# MeleeDpsA m1, MeleeDpsB m2, PhysRangedDps r1, CasterDps r2 (its spot arrays are in that order).
+[strat]
+key = "lpdu"
+label = "dsr-strat-lpdu"
+phases = ["p1", "p2"]
+source = "LPDU sheet dsr_lpdu_strat.md (P1 text + waymarks), LPDU P1 video transcript; coordinates and timing where the sheet is silent: AsuMech Toolbox PF bots"
+
+[p1]
+frame = "xiv"
+
+[p1.params]
+SAFE_R = 14.1            # [AS Ai:19 SafeQuadrantRadius] distance from the centre of the Shining Blade safe quadrant (was 17, inferred)
+SAFE_SPACING = 0.3        # [inferred] spacing of the 7 players in the safe quadrant (AS: all on one point)
+EXEC_BAIT_R = 21.9       # [AS Ai:20 ExecutionBaitRadius] where the Execution tank (MT, t1) goes, on the same bearing
+FU_R = 5.0               # [AS Ai:115] the raid waits 5 from the centre opposite Adelphel (was 5.8, inferred); spacing below is ours
+FU_SPACING = 0.9         # [inferred] spacing of the 8 players on that line
+KB_CARD = 1.5            # [AS Ai:17 CardinalChainStart] distance from Grinnaux of the cardinal knockback spots (was 5.0, inferred)
+KB_DIAG = 2.5            # [AS Ai:18 DiagonalChainStart] same for the intercardinal spots
+INVULN_AT = 4.0          # [inferred] OT (t2) uses Superbolide this long after the first Empty Dimension cast starts (covers the bash and the Bladedance)
+EXEC_INVULN_AFTER = 1.5  # [AS Ai:51] t1 (MT) gets its invulnerability 1.5 s after the 4th Shining Blade charge (63.8), before the Execution (64.83)
+BASH_GROUP_AFTER = 2.1   # [AS Ai:43] 16.4 = 2.1 s after the Empty Dimension cast starts: the party stacks south, the tank holding the tether north
+BASH_BACK_AFTER = 10.7   # [AS Ai:44] 25.0 = 10.7 s after that cast: everybody back to the idle spots
+FIRST_DASH_RUN = 0.1     # [AS Ai:50] 59.2 = just after the first charge (59.09): group to the safe quadrant
+IDLE_AFTER_SLASH = 0.7   # [AS Ai:48] 48.6 = 0.7 s after the second slash
+IDLE_AFTER_EXEC = 3.7    # [AS Ai:52] 66.0 = 3.7 s after the 4th charge
+IDLE_AFTER_FLAME = 1.0   # [AS Ai:55] 85.6 = 1.0 s after the Heavensflame circles
+BAIT_PRE = 3.0           # [AS Ai:65] a pair is on its bait spot 3.0 s before the Brightwing
+CARRY_OUT_AFTER = 0.4    # [AS Ai:66] 0.4 s after the Brightwing the pair walks to its drop spot
+RETURN_AFTER = 5.7       # [AS Ai:67] 5.7 s after the Brightwing it is back in the stack
+PURE_BAIT_FIRST = 12.3   # first pre-position after the Pure of Heart cast starts = (Brightwing 1 at +15.3) - BAIT_PRE
+PURE_BAIT_EVERY = 5.04   # [AS :213] spacing of the Brightwings
+
+[p1.points]
+BOSS_CENTER = [100.0, 100.0]     # [AS DsrZone.cs Origin] = BM1 arena centre
+
+# Waymarks "P1 DRU LPDU" (sheet lines 9-11): A (91.5, 95), B (95, 91.5), C (108.5, 95), D (105, 91.5), 1 (108.5, 105), 2 (105, 108.5), 3 (91.5, 105), 4 (95, 108.5)
+[p1.lists]
+SLASH_N = [[91.5, 95.0], [95.0, 91.5], [105.0, 91.5], [108.5, 95.0]]      # A, B, D, C: first lasers go north (sheet line 24); who takes which is free (video)
+SLASH_S = [[91.5, 105.0], [95.0, 108.5], [105.0, 108.5], [108.5, 105.0]]  # 3, 4, 2, 1: second lasers go south
+STACK_S = [[99.5, 104.5], [100.5, 104.5], [99.5, 105.0], [100.5, 105.0]]  # [AS Ai:46 (0, 4.5)] stack of the unmarked while the first lasers fire (spread 1 y: ours)
+STACK_N = [[99.5, 95.5], [100.5, 95.5], [99.5, 95.0], [100.5, 95.0]]      # [AS Ai:47 (0, -4.5)] stack while the second lasers fire
+# Charibert baits (sheet: H > M > R > T, alternate sides starting east). Prison centre (89, 100), Charibert (89, 105) [AS DsrP1KnightsState.cs:16-17]
+PURE_BAIT = [[90.2, 107.0], [87.8, 107.0]]        # [AS Ai:30 (+-1.2, 7) from the prison centre]: 2 y south of Charibert, cones point away from the stack
+PURE_DROP_E = [[95.0, 99.2], [95.0, 100.8]]       # [AS Ai:28/:170-174 (6, 0) -+ 0.8]: puddle drop east
+PURE_DROP_W = [[83.5, 101.7], [83.5, 103.3]]      # [AS Ai:29/:170-174 (-5.5, 2.5) -+ 0.8]: puddle drop west
+
+# Idle spots: tanks 4 north of the centre, party 3 to 5 south [AS Ai:85-95 TanksNorthPartySouth]. Both knights stay on the centre [AS :300-301],
+# the tanks stand against their hitbox. Replaces the old "pull" spots north-east of the centre (inferred).
+[p1.tables.POS_IDLE]
+t1 = [99.2, 96.0]
+t2 = [100.8, 96.0]
+h1 = [99.0, 104.0]
+h2 = [101.0, 104.0]
+m1 = [98.5, 103.2]
+m2 = [101.5, 103.2]
+r1 = [99.0, 105.0]
+r2 = [101.0, 105.0]
+
+# While the tank holds the Shield Bash tether: the party stacks 3.5 south, MT 3 west of the OT [AS Ai:97-103 OffTankNorthPartyStacksSouth]
+[p1.tables.POS_BASH]
+t1 = [95.0, 100.5]
+t2 = [100.0, 96.0]
+h1 = [100.0, 103.5]
+h2 = [100.0, 103.5]
+m1 = [100.0, 103.5]
+m2 = [100.0, 103.5]
+r1 = [100.0, 103.5]
+r2 = [100.0, 103.5]
+
+# Full Dimension: tanks 9 north, the rest 9 south at bearings 165 / 195 / 150 / 210 / 175 / 185 [AS Ai:139-149 MaxMeleeAroundGrinnaux]
+[p1.tables.POS_FULL]
+t1 = [99.0, 91.0]
+t2 = [101.0, 91.0]
+h1 = [102.33, 108.69]
+h2 = [97.67, 108.69]
+m1 = [104.5, 107.79]
+m2 = [95.5, 107.79]
+r1 = [100.78, 108.97]
+r2 = [99.22, 108.97]
+
+# Stack inside the prison for Pure of Heart [AS Ai:27, :151-153 (0, 1) from the centre]; 0.5 y spread is ours
+[p1.tables.POS_PURE_GROUP]
+t1 = [87.25, 101.0]
+t2 = [87.75, 101.0]
+h1 = [88.25, 101.0]
+h2 = [88.75, 101.0]
+m1 = [89.25, 101.0]
+m2 = [89.75, 101.0]
+r1 = [90.25, 101.0]
+r2 = [90.75, 101.0]
+
+# ---------------------------------------------------------------------------------------------------------------------------------------------
+# P2 (King Thordan). Same merge rule: LPDU sheet + P2 video win (G1 numbers / G2 letters; G1 away from the Dark Knight, G2 towards, adjust within roles;
+# force N/S meteors; waymarks "P2 DRU LPDU" in waymarks/lpdu_p2.json); elsewhere AsuMech's Toolbox PF bots ("[AS Ai:N]" = DsrP2ThordanAi.cs, offsets in
+# yalms / degrees from the centre (100, 100), AGPL: facts only). Times are in phases/p2/timeline.toml of this strat.
+[p2]
+frame = "xiv"
+
+[p2.params]
+MERCY_SPLIT = [[30.0, 7.0], [124.0, 4.4], [263.0, 6.5], [248.0, 6.7], [107.0, 6.1], [234.0, 6.5], [128.0, 7.0], [135.0, 6.1]]   # [AS Ai:265-275] (bearing, radius) t1..r2 after the first Mercy
+SPREAD_DEG = 16.0                # [AS Ai:22] melee +16 / ranged -16 degrees from the safe line
+TANK_SPREAD_R = 11.8             # [AS Ai:19] tanks on the line (LPDU video: "in the middle"; the video puts the tank on the marker, 19 out: to confirm)
+DPS_SPREAD_R = 19.5              # [AS Ai:21] healers and DPS (the waymark is at 19.07)
+MIN_FROM_GUERRIQUE = 6.5         # [AS Ai:18]
+HEAVY_TIMES = [45.36, 47.28, 49.14, 51.02, 52.89]   # [AS Ai:28] the five Heavy Impact rings (same as the timeline)
+AFTER_STORM = 45.6               # [AS Ai:27] first step-in after the Lightning Storm resolved (45.55)
+FAR_HEALER_R = 14.4              # [AS Ai:20]
+OUTER_DODGE_DEG = 32.0           # [AS Ai:16]
+MERCY_DODGE_DEG = 55.0           # [AS Ai:15]
+TANK_TETHER_START_R = 11.5       # [AS Ai:25]
+DEFAM_REL = [261.0, 180.0, 99.0]         # [AS St:34] relative to Thordan's bearing; LPDU video: west / east / south of the stack, free claiming
+STACKER_REL = [-1.5, 0.0, 1.5]           # [AS Ai:29]
+WALL_R = 20.0                    # [AS Ai:23]
+STACK_R = 19.5                   # [AS Ai:24]
+TETHER_GRAB = 1.5                # [AS Ai:43]
+TANK_BESIDE_DEG = 17.0           # [AS Ai:26]
+DEFAM_TOWER_REL = [270.0, 180.0, 90.0]   # [AS St:35]
+STACKER_TOWER_REL = [315.0, 0.0, 45.0]   # [AS St:36]
+TANKS_SOUTH = [[179.0, 6.1], [266.0, 5.6], [2.0, 8.0], [352.0, 5.5], [310.0, 5.6], [334.0, 7.3], [33.0, 6.1], [10.0, 5.5]]   # [AS Ai:280-290] (bearing, radius) t1..r2
+PLUNGE_R = 21.0                  # [AS Ai:30 = 20.0]; BM2 Bright Flare circle 9 + 0.5 hitbox leaves AS's 20 within 0.2 of an explosion edge: stand at the arena edge (21.5) less the hitbox
+PLUNGE_DEG = 12.0                # [AS Ai:31]
+DODGE_DEG = 32.0                 # [AS Ai:32]
+PAIR_OFFSET = 0.7                # [AS Ai:33]
+INNER_STAND_R = 4.5              # [AS Ai:37]
+RIDE_R = 2.3                     # [AS Ai:36]
+OUTER_SECOND_R = 19.5            # [AS Ai:38]
+SWEEP_DEG = 130.0                # [AS Ai:35]
+BEHIND_D = 2.5                   # [AS Ai:42]
+DODGE_D = 4.0                    # [AS Ai:41]
+TANK_MARKER_R = 19.07            # LPDU P2 video: the tank stands on the waymark (A (99.97, 80.91): 19.09 from the centre); AsuMech TankSpreadRadius 11.8 is taken by the healer

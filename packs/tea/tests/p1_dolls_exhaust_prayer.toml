@@ -1,0 +1,19 @@
+# P1 #2 with the 1st Hand in Prayer. Godot: the LPDU spots leave both healers in Fluid Strike at 36.8 s (2 fails,
+# oracle/README.md "Échec trouvé"). User rulings 2026-12-02 (R1, R6, docs/night/user-rulings.md): the Hand follows the
+# OT, who holds it north-east through Fluid Strike (strats/lpdu/bots/p1.rhai dolls_go); the healers go straight to the
+# middle. Clean; the oracle comparison passes through the approved exceptions R1-prayer-ot-holds-hand and
+# R6-bosses-follow-aggro.
+[run]
+phase = "p1"
+mechanic = "dolls_exhaust"
+strat = "lpdu"
+choices = { p1_tornado1 = 0, p1_tornado2 = 1, p1_hand1 = 1, p1_embolus1 = 0, p1_throttle_a = 5, p1_throttle_b = 4 }
+pilots = "bots"
+focus = "r1"
+
+[expect]
+clean = true
+fail_count = 0
+dead = []
+fails = []
+oracle = "oracle/p1/m2_dolls_exhaust__p1_tornado1-0+p1_hand1-1.jsonl"

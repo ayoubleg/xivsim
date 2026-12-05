@@ -1,0 +1,18 @@
+# Test fixture of sim-script (not a real fight): exercises every API group of 02 §5.
+format = 1
+
+[pack]
+id = "fx"
+name = "fx-pack-name"
+version = "0.1.0"
+engine = "^0.1"
+base = "common"
+default_strat = "s1"
+strats = ["s1"]
+
+[[phase]]
+id = "p1"
+dir = "phases/p1"
+label = "fx-p1-name"
+pull_offset = 10.0
+arena = { shape = "circle", radius = 20.0 }

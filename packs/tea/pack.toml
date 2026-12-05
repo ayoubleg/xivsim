@@ -1,0 +1,166 @@
+# The Epic of Alexander (Ultimate), translated from the Waju-Sims Godot sim (branch tea), 03-pack-format.md §3.1.
+# Abbreviations in comments: P1 = scenes/tea/p1/tea_p1_seq.gd, SEQ = scenes/tea/tea_seq.gd (Waju-Sims/waju-sim).
+format = 1
+
+[pack]
+id = "tea"
+name = "tea-pack-name"
+version = "0.1.0"
+engine = "^0.1"                    # sim-script API_VERSION 0.1.0
+base = "common"
+territory = 887                    # PLAN "territoire 887"
+level = 80                         # TEA is level-synced to 80 (ContentFinderCondition 694 / InstanceContent 30086, ClassJobLevelSync); value given by the project brief, the sheet itself is not collected
+default_strat = "lpdu"
+strats = ["lpdu", "naur", "jp"]   # naur and jp inherit everything from lpdu until their placements are described (strats/*/README.md)
+
+# Chase of an NPC that has an aggro holder (user ruling 2026-12-02 R6, docs/night/user-rulings.md). Measured on the
+# ACT log of 30/11/2026 (Network_30305_20261130.log, 15 pulls, P1, type 270 ActorMove + 21/22 positions):
+# - speed: top speed of Living Liquid and the Hand 9.0 y/s (Hand median 8.96 over mid-move steps, max 9.09; Living
+#   Liquid peak 9, max 9.07);
+# - stop distance centre to centre = boss hitbox + player hitbox 0.5 + melee_gap: Living Liquid stops at 6.00 y
+#   (3.5 + 0.5 + 2.0), the Hand at 4.10 y (1.6 + 0.5 + 2.0), +-0.05 y (hitboxes: log 261 Radius, BossMod R3.500/R1.600).
+[aggro]
+speed = 9.0
+melee_gap = 2.0
+
+# Options of this pack only (user ruling 2026-12-02 R9, docs/night/user-rulings.md section 9): shown by the interface
+# under TEA, not in the global settings. Godot: GraphicsSettings "lc_numbers_aid" (graphics_settings.gd:45, default off,
+# xiv_vfx_lc_numbers.gd) and TeaSavedVariables "show_clone_text" (tea_saved_variables.gd:28, default off,
+# tea_p4_seq.gd:1345).
+[[option]]
+id = "lc_numbers_aid"
+label = "tea-option-lc-numbers-aid"
+description = "tea-option-lc-numbers-aid-desc"
+category = "aid"
+type = "bool"
+default = false
+
+[[option]]
+id = "show_clone_text"
+label = "tea-option-show-clone-text"
+description = "tea-option-show-clone-text-desc"
+category = "aid"
+type = "bool"
+default = false
+
+# Player actions (user ruling 2026-12-02 R7: a bot is a player; docs/night/user-rulings.md). Ids and recasts: game
+# Action / Status sheets (v2.xivapi.com, version a6763f1ad063eb10, 02/12/2026): Sprint = Action 3 (recast 600 x 100 ms,
+# "All Classes"), Status 50; Arm's Length = Action 7548 (recast 1200 x 100 ms, tanks / melee / physical ranged),
+# Status 1209 ("Immune to most knockback"); Surecast = Action 7559 (recast 1200 x 100 ms, healers / casters),
+# Status 160. Durations: Arm's Length and Surecast 6 s, Sprint 10 s (the game's tooltips; the Godot sim's
+# PMC:29 arms_length_duration 6.0, SEQ:425 SPRINT_S 10.0). Sprint's speed factor stays Godot's x1.25 (SEQ:424).
+[[action]]
+key = "sprint"
+id = 3
+status = 50
+duration = 10.0
+recast = 60.0
+effect = "sprint"
+
+[[action]]
+key = "arms_length"
+id = 7548
+status = 1209
+duration = 6.0
+recast = 120.0
+effect = "knockback_immunity"
+
+[[action]]
+key = "surecast"
+id = 7559
+status = 160
+duration = 6.0
+recast = 120.0
+effect = "knockback_immunity"
+
+# R24 (user: the boss hits whoever tanks it; the OT takes the aggro for a buster). Provoke = Action 7533, Shirk = Action 7537
+# (Action sheet, v2.xivapi.com a6763f1ad063eb10: Range 25, recast 300 / 1200 x 100 ms, "GLA MRD PLD WAR DRK GNB"). No status.
+[[action]]
+key = "provoke"
+id = 7533
+status = 0
+duration = 0.0
+recast = 30.0
+effect = "provoke"
+
+[[action]]
+key = "shirk"
+id = 7537
+status = 0
+duration = 0.0
+recast = 120.0
+effect = "shirk"
+
+# R26: tank invulnerability, one per tank job of packs/common/party.toml (t1 = WAR, t2 = GNB). Action / Status sheets, same version
+# a6763f1ad063eb10 as Provoke: Holmgang = Action 43 (recast 2400 x 100 ms = 240 s, "MRD WAR", range 6), Status 409 (10 s,
+# "preventing most attacks from reducing your HP to less than 1"); Superbolide = Action 16152 (recast 3600 x 100 ms = 360 s,
+# "GNB"), Status 1836 (10 s, "impervious to most attacks"). The sim has no HP: both just cancel hits and damage deaths.
+[[action]]
+key = "holmgang"
+id = 43
+status = 409
+duration = 10.0
+recast = 240.0
+effect = "invulnerability"
+
+[[action]]
+key = "superbolide"
+id = 16152
+status = 1836
+duration = 10.0
+recast = 360.0
+effect = "invulnerability"
+
+# The kit of each seat, by the job of packs/common/party.toml: WAR, GNB, DRG, VPR, MCH -> Arm's Length; AST, SGE,
+# PCT -> Surecast (r1 = MCH, user ruling 2026-12-02).
+[actions]
+t1 = ["sprint", "arms_length", "provoke", "shirk", "holmgang"]
+t2 = ["sprint", "arms_length", "provoke", "shirk", "superbolide"]
+h1 = ["sprint", "surecast"]
+h2 = ["sprint", "surecast"]
+m1 = ["sprint", "arms_length"]
+m2 = ["sprint", "arms_length"]
+r1 = ["sprint", "arms_length"]
+r2 = ["sprint", "surecast"]
+
+# Death wall: "kill" = the seat dies on the tick its centre crosses the 20 y edge and stays there (user ruling 2026-12-02,
+# docs/night/user-rulings.md). Godot (tea_arena.gd:165-176) only listed a line two ticks later and let the body fall
+# off a 35 y floor ("listed_not_counted").
+
+[[phase]]
+id = "p1"                          # TeaEvents phase index 0 (P1:120-121)
+dir = "phases/p1"
+label = "tea-p1-name"
+pull_offset = 0.0                  # SEQ:42-43 default, not overridden by P1
+arena = { shape = "circle", radius = 20.0, deathwall = "kill" }   # P1:124-125 arena.setup(20.0)
+
+[[phase]]
+id = "p2"                          # TeaEvents phase index 1 (P2:162-163)
+dir = "phases/p2"
+label = "tea-p2-name"
+pull_offset = 140.54               # P2:166-167 had 112.9; R23: P1 now dies at 140.14 instead of 112.5 (+27.64: the 0.4 s of P2:166 after the death is kept)
+arena = { shape = "circle", radius = 20.0, deathwall = "kill" }   # P2:170-171 arena.setup(20.0)
+
+[[phase]]
+id = "p3"                          # TeaEvents phase index 2 (P3:230-231)
+dir = "phases/p3"
+label = "tea-p3-name"
+pull_offset = 530.99               # P3:234-235 had 484.5; R23: + 27.64 (P1) + 18.85 (P2 ends at 223.85 instead of 205.0) [cactbot] Temporal Stasis starts at 492.0 in the cactbot timeline
+arena = { shape = "circle", radius = 20.0, deathwall = "kill" }   # P3:238-239 arena.setup(20.0)
+
+[[phase]]
+id = "p4"                          # TeaEvents phase index 3 (P4:287-288)
+dir = "phases/p4"
+label = "tea-p4-name"
+# User ruling 2026-12-02: Godot left P4 at the default 0 (SEQ:42-43), a bug: P4 comes after P3 and a ~1 min cutscene.
+# Same convention as P3 (offset = pull time of a cast start - its phase time): Final Word (487D) starts at P4 t = 10.8
+# (phases/p4/timeline.toml "fw_cast", P4:357). P3's Divine Judgment raidwide (487A) is at P3 t = 277.1
+# (phases/p3/timeline.toml, fflogs kill A); in the ACT log of 30/11 (Network_30305_20261130.log, 7 pulls reaching P4)
+# 487A -> 487D cast start = 67.90 to 67.98 s (mean 67.95). Pull time of Final Word = 484.5 + 277.1 + 67.95 = 829.55,
+# offset = 829.55 - 10.8 = 818.75 -> 818.8. Cross-check: same log, Temporal Stasis (485A) -> Final Word = 337.2 s
+# (median of 6 normal kills, 336.0 to 338.8) gives 492.0 + 337.2 - 10.8 = 818.4. Uncertainty about +-1.5 s (how fast
+# Alexander Prime dies); a slow kill (pull 4 of the log) gives 851.4. Cactbot's P4 block (909.1 - 14.8 = 894.3) is a
+# resync jump, not used.
+# R23 (03/12/2026): + 27.64 (P1) + 18.85 (P2) + 35.6 (P3 check passed at 297.3 instead of 261.7) = 900.89; the sources above are for the 818.8 of a fast kill.
+pull_offset = 900.89
+arena = { shape = "circle", radius = 20.0, deathwall = "kill" }   # P4:291-292 arena.setup(20.0)

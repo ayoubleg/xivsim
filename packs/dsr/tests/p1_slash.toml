@@ -1,0 +1,12 @@
+# Hyperdimensional Slash: the two tanks and two DPS are marked first (index of the combination in choices.toml order).
+[run]
+phase = "p1"
+mechanic = "slash"
+strat = "lpdu"
+choices = { p1_slash_first = 20 }
+pilots = "bots"
+
+[expect]
+clean = true
+fail_count = 0
+dead = []

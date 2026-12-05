@@ -1,0 +1,14 @@
+[action]
+A_COMMON = 1
+SHARED = 10
+
+[status.common_vuln]
+id = 1000
+
+[npc.helper]
+oid = 0x233C
+name = "npc-helper"
+hitbox = 0.5
+height = 0.1
+visible = false
+targetable = false

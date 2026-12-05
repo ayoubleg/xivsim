@@ -1,0 +1,58 @@
+# Default colours of the TEA pack (03-pack-format.md §3.9). RGBA 0..1, copied from the Godot Color() literals.
+[telegraph]
+aoe = [1.0, 0.45, 0.15, 0.6]               # SEQ:687 AOE_COLOR (default of show_*)
+bait = [1.0, 0.55, 0.2, 0.28]              # SEQ:749
+p1_tornado_cast = [0.3, 0.6, 1.0, 0.35]    # P1:421
+p1_protean_cast = [0.3, 0.6, 1.0, 0.3]     # P1:528
+p1_sluice_cast = [0.3, 0.6, 1.0, 0.35]     # P1:592
+p2_hawk_telegraph = [1.0, 0.3, 0.2, 0.25]  # P2:548
+p2_chakram_cast = [1.0, 0.3, 0.2, 0.18]    # P2:1024
+p2_hawk_cast = [1.0, 0.3, 0.2, 0.2]        # P2:1076
+p2_water = [0.3, 0.6, 1.0, 0.5]            # P2:966
+p2_lightning = [0.9, 0.8, 0.2, 0.5]        # P2:966
+p2_missile_cast = [1.0, 0.4, 0.1, 0.3]     # P2:1179, P2:1237
+p2_mine_soak = [1.0, 0.6, 0.1, 0.2]        # P2:1254
+p2_enumeration = [0.9, 0.4, 0.7, 0.5]      # P2:1289
+p2_ice = [0.6, 0.9, 1.0, 0.5]              # P2:1298
+p2_ice_bait = [0.6, 0.9, 1.0, 0.3]         # P2:1227
+p3_sphere_explosion = [0.6, 0.4, 1.0, 0.6] # P3:1018
+p3_slow_zone = [0.6, 0.4, 1.0, 0.35]       # SZ:39
+p3_shared_sentence = [0.9, 0.7, 0.2, 0.5]  # P3:1297
+p3_sacrament_cast = [1.0, 0.3, 0.2, 0.15]  # P3:1697
+p3_wormhole = [0.25, 0.25, 0.75, 0.3]      # P3:1530
+p3_repentance = [0.3, 0.3, 0.9, 0.6]       # P3:1772
+p3_incinerating_heat = [1.0, 0.5, 0.2, 0.5]   # P3:1917
+p4_stack_bait = [1.0, 0.85, 0.3, 0.22]     # P4:892
+p4_spread_bait = [0.9, 0.5, 1.0, 0.18]     # P4:898
+p4_spread = [0.9, 0.5, 1.0, 0.45]          # P4:963
+p4_stack = [1.0, 0.85, 0.3, 0.45]          # P4:975
+p4_sacrament_fx = [1.0, 0.4, 0.2, 0.3]     # P4:1536
+p4_obloquy = [0.6, 0.2, 0.9, 0.3]          # P4:1614
+p4_solidarity = [1.0, 0.85, 0.3, 0.5]      # P4:1628, P4:2270 (Irresistible Grace)
+p4_punishment = [1.0, 0.3, 0.2, 0.5]       # P4:1687, P4:1706
+p4_radiant = [0.3, 1.0, 0.5, 0.35]         # P4:2144
+p4_trine = [1.0, 0.45, 0.15, 0.22]         # P4:2177 Color(AOE_COLOR, 0.22)
+p4_prison = [0.5, 0.8, 1.0, 0.5]           # P4:2299
+
+[npc]
+p1_liquid = [0.3, 0.55, 1.0, 1.0]          # P1:166, P1:278
+p1_rage = [0.4, 0.7, 1.0, 1.0]             # P1:289
+p1_doll = [0.75, 0.75, 0.8, 1.0]           # P1:392
+p1_embolus = [0.9, 0.3, 0.3, 1.0]          # P1:486
+p2_bj = [0.75, 0.45, 0.2, 1.0]             # P2:358
+p2_cc = [0.5, 0.5, 0.8, 1.0]               # P2:359
+p2_chakram = [0.85, 0.85, 0.9, 1.0]        # P2:1019
+p2_gaol = [0.7, 0.9, 1.0, 1.0]             # P2:1006
+p2_shield = [0.4, 0.9, 1.0, 1.0]           # P2:1416
+p3_alex = [0.85, 0.75, 0.35, 1.0]          # P3:536
+p3_sphere = [0.6, 0.4, 1.0, 1.0]           # P3:966, SZ:36
+p3_shanoa = [0.9, 0.6, 0.8, 1.0]           # P3:1065
+p3_heart = [1.0, 0.3, 0.35, 1.0]           # P3:1115
+p3_crystal = [0.6, 0.9, 1.0, 1.0]          # P3:1100
+p3_wormhole = [0.2, 0.2, 0.5, 1.0]         # P3:1522
+p4_pa = [0.85, 0.8, 0.55, 1.0]             # P4:503, P4:1054
+p4_projection = [0.75, 0.85, 1.0, 1.0]     # P4:1041
+p4_light = [1.0, 0.75, 0.3, 1.0]           # P4:257 LIGHT (projection rim, P4:1748)
+p4_dark = [0.6, 0.35, 0.95, 1.0]           # P4:258 DARK (projection rim, P4:1748)
+# Tether colours of the Godot sim (P1:403 doll, P1:633 drainage) are not carried: tether() takes the game tether id
+# (TETHER_DOLL, TETHER_DRAINAGE), whose game effect is the visual reference.

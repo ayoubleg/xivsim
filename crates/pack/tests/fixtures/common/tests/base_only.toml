@@ -1,0 +1,7 @@
+[run]
+phase = "p1"
+mechanic = "m"
+strat = "a"
+
+[expect]
+clean = true

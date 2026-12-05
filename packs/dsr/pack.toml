@@ -1,0 +1,107 @@
+# Dragonsong's Reprise (Ultimate), territory 968. Logic of P1 (Adelphel / Grinnaux / Charibert) and P2 (King Thordan); P3 to P7 are not started.
+# Sources: see docs/tech/dsr-p1.md. Abbreviations: BM1 = BossMod DSW1, CB = cactbot dragonsongs_reprise_ultimate.{txt,ts},
+# LPDU = the LPDU community strat sheet for DSR and its P1 video transcript.
+format = 1
+
+[pack]
+id = "dsr"
+name = "dsr-pack-name"
+version = "0.1.0"
+engine = "^0.1"
+base = "common"
+territory = 968                    # ValidTerritories => [968] in the user's DSR scripts; BossMod module group GroupID 788 (CFC)
+default_strat = "lpdu"
+strats = ["lpdu"]
+
+# Chase of an NPC that has an aggro holder (R6). Speed and stop distance are NOT measured for DSR (no log): the TEA values
+# (measured on the ACT log of 30/11/2026: top speed 9.0 y/s, melee gap 2.0 y) are used as a placeholder. To confirm on a DSR log.
+[aggro]
+speed = 9.0
+melee_gap = 2.0
+
+# Player actions: same kit as packs/tea/pack.toml (Action / Status sheets v2.xivapi.com a6763f1ad063eb10; the jobs of
+# packs/common/party.toml are unchanged: WAR, GNB, AST, SGE, DRG, VPR, MCH, PCT).
+[[action]]
+key = "sprint"
+id = 3
+status = 50
+duration = 10.0
+recast = 60.0
+effect = "sprint"
+
+[[action]]
+key = "arms_length"
+id = 7548
+status = 1209
+duration = 6.0
+recast = 120.0
+effect = "knockback_immunity"
+
+[[action]]
+key = "surecast"
+id = 7559
+status = 160
+duration = 6.0
+recast = 120.0
+effect = "knockback_immunity"
+
+[[action]]
+key = "provoke"
+id = 7533
+status = 0
+duration = 0.0
+recast = 30.0
+effect = "provoke"
+
+[[action]]
+key = "shirk"
+id = 7537
+status = 0
+duration = 0.0
+recast = 120.0
+effect = "shirk"
+
+[[action]]
+key = "holmgang"
+id = 43
+status = 409
+duration = 10.0
+recast = 240.0
+effect = "invulnerability"
+
+[[action]]
+key = "superbolide"
+id = 16152
+status = 1836
+duration = 10.0
+recast = 360.0
+effect = "invulnerability"
+
+[actions]
+t1 = ["sprint", "arms_length", "provoke", "shirk", "holmgang"]
+t2 = ["sprint", "arms_length", "provoke", "shirk", "superbolide"]
+h1 = ["sprint", "surecast"]
+h2 = ["sprint", "surecast"]
+m1 = ["sprint", "arms_length"]
+m2 = ["sprint", "arms_length"]
+r1 = ["sprint", "arms_length"]
+r2 = ["sprint", "surecast"]
+
+# P1 arena: BossMod ArenaBoundsSquare(22) around (100, 100) (DSW1.cs), i.e. a 44 x 44 square. The sim only has circles:
+# radius 22 is the inscribed circle, and the death wall is off (the corners of the square are not modelled). Engine gap, see docs/tech/dsr-p1.md.
+[[phase]]
+id = "p1"
+dir = "phases/p1"
+label = "dsr-p1-name"
+pull_offset = 0.0                  # [to confirm] CB: "No engage sync, due to checkpoint"; BM1: Holiest of Holy cast starts 5.2 s after the phase start
+arena = { shape = "circle", radius = 22.0, deathwall = "off" }
+
+# P2 arena: circle of radius 21.5 around (100, 100) [AS DsrConstants.cs:17 ThordanArenaRadius, UNVERIFIED (players stand alive up to 20.85, where the wall starts killing
+# was never observed)]; "Touched the death wall" [AS Sc:185]. BossMod DSW2.BoundsCircle is not read here. Phase clock = AS P2 scenario time (t = 0 = Layout 0x1E).
+# pull_offset: P1 (pack clock) ends with the Layout 0x1E director update at 166.11 (docs/tech/dsr-p1.md), so this phase starts at pull time 166.11 on the pack clock [AS].
+[[phase]]
+id = "p2"
+dir = "phases/p2"
+label = "dsr-p2-name"
+pull_offset = 166.11
+arena = { shape = "circle", radius = 21.5, deathwall = "kill" }

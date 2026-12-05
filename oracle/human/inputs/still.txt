@@ -1,0 +1,2 @@
+# Stand still at the start position: no key at all (the seat is still a human seat: no bot moves it).
+

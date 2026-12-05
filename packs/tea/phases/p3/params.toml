@@ -1,0 +1,114 @@
+# Constants of the P3 scripts, exposed as p::NAME (03-pack-format.md §3.6). Sizes in yalms, times in seconds,
+# positions in XIV coordinates. P3 = scenes/tea/p3/tea_p3_seq.gd, SZ = scenes/tea/p3/tea_p3_slow_zones.gd,
+# SEQ = scenes/tea/tea_seq.gd (Waju-Sims). Source tags kept as in the GDScript ([BM] BossMod, [Log] ACT / fflogs,
+# [TB] toolbox, [user], [tester], [Déduit]).
+
+# Weather of the territory = entry of its environment file (genv_d2az.envb). Clear 2026.12.02 23.12.50, op 313
+# (docs/tech/p4-enrage-stasis-re.md B): 71 in P3; 72 ("Beyond Time", the sepia filter, R24 / R25 "la durée du gel (sync
+# avec debuff)") from the Temporal Stasis cast + 9.07 s to + 18.05 s = the life of status 1119; transitions of 1.0 s.
+WEATHER = 71
+WEATHER_STASIS = 72
+WEATHER_STASIS_ON_S = 9.07
+WEATHER_STASIS_OFF_S = 18.05
+WEATHER_TRANSITION_S = 1.0
+
+# --- Sizes (P3:93-127) ---
+CONE_DEG = 90.0                 # P3:94 [BM] 45° half-angle for every P3 cone ("TODO: verify" in BossMod)
+ALPHA_R = 30.0                  # P3:95 [BM] 25 + R
+FLARE_R = 100.0                 # P3:96 [BM]
+FLARE_DRAW_R = 40.0             # P3:849 minf(r, 40.0), P3:1183, P3:1393 drawn cone radius
+HOUSE_ARREST_MAX = 5.0          # P3:97 [BM] 4.93 ok, 5.34 lethal
+RESTRAINING_MIN = 30.0          # P3:98 [BM] 25.45 lethal, 31.25 ok
+CHASTENING_R = 5.0              # P3:99 [BM]
+SPEAR_R = 24.2                  # P3:100 [BM] 17 + R
+SPHERE_R = 6.0                  # P3:101 [BM]
+SLOW_ZONE_R = 6.0               # P3:102 [Log] bracketed 4.4 .. 6.7 y (SZ:11-12), = the explosion's radius, to be confirmed
+SPHERE_BURST_DIST = 12.0        # P3:103 [BM] two explosions closer than 2 x 6 -> Electromagnetic Burst
+SPHERE_SPEED_Y = 2.6            # P3:106 [fflogs 7 kills, P3:104-105]
+SPHERE_CONTACT_Y = 2.0          # P3:1006 yl(1.5 + PLAYER_HITBOX_Y): sphere hitbox 1.5 + player 0.5 (SEQ:686)
+CRYSTAL_R = 5.0                 # P3:107 [BM]
+SS_R = 4.0                      # P3:108 [BM] Shared Sentence
+SS_MIN = 3                      # P3:109 >= 3 players
+CROSS_LEN = 100.0               # P3:110 [BM] Sacrament cross
+CROSS_HALF_W = 8.0              # P3:111 [BM]
+CROSS_ARM_DRAW = 45.0           # P3:667 show_cross: 4 rects of 45 y
+SUPER_JUMP_R = 10.0             # P3:112 [BM]
+BLASSTY_LEN = 55.0              # P3:113 [BM]
+BLASSTY_W = 10.0                # P3:114 [BM]
+ALPHA_KB = 5.0                  # P3:115 [BM]
+ALPHA_KB_S = 0.4                # P3:1638 knockback duration
+BLASSTY_KB = 20.0               # P3:116 [BM]
+BLASSTY_KB_S = 0.6              # P3:1653 knockback duration
+CHAKRAM_LEN = 73.0              # P3:117 [BM]
+CHAKRAM_W = 6.0                 # P3:118 [BM]
+APOC_R = 25.5                   # P3:119 [BM]
+WORMHOLE_R = [8.0, 6.0, 3.0]    # P3:120 [BM] soak radius of Repentance 1/2/3
+IH_R = 5.0                      # P3:121 [BM] Incinerating Heat, 8 players
+IH_NEEDED = 8                   # P3:1920 hits.size() < 8
+ENUM_R = 5.0                    # P3:122 [BM] "TODO: verify"
+ENUM_NEEDED = 3                 # P3:1951 exactly 3
+PHYS_VULN_S = 17.0              # P3:123 [Log P2]
+FIRE_VULN_S = 6.0               # P3:124 [Log] Fire Resistance Down II
+EDGE_Y = 21.5                   # P3:125 [Log] BJ / CC / Shanoa / Alex / heart positions are 21.5 y out
+CC_BEHIND_Y = 2.0               # P3:126 [Déduit] CC appears 2 y behind its Limit Cut target (P2 log)
+HEART_RADIUS = 3.5              # R26 user decision 04/12/2026 ("Va pour 3.5"), replaces the log value 1.0 (replay: near pair at 80.4 s needs ~3.4 y)
+HEART_GOLD_PARAM = 369          # replay 22.46.25, 372.43 s: status 2147 (Enigma Codex) param 0x171 on the True Heart = Transformation row 369 = ModelChara 2808 = m0321 variant 2 (gold material), docs/tech/p4-enrage-stasis-re.md D
+HEART_WALL_Y = 21.0            # P3:163 [fflogs EU]
+HEART_ADVANCE_S = 2.3           # P3:164 [fflogs EU]
+HEART_SPEED_Y = 5.0             # P3:165 [tester 22/11]
+HEART_MOVE_MIN_S = 1.0          # P3:1236 clampf(..., 1.0, 8.6)
+HEART_MOVE_MAX_S = 8.6          # P3:1236
+SPHERE_IDLE_S = 2.0             # P3:166 [tester 22/11; length Déduit]
+CRYSTAL_ZONE_R = 1.8            # P3:1101 add_avoid_zone(key, center, 1.8)
+BAIT_PREVIEW_S = 3.0            # SEQ:748 BAIT_PREVIEW_S (P3:1387)
+INC_FLARE_PREVIEW_S = 7.2       # P3:1392 89.3 - 82.1
+APOC_PREVIEW_S = 7.4            # P3:1723 166.71 -> last tick 173.9 + 0.2
+APOC_LOCK_T = 169.0             # P3:429 apoc_ray: the ray direction locks (P3:1714 _ray_locked)
+WH_FIRST_SHOW_S = 10.5          # P3:1523 171.2 - 160.7
+WH_SHOW_S = [0.0, 4.1, 4.1]     # P3:1880 175.4 - 171.3, P3:1886 179.6 - 175.5 (index = Repentance done + 1)
+SACRAMENT_WH_SHOW_S = 5.9       # P3:1697
+CHAKRAM_CAST_S = 6.0            # P3:1492-1493
+
+# Heavy zones (SZ:13-15)
+SLOW_PERCENT = 20.0             # SZ:13
+SLOW_LIFE_S = 21.95             # SZ:14
+
+# --- Positions of the bosses (XIV coordinates) ---
+ALEX_STASIS = [100.0, 88.0]     # P3:135 [Log] Temporal Stasis cast from (100, 88)
+ALEX_WORMHOLE = [100.0, 121.5]  # P3:137 [Déduit] south at 21.5
+ALEX_JUDGMENT = [100.0, 82.0]   # P3:138 [Déduit] north edge after Summon Alexander [tester 22/11]
+ALEX_TANK = [100.0, 96.0]       # P3:136 [Déduit] where the MT holds Alex (also the late-start teleport, P3:557)
+STASIS_ROBOT_DX = 6.0           # P3:547 BJ / CC at centre +- 6 y
+SKIP7_BJ = [100.0, 86.0]        # P3:573 late start "Incinerating Heat": BJ spawned at (100, 86)
+SUMMON_BJ = [91.0, 106.0]       # P3:1972 [Log]
+SUMMON_CC = [109.0, 106.0]      # P3:1973 [Log]
+SUMMON_REAPPEAR_S = 2.0         # P3:1979 Alex comes back 2 s later
+INC_SPHERE_START = { WN = [79.0, 95.0], WF = [79.0, 105.0], EN = [121.0, 95.0], EF = [121.0, 105.0] }   # P3:153-154 [Déduit]
+INC_HEART_START = [100.0, 108.8]   # P3:162 [TB] steps 10-13 (Inception frame "Alex north")
+# Wormholes [fflogs, 7 kills] (P3:184-186): 12 y from the centre, layout 0 = 292.5° / 112.5°, layout 1 mirrored N <-> S
+WH_HOLES = [[88.91, 95.41], [111.09, 104.59]]
+# P3:196 WH_SOAKERS = [[5, 6], [7, 8], [1, 2]] [BM][TB], numbers allowed in Repentance 1/2/3: written as two lists
+# (west / east soaker of Repentance i) because a two-number array is read as a Vec2 (03 §3.6).
+WH_SOAKER_W = [5, 7, 1]
+WH_SOAKER_E = [6, 8, 2]
+
+# --- Choices (P3:128-132, P3:296-313) ---
+STASIS_KINDS = ["blue", "green", "aa", "none"]   # P3:129
+HEART_STEP_DEG = 45.0           # P3:507 heart_bearing = 22.5 + 45 * choice
+HEART_FIRST_DEG = 22.5          # P3:507
+ENUM_PAIRS = [["m1", "m2"], ["m1", "r1"], ["m1", "r2"], ["m2", "r1"], ["m2", "r2"], ["r1", "r2"]]   # P3:533
+DPS = ["m1", "m2", "r1", "r2"]  # Global.DPS_ROLE_KEYS
+SUP = ["t1", "t2", "h1", "h2"]  # Global.SUP_ROLE_KEYS
+TANKS = ["t1", "t2"]            # P3:511
+
+# --- Game ids used as arguments in the timeline ---
+LC_HEADMARKER_BASE = 78         # P3:1460 TeaEvents.headmarker 78 + n
+
+# --- Times (P3:455-477) ---
+ALPHAS = [166.6, 170.8, 175.0, 179.3]     # P3:456 [Log]
+BLASSTYS = [168.0, 172.3, 176.5, 180.7]   # P3:457 [Log]
+REPENTANCES = [171.2, 175.4, 179.6]       # P3:465
+WH_EXPLODE_BEFORE_S = 0.09      # P3:1795 [Log] (4, 8) = Repentance - 0.09 s
+WH_NEXT_BEFORE_S = 0.08         # P3:1799
+WH_OLD_GONE_S = 0.8             # P3:1800 [Log]
+WH_FX_TAIL_S = 2.2              # P3:1801

@@ -1,0 +1,37 @@
+# Model display rules the game files cannot give (read by the app, crates/app/src/game/actors/index.rs;
+# docs/tech/render-models.md section 6). Keys are the pack npc keys of ids.toml. Optional file: without it every
+# NPC with a model in game/index.toml shows that model.
+#
+# draw = false : the game does not draw this NPC's body mesh. The fight keeps its placeholder (hitbox capsule) and the
+#                visible body is the effect of its IMC variant (game/index.toml `model_vfx`), drawn by the VFX layer.
+
+[npc.rage]
+draw = false   # m0287 "green cylinder" carrier: in game the body is the imc effect vm0001 (ref/model_port/04 section 3, port decision "hide the carrier")
+
+[npc.embolus]
+draw = false   # m0271 carries the same green carrier material (ref/tea_model_materials.md section 4; tea_model_sizes.md "game_only")
+
+[npc.sphere]
+draw = false   # m0156, same carrier material as m0287 (same sources)
+
+# Cruise Chaser (m0361): the red of its colour table is the emissive, scaled by the host constant m_EmissiveColor. At rest the
+# game shows him black / dark green with gold trim (user captures ref/tea_bosses, R20), i.e. the constant is 0 at rest
+# (docs/tech/model-emissive.md). What raises it in game (Plasma Shield window?) is not decoded.
+[npc.cc]
+emissive = 0.0
+
+# Colour-table emissive x host constant m_EmissiveColor (docs/tech/model-emissive.md): at 1 these models glow where the game
+# captures (ref/tea_bosses, R20) show none, so the constant is 0 at rest, as for Cruise Chaser. Compared in the viewer at 1 vs 0
+# (captures/chk/emi/cmp_*.png). Models with a game capture where 1 matches or the delta is nil are left at 1 (Alexander Prime
+# m0354 delta ~0, doll d1007, chakram, shanoa). True Heart (heart): no game capture, left at 1 (OPEN).
+[npc.bj]
+emissive = 0.0   # m0300: gold trim and wings glow yellow at 1; p2_brute_justice_front.jpg shows plain metal
+
+[npc.pa]
+emissive = 0.0   # Perfect Alexander: wings blown to white and torso lit at 1; p4_perfect_alexander.jpg shows grey wings, dark torso
+
+[npc.hand]
+emissive = 0.0   # m0261: navy-blue wash over the whole body at 1; p1_living_liquid_hand_1.jpg shows a silver body with cyan patches
+
+[npc.liquid]
+emissive = 0.0   # m0260: same blue wash at 1; the game body is pale silver with cyan patches (p1_living_liquid_hand_1.jpg)

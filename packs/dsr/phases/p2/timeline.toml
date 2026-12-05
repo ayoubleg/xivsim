@@ -1,0 +1,515 @@
+# P2 timeline: King Thordan (cactbot "Phase 2" / BossMod DSW2 Phase2Thordan), from his arrival to the Aetheric Burst enrage.
+# Phase time = AsuMech (AS) scenario time of DsrP2ThordanScenario.cs: t = 0 is the Layout 0x1E director update (the AS P1 clock has its own t = 0;
+# on the P1 clock this phase starts at 151.51, pack P1: 166.11). "[AS Sc:N]" = line N of that file (AGPL: facts only, docs/tech/dsr-asumech.md).
+# Every instant below is an AS instant (calibrated on game logs): none comes from cactbot or BossMod, which have no absolute clock for P2 here.
+# BM2 DSW2States.cs gives the gaps between mechanics (Phase2Thordan: Mercy +8.4 s, Strength +7.1, Quaga +0.1, Heel +6.2, Sanctity +7.1, End +13.5,
+# Broad Swing +6.0 and +2.8, Aetheric Burst +2.4 s then 6 s cast): they agree with AS to about 0.3 s (BM2 uses rounded cast times).
+# Enrage rule R23: Thordan dies 0.1 s before the end of the Aetheric Burst cast (AS despawns everything at 199.80 = 193.90 + 6.0 - 0.1).
+# Decor (Layout 0x25 at 23.29, 0x2F at 92.01, 0x39 at 154.11) is for the app, not scripted here [AS Sc:209, :287, :366].
+
+[[start]]
+key = "pull"
+label = "dsr-p2-start-pull"
+t = 0.0
+
+[[start]]
+key = "strength"
+label = "dsr-p2-start-strength"
+t = 27.6                           # [AS Sc:214] the ring of eight knights appears (27.62, 1/60 s grid)
+
+[[start]]
+key = "quaga"
+label = "dsr-p2-start-quaga"
+t = 66.8                           # [AS Sc:275] Ancient Quaga cast 66.97
+
+[[start]]
+key = "sanctity"
+label = "dsr-p2-start-sanctity"
+t = 92.0                           # [AS Sc:287] Layout 0x2F (92.01)
+
+[[start]]
+key = "meteors"
+label = "dsr-p2-start-meteors"
+t = 119.5                          # [AS Sc:24 MeteorsStart] the second half of Sanctity of the Ward
+
+[[start]]
+key = "ultimate"
+label = "dsr-p2-start-ultimate"
+t = 154.1                          # [AS Sc:366] Layout 0x39 (154.11)
+
+[[start]]
+key = "broad"
+label = "dsr-p2-start-broad"
+t = 173.4                          # [AS Sc:374] Thordan steps into the arena (173.44)
+
+[[mechanic]]
+key = "mercy"
+label = "dsr-p2-mech-mercy"
+start = "pull"
+end = 26.0
+
+[[mechanic]]
+key = "strength"
+label = "dsr-p2-mech-strength"
+start = "strength"
+end = 74.0
+choices = ["p2_thordan_bearing", "p2_safe_line", "p2_dash_ends", "p2_guerrique", "p2_defamations", "p2_stack_target", "p2_bash_holders"]
+
+[[mechanic]]
+key = "quaga_heel"
+label = "dsr-p2-mech-quaga-heel"
+start = "quaga"
+end = 90.5
+
+[[mechanic]]
+key = "sanctity"
+label = "dsr-p2-mech-sanctity"
+start = "sanctity"
+end = 121.5
+choices = ["p2_sanctity_dir", "p2_dk_bearing", "p2_sanctity_thordan", "p2_eye_offset", "p2_swords"]
+
+[[mechanic]]
+key = "meteors"
+label = "dsr-p2-mech-meteors"
+start = "meteors"
+end = 152.0
+choices = ["p2_meteor_class", "p2_meteor_supports", "p2_meteor_dps", "p2_tw_set", "p2_tw_slot_n", "p2_tw_slot_e", "p2_tw_slot_s", "p2_tw_slot_w", "p2_tw_inner"]
+
+[[mechanic]]
+key = "ultimate_end"
+label = "dsr-p2-mech-ultimate"
+start = "ultimate"
+end = 171.0
+
+[[mechanic]]
+key = "broad_swing"
+label = "dsr-p2-mech-broad"
+start = "broad"
+choices = ["p2_swing_target_1", "p2_swing_dir_1", "p2_swing_target_2", "p2_swing_dir_2"]
+
+# ---- Arrival, Ascalon's Mercy Concealed, Ascalon's Might (all three times) ----
+[[entry]]
+t = 2.6                            # [AS Sc:192] Thordan engages the main tank
+call = "thordan_engage"
+[[entry]]
+t = 6.08                           # [AS Sc:195]
+call = "auto_attack"
+[[entry]]
+t = 9.2                            # [AS Sc:197]
+call = "auto_attack"
+[[entry]]
+t = 11.25                          # [AS Sc:199] cast 2.7 s
+call = "mercy_cast"
+args = [1]
+[[entry]]
+t = 13.95                          # [AS Sc:200] cast ends: each cone is aimed at where its player stands now
+call = "mercy_snapshot"
+[[entry]]
+t = 14.33                          # [AS Sc:202] the cones are cast (1.2 s)
+call = "mercy_cones_cast"
+[[entry]]
+t = 15.8                           # [AS Sc:203]
+call = "mercy_hit"
+[[entry]]
+t = 17.36                          # [AS Sc:205]
+call = "ascalons_might"
+[[entry]]
+t = 19.04                          # [AS Sc:206]
+call = "ascalons_might"
+[[entry]]
+t = 20.7                           # [AS Sc:207]
+call = "ascalons_might"
+
+# ---- Strength of the Ward ----
+[[entry]]
+t = 24.5                           # [AS Sc:210] Thordan leaps to the centre
+call = "thordan_to_center"
+[[entry]]
+t = 27.62                          # [AS Sc:214]
+call = "knights_ring_strength"
+[[entry]]
+t = 28.73                          # [AS Sc:215] cast 3.7 s
+call = "strength_cast"
+[[entry]]
+t = 32.69                          # [AS Sc:216]
+call = "strength_hit"
+[[entry]]
+t = 35.82                          # [AS Sc:219] the knights warp out
+call = "knights_warp_out"
+[[entry]]
+t = 37.06                          # [AS Sc:220] three dashers on three of the four lines, Guerrique on a cardinal
+call = "dash_knights_place"
+[[entry]]
+t = 39.38                          # [AS Sc:225-228] Heavy Impact (5.7 s), Lightning Storm (5.4 s), Spiral Thrusts (5.7 s)
+call = "strength_casts"
+[[entry]]
+t = 45.36                          # [AS Sc:232] Spiral Thrusts charge across the arena
+call = "spiral_hit"
+[[entry]]
+t = 45.36                          # [AS Sc:234] ring 1 (0 to 6 from Guerrique)
+call = "heavy_hit"
+args = [0]
+[[entry]]
+t = 47.28                          # [AS Sc:237] ring 2 (6 to 12 from Guerrique)
+call = "heavy_hit"
+args = [1]
+[[entry]]
+t = 49.14                          # [AS Sc:240]
+call = "heavy_hit"
+args = [2]
+[[entry]]
+t = 51.02                          # [AS Sc:244]
+call = "heavy_hit"
+args = [3]
+[[entry]]
+t = 52.89                          # [AS Sc:251]
+call = "heavy_hit"
+args = [4]
+[[entry]]
+t = 45.55                          # [AS Sc:235] Lightning Storm on everyone (spread 5)
+call = "storm_hit"
+[[entry]]
+t = 47.44                          # [AS Sc:238] Adelphel and Janlenoux (guides) and Grinnaux / Hermenost appear
+call = "guide_knights_appear"
+[[entry]]
+t = 47.45                          # [AS Sc:239] second Ascalon's Mercy Concealed
+call = "mercy_cast"
+args = [2]
+[[entry]]
+t = 50.15                          # [AS Sc:241]
+call = "mercy_snapshot"
+[[entry]]
+t = 50.53                          # [AS Sc:243]
+call = "mercy_cones_cast"
+[[entry]]
+t = 52.0                           # [AS Sc:245]
+call = "mercy_hit"
+[[entry]]
+t = 52.39                          # [AS Sc:247] Skyward Leap lock-on on three non-tanks
+call = "defamations_mark"
+[[entry]]
+t = 52.48                          # [AS Sc:248-249] Dimensional Collapse (portals), 8.7 s
+call = "collapse_cast"
+[[entry]]
+t = 52.58                          # [AS Sc:250] Thordan leaps to the wall
+call = "thordan_to_wall"
+[[entry]]
+t = 53.89                          # [AS Sc:252]
+call = "towers_spawn"
+[[entry]]
+t = 54.23                          # [AS Sc:253] Conviction (towers), 10.7 s
+call = "towers_cast"
+[[entry]]
+t = 55.79                          # [AS Sc:256] Dragon's Rage cast 4.4 s
+call = "rage_cast"
+[[entry]]
+t = 56.84                          # [AS Sc:257] Holy Shield Bash tethers on two non-tanks
+call = "bash_tethers"
+[[entry]]
+t = 57.45                          # [inferred] a tank on the beam takes the tether over (AS: the first player to cross it)
+call = "bash_pass"
+[[entry]]
+t = 61.4                           # [AS Sc:260] the dashers leap onto the Skyward Leap targets
+call = "leaps_move"
+[[entry]]
+t = 61.47                          # [AS Sc:261]
+call = "collapse_hit"
+[[entry]]
+t = 61.51                          # [AS Sc:262]
+call = "leaps_hit"
+[[entry]]
+t = 61.84                          # [AS Sc:264] the paladins charge the tether holders
+call = "bash_hit"
+[[entry]]
+t = 61.89                          # [AS Sc:265]
+call = "rage_hit"
+[[entry]]
+t = 63.54                          # [AS Sc:268]
+call = "dashers_fade"
+[[entry]]
+id = "bladedance"
+repeat = { k = [0, 5], t0 = 64.89, every = 0.45 }   # [AS Sc:270] hits at 64.89 / 65.35 / 65.80 / 66.24 / 66.70 / 67.14 (spacing 0.45, AS has the six literals)
+call = "bladedance_hit"
+args = ["$k"]
+[[entry]]
+t = 64.92                          # [AS Sc:272] Thordan back to the centre
+call = "thordan_to_center"
+[[entry]]
+t = 65.21                          # [AS Sc:273]
+call = "towers_hit"
+[[entry]]
+t = 66.84                          # [AS Sc:274]
+call = "thordan_engage"
+[[entry]]
+t = 66.97                          # [AS Sc:275] Ancient Quaga cast 5.7 s
+call = "quaga_cast"
+[[entry]]
+t = 67.51                          # [AS Sc:276-277]
+call = "guides_fade"
+[[entry]]
+t = 72.94                          # [AS Sc:278] Ancient Quaga (raidwide)
+call = "quaga_hit"
+
+# ---- Heavenly Heel, Ascalon's Might, then Sanctity of the Ward ----
+[[entry]]
+t = 77.09                          # [AS Sc:280]
+call = "auto_attack"
+[[entry]]
+t = 79.13                          # [AS Sc:281] Heavenly Heel cast 3.7 s on the main tank
+call = "heel_cast"
+[[entry]]
+t = 83.11                          # [AS Sc:282] tank buster + Slashing Resistance Down: the tanks swap (LPDU video)
+call = "heel_hit"
+[[entry]]
+t = 86.06                          # [AS Sc:283]
+call = "ascalons_might"
+[[entry]]
+t = 87.72                          # [AS Sc:284]
+call = "ascalons_might"
+[[entry]]
+t = 89.38                          # [AS Sc:285]
+call = "ascalons_might"
+[[entry]]
+t = 92.41                          # [AS Sc:289]
+call = "thordan_to_center"
+[[entry]]
+t = 95.31                          # [AS Sc:293] ring of eight knights (Sanctity set)
+call = "knights_ring_sanctity"
+[[entry]]
+t = 96.47                          # [AS Sc:294] Sanctity of the Ward cast 3.7 s
+call = "sanctity_cast"
+[[entry]]
+t = 103.55                         # [AS Sc:297] Thordan untargetable, the knights warp out
+call = "sanctity_warp_out"
+[[entry]]
+t = 104.39                         # [AS Sc:299] knights and Thordan take their places
+call = "sanctity_place"
+[[entry]]
+t = 105.95                         # [AS Sc:302] one sword / two swords lock-ons
+call = "swords_mark"
+[[entry]]
+t = 109.11                         # [AS Sc:305] Dragon's Gaze cast 3.7 s
+call = "gaze_cast"
+[[entry]]
+t = 114.06                         # [AS Sc:309] Sacred Sever 1 (one sword)
+call = "sever_hit"
+args = [0]
+[[entry]]
+t = 114.14                         # [AS Sc:316] charge 1 of both paladins
+call = "sanctity_charge"
+args = [0]
+[[entry]]
+t = 114.23                         # [AS Sc:311]
+call = "gaze_hit"
+[[entry]]
+t = 115.7                          # [AS Sc:316] charge 2
+call = "sanctity_charge"
+args = [1]
+[[entry]]
+t = 115.83                         # [AS Sc:313] Sacred Sever 2 (two swords)
+call = "sever_hit"
+args = [1]
+[[entry]]
+t = 117.26                         # [AS Sc:316] charge 3
+call = "sanctity_charge"
+args = [2]
+[[entry]]
+t = 117.62                         # [AS Sc:314] Sacred Sever 3
+call = "sever_hit"
+args = [2]
+[[entry]]
+t = 119.41                         # [AS Sc:315] Sacred Sever 4
+call = "sever_hit"
+args = [3]
+# Brightspheres: (charge c, orb o) dropped at [AS Sc:956] BrightsphereSpawns; exploding [AS Sc:957] (params ORB_FLARE_AFTER)
+[[entry]]
+t = 114.52
+call = "orb_drop"
+args = [0, 0]
+[[entry]]
+t = 114.97
+call = "orb_drop"
+args = [0, 1]
+[[entry]]
+t = 114.97
+call = "orb_drop"
+args = [0, 2]
+[[entry]]
+t = 116.12
+call = "orb_drop"
+args = [1, 0]
+[[entry]]
+t = 116.58
+call = "orb_drop"
+args = [1, 1]
+[[entry]]
+t = 116.58
+call = "orb_drop"
+args = [1, 2]
+[[entry]]
+t = 117.77
+call = "orb_drop"
+args = [2, 0]
+[[entry]]
+t = 117.77
+call = "orb_drop"
+args = [2, 1]
+[[entry]]
+t = 118.15
+call = "orb_drop"
+args = [2, 2]
+[[entry]]
+t = 118.83                         # [AS Sc:317]
+call = "paladins_fade"
+[[entry]]
+t = 120.17                         # [AS Sc:318] the four knights of the meteors warp in
+call = "meteor_knights_in"
+[[entry]]
+t = 120.21                         # [AS Sc:319]
+call = "thordan_leaves"
+[[entry]]
+t = 120.97                         # [AS Sc:320]
+call = "zephirin_fade"
+
+# ---- Sanctity of the Ward, second half: meteors, ice and fire, towers ----
+[[entry]]
+t = 124.09                         # [AS Sc:323] first towers appear
+call = "towers1_spawn"
+[[entry]]
+t = 124.41                         # [AS Sc:327] Prey (meteor) on two players of one role family
+call = "meteors_mark"
+[[entry]]
+t = 124.45                         # [AS Sc:329-330] First Conviction (towers) cast 11.7 s
+call = "towers1_cast"
+[[entry]]
+t = 124.5                          # [AS Sc:331] Holy Comet cast 11.7 s
+call = "comet_cast"
+[[entry]]
+t = 124.54                         # [AS Sc:332] Heaven's Stake cast 6.7 s (four circles + donut, 7.2 s)
+call = "stake_cast"
+[[entry]]
+t = 124.59                         # [AS Sc:333] Hiemal Storm cast 6.7 s
+call = "hiemal_cast"
+[[entry]]
+t = 132.04                         # [AS Sc:336]
+call = "stake_hit"
+[[entry]]
+t = 132.08                         # [AS Sc:337] fire puddles appear
+call = "fire_spawn"
+[[entry]]
+t = 132.17                         # [AS Sc:338] ice circles on the supports
+call = "hiemal_hit"
+[[entry]]
+id = "fire_check"
+repeat = { k = [0, 27], t0 = 134.7, every = 0.5 }    # [AS Sc:345 ScheduleBleedChecks] fire puddles burn from 134.70 to 148.64
+call = "puddle_check"
+args = [0]
+[[entry]]
+id = "ice_check"
+repeat = { k = [0, 7], t0 = 135.08, every = 0.5 }    # [AS Sc:346] ice puddles: 135.08 to 138.6 (UNVERIFIED end)
+call = "puddle_check"
+args = [1]
+[[entry]]
+t = 136.41                         # [AS Sc:347]
+call = "towers1_hit"
+[[entry]]
+t = 136.8                          # [AS Sc:349] seven comet drops
+call = "comet_drop"
+args = [0]
+[[entry]]
+t = 138.23
+call = "comet_drop"
+args = [1]
+[[entry]]
+t = 139.66
+call = "comet_drop"
+args = [2]
+[[entry]]
+t = 141.08
+call = "comet_drop"
+args = [3]
+[[entry]]
+t = 142.5
+call = "comet_drop"
+args = [4]
+[[entry]]
+t = 143.93
+call = "comet_drop"
+args = [5]
+[[entry]]
+t = 145.36
+call = "comet_drop"
+args = [6]
+[[entry]]
+t = 138.77                         # [AS Sc:352] second towers
+call = "towers2_spawn"
+[[entry]]
+t = 138.82                         # [AS Sc:353-354] Second Conviction cast 10.7 s
+call = "towers2_cast"
+[[entry]]
+t = 142.83                         # [AS Sc:355] Grinnaux's Faith Unmoving cast 3.7 s
+call = "faith_cast"
+[[entry]]
+t = 146.8                          # [AS Sc:356]
+call = "faith_hit"
+[[entry]]
+t = 149.34                         # [AS Sc:361] puddles gone
+call = "puddles_end"
+[[entry]]
+t = 149.74                         # [AS Sc:362]
+call = "towers2_hit"
+
+# ---- Ultimate End, Broad Swing, enrage ----
+[[entry]]
+t = 154.2                          # [AS Sc:367] Thordan returns north
+call = "thordan_return"
+[[entry]]
+t = 159.24                         # [AS Sc:369] the twelve knights line up
+call = "ue_knights"
+[[entry]]
+t = 167.81                         # [AS Sc:371] Ultimate End (raidwide)
+call = "ue_hit"
+[[entry]]
+t = 169.01                         # [AS Sc:372]
+call = "ue_knights_remove"
+[[entry]]
+t = 173.44                         # [AS Sc:374] Thordan steps into the arena
+call = "thordan_steps"
+[[entry]]
+t = 177.07                         # [AS Sc:375] Broad Swing 1 cast 2.7 s
+call = "broad_cast"
+args = [0]
+[[entry]]
+t = 180.9                          # [AS Sc:377]
+call = "broad_hit"
+args = [0, 0]
+[[entry]]
+t = 181.84
+call = "broad_hit"
+args = [0, 1]
+[[entry]]
+t = 182.86
+call = "broad_hit"
+args = [0, 2]
+[[entry]]
+t = 185.47                         # [AS Sc:380] Broad Swing 2
+call = "broad_cast"
+args = [1]
+[[entry]]
+t = 189.3
+call = "broad_hit"
+args = [1, 0]
+[[entry]]
+t = 190.24
+call = "broad_hit"
+args = [1, 1]
+[[entry]]
+t = 191.26
+call = "broad_hit"
+args = [1, 2]
+[[entry]]
+t = 193.9                          # [AS Sc:385] Aetheric Burst cast 6.0 s (enrage)
+call = "enrage_cast"
+[[entry]]
+t = 199.8                          # [AS Sc:386] R23: 0.1 s before the end of the cast (193.90 + 6.0 - 0.1)
+call = "thordan_dies"

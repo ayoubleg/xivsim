@@ -1,0 +1,2 @@
+# 07 §3: no hash-ordered collections, no wall clock in the script host (determinism, 01 §16).
+disallowed-types = ["std::collections::HashMap", "std::collections::HashSet", "std::time::Instant", "std::time::SystemTime"]

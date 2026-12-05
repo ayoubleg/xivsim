@@ -1,0 +1,14 @@
+# P1 #2 "Dolls / Exhaust" (P1:143), oracle default run.
+[run]
+phase = "p1"
+mechanic = "dolls_exhaust"
+strat = "lpdu"
+choices = { p1_tornado1 = 1, p1_tornado2 = 0, p1_embolus1 = 1, p1_throttle_a = 4, p1_throttle_b = 1 }
+pilots = "bots"
+focus = "r1"
+
+[expect]
+clean = true
+fail_count = 0
+dead = []
+oracle = "oracle/p1/m2_dolls_exhaust__default.jsonl"

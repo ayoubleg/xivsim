@@ -1,0 +1,17 @@
+# Whole P1 from the pull with the 1st Hand in Prayer. Godot: the two Fluid Strike fails of 36.8 s, nothing else.
+# User rulings 2026-12-02 (R1, R6): the Hand follows the OT, who holds it north-east through Fluid Strike
+# (strats/lpdu/bots/p1.rhai dolls_go): clean; oracle through the approved exceptions R1-prayer-ot-holds-hand and
+# R6-bosses-follow-aggro.
+[run]
+phase = "p1"
+strat = "lpdu"
+choices = { p1_tornado1 = 2, p1_tornado2 = 5, p1_hand1 = 1, p1_embolus1 = 1, p1_throttle_a = 6, p1_throttle_b = 3 }
+pilots = "bots"
+focus = "r1"
+
+[expect]
+clean = true
+fail_count = 0
+dead = []
+fails = []
+oracle = "oracle/p1/phase__p1_tornado1-2+p1_hand1-1+p1_embolus1-1+p1_tornado2-5+p1_throttle_a-6+p1_throttle_b-3.jsonl"

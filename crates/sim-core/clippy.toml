@@ -1,0 +1,2 @@
+# 01 §16 rule 2 / 07 §3: ordered iteration only, no wall clock in sim-core.
+disallowed-types = ["std::collections::HashMap", "std::collections::HashSet", "std::time::Instant", "std::time::SystemTime"]

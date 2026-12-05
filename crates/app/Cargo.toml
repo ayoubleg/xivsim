@@ -1,0 +1,82 @@
+[package]
+name = "xivsim-app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "xivsim"
+path = "src/main.rs"
+
+[features]
+default = []
+# Optional extension layer (`src/ext/`, hook `ext::install`). The folder only exists in some trees; ship builds are
+# built WITHOUT this feature. Whatever the extension needs from Cargo is declared at the end of this file.
+ext = []
+# Gamepad input of the playable fight (left stick = movement). Off by default: it adds bevy_gilrs (not in the phase-0
+# feature list, docs/tech/bevy-0.20-notes.md §2); without it the stick code compiles but no pad is ever connected.
+gamepad = ["bevy/bevy_gilrs"]
+# Profiling build (docs/tech/perf.md): Bevy's system spans written as a Chrome trace (`TRACE_CHROME=<file>`; the file opens
+# in ui.perfetto.dev or goes through `tools/trace_summary.py`). Not in ship builds.
+trace = ["bevy/trace_chrome"]
+# Memory probe (docs/tech/perf.md): counting allocator + `XIVSIM_MEM` console line each second. Not in ship builds.
+memstat = []
+
+[dependencies]
+xivsim-render = { path = "../render" }
+# VFX viewer (`--vfx`): AVFX / ATEX readers and the Apricot runtime.
+xivsim-xivformats = { path = "../xivformats" }
+xivsim-xvfx = { path = "../xvfx" }
+# Playable fight (`--phase`, src/game): solo session (host + local client) over the mounted pack.
+xivsim-sim-core = { path = "../sim-core" }
+xivsim-pack = { path = "../pack" }
+xivsim-session = { path = "../session", features = ["packs"] }
+serde_json = { workspace = true }
+# interface settings (src/ui/settings.rs)
+serde = { workspace = true }
+# game models (src/game/actors): reads the pack's merged game/index.toml
+toml = { workspace = true }
+# Bevy features: keep the list minimal; each entry is justified in docs/tech/bevy-0.20-notes.md.
+bevy = { workspace = true, features = [
+    "std",
+    "multi_threaded",
+    "async_executor",
+    "bevy_log",
+    "bevy_asset",
+    "bevy_winit",
+    "bevy_window",
+    "bevy_render",
+    "bevy_core_pipeline",
+    "bevy_pbr",
+    "tonemapping_luts",
+    "zstd_rust",
+    "bevy_ui",
+    "bevy_ui_render",
+    "bevy_text",
+    "default_font",
+] }
+
+# Native only: PNG encoding for `--screenshot` (Screenshot + save_to_disk).
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+bevy = { workspace = true, features = ["png"] }
+# Native only: the relay WebSocket transport of the multiplayer screens (src/game/net.rs, docs/tech/multiplayer.md).
+xivsim-session = { path = "../session", features = ["packs", "ws"] }
+
+# Linux only: window backends (no sound, no gamepad: alsa / udev are not needed). Windows and web builds are unchanged.
+[target.'cfg(target_os = "linux")'.dependencies]
+bevy = { workspace = true, features = ["x11", "wayland"] }
+# same winit as Bevy's: only turns on the runtime loading (dlopen) of libwayland, so no wayland dev package is needed to link.
+winit = { version = "0.30", default-features = false, features = ["wayland-dlopen"] }
+
+# Browser build: WebGPU only (no WebGL2 fallback), plus browser APIs.
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+bevy = { workspace = true, features = ["webgpu", "web"] }
+# Read the options from the page URL and fetch the pack files over HTTP (all already in the tree through winit/wgpu).
+# Storage: the interface settings in localStorage (src/ui/settings.rs)
+web-sys = { version = "0.3", features = ["Window", "Location", "Response", "Storage", "ClipboardEvent", "DataTransfer", "Navigator", "Clipboard", "EventTarget", "Headers", "RequestInit"] }
+# the browser's relay WebSocket transport (xivsim_session::ws, docs/tech/multiplayer.md)
+xivsim-session = { path = "../session", features = ["packs", "ws"] }
+js-sys = "0.3"
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"

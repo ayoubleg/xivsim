@@ -1,0 +1,17 @@
+# JP strat: SKELETON. Every position, table, list, parameter, step and bot function is inherited from the LPDU strat
+# (03-pack-format.md §3.8.1) until a person describes the JP strat's own. Nothing below invents a JP placement.
+# What to fill in, mechanic by mechanic: README.md next to this file. `xivsim-cli check packs/tea --no-run` lists
+# (G006) the keys this strat still inherits and (G007) what it already overrides.
+[strat]
+key = "jp"
+label = "tea-strat-jp"
+base = "lpdu"                       # every key not defined here resolves from the LPDU strat, key by key
+phases = ["p1", "p2", "p3", "p4"]
+source = "none yet: placements are inherited from the LPDU strat (strats/lpdu/strat.toml). Cite the JP guide / video of each key you add."
+# Kinds of key this strat is expected to define: any key of these kinds still inherited from LPDU is a G006 warning.
+expects = ["points", "tables", "lists", "steps", "functions"]
+# Keys that the JP strat deliberately shares with LPDU can be listed here to silence G006, e.g. shared = ["p1.points.BOSS_PULL"]
+shared = []
+
+# Add a phase section only for the keys the JP strat changes; copy the key from strats/lpdu/strat.toml and edit its
+# values (see the comments of strats/naur/strat.toml for the syntax of tables, points, parameters and bot functions).

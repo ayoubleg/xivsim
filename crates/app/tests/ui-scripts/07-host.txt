@@ -1,0 +1,3 @@
+# Parcours 7 (the fight window the Host click opened): nothing to do, the relay is unreachable so it must hand back
+# to the home board by itself. The guard quits after 60 s if it did not.
+60 quit

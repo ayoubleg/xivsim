@@ -1,0 +1,4 @@
+# P2 Missiles / Enumeration (84-104 s): walk east for 1.5 s, then stop.
+86.0 D
+87.5 -
+

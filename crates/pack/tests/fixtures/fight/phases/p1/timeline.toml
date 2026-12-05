@@ -1,0 +1,30 @@
+[[start]]
+key = "pull"
+label = "fight-start-pull"
+t = 0.0
+
+[[start]]
+key = "later"
+label = "fight-start-later"
+t = 5.0
+reach = "script"
+
+[[mechanic]]
+key = "m"
+label = "fight-mech-m"
+start = "pull"
+end = 6.0
+choices = ["north", "target"]
+
+[[entry]]
+t = "p::LATE_T"
+call = "late"
+args = ["p::RADIUS", "ids::SHARED", "p::SPOT"]
+
+[[entry]]
+t = 1.0
+call = "first"
+
+[[entry]]
+t = 1.0
+call = "second"

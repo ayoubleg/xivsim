@@ -1,0 +1,15 @@
+# P1 #5 "Throttle" (P1:146), spared H2 and H1 (Esuna order of the LPDU strat, P1:677-692).
+[run]
+phase = "p1"
+mechanic = "throttle"
+strat = "lpdu"
+# p1_hand1 is not forced: the oracle (schema 2, pinned config) reads its fixed default (config_read, no draw)
+choices = { p1_tornado1 = 1, p1_tornado2 = 0, p1_embolus1 = 1, p1_throttle_a = 3, p1_throttle_b = 2 }
+pilots = "bots"
+focus = "r1"
+
+[expect]
+clean = true
+fail_count = 0
+dead = []
+oracle = "oracle/p1/m5_throttle__p1_throttle_a-3+p1_throttle_b-2.jsonl"

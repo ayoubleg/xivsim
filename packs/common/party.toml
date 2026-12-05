@@ -1,0 +1,78 @@
+# Default party (03-pack-format.md §3.2): role -> job + Meddle export folder under players/ (PLAN "Personnages
+# joueurs"). A fight pack may override any subset key by key.
+# players/<mt|ot|h1|h2|m1|m2|r1|r2>/ hold the 8 Meddle exports as they are (`collect players`; source: the user's own Meddle exports, one per role:
+# mt_Guerrière, ot_Pistosabreuse, h1_Astromancienne, h2_Sage, m1_Chevalierdragon, m2_Rôdeurvipère, r1_joueur, r2_Pictomancienne).
+# The race, skeletons and animation paps of each export are in game/index.toml ([player."<folder>"] and [race."cXXXX"]).
+# Jobs are read from the export folder names. The job itself enters no rule (display only).
+#
+# mobility / reach (user ruling 2026-12-02, R13): when someone has to adjust, the physical ranged moves first (no
+# restriction, 0), then the melee and the tanks (as long as their target stays in reach, 1), the casters and the healers
+# last (they mostly stay put, 2). reach = range of the job's attack from the target's hitbox edge, yalms: 3 for the
+# melee attacks (tanks, melee), 25 for the ranged jobs (game attack ranges).
+
+[spawn]
+height = 0.43478       # 1 sim unit / 2.3 (party_controller.gd:13-16, SPEC §2), yalms
+
+[role.t1]
+job = "WAR"            # source folder mt_Guerrière (P1:67 "t1 = MT (WAR)"); race Hrothgar c1601
+player = "mt"
+mobility = 1
+reach = 3.0
+hp = 45000
+mp = 10000
+
+[role.t2]
+job = "GNB"            # source folder ot_Pistosabreuse; P1:67-68 says "OT (DRK)": open question of 03 §3.2, display only; race Au Ra c1401
+player = "ot"
+mobility = 1
+reach = 3.0
+hp = 45000
+mp = 10000
+
+[role.h1]
+job = "AST"            # source folder h1_Astromancienne; race Au Ra c1401
+player = "h1"
+mobility = 2
+reach = 25.0
+hp = 30000
+mp = 10000
+
+[role.h2]
+job = "SGE"            # source folder h2_Sage; race Hyur Highlander c0301
+player = "h2"
+mobility = 2
+reach = 25.0
+hp = 30000
+mp = 10000
+
+[role.m1]
+job = "DRG"            # source folder m1_Chevalierdragon; race Hyur Midlander c0201
+player = "m1"
+mobility = 1
+reach = 3.0
+hp = 32000
+mp = 10000
+
+[role.m2]
+job = "VPR"            # source folder m2_Rôdeurvipère; race Hyur Midlander c0101
+player = "m2"
+mobility = 1
+reach = 3.0
+hp = 32000
+mp = 10000
+
+[role.r1]
+job = "MCH"            # user ruling 2026-12-02 (the export folder "r1_joueur" names no job); race Miqo'te c0801
+player = "r1"
+mobility = 0
+reach = 25.0
+hp = 32000
+mp = 10000
+
+[role.r2]
+job = "PCT"            # source folder r2_Pictomancienne; race Au Ra c1401
+player = "r2"
+mobility = 2
+reach = 25.0
+hp = 30000             # user ruling 2026-12-04 (docs/night/user-rulings.md): display only, the sim has no HP model
+mp = 10000

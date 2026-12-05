@@ -1,0 +1,6 @@
+# VFX spike set: the 4 AVFX of docs/phase0/vfx-spike-brief.md section 2.2.
+# Their textures are NOT listed here: `collect raw --deps` follows them from the AVFX.
+vfx/monster/gimmick2/eff/d2ac2_b4_g12c0c.avfx
+vfx/monster/m0354/eff/m0354sp01c0c.avfx
+vfx/monster/m0361/eff/m0361sp_16c0t.avfx
+vfx/monster/gimmick3/eff/d2az_b0_g03t0c.avfx

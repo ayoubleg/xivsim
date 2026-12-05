@@ -1,0 +1,7 @@
+# Parcours 5: enmity list in phase 2 (chakrams), panel size and overlaps.
+# Run with --phase 2 --start chakrams --speed 3 (the chakrams appear about 25 s into the start point).
+11 shot target-ui/s05-a.png
+13 shot target-ui/s05-b.png
+15 shot target-ui/s05-c.png
+17 shot target-ui/s05-d.png
+18 quit

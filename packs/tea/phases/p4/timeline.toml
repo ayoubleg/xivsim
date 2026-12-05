@@ -1,0 +1,823 @@
+# P4 Perfect Alexander. Source: tea_p4_seq.gd (P4) timeline() P4:353-494, start_points() P4:346-350, mechanics()
+# P4:330-343. Each call runs the Mechanics function of that name, then the Strat one (02 §3.2). Start keys are named
+# after the labels of P4:347-350; [[mechanic]] order = Godot menu index (oracle mechanic.index).
+#
+# P4:353-494 builds the list unsorted (fixed entries P4:354-469, Ordained (Capital) Punishment loop P4:470-479, Almighty
+# Judgment loop P4:480-491, Temporal Prison loop P4:492-493); the AnimationPlayer method track plays the keys in time
+# order. Godot keeps one key per time ("two keys at one time overwrite each other", P4:385, P4:405, P4:421, P4:428): the
+# source itself moves its collisions by +0.005 s and the 147 times below are all different. The entries are written
+# sorted by time, loops expanded, with the float results of the GDScript sums (e.g. 112.1 + 6.1 = 118.19999999999999).
+# GDScript `null` / default arguments (no null in TOML): beta_kill_tethered(idx, west) takes "a" (west = false, variant A
+# light beacon east), "b" (west = true) or "both" (west = null); fate_cast_end(fall := false) and aj_to_b(n, after_wave)
+# get their arguments explicitly.
+
+[[start]]
+key = "final_word"
+label = "tea-p4-start-final-word"           # "Final Word" (P4:347)
+t = 0.0
+
+[[start]]
+key = "optical_sight"
+label = "tea-p4-start-optical-sight"        # "Optical Sight" (P4:347)
+t = 36.0
+reach = "script"                            # skip_to(1)
+
+[[start]]
+key = "fate_calibration_alpha"
+label = "tea-p4-start-fate-alpha"           # "Fate Calibration α" (P4:347)
+t = 55.0
+reach = "script"                            # skip_to(2)
+
+[[start]]
+key = "ocp_1"
+label = "tea-p4-start-ocp-1"                # "Ordained Capital Punishment 1" (P4:348)
+t = 104.0
+reach = "script"                            # skip_to(3): default branch (P4:599-600)
+
+[[start]]
+key = "fate_calibration_beta"
+label = "tea-p4-start-fate-beta"            # "Fate Calibration β" (P4:348)
+t = 129.0
+reach = "script"                            # skip_to(4)
+
+[[start]]
+key = "ocp_2"
+label = "tea-p4-start-ocp-2"                # "Ordained Capital Punishment 2" (P4:349)
+t = 206.0
+reach = "script"                            # skip_to(5): default branch
+
+[[start]]
+key = "almighty_judgment_1"
+label = "tea-p4-start-aj-1"                 # "Almighty Judgment 1" (P4:349)
+t = 228.0
+reach = "script"                            # skip_to(6): default branch
+
+[[start]]
+key = "almighty_judgment_2"
+label = "tea-p4-start-aj-2"                 # "Almighty Judgment 2" (P4:350)
+t = 271.0
+reach = "script"                            # skip_to(7): default branch
+
+[[start]]
+key = "temporal_interference"
+label = "tea-p4-start-temporal-interference"   # "Temporal Interference" (P4:350)
+t = 297.0
+reach = "script"                            # skip_to(8): default branch
+
+# --- Menu (P4:330-343) ---
+
+[[mechanic]]
+key = "final_word"
+label = "tea-p4-mech-final-word"            # "Final Word"
+start = "final_word"                        # start index 0
+end = 36.0
+choices = ["p4_fw_light", "p4_fw_dark", "p4_fw_player", "p4_fw_ordained"]
+
+[[mechanic]]
+key = "optical_sight"
+label = "tea-p4-mech-optical-sight"         # "Optical Sight"
+start = "optical_sight"                     # start index 1
+end = 55.0
+choices = ["p4_opt_order", "p4_opt_t1", "p4_opt_t2"]
+
+[[mechanic]]
+key = "fate_calibration_alpha"
+label = "tea-p4-mech-fate-alpha"            # "Fate Calibration α"
+start = "fate_calibration_alpha"            # start index 2
+end = 104.0
+choices = ["p4_alpha_ss", "p4_alpha_def", "p4_alpha_player", "p4_alpha_soak", "p4_alpha_safe", "p4_alpha_ord1",
+           "p4_alpha_ord2"]
+
+[[mechanic]]
+key = "ordained_capital_punishment_1"
+label = "tea-p4-mech-ocp-1"                 # "Ordained Capital Punishment 1"
+start = "ocp_1"                             # start index 3
+end = 129.0
+choices = []
+
+[[mechanic]]
+key = "fate_calibration_beta"
+label = "tea-p4-mech-fate-beta"             # "Fate Calibration β"
+start = "fate_calibration_beta"             # start index 4
+end = 206.0
+choices = ["p4_beta_lb", "p4_beta_db", "p4_beta_player", "p4_beta_mech", "p4_beta_jumper", "p4_beta_donut",
+           "p4_beta_light_arrow", "p4_beta_short", "p4_beta_long", "p4_beta_tap"]
+
+[[mechanic]]
+key = "ordained_capital_punishment_2"
+label = "tea-p4-mech-ocp-2"                 # "Ordained Capital Punishment 2"
+start = "ocp_2"                             # start index 5
+end = 228.0
+choices = []
+
+[[mechanic]]
+key = "almighty_judgment_1"
+label = "tea-p4-mech-aj-1"                  # "Almighty Judgment 1"
+start = "almighty_judgment_1"               # start index 6
+end = 271.0
+choices = ["p4_aj1_order"]
+
+[[mechanic]]
+key = "almighty_judgment_2"
+label = "tea-p4-mech-aj-2"                  # "Almighty Judgment 2"
+start = "almighty_judgment_2"               # start index 7
+end = 297.0
+choices = ["p4_aj2_order"]
+
+[[mechanic]]
+key = "temporal_interference_prison"
+label = "tea-p4-mech-temporal-interference-prison"   # "Temporal Interference / Prison"
+start = "temporal_interference"             # start index 8
+# end -1.0 in Godot = end of the phase timeline (last entry 352.5 + 0.5, SEQ:292-295)
+choices = []
+
+# --- Timeline (P4:353-494, sorted by time) ---
+
+[[entry]]
+t = 0.05
+call = "phase_start"                    # P4:355
+
+[[entry]]
+t = 10.8
+call = "fw_cast"                        # P4:357
+
+[[entry]]
+t = 15.6
+call = "fw_debuffs"                     # P4:358
+
+[[entry]]
+t = 16.0
+call = "fw_positions"                   # P4:359
+
+[[entry]]
+t = 18.0
+call = "ordained_cast"                  # P4:360
+args = [0]
+
+[[entry]]
+t = 20.0
+call = "ordained_prep"                  # P4:361
+args = [0, 21.4]
+
+[[entry]]
+t = 21.4
+call = "ordained_check"                 # P4:362 FW_SNAP[0]
+args = [0]
+
+[[entry]]
+t = 25.6
+call = "fw_march"                       # P4:363
+
+[[entry]]
+t = 29.1
+call = "ordained_cast"                  # P4:364
+args = [1]
+
+[[entry]]
+t = 31.1
+call = "ordained_prep"                  # P4:365
+args = [1, 32.5]
+
+[[entry]]
+t = 32.5
+call = "ordained_check"                 # P4:366 FW_SNAP[1]
+args = [1]
+
+[[entry]]
+t = 40.3
+call = "optical_cast"                   # P4:368
+args = [0]
+
+[[entry]]
+t = 45.4
+call = "optical_resolve"                # P4:369
+args = [0]
+
+[[entry]]
+t = 46.4
+call = "optical_cast"                   # P4:370
+args = [1]
+
+[[entry]]
+t = 51.5
+call = "optical_resolve"                # P4:371
+args = [1]
+
+[[entry]]
+t = 56.7
+call = "fp_prepare"                     # P4:373
+
+[[entry]]
+t = 59.5
+call = "fp_alpha_cast"                  # P4:374
+
+[[entry]]
+t = 65.6
+call = "alpha_spawn"                    # P4:375
+
+[[entry]]
+t = 67.6
+call = "fc_alpha_cast"                  # P4:378
+
+[[entry]]
+t = 68.62
+call = "alpha_free_move"                # P4:376 ALPHA_FREE_MOVE_AT_S
+
+[[entry]]
+t = 72.7
+call = "alpha_clone_cast"               # P4:379 ALPHA_ORD1_MARCH_AT_S - 0.02
+args = [0]
+
+[[entry]]
+t = 72.72
+call = "alpha_march_octagon"            # P4:380 ALPHA_ORD1_MARCH_AT_S
+
+[[entry]]
+t = 73.76
+call = "alpha_reveal_ord"               # P4:381
+args = [0]
+
+[[entry]]
+t = 77.8
+call = "alpha_converge"                 # P4:377 ALPHA_CONVERGE_AT_S
+
+[[entry]]
+t = 79.71
+call = "alpha_reveal_def"               # P4:382
+
+[[entry]]
+t = 80.25
+call = "alpha_reveal_ss"                # P4:383 ALPHA_SS_AT_S
+
+[[entry]]
+t = 80.78
+call = "alpha_reveal_aa"                # P4:384
+
+[[entry]]
+t = 80.785
+call = "alpha_clone_cast"               # P4:385
+args = [1]
+
+[[entry]]
+t = 80.79
+call = "alpha_march_last"               # P4:386 ALPHA_LAST_MARCH_AT_S
+
+[[entry]]
+t = 82.57
+call = "alpha_reveal_ord"               # P4:388
+args = [1]
+
+[[entry]]
+t = 82.81
+call = "alpha_sacrament_fx"             # P4:390
+args = [0]
+
+[[entry]]
+t = 83.35
+call = "alpha_sacrament_fx"             # P4:391
+args = [1]
+
+[[entry]]
+t = 83.88
+call = "alpha_sacrament_fx"             # P4:392
+args = [2]
+
+[[entry]]
+t = 85.6
+call = "alpha_positions"                # P4:393
+
+[[entry]]
+t = 90.41
+call = "alpha_proj_remove"              # P4:395
+args = ["ss"]
+
+[[entry]]
+t = 90.87
+call = "alpha_proj_remove"              # P4:396
+args = ["aa"]
+
+[[entry]]
+t = 92.56
+call = "fate_cast_end"                  # P4:397
+args = [true]
+
+[[entry]]
+t = 92.67
+call = "boss_visible"                   # P4:398
+args = [false]
+
+[[entry]]
+t = 95.32
+call = "alpha_ord_prep"                 # P4:399
+args = [0, 96.72]
+
+[[entry]]
+t = 96.72
+call = "alpha_ord_check"                # P4:400
+args = [0]
+
+[[entry]]
+t = 99.52
+call = "alpha_ord_prep"                 # P4:401
+args = [1, 100.82]
+
+[[entry]]
+t = 99.75
+call = "alpha_obloquy"                  # P4:402
+
+[[entry]]
+t = 100.29
+call = "alpha_solidarity"               # P4:403
+
+[[entry]]
+t = 100.82
+call = "alpha_severity"                 # P4:404
+
+[[entry]]
+t = 100.825
+call = "alpha_ord_check"                # P4:405
+args = [1]
+
+[[entry]]
+t = 100.83
+call = "alpha_sacrament"                # P4:406
+args = [0]
+
+[[entry]]
+t = 101.36
+call = "alpha_sacrament"                # P4:407
+args = [1]
+
+[[entry]]
+t = 101.9
+call = "alpha_sacrament"                # P4:408
+args = [2]
+
+[[entry]]
+t = 103.0
+call = "post_positions"                 # P4:409
+args = ["t2"]
+
+[[entry]]
+t = 106.3
+call = "remove_clones"                  # P4:410
+
+[[entry]]
+t = 107.0
+call = "boss_visible"                   # P4:411
+args = [true]
+
+[[entry]]
+t = 112.1
+call = "ocp_cast"                       # P4:474 OCP loop c = 112.1
+args = [0]
+
+[[entry]]
+t = 118.19999999999999
+call = "ocp_hit"                        # P4:475 c + 6.1
+args = [0, 0]
+
+[[entry]]
+t = 119.3
+call = "ocp_hit"                        # P4:476 c + 7.2
+args = [0, 1]
+
+[[entry]]
+t = 119.30999999999999
+call = "op_cast"                        # P4:478 c + 7.21
+args = [0]
+
+[[entry]]
+t = 120.39999999999999
+call = "ocp_hit"                        # P4:477 c + 8.3
+args = [0, 2]
+
+[[entry]]
+t = 124.3
+call = "op_hit"                         # P4:479 c + 12.2
+args = [0]
+
+[[entry]]
+t = 128.5
+call = "beta_pre_positions"             # P4:412
+
+[[entry]]
+t = 131.6
+call = "fp_prepare"                     # P4:414
+
+[[entry]]
+t = 134.4
+call = "fp_beta_cast"                   # P4:415
+
+[[entry]]
+t = 140.6
+call = "beta_spawn"                     # P4:416
+
+[[entry]]
+t = 142.6
+call = "fc_beta_cast"                   # P4:419
+
+[[entry]]
+t = 143.759
+call = "beta_free_move"                 # P4:417 BETA_FREE_MOVE_AT_S = 142.6 + 1.159
+
+[[entry]]
+t = 147.6
+call = "beta_free_move2"                # P4:418 BETA_FREE_MOVE2_AT_S = 142.6 + 5.0
+
+[[entry]]
+t = 152.6
+call = "beta_pull_push"                 # P4:420 BETA_PULL_AT_S = 142.6 + 10.0
+
+[[entry]]
+t = 152.605
+call = "beta_film_tethers"              # P4:421 BETA_PULL_AT_S + 0.005
+
+[[entry]]
+t = 154.48
+call = "beta_kill_tethered"             # P4:423 west = false
+args = [6, "a"]
+
+[[entry]]
+t = 154.79
+call = "beta_kill_tethered"             # P4:424 west = true
+args = [6, "b"]
+
+[[entry]]
+t = 155.63
+call = "beta_kill_tethered"             # P4:426 west = true
+args = [4, "b"]
+
+[[entry]]
+t = 155.68
+call = "beta_kill_tethered"             # P4:425 west = false
+args = [4, "a"]
+
+[[entry]]
+t = 155.73
+call = "beta_kill_tethered"             # P4:427 west = null
+args = [5, "both"]
+
+[[entry]]
+t = 155.73499999999999
+call = "beta_kill_tethered"             # P4:428 west = null
+args = [7, "both"]
+
+[[entry]]
+t = 156.8
+call = "beta_film_ss"                   # P4:429
+
+[[entry]]
+t = 157.7
+call = "beta_film_jumps"                # P4:433
+
+[[entry]]
+t = 163.2
+call = "beta_film_optical"              # P4:434
+
+[[entry]]
+t = 164.75
+call = "beta_beacon_run"                # P4:430 BETA_DB_RUN_AT_S = 142.6 + 22.15
+args = [0]
+
+[[entry]]
+t = 164.88
+call = "beta_beacon_run"                # P4:431 BETA_LB_RUN_AT_S = 142.6 + 22.28
+args = [1]
+
+[[entry]]
+t = 165.33
+call = "beta_film_beacons"              # P4:435
+
+[[entry]]
+t = 165.6
+call = "beta_first_spots"               # P4:436
+
+[[entry]]
+t = 168.3
+call = "beta_remove_dark_nothing"       # P4:432
+
+[[entry]]
+t = 168.7
+call = "beta_film_donut"                # P4:437
+
+[[entry]]
+t = 177.6
+call = "fate_cast_end"                  # P4:438 fall = false (default)
+args = [false]
+
+[[entry]]
+t = 180.7
+call = "boss_visible"                   # P4:439
+args = [false]
+
+[[entry]]
+t = 182.7
+call = "beta_march"                     # P4:440
+
+[[entry]]
+t = 187.8
+call = "beta_jjump_preview"             # P4:442
+
+[[entry]]
+t = 189.8
+call = "beta_tethers_resolve"           # P4:441
+
+[[entry]]
+t = 190.8
+call = "beta_jjump"                     # P4:443
+
+[[entry]]
+t = 191.0
+call = "beta_optical_positions"         # P4:444
+
+[[entry]]
+t = 194.8
+call = "beta_optical_fx"                # P4:445
+
+[[entry]]
+t = 196.9
+call = "beta_reprobation"               # P4:446
+
+[[entry]]
+t = 196.95
+call = "beta_donut_positions"           # P4:447
+
+[[entry]]
+t = 201.8
+call = "beta_radiant"                   # P4:448
+
+[[entry]]
+t = 202.4
+call = "remove_clones"                  # P4:449
+
+[[entry]]
+t = 203.0
+call = "post_positions"                 # P4:450
+args = ["t2"]
+
+[[entry]]
+t = 207.0
+call = "boss_visible"                   # P4:451
+args = [true]
+
+[[entry]]
+t = 212.1
+call = "ocp_cast"                       # P4:474 OCP loop c = 212.1
+args = [1]
+
+[[entry]]
+t = 218.2
+call = "ocp_hit"                        # P4:475 c + 6.1
+args = [1, 0]
+
+[[entry]]
+t = 219.29999999999998
+call = "ocp_hit"                        # P4:476 c + 7.2
+args = [1, 1]
+
+[[entry]]
+t = 219.31
+call = "op_cast"                        # P4:478 c + 7.21
+args = [1]
+
+[[entry]]
+t = 220.4
+call = "ocp_hit"                        # P4:477 c + 8.3
+args = [1, 2]
+
+[[entry]]
+t = 224.29999999999998
+call = "op_hit"                         # P4:479 c + 12.2
+args = [1]
+
+[[entry]]
+t = 225.5
+call = "aj_wait"                        # P4:453
+
+[[entry]]
+t = 231.5
+call = "aj_cast"                        # P4:454
+args = [0]
+
+[[entry]]
+t = 237.6
+call = "aj_visual"                      # P4:486 c + 6.1 + 2.0 * 0, c = 231.5
+args = [0, 0]
+
+[[entry]]
+t = 239.6
+call = "aj_visual"                      # P4:486 c + 6.1 + 2.0 * 1, c = 231.5
+args = [0, 1]
+
+[[entry]]
+t = 239.8
+call = "aj_plan"                        # P4:489 c + 8.3
+args = [0]
+
+[[entry]]
+t = 241.6
+call = "aj_visual"                      # P4:486 c + 6.1 + 2.0 * 2, c = 231.5
+args = [0, 2]
+
+[[entry]]
+t = 245.6
+call = "aj_hit"                         # P4:487 c + 14.1 + 2.0 * 0
+args = [0, 0]
+
+[[entry]]
+t = 245.65
+call = "aj_to_b"                        # P4:490 c + 14.15
+args = [0, 0]
+
+[[entry]]
+t = 245.7
+call = "ig_cast"                        # P4:455
+args = [0]
+
+[[entry]]
+t = 247.6
+call = "aj_hit"                         # P4:487 c + 14.1 + 2.0 * 1
+args = [0, 1]
+
+[[entry]]
+t = 247.75
+call = "aj_to_b"                        # P4:491 c + 16.25
+args = [0, 1]
+
+[[entry]]
+t = 249.6
+call = "aj_hit"                         # P4:487 c + 14.1 + 2.0 * 2
+args = [0, 2]
+
+[[entry]]
+t = 250.7
+call = "ig_hit"                         # P4:456
+args = [0]
+
+[[entry]]
+t = 251.0
+call = "post_positions"                 # P4:457
+args = ["t1"]
+
+[[entry]]
+t = 257.8
+call = "ocp_cast"                       # P4:474 OCP loop c = 257.8
+args = [2]
+
+[[entry]]
+t = 263.90000000000003
+call = "ocp_hit"                        # P4:475 c + 6.1
+args = [2, 0]
+
+[[entry]]
+t = 265.0
+call = "ocp_hit"                        # P4:476 c + 7.2
+args = [2, 1]
+
+[[entry]]
+t = 265.01
+call = "op_cast"                        # P4:478 c + 7.21
+args = [2]
+
+[[entry]]
+t = 266.1
+call = "ocp_hit"                        # P4:477 c + 8.3
+args = [2, 2]
+
+[[entry]]
+t = 270.0
+call = "op_hit"                         # P4:479 c + 12.2
+args = [2]
+
+[[entry]]
+t = 270.5
+call = "aj_wait"                        # P4:458
+
+[[entry]]
+t = 273.2
+call = "aj_cast"                        # P4:459
+args = [1]
+
+[[entry]]
+t = 279.3
+call = "aj_visual"                      # P4:486 c + 6.1 + 2.0 * 0, c = 273.2
+args = [1, 0]
+
+[[entry]]
+t = 281.3
+call = "aj_visual"                      # P4:486 c + 6.1 + 2.0 * 1, c = 273.2
+args = [1, 1]
+
+[[entry]]
+t = 281.5
+call = "aj_plan"                        # P4:489 c + 8.3
+args = [1]
+
+[[entry]]
+t = 283.3
+call = "aj_visual"                      # P4:486 c + 6.1 + 2.0 * 2, c = 273.2
+args = [1, 2]
+
+[[entry]]
+t = 287.3
+call = "aj_hit"                         # P4:487 c + 14.1 + 2.0 * 0
+args = [1, 0]
+
+[[entry]]
+t = 287.34999999999997
+call = "aj_to_b"                        # P4:490 c + 14.15
+args = [1, 0]
+
+[[entry]]
+t = 287.4
+call = "ig_cast"                        # P4:460
+args = [1]
+
+[[entry]]
+t = 289.3
+call = "aj_hit"                         # P4:487 c + 14.1 + 2.0 * 1
+args = [1, 1]
+
+[[entry]]
+t = 289.45
+call = "aj_to_b"                        # P4:491 c + 16.25
+args = [1, 1]
+
+[[entry]]
+t = 291.3
+call = "aj_hit"                         # P4:487 c + 14.1 + 2.0 * 2
+args = [1, 2]
+
+[[entry]]
+t = 292.4
+call = "ig_hit"                         # P4:461
+args = [1]
+
+[[entry]]
+t = 299.6
+call = "fp_prepare"                     # P4:463
+
+[[entry]]
+t = 299.7
+call = "prison_positions"               # P4:464
+
+[[entry]]
+t = 302.1
+call = "ti_cast"                        # P4:465
+
+[[entry]]
+t = 310.3
+call = "tp_cast"                        # P4:466
+
+[[entry]]
+# The seven prisons: P4:493 had 320.3 + 5 k. Replay 22.46.25 (docs/tech/p4-enrage-stasis-re.md A.0): statuses 2056 + 2165 at
+# Temporal Prison (310.3) + 9.91, 14.96, 19.92, 24.97, 29.96, 34.97, 39.97.
+t = 320.21
+call = "prison"                         # P4:493 320.3 + 5.0 * 0
+args = [0]
+
+[[entry]]
+t = 325.26
+call = "prison"                         # P4:493 320.3 + 5.0 * 1
+args = [1]
+
+[[entry]]
+t = 330.22
+call = "prison"                         # P4:493 320.3 + 5.0 * 2
+args = [2]
+
+[[entry]]
+t = 335.27
+call = "prison"                         # P4:493 320.3 + 5.0 * 3
+args = [3]
+
+[[entry]]
+t = 340.26
+call = "prison"                         # P4:493 320.3 + 5.0 * 4
+args = [4]
+
+[[entry]]
+t = 345.27
+call = "prison"                         # P4:493 320.3 + 5.0 * 5
+args = [5]
+
+[[entry]]
+t = 350.27
+call = "prison"                         # P4:493 320.3 + 5.0 * 6
+args = [6]
+
+[[entry]]
+t = 352.3
+call = "tp_enrage"                      # P4:467 (= cast 310.3 + 42.0). R23 checked: replay 22.46.25 cast 41.7 s (packet field) + 0.3 s = 42.0, cactbot enrage 1247.6
+
+[[entry]]
+t = 353.6
+call = "prison_final"                   # replay 22.46.25: 2056 param 149 on the seats alive at Temporal Prison + 43.23 .. 43.47 (310.3 + 43.3)
+
+[[entry]]
+t = 365.37
+# P4:468 had 352.5. R23: replay 22.46.25 (the enrage run): cast start 2440.45, enrage cast ends +41.7, decor orders of the enrage +43.10,
+# statuses of Temporal Prison removed from the eight seats +55.07 (= 310.3 + 55.07 = 365.37), instance reset (decor zeroed) +55.34.
+# The cactbot timeline ends at the enrage (1247.6); nothing after it. R17: P4 goes to the enrage and plays it out, no death of the boss.
+call = "phase_end"

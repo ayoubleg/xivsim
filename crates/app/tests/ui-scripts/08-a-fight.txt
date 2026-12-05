@@ -1,0 +1,8 @@
+# Parcours 8, window A (host), fight 1280x720, times from this window's start. B's own clock is about 7 s behind A's:
+# B sits at about A 14 s, runs north (W) from A 23 to A 25, tries P at A 28 (nothing), A pauses at A 34, B tries P
+# again at A 38 (stays paused), A quits at A 43.
+16 key PageDown
+22 shot captures/multi/r2-a-before.png
+28 shot captures/multi/r2-a-after.png
+34 key P
+43 quit

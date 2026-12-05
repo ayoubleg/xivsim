@@ -1,0 +1,150 @@
+# Constants of the P4 scripts, exposed as p::NAME (03-pack-format.md §3.6). Sizes in yalms, times in seconds,
+# positions in XIV coordinates. P4 = scenes/tea/p4/tea_p4_seq.gd, SEQ = scenes/tea/tea_seq.gd (Waju-Sims). Source tags
+# kept as in the GDScript ([BM] BossMod, [Log] fflogs, ACT log alpha.md / beta.md, [Tb] toolbox, [Script], [user],
+# [tester], [Déduit]). Projection-index tables (P4 dictionaries idx -> spot) are written as arrays indexed by the
+# projection index 0..7.
+
+# --- Sizes (P4:101-128) ---
+MARCH_Y = 20.0                  # P4:102 forced march distance [BM; fflogs 7 kills: 17-21 y, mostly 19.5]
+MIN_LIGHT_Y = 18.0              # P4:103 light follower must start this far from the light beacon [fflogs]
+MAX_DARK_Y = 5.0                # P4:105 dark follower must start this close to the dark beacon [BM; fflogs max 4.3]
+MARCH_SPEED_Y = 4.0             # P4:106 forced march speed [fflogs: ~19.5 y over the 5 s Ordained status]
+MARCH_MIN_S = 0.05              # P4:782 maxf(dist / MARCH_SPEED_Y, 0.05)
+MARCH_OUT_Y = 20.0              # P4:792 dest.length() > yl(20.0): marched out of the arena
+ORD_STATUS_S = 5.0              # P4:107 Ordained statuses 25.6 -> 30.5 [Log]
+FW_STATUS_S = 10.0              # P4:108 Final Word statuses 15.6 -> 25.6 [Log]
+MOVING_Y_S = 1.0                # P4:109 "moving" threshold for Ordained Motion/Stillness [Déduit]
+SPEED_SMOOTH = 8.0              # P4:707 lerpf(speed, inst, minf(1.0, delta * 8.0))
+OPT_R = 6.0                     # P4:114 Individual / Collective Reprobation [BM]
+OPT_STACK_MIN = 4               # P4:115 [BM UniformStackSpread(6, 6, 4)]
+OPT_PREVIEW_S = 5.1             # P4:885 bait preview life
+OBLOQUY_R = 30.0                # P4:116 defamation [BM]
+SOLIDARITY_R = 4.0              # P4:117 shared sentence [BM]
+SOLIDARITY_MIN = 3              # P4:118 [BM UniformStackSpread(4, 30, 3)]
+CROSS_HALF_W = 8.0              # P4:119 Sacrament cross 100 x half-width 8 [BM]
+CROSS_ARM_DRAW = 45.0           # P4:663 show_cross: 4 rects of 45 y
+OCP_R = 4.0                     # P4:120 [BM GenericSharedTankbuster(4)]
+OP_R = 5.0                      # P4:121 [BM SpreadFromCastTargets(5)]
+HOUSE_ARREST_Y = 5.0            # P4:122 tether 28 must stay <= 5 y [BM]
+RESTRAINING_Y = 30.0            # P4:123 tether 29 must reach ~30 y [BM]
+JJUMP_R = 10.0                  # P4:124 [BM]
+DONUT_IN = 8.0                  # P4:125 Radiant Sacrament donut 8-60 [BM]
+AJ_R = 6.0                      # P4:126 [BM]
+IG_R = 6.0                      # P4:127 Irresistible Grace stack [BM]
+PRISON_R = 1.5                  # P4:128 drawn prison size [Déduit, no source]. Replay 22.46.25: the seven caged players stood 0.41 to 1.90 y from their point, so the real radius is >= 1.90 (not read; the ring of `b1723had02_u` is 4.11) [open]
+# The seven prison circles, in order: the ground point of clocks 8150078..8150084 = centre + 12 y along the clock's yaw in bg.lgb
+# (docs/tech/p4-enrage-stasis-re.md A.0, R25 "l'anneau tombe pile sur le cercle au sol"): NE, E, SE, S, SW, W, NW (12 / sqrt 2 = 8.49).
+# Godot had LPDU's spots at 10 y (P4:251-252).
+PRISON_POINTS = [[108.49, 91.51], [112.0, 100.0], [108.49, 108.49], [100.0, 112.0], [91.51, 108.49], [88.0, 100.0], [91.51, 91.51]]
+# Weather of the territory = entry of its environment file (genv_d2az.envb). Clear 2026.12.02 23.12.50, op 313
+# (docs/tech/p4-enrage-stasis-re.md B and its work list 7): 108 in P4; 132 during the two Fate Calibration episodes: from the
+# Fate Projection alpha cast + 6.13 s to the Fate Calibration alpha cast + 23.11 s, and from the Fate Projection beta cast
+# + 6.11 s to the Fate Calibration beta cast + 36.05 s; transitions of 1.0 s. No change at the enrage.
+WEATHER = 108
+WEATHER_FATE = 132
+WEATHER_ALPHA_ON_S = 6.13
+WEATHER_ALPHA_OFF_S = 23.11
+WEATHER_BETA_ON_S = 6.11
+WEATHER_BETA_OFF_S = 36.05
+WEATHER_TRANSITION_S = 1.0
+CAGE_PARAM = 134               # status 2056 param = StatusLoopVFX row 134 (m0598_stlp3c0c), with 2165 (replay op 157)
+CAGE_FINAL_PARAM = 149          # StatusLoopVFX row 149 (m0598_stlp5c0c), Temporal Prison + 43.23 .. 43.47 on every seat alive
+PLAYER_HITBOX_Y = 0.5           # SEQ:686 (P4:658 in_cross half-width + hitbox, P4:2148 donut inner radius - hitbox)
+# P4:2302 had the statuses last until 352.3 (tp_enrage) and the phase end at 352.5. Replay `2026.12.02 22.46.25` (the enrage run, user ruling R17): Temporal Prison starts at 2440.45 (= 310.3 here), the seven statuses (sid 2165, op 373 category 0x14) arrive at +9.91, +14.96, +19.91, +24.96, +29.96, +34.97, +39.97, the enrage cast lasts 41.7 s and the decor orders come at +43.10, and the statuses are removed from all eight seats at +55.07 (= 365.37), 0.67 s before the instance resets.
+PRISON_END_S = 365.37
+HOUSE_ARREST_S = 7.0            # P4:2028 House Arrest / Restraining Order statuses of Fate beta
+FCB_STATUS_S = 30.0             # P4:1745 status 2195 on the projections
+FCB_PARAM_LIGHT = 0x84          # P4:1744 [BM] light
+FCB_PARAM_DARK = 0x85           # P4:1744 [BM] dark
+
+# --- Boss and clones (P4:131-133) ---
+BOSS_POS = [100.4, 97.7]        # P4:131 [Tb]
+BOSS_HITBOX = 10.8              # P4:502 (spawn radius; [npc.pa] hitbox)
+# Clones (cactbot), index 0 WNW, 1 NNW, 2 NNE, 3 ENE; the alpha safe clone is 1 or 2 [spec] (P4:132-133).
+CLONES = [[78.29, 91.01], [91.01, 78.29], [108.99, 78.29], [121.71, 91.01]]
+
+# --- Projections (P4:1025, P4:1215-1217) ---
+PROJ_SPEED_Y = 6.0              # P4:1025 ACT log alpha.md section 3.2 + 7, beta.md section 2: 6.0 y/s
+PROJ_ARRIVED_Y = 0.1            # P4:1206 here.distance_to(dest) < yl(0.1): arrived, no continuous roaming
+PROJ_DEAD_CLIP_S = 3.1          # P4:1215 time lying on the ground (display: remove_npc linger)
+PROJ_DEAD_HOLD_S = 1.0          # P4:1216 [ASSUMPTION, no game value] (display)
+PROJ_JOIN_SPEED_Y = 6.0         # P4:1454
+PROJ_DODGE_Y = 7.0              # P4:1455 >= Shared radius 4 + margin [Déduit]
+PROJ_STACK_RING_Y = 1.0         # P4:1467
+PROJ_GO_MIN_LEFT_S = 0.1        # P4:1482 maxf(ALPHA_SS_AT_S - phase_time, 0.1)
+PROJ_DODGE_AXIS_MIN_Y = 0.1     # P4:1513 away.length() > yl(0.1)
+
+# --- Fate alpha film (P4:1112-1168, P4:1463-1466) ---
+ALPHA_STAGE_SS = [108.4, 100.4]     # P4:1113 [ACT log alpha.md section 3.3 + 7]
+ALPHA_STAGE_DEF = [92.5, 100.4]     # P4:1114
+ALPHA_STAGE_OTHERS = [[106.9, 96.9], [90.8, 96.9], [107.3, 99.8], [91.3, 99.8], [107.3, 103.0], [91.3, 103.0]]   # P4:1115
+ALPHA_STILL_PAUSE_S = 1.72      # P4:1137
+ALPHA_CENTER = [99.99, 99.99]   # P4:1138
+ALPHA_OCT_R_Y = 10.0            # P4:1139
+ALPHA_OCT_FIRST_DEG = 22.5      # P4:1144 bearings 22.5 + 45 k
+ALPHA_LAST_WALK_MAX_S = 2.4     # P4:1166
+ALPHA_SS_AT_S = 80.25           # P4:1463 (48A6, also the alpha_reveal_ss entry)
+ALPHA_SS_DEATH_DELAY_S = 0.7000000000000028    # P4:1465 ALPHA_SS_FREEZE_AT_S - ALPHA_SS_AT_S = 80.95 - 80.25 (double)
+ALPHA_AA_DEATH_DELAY_S = 0.6200000000000045    # P4:1466 ALPHA_AA_FREEZE_AT_S - 80.78 = 81.4 - 80.78 (double)
+ALPHA_STACK_MIN = 3             # P4:1410 = SOLIDARITY_MIN
+PROJ_DEATH_DELAY_S = 0.8        # P4:1398 default delay of _proj_die_later [Déduit]
+
+# --- Fate beta film (P4:165-231) ---
+BETA_E_WALL = [117.5402, 107.2556]  # P4:168 arrow 2 (east wall) [ACT log beta.md sections 3 + 10]
+BETA_W_WALL = [82.4444, 107.2556]   # P4:169 arrow 1 (west wall)
+BETA_CENTER = [99.992, 99.992]      # P4:179 [ACT log beta.md section 3]
+BETA_DF1_B_DIR = [-0.240, -0.971]   # P4:198 scripted heading of the first dark follower in variant B
+BETA_PROJ_MARCH_SPEED_Y = 6.0       # P4:194
+BETA_PROJ_MARCH_Y = 24.0            # P4:195 BETA_PROJ_MARCH_S 4.0 * 6.0
+BETA_ARENA_R_Y = 18.99              # P4:231 rim radius; a march end beyond it is cut short on the circle
+BETA_MARCH_AWAY_MIN_Y = 0.01        # P4:1095 away.length() > yl(0.01)
+BETA_BEACON_RUN_S = 0.94            # P4:222
+BETA_HP0_DELAY_S = 0.6              # P4:219
+BETA_HP0_BEACON_DELAY_S = 0.36      # P4:220
+# W1 (P4:203, same in both variants) and W2 (P4:205-208, variant A light beacon east / B west), index = projection idx.
+BETA_W1 = [[93.4615, 107.4998], [107.5913, 107.4998], [89.6467, 107.3167], [103.7766, 107.3472],
+           [92.7290, 107.9270], [106.8589, 107.9270], [94.6517, 105.7297], [108.8120, 105.7297]]
+BETA_W2_A = [[107.2556, 117.5402], [117.5402, 107.2556], [104.6005, 116.4110], [90.7454, 96.1471],
+             [107.0420, 107.0420], [107.0420, 92.9121], [92.9121, 107.0420], [99.9923, 109.9717]]
+BETA_W2_B = [[92.7290, 117.5402], [82.4444, 107.2556], [95.3536, 116.4415], [109.2088, 96.1471],
+             [92.9121, 107.0420], [92.9121, 92.9121], [107.0420, 107.0420], [99.9923, 109.9717]]
+
+# --- Ordained (Capital) Punishment (P4:470-479) ---
+OCP_CAST_S = 3.0                # P4:1678
+OP_CAST_S = 5.0                 # P4:1700
+
+# --- Almighty Judgment (P4:246-247, P4:2154-2155) ---
+# 5x5 grid, rows north -> south, columns west -> east, centres every 8 y [spec, cactbot]; groups "1", "4", "S".
+AJ_GRID = ["14S41", "SS414", "4111S", "S1S44", "1S4S1"]
+AJ_ORDERS = [["1", "4", "S"], ["1", "S", "4"], ["4", "1", "S"], ["4", "S", "1"], ["S", "1", "4"], ["S", "4", "1"]]
+AJ_CELL0 = 84.0                 # P4:2155 xv(84.0 + 8.0 * col, 84.0 + 8.0 * row)
+AJ_CELL_STEP = 8.0              # P4:2155
+AJ_VISUAL_S = 1.5               # P4:2179 helper cast of the visual
+
+# --- Casts (seconds) ---
+FW_CAST_S = 4.0                 # P4:827
+ORD_CAST_S = 4.0                # P4:850
+OPT_CAST_S = 3.0                # P4:882
+FP_ALPHA_CAST_S = 4.7           # P4:992 ACT log alpha.md section 2 + 7
+FC_ALPHA_CAST_S = 21.7          # P4:996
+CLONE_CAST_S = 0.7              # P4:1358
+FP_BETA_CAST_S = 5.0            # P4:1720
+FC_BETA_CAST_S = 35.0           # P4:1724
+RADIANT_CAST_S = 4.85           # P4:2137 [Déduit]
+AJ_CAST_S = 3.0                 # P4:2167
+IG_CAST_S = 5.0                 # P4:2264
+TI_CAST_S = 5.0                 # P4:2287
+# P4:2291 and BossMod say 42.0. Replay `2026.12.02 22.46.25`: op 804 gives 41.7 for Temporal Prison (action 18583, start 2440.45), and the
+# same field gives 3.7 for Cascade whose effect lands 3.96 s after its start (ref/tea_spec_p1_p2.md line 15: the packet field is the
+# cast bar, the effect comes ~0.3 s later): 41.7 + 0.3 = 42.0, so the 42.0 stays (R23 checked, nothing to change).
+TP_CAST_S = 42.0
+
+# --- Drawing (display only) ---
+OPT_SHOW_S = 0.5                # P4:963, P4:975
+CROSS_FX_S = 1.2                # P4:1536
+CROSS_SHOW_S = 0.5              # P4:1646
+AOE_SHOW_S = 0.5                # P4:1614, P4:1628, P4:2076, P4:2144, P4:2270
+PUNISH_SHOW_S = 0.4             # P4:1687, P4:1706, P4:2257
+TRINE_SHOW_S = 2.0              # P4:2177
+PRISON_SHOW_S = 3.0             # P4:2299
+JJUMP_PREVIEW_S = 3.0           # P4:2066 BAIT_PREVIEW_S (SEQ)

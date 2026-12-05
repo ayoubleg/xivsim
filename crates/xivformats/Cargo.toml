@@ -1,0 +1,18 @@
+[package]
+name = "xivsim-xivformats"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Readers for the game's native file formats (AVFX, TEX/ATEX, MDL, MTRL, EID, IMC) and Meddle player exports, read from a pack directory."
+
+# No Bevy, no wgpu, no std::fs in the parsing code: the crate builds for wasm32-unknown-unknown.
+# Only `source::DirSource` and `meddle::load_dir` touch the file system, and they are compiled out on wasm32.
+# serde_json (MIT OR Apache-2.0) reads the Meddle blob and glTF JSON; it was already a dev-dependency, so Cargo.lock
+# does not change.
+[dependencies]
+thiserror = { workspace = true }
+serde_json = { workspace = true }
+
+[dev-dependencies]
+png = "0.18"

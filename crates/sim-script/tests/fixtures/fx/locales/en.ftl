@@ -1,0 +1,15 @@
+fx-pack-name = Fixture
+fx-p1-name = Fixture phase
+fx-p1-start-pull = Pull
+fx-p1-start-mid = Middle
+fx-p1-mech-opening = Opening
+fx-p1-mech-late = Late
+fx-choice-side = Side
+fx-choice-pair = Pair
+fx-npc-boss = Boss
+fx-npc-add = Add
+fx-strat-s1 = Strat one
+fx-yell-open = Here I come!
+fx-wave = Wave
+fx-wave-cones = Wave cones
+fx-fail-lightning = { $who } took the lightning { $n } times ({ $d })

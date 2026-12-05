@@ -1,0 +1,3 @@
+# Parcours 7 (home board again): the "server unreachable" line is readable.
+4 shot target-ui/s07-unreachable.png
+5 quit

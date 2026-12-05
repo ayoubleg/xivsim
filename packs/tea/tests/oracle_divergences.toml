@@ -1,0 +1,1031 @@
+# Declared differences between xivsim journals and the Godot oracle (05-cli.md §4.4).
+# An empty approved_by means the user has not validated the exception yet (reported as "unapproved divergence").
+
+[[ignore]]
+event = "tether_removed"
+game_phase = 1
+reason = "P1 removes its tethers without emitting tether_removed (tether_controller.gd:51-59 emits nothing; P1:650 drainage, P1:762 doll fed); xivsim always emits it (01-sim-core.md §20, 02 §5.5)."
+approved_by = ""
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Divergence CANDIDATES (parity batch of 02/12, oracle/parity/ALL.md, docs/night/parity.md): the measured cause of each
+# DIFF. The user accepted A, B, C, E and D (with a rule change) on 2026-12-02 (docs/night/user-rulings.md). A candidate
+# is documentation; what the comparator applies is the [[exception]] list further down.
+# ---------------------------------------------------------------------------------------------------------------------
+
+[[candidate]]
+id = "A-half-turn-cardinal-residue"
+category = "facing"
+oracle_dir = "oracle/p4 (also oracle/human/p4_m2_optical_sight__still)"
+journals = ["m2_optical_sight__default", "m2_optical_sight__p4_opt_order-1+p4_opt_t1-0+p4_opt_t2-1", "m2_optical_sight__p4_opt_order-1+p4_opt_t1-2+p4_opt_t2-3", "m2_optical_sight__p4_opt_order-1+p4_opt_t1-4+p4_opt_t2-5", "m2_optical_sight__p4_opt_order-1+p4_opt_t1-6+p4_opt_t2-7"]
+entity = "t2"
+magnitude = "face only: Godot 9.0003 deg / xivsim 351.0 deg at f = 258, gap shrinking to < 0.5 deg after ~2 s (128 samples); positions <= 1e-4 y, events, fails and draws identical"
+cause = "t2 (spawn face 0, exact) walks to its spread spot due south of the centre: Godot computes it as xv(100, 100) + bearing_dir(180) * yl(10) (P4:905) in sim units around 0, so the spot keeps x = 23 * sin(PI as f64) = +2.8e-15 sim; the walk goal is then 180 - eps deg and Basis.slerp (PCH:194) turns clockwise. xivsim adds the same offset to the game centre 100.0 (f64 ulp 1.4e-14): the residue is absorbed, the turn is an exact half turn. Verified by a float32 replay of Godot 4.7 Basis / Quaternion / Node3D code (orthonormalized, looking_at, get_quaternion, Quaternion.slerp, set_scale euler round trip): residue +2.8e-15 -> 9.0003 deg (the oracle value to 4 decimals), residue 0 -> 350.9997 deg. Fixing it needs positions computed around the arena centre, not a physics change."
+approved_by = "user 2026-12-02"
+
+[[candidate]]
+id = "B-half-turn-alpha-axis"
+category = "facing"
+oracle_dir = "oracle/p4 (also oracle/seat_t1/p4/m3_fate_calibration__default)"
+journals = ["m3_fate_calibration__default", "m3_fate_calibration__p4_alpha_ss-2+p4_alpha_def-7+p4_alpha_player-0+p4_alpha_soak-1+p4_alpha_safe-0+p4_alpha_ord1-1+p4_alpha_ord2-0", "m3_fate_calibration__p4_alpha_ss-3+p4_alpha_def-2+p4_alpha_player-1+p4_alpha_soak-2+p4_alpha_safe-1+p4_alpha_ord1-0+p4_alpha_ord2-1", "m3_fate_calibration__p4_alpha_ss-4+p4_alpha_def-5+p4_alpha_player-0+p4_alpha_soak-3+p4_alpha_safe-0+p4_alpha_ord1-1+p4_alpha_ord2-0", "m3_fate_calibration__p4_alpha_ss-5+p4_alpha_def-0+p4_alpha_player-1+p4_alpha_soak-0+p4_alpha_safe-1+p4_alpha_ord1-0+p4_alpha_ord2-1", "m3_fate_calibration__p4_alpha_ss-6+p4_alpha_def-3+p4_alpha_player-0+p4_alpha_soak-1+p4_alpha_safe-0+p4_alpha_ord1-1+p4_alpha_ord2-0", "m3_fate_calibration__p4_alpha_ss-7+p4_alpha_def-6+p4_alpha_player-1+p4_alpha_soak-2+p4_alpha_safe-1+p4_alpha_ord1-0+p4_alpha_ord2-1", "phase__combo_0_1_0_1_0_5_6_7_2_1_2_1_0_1_3_4_4_1_0_1_0_1_0_1_0_1", "phase__combo_1_4_1_0_1_5_6_0_2_0_1_0_1_0_7_3_3_0_1_0_1_0_1_0_1_0", "phase__default"]
+entity = "one bot per journal (h1, h2, m2, r1, r2 or t1)"
+magnitude = "face only: 9 deg the other way for 3 to 25 samples (e.g. r2 193.49 / 211.49 deg at f = 2470), positions <= 2.3e-4 y, events identical"
+cause = "Ordained Motion jiggle of Fate alpha (P4:1589-1596, P4:731-740): a bot that arrived on the centre / safe-clone axis looks at the centre (look_at_direction, PCH:179) then steps outward along the same axis: the turn is a half turn up to float32 noise, and its way is decided by the last bits of the bot's float32 position after its walk (move_and_slide of the physics server, resting height y included). xivsim's walk matches Godot to ~1e-5 y, not to the bit; reproducing it needs a bit-exact replay of CharacterBody3D.move_and_slide and of the floor contact height, which is not bounded (09 'parity' n° 3)."
+approved_by = "user 2026-12-02"
+
+[[candidate]]
+id = "C-separation-contact-float32"
+category = "position"
+oracle_dir = "oracle/p2"
+journals = ["m5_3rd_pass_water_lightning_3_gavel__p2_water3-2+p2_water4-5+p2_nisi_initial-0", "phase__combo_1_0_1_0_1_0_5_0_1_1_1_0_1_0_1"]
+entity = "h2 (m5), m2 (phase combo 1)"
+magnitude = "m5: 0.119 y max, one Nisi pass shifted by one frame (status_added f = 1729 xivsim / 1728 Godot); phase combo 1: 0.003 y, no event"
+cause = "BPOG line: bots that brush each other are pushed apart every frame; the float32 / float64 difference of the walk (move_and_slide) and of the pushes grows from 1e-4 y at 150.4 s (09 'tea-p2' n° 14). Same bit-exactness limit as B."
+approved_by = "user 2026-12-02"
+
+[[candidate]]
+id = "E-arrival-threshold"
+category = "facing+position"
+oracle_dir = "oracle/p3"
+journals = ["m3_inception__p3_inc_alex-1+p3_inc_bj-0+p3_inc_tethers-23+p3_inc_spheres-14+p3_inc_descend-1+p3_heart_dir-6+p3_inc_tank-1+p3_inc_dps-0"]
+entity = "r1"
+magnitude = "r1 0.08 y from the Godot place after f = 2164 (positions and faces), no event or fail different"
+cause = "PCH:178 arrival test distance_squared_to(target) < 0.1 decided by 1.1e-5 sim^2 (~8e-6 y of position, below the journal precision); same bit-exactness limit as B (09 'tea-p3' n° 9)."
+approved_by = "user 2026-12-02"
+
+[[candidate]]
+id = "D-floor-edge"
+category = "height+position+events"
+oracle_dir = "oracle/human"
+journals = ["p2_m3_missiles_enumeration__exit_s"]
+entity = "r1 (human seat)"
+magnitude = "the seat walks out of the 20 y arena and reaches 35 y from the centre: Godot drops it off the floor from f = 292 (y -0.02 -> -36 y), xivsim keeps it on an endless floor; later AoE placements on the seat differ (13 events)"
+cause = "tea_arena.gd:115-123: the floor collider is a cylinder of radius r + SAFETY_MARGIN_Y = 35 y (tea_arena.gd:15); xivsim has no floor edge (01 §14 flat floor). Only a human (or a knockback) can get there."
+approved_by = "user 2026-12-02"
+note = "Ruling: no falling floor; the fail is flagged as soon as the seat crosses the arena limit. pack.toml deathwall = \"kill\" (the seat dies on the crossing tick and stays there); the journals that change are declared under 'R5-deathwall' below."
+
+# ---------------------------------------------------------------------------------------------------------------------
+# APPROVED EXCEPTIONS (applied by `journal oracle`, `parity` and the pack tests, diff.rs `Exception`): a DIFF of one of
+# these journals becomes "approved_divergence" only if EVERY divergence is inside the scope (categories, entities,
+# events, fields, frames, delta bounds); one divergence outside it and the journal stays DIFF. Scopes are the measured
+# divergences of 02/12 (entity, first..last diverging frame, largest gap) with a small margin on the gap only.
+# ---------------------------------------------------------------------------------------------------------------------
+
+# --- A (5 journals P4 + 1 human): t2 faces only, f 258..385, gap <= 175.6 deg
+
+[[exception]]
+id = "A-half-turn-cardinal-residue"
+journals = ["oracle/p4/m2_optical_sight__default", "oracle/p4/m2_optical_sight__p4_opt_order-1+p4_opt_t1-0+p4_opt_t2-1", "oracle/p4/m2_optical_sight__p4_opt_order-1+p4_opt_t1-2+p4_opt_t2-3", "oracle/p4/m2_optical_sight__p4_opt_order-1+p4_opt_t1-4+p4_opt_t2-5", "oracle/p4/m2_optical_sight__p4_opt_order-1+p4_opt_t1-6+p4_opt_t2-7", "oracle/human/p4_m2_optical_sight__still"]
+categories = ["facing"]
+entities = ["t2"]
+events = ["tick"]
+fields = ["face"]
+frames = [258, 385]
+max_delta = 180.0
+reason = "candidate A (Godot float residue, half turn of t2 the other way)"
+approved_by = "user 2026-12-02"
+
+# --- B (10 journals P4 + 1 seat t1): one bot's face per journal, its own frames
+
+[[exception]]
+id = "B-half-turn-alpha-axis"
+journals = ["oracle/p4/m3_fate_calibration__default"]
+categories = ["facing"]
+entities = ["r2"]
+events = ["tick"]
+fields = ["face"]
+frames = [2470, 2522]
+max_delta = 180.0
+reason = "candidate B (Fate alpha jiggle half turn)"
+approved_by = "user 2026-12-02"
+
+[[exception]]
+id = "B-half-turn-alpha-axis"
+journals = ["oracle/p4/m3_fate_calibration__p4_alpha_ss-2+p4_alpha_def-7+p4_alpha_player-0+p4_alpha_soak-1+p4_alpha_safe-0+p4_alpha_ord1-1+p4_alpha_ord2-0"]
+categories = ["facing"]
+entities = ["r2"]
+events = ["tick"]
+fields = ["face"]
+frames = [2746, 2754]
+max_delta = 180.0
+reason = "candidate B"
+approved_by = "user 2026-12-02"
+
+[[exception]]
+id = "B-half-turn-alpha-axis"
+journals = ["oracle/p4/m3_fate_calibration__p4_alpha_ss-3+p4_alpha_def-2+p4_alpha_player-1+p4_alpha_soak-2+p4_alpha_safe-1+p4_alpha_ord1-0+p4_alpha_ord2-1"]
+categories = ["facing"]
+entities = ["h1"]
+events = ["tick"]
+fields = ["face"]
+frames = [2494, 2502]
+max_delta = 180.0
+reason = "candidate B"
+approved_by = "user 2026-12-02"
+
+[[exception]]
+id = "B-half-turn-alpha-axis"
+journals = ["oracle/p4/m3_fate_calibration__p4_alpha_ss-4+p4_alpha_def-5+p4_alpha_player-0+p4_alpha_soak-3+p4_alpha_safe-0+p4_alpha_ord1-1+p4_alpha_ord2-0"]
+categories = ["facing"]
+entities = ["m2"]
+events = ["tick"]
+fields = ["face"]
+frames = [2726, 2754]
+max_delta = 180.0
+reason = "candidate B"
+approved_by = "user 2026-12-02"
+
+[[exception]]
+id = "B-half-turn-alpha-axis"
+journals = ["oracle/p4/m3_fate_calibration__p4_alpha_ss-5+p4_alpha_def-0+p4_alpha_player-1+p4_alpha_soak-0+p4_alpha_safe-1+p4_alpha_ord1-0+p4_alpha_ord2-1"]
+categories = ["facing"]
+entities = ["t1"]
+events = ["tick"]
+fields = ["face"]
+frames = [2474, 2522]
+max_delta = 180.0
+reason = "candidate B"
+approved_by = "user 2026-12-02"
+
+[[exception]]
+id = "B-half-turn-alpha-axis"
+journals = ["oracle/p4/m3_fate_calibration__p4_alpha_ss-6+p4_alpha_def-3+p4_alpha_player-0+p4_alpha_soak-1+p4_alpha_safe-0+p4_alpha_ord1-1+p4_alpha_ord2-0"]
+categories = ["facing"]
+entities = ["h2"]
+events = ["tick"]
+fields = ["face"]
+frames = [2766, 2768]
+max_delta = 180.0
+reason = "candidate B"
+approved_by = "user 2026-12-02"
+
+[[exception]]
+id = "B-half-turn-alpha-axis"
+journals = ["oracle/p4/m3_fate_calibration__p4_alpha_ss-7+p4_alpha_def-6+p4_alpha_player-1+p4_alpha_soak-2+p4_alpha_safe-1+p4_alpha_ord1-0+p4_alpha_ord2-1"]
+categories = ["facing"]
+entities = ["r1"]
+events = ["tick"]
+fields = ["face"]
+frames = [2473, 2501]
+max_delta = 180.0
+reason = "candidate B"
+approved_by = "user 2026-12-02"
+
+[[exception]]
+id = "B-half-turn-alpha-axis"
+journals = ["oracle/p4/phase__combo_0_1_0_1_0_5_6_7_2_1_2_1_0_1_3_4_4_1_0_1_0_1_0_1_0_1"]
+categories = ["facing"]
+entities = ["h1"]
+events = ["tick"]
+fields = ["face"]
+frames = [5775, 5803]
+max_delta = 180.0
+reason = "candidate B"
+approved_by = "user 2026-12-02"
+
+[[exception]]
+id = "B-half-turn-alpha-axis"
+journals = ["oracle/p4/phase__combo_1_4_1_0_1_5_6_0_2_0_1_0_1_0_7_3_3_0_1_0_1_0_1_0_1_0"]
+categories = ["facing"]
+entities = ["h1"]
+events = ["tick"]
+fields = ["face"]
+frames = [6026, 6034]
+max_delta = 180.0
+reason = "candidate B"
+approved_by = "user 2026-12-02"
+
+[[exception]]
+id = "B-half-turn-alpha-axis"
+journals = ["oracle/p4/phase__default"]
+categories = ["facing"]
+entities = ["r2"]
+events = ["tick"]
+fields = ["face"]
+frames = [5754, 5802]
+max_delta = 180.0
+reason = "candidate B"
+approved_by = "user 2026-12-02"
+
+[[exception]]
+id = "B-half-turn-alpha-axis"
+journals = ["oracle/seat_t1/p4/m3_fate_calibration__default"]
+categories = ["facing"]
+entities = ["h1"]
+events = ["tick"]
+fields = ["face"]
+frames = [2746, 2754]
+max_delta = 180.0
+reason = "candidate B"
+approved_by = "user 2026-12-02"
+
+# --- C (2 journals P2): separation contacts in the BPOG line
+
+[[exception]]
+id = "C-separation-contact-float32"
+journals = ["oracle/p2/m5_3rd_pass_water_lightning_3_gavel__p2_water3-2+p2_water4-5+p2_nisi_initial-0"]
+categories = ["position"]
+entities = ["h2", "m2"]
+events = ["tick"]
+fields = ["x", "z"]
+frames = [1632, 2369]
+max_delta = 0.13                   # measured 0.119 (h2), 0.096 (m2)
+reason = "candidate C (positions)"
+approved_by = "user 2026-12-02"
+
+[[exception]]
+id = "C-separation-contact-float32"
+journals = ["oracle/p2/m5_3rd_pass_water_lightning_3_gavel__p2_water3-2+p2_water4-5+p2_nisi_initial-0"]
+categories = ["facing"]
+entities = ["h2", "m2"]
+events = ["tick"]
+fields = ["face"]
+frames = [1632, 2369]
+max_delta = 180.0
+reason = "candidate C (faces of the same two bots)"
+approved_by = "user 2026-12-02"
+
+[[exception]]
+id = "C-separation-contact-float32"
+journals = ["oracle/p2/m5_3rd_pass_water_lightning_3_gavel__p2_water3-2+p2_water4-5+p2_nisi_initial-0"]
+categories = ["status", "timing"]
+entities = ["m2"]
+events = ["tick", "status_added"]
+fields = ["st"]
+frames = [1632, 2369]
+max_delta = 1.0
+reason = "candidate C (the Nisi pass of m2 one frame earlier: status_added f 1729 / 1728 and its countdown)"
+approved_by = "user 2026-12-02"
+
+[[exception]]
+id = "C-separation-contact-float32"
+journals = ["oracle/p2/phase__combo_1_0_1_0_1_0_5_0_1_1_1_0_1_0_1"]
+categories = ["position"]
+entities = ["h1", "m2"]
+events = ["tick"]
+fields = ["x", "z"]
+frames = [8763, 8944]
+max_delta = 0.0035                 # measured 0.0030
+reason = "candidate C"
+approved_by = "user 2026-12-02"
+
+# --- E (1 journal P3): r1 one step further in Godot
+
+[[exception]]
+id = "E-arrival-threshold"
+journals = ["oracle/p3/m3_inception__p3_inc_alex-1+p3_inc_bj-0+p3_inc_tethers-23+p3_inc_spheres-14+p3_inc_descend-1+p3_heart_dir-6+p3_inc_tank-1+p3_inc_dps-0"]
+categories = ["position"]
+entities = ["r1"]
+events = ["tick"]
+fields = ["x", "z"]
+frames = [2164, 4187]
+max_delta = 0.09                   # measured 0.082
+reason = "candidate E (positions)"
+approved_by = "user 2026-12-02"
+
+[[exception]]
+id = "E-arrival-threshold"
+journals = ["oracle/p3/m3_inception__p3_inc_alex-1+p3_inc_bj-0+p3_inc_tethers-23+p3_inc_spheres-14+p3_inc_descend-1+p3_heart_dir-6+p3_inc_tank-1+p3_inc_dps-0"]
+categories = ["facing"]
+entities = ["r1"]
+events = ["tick"]
+fields = ["face"]
+frames = [2164, 4187]
+max_delta = 180.0
+reason = "candidate E (faces)"
+approved_by = "user 2026-12-02"
+
+# ---------------------------------------------------------------------------------------------------------------------
+# USER RULINGS 2026-12-02 (docs/night/user-rulings.md): deliberate departures from the Godot oracle, each scoped to the
+# journals, entities, fields and frames it changes.
+# ---------------------------------------------------------------------------------------------------------------------
+
+# --- R2: a Plasma Shield not turned toward the group is reported as a wipe (new text), same frame, same count
+
+[[exception]]
+id = "R2-plasma-shield-wipe"
+journals = ["oracle/p2/m4_verdict_water_lightning_2__p2_water2-0+p2_nisi_initial-1+p2_ot_shield-2", "oracle/p2/m4_verdict_water_lightning_2__p2_water2-3+p2_nisi_initial-0+p2_ot_shield-2", "oracle/p2/phase__combo_2_3_0_1_0_3_4_1_0_2_0_1_2_5_0"]
+categories = ["event"]
+events = ["fail"]
+fields = ["text", "pt"]    # pt: the pull_offset shift of R23 on the same line (the other lines are covered by R23-pull-offset)
+min_delta = 27.639
+max_delta = 27.641
+reason = "user ruling 2026-12-02: tea-p2-wipe-plasma-shield instead of tea-p2-fail-plasma-shield"
+approved_by = "user 2026-12-02"
+
+# --- R3: P4 pull_offset 818.8 (Godot 0): every pt of P4 is shifted by exactly 818.8 s, phase times unchanged
+
+[[exception]]
+id = "R3-p4-pull-offset"
+journals = ["oracle/p4/*", "oracle/seat_t1/p4/*", "oracle/human/p4_*"]
+categories = ["event", "flags", "draw"]
+fields = ["pt"]
+min_delta = 900.889
+max_delta = 900.891
+reason = "user ruling 2026-12-02: P4 pull_offset = 818.8 (pack.toml), Godot left it at 0; R23 (03/12/2026): 900.89 = 818.8 + 27.64 + 18.85 + 35.6, the three phases before it now play to their enrage"
+approved_by = "user 2026-12-02"
+
+# --- R5: death wall = death on the crossing tick, the seat stays at the edge (Godot: a listed line 2 ticks later, the
+# body walks on and falls off a 35 y floor). Everything after the crossing that depends on where r1 is.
+
+[[exception]]
+id = "R5-deathwall-kill"
+journals = ["oracle/human/p2_m3_missiles_enumeration__exit_s"]
+categories = ["event", "facing", "flags", "height", "position", "verdict"]
+entities = ["r1", "t2", "2C4E#0", "2C4C#0", "233C#0", "233C#1"]
+events = ["tick", "fail", "action_effect", "npc_spawned", "end_summary", "seq_finished", "verdict"]
+frames = [143, 1200]
+reason = "user ruling 2026-12-02 (candidate D): r1 dies at f 143 (R14: no inertia, it reaches the edge sooner) where Godot lists the wall at f 147 and drops the body"
+approved_by = "user 2026-12-02"
+
+[[exception]]
+id = "R5-deathwall-kill"
+journals = ["oracle/human/p2_m3_missiles_enumeration__exit_sa"]
+categories = ["event", "facing", "flags", "position", "verdict"]
+entities = ["r1", "t2", "2C4E#0", "2C4C#0", "233C#0"]
+events = ["tick", "fail", "action_effect", "npc_spawned", "end_summary", "seq_finished", "verdict"]
+frames = [156, 1200]
+reason = "user ruling 2026-12-02: r1 dies at the wall at f 156 (R14: no inertia;Godot: line at f 160, r1 walks on, is hit twice, t2 pushed out)"
+approved_by = "user 2026-12-02"
+
+[[exception]]
+id = "R5-deathwall-kill"
+journals = ["oracle/human/p2_m3_missiles_enumeration__exit_sd"]
+categories = ["event", "facing", "flags", "position", "verdict"]
+entities = ["r1", "t2", "2C4E#0", "2C4C#0", "233C#0"]
+events = ["tick", "fail", "action_effect", "npc_spawned", "end_summary", "seq_finished", "verdict"]
+frames = [147, 1200]
+reason = "user ruling 2026-12-02: r1 dies at the wall at f 147 (R14: no inertia;Godot: line at f 151, r1 walks on and is hit twice)"
+approved_by = "user 2026-12-02"
+
+[[exception]]
+id = "R5-deathwall-kill"
+journals = ["oracle/human/p2_m3_missiles_enumeration__walk"]
+categories = ["event", "facing", "flags", "position", "verdict"]
+entities = ["r1", "t2", "2C4E#0", "2C4C#0", "233C#0"]
+events = ["tick", "fail", "action_effect", "npc_spawned", "end_summary", "seq_finished", "verdict"]
+frames = [184, 1200]
+reason = "user ruling 2026-12-02: r1 dies at the wall at f 184 (R14: no inertia;Godot: line at f 188, r1 walks on and is hit twice)"
+approved_by = "user 2026-12-02"
+
+# --- R14 (user ruling 2026-12-02): a human seat has no inertia, it leaves at full speed and stops dead, as in FFXIV
+# (Godot smoothed the speed). Scope: the walking seat r1, its position, from the first movement frame.
+
+[[exception]]
+id = "R14-no-inertia"
+journals = ["oracle/human/p1_m5_throttle__walk"]
+categories = ["position"]
+entities = ["r1"]
+events = ["tick"]
+frames = [61, 99999]
+reason = "user ruling 2026-12-02 (R14: no inertia on a human seat, as in FFXIV): r1 starts and stops at full speed, Godot ramped"
+approved_by = "user 2026-12-02"
+
+[[exception]]
+id = "R14-no-inertia"
+journals = ["oracle/human/p2_m3_missiles_enumeration__exit_s", "oracle/human/p2_m3_missiles_enumeration__exit_sa", "oracle/human/p2_m3_missiles_enumeration__exit_sd", "oracle/human/p2_m3_missiles_enumeration__walk"]
+categories = ["position"]
+entities = ["r1"]
+events = ["tick"]
+frames = [121, 99999]
+reason = "user ruling 2026-12-02 (R14: no inertia on a human seat, as in FFXIV): r1 starts at full speed at f 121, Godot ramped"
+approved_by = "user 2026-12-02"
+
+[[exception]]
+id = "R14-no-inertia"
+journals = ["oracle/human/p3_m2_chastening_heat_divine_spear__walk"]
+categories = ["position"]
+entities = ["r1"]
+events = ["tick"]
+frames = [109, 99999]
+reason = "user ruling 2026-12-02 (R14: no inertia on a human seat, as in FFXIV): r1 starts and stops at full speed, Godot ramped"
+approved_by = "user 2026-12-02"
+
+[[exception]]
+id = "R14-no-inertia"
+journals = ["oracle/human/p4_m4_ordained_capital_punishment_1__walk"]
+categories = ["position"]
+entities = ["r1"]
+events = ["tick"]
+frames = [121, 99999]
+reason = "user ruling 2026-12-02 (R14: no inertia on a human seat, as in FFXIV): r1 starts and stops at full speed, Godot ramped"
+approved_by = "user 2026-12-02"
+
+# --- R1 (with R6): P1 Prayer, the OT holds the Hand north-east through Fluid Strike (strats/lpdu/bots/p1.rhai
+# dolls_go): the Strike only hits the OT (its Water Resistance Down goes to t2), the two healer fails and their Water
+# Resistance Down disappear, the verdict becomes clean. The 6 Prayer journals that ended FAIL in Godot. The OT's and
+# the Hand's positions are R6's.
+
+[[exception]]
+id = "R1-prayer-ot-holds-hand"
+journals = ["oracle/p1/m2_dolls_exhaust__p1_tornado1-0+p1_hand1-1", "oracle/p1/m2_dolls_exhaust__p1_tornado1-2+p1_hand1-1", "oracle/p1/m2_dolls_exhaust__p1_tornado1-4+p1_hand1-1", "oracle/p1/m2_dolls_exhaust__p1_tornado1-6+p1_hand1-1"]
+categories = ["event", "status", "verdict"]
+entities = ["h1", "h2", "t2"]
+events = ["tick", "fail", "status_added", "end_summary", "seq_finished", "verdict"]
+frames = [288, 1860]
+reason = "user ruling 2026-12-02 (R1)"
+approved_by = "user 2026-12-02"
+
+[[exception]]
+id = "R1-prayer-ot-holds-hand"
+journals = ["oracle/p1/phase__p1_tornado1-0+p1_hand1-1+p1_embolus1-2+p1_tornado2-3+p1_throttle_a-4+p1_throttle_b-5", "oracle/p1/phase__p1_tornado1-2+p1_hand1-1+p1_embolus1-1+p1_tornado2-5+p1_throttle_a-6+p1_throttle_b-3"]
+categories = ["event", "status", "verdict"]
+entities = ["h1", "h2", "t2"]
+events = ["tick", "fail", "status_added", "seq_finished", "verdict"]
+frames = [2209, 6780]
+reason = "user ruling 2026-12-02 (R1)"
+approved_by = "user 2026-12-02"
+
+# --- R6: P1 bosses follow their aggro holder (Living Liquid the MT, the Hand the OT) and the tanks drag them to the
+# toolbox spots (strats/lpdu/bots/p1.rhai drag()), where Godot moved them with npc_goto and only turned them. Changes:
+# the positions / faces of the two bosses and of the two tanks, the Jagd Dolls that follow their DPS into the bosses
+# (positions, the frame each is fed and removed), the frames of the bosses' effects. Every other entity, every other
+# event and every draw is still compared exactly.
+
+[[exception]]
+id = "R6-bosses-follow-aggro"
+journals = ["oracle/p1/*", "oracle/seat_t1/p1/*", "oracle/human/p1_*"]
+categories = ["entity", "facing", "position", "timing"]
+entities = ["2C47#0", "2C48#0", "2C4A#0", "2C4A#1", "2C4A#2", "2C4A#3", "t1", "t2"]
+events = ["tick", "action_effect", "npc_removed"]
+reason = "user ruling 2026-12-02 (R6: bosses follow their aggro target)"
+approved_by = "user 2026-12-02"
+
+[[exception]]
+id = "R6-bosses-follow-aggro"
+journals = ["oracle/p1/phase__p1_tornado1-2+p1_hand1-1+p1_embolus1-1+p1_tornado2-5+p1_throttle_a-6+p1_throttle_b-3"]
+categories = ["timing"]
+entities = ["m2"]
+events = ["status_added"]
+frames = [4270, 4270]
+reason = "user ruling 2026-12-02 (R6): same frame, two status_added lines in the other order (Protean Wave hits of 74.15 s)"
+approved_by = "user 2026-12-02"
+
+# --- R6 (P2): Brute Justice (2C4C) follows the MT and Cruise Chaser (2C4E) follows the OT once they are targetable (end of
+# the Limit Cut); Godot placed them with npc_goto and only turned them. Changes: positions / faces of the two bosses and
+# of the two tanks, the Plasma Shield that is placed in front of CC (2C4F), the frames of the bosses' effects. No `fail`,
+# no draw, no status is excused.
+[[exception]]
+id = "R6-aggro-p2-p4"
+journals = ["oracle/p2/*", "oracle/seat_t1/p2/*", "oracle/human/p2_*"]
+categories = ["entity", "facing", "position", "timing"]
+entities = ["2C4C#0", "2C4E#0", "2C4F#0", "t1", "t2"]
+events = ["tick", "action_effect", "npc_spawned", "npc_removed"]
+reason = "user ruling 2026-12-02 (R6: bosses follow their aggro target, extended to P2) and 2026-12-03 (OK as long as the mechanic passes without a fail)"
+approved_by = "user 2026-12-03"
+
+# --- R6 (P3): Alexander Prime (2C53) is held by the MT (it follows it between the Temporal Stasis pull and Inception,
+# and after Sacrament); Godot only moved it with npc_goto / teleports. Changes: positions / faces of Alexander and of the
+# tanks, the frames of Alexander's effects. No `fail`, no draw, no status is excused.
+[[exception]]
+id = "R6-aggro-p2-p4"
+journals = ["oracle/p3/*", "oracle/seat_t1/p3/*", "oracle/human/p3_*"]
+categories = ["entity", "facing", "position", "timing"]
+entities = ["2C53#0", "t1", "t2"]
+events = ["tick", "action_effect"]
+reason = "user ruling 2026-12-02 (R6: bosses follow their aggro target, extended to P3) and 2026-12-03 (OK as long as the mechanic passes without a fail)"
+approved_by = "user 2026-12-03"
+
+# --- R6 (P4): Perfect Alexander (2C55, the real one: the clones are other entities) is held by the MT and follows it when
+# the MT is more than hitbox + 0.5 + 2 y away (never backs off); it stays put while hidden. Godot never moved it.
+# Changes: its position / facing and the frames of its effects (and the facing / position of the tanks, which follow from it).
+# No `fail`, no draw, no status is excused.
+[[exception]]
+id = "R6-aggro-p2-p4"
+journals = ["oracle/p4/*", "oracle/seat_t1/p4/*", "oracle/human/p4_*"]
+categories = ["entity", "facing", "position", "timing"]
+entities = ["2C55#0", "t1", "t2"]
+events = ["tick", "action_effect"]
+reason = "user ruling 2026-12-02 (R6: bosses follow their aggro target, extended to P4) and 2026-12-03 (OK as long as the mechanic passes without a fail)"
+approved_by = "user 2026-12-03"
+
+# --- R7: bots are players (user ruling 2026-12-02). The player actions are real actions now: Sprint (Action 3, Status
+# 50), Arm's Length (7548, Status 1209), Surecast (7559, Status 160) leave an action_effect line from the seat and a
+# status on it, journaled like any other status. Approved as additions in every journal; nothing else is touched by
+# this entry (the consequences of R7 on positions / faces are scoped below, journal by journal).
+
+[[exception]]
+id = "R7-player-actions"
+journals = ["oracle/p1/*", "oracle/p2/*", "oracle/p3/*", "oracle/p4/*", "oracle/seat_t1/*", "oracle/human/*"]
+categories = []
+strip_sids = [50, 1209, 160]
+strip_aids = [3, 7548, 7559]
+reason = "user ruling 2026-12-02 (R7: bots are players): the status and action lines of the player actions"
+approved_by = "user 2026-12-02"
+
+# R15 (user 2026-12-03, LPDU toolbox): the Limit Cut odd number now faces its run direction (clockwise tangent) instead of
+# outward, and the even spot LC_EVEN moves ~0.5 y (Blassty line ~10° outward). These stay inside the R7-lc-sprint-facing
+# blocks below (positions <= 6 y, faces, from f 249; the Limit Cut ends at t 33): no extra block was needed, parity is
+# unchanged (checked 2026-12-03). Nothing covers a fail event.
+# R7 consequences, journal by journal:
+# - P2: the bots press Sprint as they leave for their first Limit Cut spot (4.15 s, f 249) and the odd number faces
+#   outward, the even one faces Cruise Chaser: the Limit Cut moves and faces change (positions up to 5.5 y during LC),
+#   the journal `speed` (x1.25 during the sprint), and what depends on where the players stand (CC 0.07 y, the hawk /
+#   missile helpers and tornado spawns, a Nisi pass shifted); after LC the drift stays under 0.17 y except in the BPOG
+#   line of `combo_1_0_1…` (1.33 y, the separation contacts of candidate C).
+[[exception]]
+id = "R7-lc-sprint-facing"
+journals = ["oracle/p2/m1_limit_cut__*", "oracle/p2/phase__*", "oracle/seat_t1/p2/m1_limit_cut__*"]
+categories = ["position", "flags", "event"]
+entities = ["t1", "t2", "h1", "h2", "m1", "m2", "r1", "r2", "2C4E#0", "2C4C#0", "233C#0", "233C#1", "2C49#0", "2C49#1", "2C81#0"]
+events = ["tick", "action_effect", "npc_spawned"]
+fields = ["x", "z", "speed", "pos"]
+frames = [90, 99999]    # user ruling 2026-12-05: Sprint 10 s before each bot's own hit, the first one at 1.59 s (f 95)
+max_delta = 6.0
+reason = "user ruling 2026-12-02 (R7: bots are players): Sprint before the Limit Cut baits (2026-12-05: 10 s before each bot's own hit), odd faces outward, even faces CC"
+approved_by = "user 2026-12-05"
+
+[[exception]]
+id = "R7-lc-sprint-facing"
+journals = ["oracle/p2/m1_limit_cut__*", "oracle/p2/phase__*", "oracle/seat_t1/p2/m1_limit_cut__*"]
+categories = ["status", "timing"]
+entities = ["t1", "t2", "h1", "h2", "m1", "m2", "r1", "r2"]
+events = ["tick", "status_added"]
+fields = ["st"]
+frames = [249, 99999]
+reason = "user ruling 2026-12-02 (R7): a Nisi pass of the BPOG line a frame apart (players stand a little elsewhere after LC)"
+approved_by = "user 2026-12-02"
+
+[[exception]]
+id = "R7-lc-sprint-facing"
+journals = ["oracle/p2/m1_limit_cut__*", "oracle/p2/phase__*", "oracle/seat_t1/p2/m1_limit_cut__*"]
+categories = ["facing"]
+entities = ["t1", "t2", "h1", "h2", "m1", "m2", "r1", "r2", "2C4E#0", "2C4C#0"]
+events = ["tick"]
+fields = ["face"]
+frames = [249, 99999]
+reason = "user ruling 2026-12-02 (R7: bots are players): the faces of the Limit Cut (odd outward, even to CC) and what follows"
+approved_by = "user 2026-12-02"
+
+# - P3 Temporal Stasis: the freeze now applies to the bots too (a mechanic effect): a frozen bot no longer turns on
+#   arrival; faces only.
+[[exception]]
+id = "R7-stasis-freeze"
+journals = ["oracle/p3/m1_temporal_stasis__*", "oracle/p3/phase__*", "oracle/seat_t1/p3/m1_temporal_stasis__*", "oracle/human/p3_m1_temporal_stasis__*"]
+categories = ["facing"]
+entities = ["t1", "t2", "h1", "h2", "m1", "m2", "r1", "r2"]
+events = ["tick"]
+fields = ["face"]
+frames = [997, 1700]
+reason = "user ruling 2026-12-02 (R7: bots are players): Temporal Stasis freezes every seat"
+approved_by = "user 2026-12-02"
+
+# - P3 Wormhole: the odd number turns outward itself (strat) instead of being turned by the mechanic at CC's teleport;
+#   faces only, ~23 frames per number, CC's position unchanged.
+[[exception]]
+id = "R7-wormhole-face"
+journals = ["oracle/p3/m5_wormhole__*", "oracle/seat_t1/p3/m5_wormhole__*"]
+categories = ["facing"]
+entities = ["t1", "t2", "h1", "h2", "m1", "m2", "r1", "r2"]
+events = ["tick"]
+fields = ["face"]
+frames = [1500, 2400]
+reason = "user ruling 2026-12-02 (R7: bots are players): the odd number faces outward by itself"
+approved_by = "user 2026-12-02"
+
+[[exception]]
+id = "R7-wormhole-face"
+journals = ["oracle/p3/phase__*"]
+categories = ["facing"]
+entities = ["t1", "t2", "h1", "h2", "m1", "m2", "r1", "r2"]
+events = ["tick"]
+fields = ["face"]
+frames = [9800, 10800]
+reason = "user ruling 2026-12-02 (R7: bots are players): the odd number faces outward by itself"
+approved_by = "user 2026-12-02"
+
+# - P4 Fate beta: no more teleport of a bot within 0.5 y onto its first spot before the march (P4:2008-2015): the
+#   marches start from where the bots stand (players <= 1.07 y, the clones that copy them <= 0.88 y).
+[[exception]]
+id = "R7-beta-no-snap"
+journals = ["oracle/p4/m5_fate_calibration__*", "oracle/seat_t1/p4/m5_fate_calibration__*"]
+categories = ["position"]
+entities = ["t1", "t2", "h1", "h2", "m1", "m2", "r1", "r2", "2C55#0", "2C55#1", "2C55#2", "2C55#3", "2C55#4"]
+events = ["tick"]
+fields = ["x", "z"]
+frames = [3222, 99999]
+max_delta = 1.2
+reason = "user ruling 2026-12-02 (R7: bots are players): no snapping of the bots before the Fate beta marches"
+approved_by = "user 2026-12-02"
+
+[[exception]]
+id = "R7-beta-no-snap"
+journals = ["oracle/p4/m5_fate_calibration__*", "oracle/seat_t1/p4/m5_fate_calibration__*", "oracle/p4/phase__*", "oracle/seat_t1/p4/phase__*"]
+categories = ["facing"]
+entities = ["t1", "t2", "h1", "h2", "m1", "m2", "r1", "r2", "2C55#0", "2C55#1", "2C55#2", "2C55#3", "2C55#4", "2C55#5", "2C55#6", "2C55#7", "2C55#8", "2C55#9"]
+events = ["tick"]
+fields = ["face"]
+frames = [3222, 99999]
+reason = "user ruling 2026-12-02 (R7: bots are players): no snapping of the bots before the Fate beta marches (faces)"
+approved_by = "user 2026-12-02"
+
+[[exception]]
+id = "R7-beta-no-snap"
+journals = ["oracle/p4/m5_fate_calibration__*", "oracle/seat_t1/p4/m5_fate_calibration__*", "oracle/p4/phase__*", "oracle/seat_t1/p4/phase__*"]
+categories = ["event"]
+entities = ["2C55#0", "2C55#1", "2C55#2", "2C55#3", "2C55#4", "2C55#5", "2C55#6", "2C55#7", "2C55#8", "2C55#9"]
+events = ["action_effect"]
+fields = ["pos", "pt"]
+frames = [3222, 99999]
+reason = "user ruling 2026-12-02 (R7): the clones' effects aimed at where the players stand (pos), with R3's pt shift"
+approved_by = "user 2026-12-02"
+
+[[exception]]
+id = "R7-beta-no-snap"
+journals = ["oracle/p4/phase__*", "oracle/seat_t1/p4/phase__*"]
+categories = ["position"]
+entities = ["t1", "t2", "h1", "h2", "m1", "m2", "r1", "r2", "2C55#5", "2C55#6", "2C55#7", "2C55#8", "2C55#9"]
+events = ["tick"]
+fields = ["x", "z"]
+frames = [10963, 99999]
+max_delta = 1.2
+reason = "user ruling 2026-12-02 (R7: bots are players): no snapping of the bots before the Fate beta marches"
+approved_by = "user 2026-12-02"
+
+# ---------------------------------------------------------------------------------------------------------------------
+# R11 (user ruling 2026-12-02: "en cas de mort on ne puisse plus se déplacer… pareil pour les bots"): a dead seat takes
+# no move / facing / jump / action command and no strat move; it stays where it died. Godot kept dead seats walking.
+# Scope: the dead seat only, its position and facing from its death frame on.
+# ---------------------------------------------------------------------------------------------------------------------
+
+[[exception]]
+id = "R11-dead-seat-still"
+journals = ["oracle/p2/m2_nisi_chakrams_water_lightning_1__p2_nisi_initial-1+p2_chakram_axis-0+p2_chakram_t1-1+p2_chakram_t2-4+p2_lightning_dps-1+p2_water_healer-0+p2_ot_cleave-1", "oracle/p2/m2_nisi_chakrams_water_lightning_1__p2_nisi_initial-1+p2_chakram_axis-0+p2_chakram_t1-5+p2_chakram_t2-0+p2_lightning_dps-1+p2_water_healer-0+p2_ot_cleave-1", "oracle/p2/m2_nisi_chakrams_water_lightning_1__p2_nisi_initial-1+p2_chakram_axis-2+p2_chakram_t1-3+p2_chakram_t2-2+p2_lightning_dps-3+p2_water_healer-0+p2_ot_cleave-1", "oracle/p2/m2_nisi_chakrams_water_lightning_1__p2_nisi_initial-1+p2_chakram_axis-2+p2_chakram_t1-7+p2_chakram_t2-6+p2_lightning_dps-3+p2_water_healer-0+p2_ot_cleave-1"]
+categories = ["position", "facing", "flags", "height"]
+entities = ["t2"]
+events = ["tick"]
+fields = []
+frames = [2625, 99999]
+reason = "user ruling 2026-12-02 (R11: a dead seat cannot move): the OT dead to Spin Crusher (f 2625) stays where it died"
+approved_by = "user 2026-12-02"
+
+[[exception]]
+id = "R11-dead-seat-still"
+journals = ["oracle/p2/phase__combo_1_0_1_0_1_0_5_0_1_1_1_0_1_0_1"]
+categories = ["position", "facing", "flags", "height"]
+entities = ["t2"]
+events = ["tick"]
+fields = []
+frames = [4606, 99999]
+reason = "user ruling 2026-12-02 (R11: a dead seat cannot move): the OT dead to Spin Crusher (f 4606) stays where it died"
+approved_by = "user 2026-12-02"
+
+[[exception]]
+id = "R11-dead-seat-still"
+journals = ["oracle/human/p3_m1_temporal_stasis__still"]
+categories = ["position", "facing", "flags", "height"]
+entities = ["t1", "r1", "h1", "m1", "r2"]
+events = ["tick"]
+fields = []
+frames = [1111, 99999]
+reason = "user ruling 2026-12-02 (R11: a dead seat cannot move): t1 / r1 dead at f 1111, h1 / m1 / r2 at f 1363"
+approved_by = "user 2026-12-02"
+
+[[exception]]
+id = "R11-dead-seat-still"
+journals = ["oracle/human/p4_m2_optical_sight__still"]
+categories = ["position", "facing", "flags", "height"]
+entities = ["t1", "r1"]
+events = ["tick"]
+fields = []
+frames = [564, 99999]
+reason = "user ruling 2026-12-02 (R11: a dead seat cannot move): t1 and r1 dead at f 564 (Individual Reprobation)"
+approved_by = "user 2026-12-02"
+
+
+
+
+# BEGIN R13 (generated by tools/gen-r13-exceptions.ps1)
+
+[[exception]]
+id = "R13-no-player-push"
+journals = ["oracle/p2/phase__combo_0_1_0_3_0_1_6_7_0_0_0_5_0_1_2", "oracle/p2/phase__combo_1_0_1_0_1_0_5_0_1_1_1_0_1_0_1", "oracle/p2/phase__combo_2_3_0_1_0_3_4_1_0_2_0_1_2_5_0", "oracle/p2/phase__default"]
+categories = ["event", "timing", "position", "facing", "status", "flags", "height"]
+entities = []
+events = ["tick", "status_added", "status_removed", "status_param", "action_effect", "cast_started", "npc_spawned", "npc_removed", "vfx_spawned", "headmarker"]
+fields = []
+frames = [2764, 9818]
+reason = "user ruling 2026-12-02 (R13: no push between players) and 2026-12-03 (OK as long as the mechanic passes without a fail): positions, facings, Nisi pass timing / statuses and the events that follow, inside the P2 Nisi window (t 46.10 to 163.16 of the phase; journal start t 0.000)"
+approved_by = "user 2026-12-03"
+
+[[exception]]
+id = "R13-no-player-push"
+journals = ["oracle/p2/m2_nisi_chakrams_water_lightning_1__default", "oracle/p2/m2_nisi_chakrams_water_lightning_1__p2_nisi_initial-0+p2_chakram_axis-1+p2_chakram_t1-2+p2_chakram_t2-3+p2_lightning_dps-0+p2_water_healer-1+p2_ot_cleave-0", "oracle/p2/m2_nisi_chakrams_water_lightning_1__p2_nisi_initial-0+p2_chakram_axis-1+p2_chakram_t1-6+p2_chakram_t2-7+p2_lightning_dps-0+p2_water_healer-1+p2_ot_cleave-0", "oracle/p2/m2_nisi_chakrams_water_lightning_1__p2_nisi_initial-0+p2_chakram_axis-3+p2_chakram_t1-0+p2_chakram_t2-5+p2_lightning_dps-2+p2_water_healer-1+p2_ot_cleave-0", "oracle/p2/m2_nisi_chakrams_water_lightning_1__p2_nisi_initial-0+p2_chakram_axis-3+p2_chakram_t1-4+p2_chakram_t2-1+p2_lightning_dps-2+p2_water_healer-1+p2_ot_cleave-0", "oracle/p2/m2_nisi_chakrams_water_lightning_1__p2_nisi_initial-1+p2_chakram_axis-0+p2_chakram_t1-1+p2_chakram_t2-4+p2_lightning_dps-1+p2_water_healer-0+p2_ot_cleave-1", "oracle/p2/m2_nisi_chakrams_water_lightning_1__p2_nisi_initial-1+p2_chakram_axis-0+p2_chakram_t1-5+p2_chakram_t2-0+p2_lightning_dps-1+p2_water_healer-0+p2_ot_cleave-1", "oracle/p2/m2_nisi_chakrams_water_lightning_1__p2_nisi_initial-1+p2_chakram_axis-2+p2_chakram_t1-3+p2_chakram_t2-2+p2_lightning_dps-3+p2_water_healer-0+p2_ot_cleave-1", "oracle/p2/m2_nisi_chakrams_water_lightning_1__p2_nisi_initial-1+p2_chakram_axis-2+p2_chakram_t1-7+p2_chakram_t2-6+p2_lightning_dps-3+p2_water_healer-0+p2_ot_cleave-1"]
+categories = ["event", "timing", "position", "facing", "status", "flags", "height"]
+entities = []
+events = ["tick", "status_added", "status_removed", "status_param", "action_effect", "cast_started", "npc_spawned", "npc_removed", "vfx_spawned", "headmarker"]
+fields = []
+frames = [784, 7838]
+reason = "user ruling 2026-12-02 (R13: no push between players) and 2026-12-03 (OK as long as the mechanic passes without a fail): positions, facings, Nisi pass timing / statuses and the events that follow, inside the P2 Nisi window (t 46.10 to 163.16 of the phase; journal start t 33.000)"
+approved_by = "user 2026-12-03"
+
+[[exception]]
+id = "R13-no-player-push"
+journals = ["oracle/human/p2_m3_missiles_enumeration__exit_s", "oracle/human/p2_m3_missiles_enumeration__exit_sa", "oracle/human/p2_m3_missiles_enumeration__exit_sd", "oracle/human/p2_m3_missiles_enumeration__still", "oracle/human/p2_m3_missiles_enumeration__walk", "oracle/p2/m3_missiles_enumeration__default", "oracle/p2/m3_missiles_enumeration__p2_ice_tank-0+p2_enum-1+p2_nisi_initial-0", "oracle/p2/m3_missiles_enumeration__p2_ice_tank-0+p2_enum-3+p2_nisi_initial-0", "oracle/p2/m3_missiles_enumeration__p2_ice_tank-0+p2_enum-5+p2_nisi_initial-0", "oracle/p2/m3_missiles_enumeration__p2_ice_tank-1+p2_enum-0+p2_nisi_initial-1", "oracle/p2/m3_missiles_enumeration__p2_ice_tank-1+p2_enum-2+p2_nisi_initial-1", "oracle/p2/m3_missiles_enumeration__p2_ice_tank-1+p2_enum-4+p2_nisi_initial-1", "oracle/seat_t1/p2/m3_missiles_enumeration__default"]
+categories = ["event", "timing", "position", "facing", "status", "flags", "height"]
+entities = []
+events = ["tick", "status_added", "status_removed", "status_param", "action_effect", "cast_started", "npc_spawned", "npc_removed", "vfx_spawned", "headmarker"]
+fields = []
+frames = [0, 4778]
+reason = "user ruling 2026-12-02 (R13: no push between players) and 2026-12-03 (OK as long as the mechanic passes without a fail): positions, facings, Nisi pass timing / statuses and the events that follow, inside the P2 Nisi window (t 46.10 to 163.16 of the phase; journal start t 84.000)"
+approved_by = "user 2026-12-03"
+
+[[exception]]
+id = "R13-no-player-push"
+journals = ["oracle/p2/m4_verdict_water_lightning_2__default", "oracle/p2/m4_verdict_water_lightning_2__p2_water2-0+p2_nisi_initial-1+p2_ot_shield-2", "oracle/p2/m4_verdict_water_lightning_2__p2_water2-1+p2_nisi_initial-0+p2_ot_shield-0", "oracle/p2/m4_verdict_water_lightning_2__p2_water2-2+p2_nisi_initial-1+p2_ot_shield-1", "oracle/p2/m4_verdict_water_lightning_2__p2_water2-3+p2_nisi_initial-0+p2_ot_shield-2", "oracle/p2/m4_verdict_water_lightning_2__p2_water2-4+p2_nisi_initial-1+p2_ot_shield-0", "oracle/p2/m4_verdict_water_lightning_2__p2_water2-5+p2_nisi_initial-0+p2_ot_shield-1"]
+categories = ["event", "timing", "position", "facing", "status", "flags", "height"]
+entities = []
+events = ["tick", "status_added", "status_removed", "status_param", "action_effect", "cast_started", "npc_spawned", "npc_removed", "vfx_spawned", "headmarker"]
+fields = []
+frames = [0, 3578]
+reason = "user ruling 2026-12-02 (R13: no push between players) and 2026-12-03 (OK as long as the mechanic passes without a fail): positions, facings, Nisi pass timing / statuses and the events that follow, inside the P2 Nisi window (t 46.10 to 163.16 of the phase; journal start t 104.000)"
+approved_by = "user 2026-12-03"
+
+[[exception]]
+id = "R13-no-player-push"
+journals = ["oracle/p2/m5_3rd_pass_water_lightning_3_gavel__default", "oracle/p2/m5_3rd_pass_water_lightning_3_gavel__p2_water3-0+p2_water4-1+p2_nisi_initial-0", "oracle/p2/m5_3rd_pass_water_lightning_3_gavel__p2_water3-1+p2_water4-0+p2_nisi_initial-1", "oracle/p2/m5_3rd_pass_water_lightning_3_gavel__p2_water3-2+p2_water4-5+p2_nisi_initial-0", "oracle/p2/m5_3rd_pass_water_lightning_3_gavel__p2_water3-3+p2_water4-4+p2_nisi_initial-1", "oracle/p2/m5_3rd_pass_water_lightning_3_gavel__p2_water3-4+p2_water4-3+p2_nisi_initial-0", "oracle/p2/m5_3rd_pass_water_lightning_3_gavel__p2_water3-5+p2_water4-2+p2_nisi_initial-1"]
+categories = ["event", "timing", "position", "facing", "status", "flags", "height"]
+entities = []
+events = ["tick", "status_added", "status_removed", "status_param", "action_effect", "cast_started", "npc_spawned", "npc_removed", "vfx_spawned", "headmarker"]
+fields = []
+frames = [0, 2378]
+reason = "user ruling 2026-12-02 (R13: no push between players) and 2026-12-03 (OK as long as the mechanic passes without a fail): positions, facings, Nisi pass timing / statuses and the events that follow, inside the P2 Nisi window (t 46.10 to 163.16 of the phase; journal start t 124.000)"
+approved_by = "user 2026-12-03"
+# END R13
+
+# --- R22 (approved by R23, 03/12/2026, docs/night/user-rulings.md: "osef de waju il ne fait pas foi !"; valid for R22-boss-presence and for divergences of the same nature, a sim aligned on a replay): boss presence read in the replay `2026.12.02 23.12.50`. Targetable instants of Brute
+# Justice, Cruise Chaser (P2: on 3.0 s after the J-Kick instead of 0.5 s, off at 185.8 / 196.35; P3: never, except the two
+# adds of Divine Judgment), Alexander Prime (P3 windows 26.72-56.57, 116.18-147.98, 189.79-) and Perfect Alexander (P4,
+# untargetable while away); the bosses do not chase their tank while untargetable (P2 30.5-33.17, P3 Alexander on the edge
+# until 190.59 where it now comes back to the middle instead of 174.6), the Wormhole pair is gone from 183.44 / 186.45.
+# Changes: flags (targetable / visible), positions and faces of those bosses and of the two tanks that follow from them, the
+# frames of the bosses' effects. No `fail`, no draw, no status is excused. `approved_by` is left empty on purpose: until the
+# user approves it, the oracle comparison of the journals below stays DIFF (the Godot oracle has the bosses targetable all
+# along; the replay does not).
+[[exception]]
+id = "R22-boss-presence"
+journals = ["oracle/p2/*", "oracle/seat_t1/p2/*", "oracle/human/p2_*", "oracle/p3/*", "oracle/seat_t1/p3/*", "oracle/human/p3_*", "oracle/p4/*", "oracle/seat_t1/p4/*", "oracle/human/p4_*"]
+categories = ["entity", "event", "flags", "facing", "position", "timing"]
+entities = ["2C4C#0", "2C4C#1", "2C4C#2", "2C4C#3", "2C4E#0", "2C4E#1", "2C4E#2", "2C4E#3", "2C53#0", "2C55#0", "t1", "t2"]
+events = ["tick", "action_effect", "npc_spawned", "npc_removed"]
+reason = "user ruling 2026-12-03 (R22: a boss that is away does not follow the MT; instants read in the replay 2026.12.02 23.12.50); approved by R23: the Godot oracle is no longer authoritative, a sim aligned on a replay wins"
+approved_by = "décision de l'utilisateur R23, 03/12/2026"
+
+# --- R23 (user 2026-12-03, "regarde la timeline sur cactbot ou encore sur le wipe qu'on a fait en enrage"): the end of P4 is read in the enrage
+# replay `2026.12.02 22.46.25`, not in the Godot journal (which ends at 352.5 s, DPS check not simulated). From the Temporal Prison cast on:
+# cast 41.7 s as a packet field = 42.0 s to the effect (same as Godot), the seven statuses last until the removal at cast + 55.07 s (Godot: until 352.3,
+# so their dur / rem differ), the run goes on past the oracle's last frame (only_a ticks, end_summary / seq_finished 13 s later).
+# Nothing before the cast (310.3 s) is excused, and positions / heights / draws / fails stay compared.
+
+[[exception]]
+id = "R23-p4-enrage-length"
+journals = ["oracle/p4/m9_*", "oracle/seat_t1/p4/m9_*"]
+categories = ["entity", "event", "timing"]
+entities = ["2C55#0", "t1", "t2", "h1", "h2", "m1", "m2", "r1", "r2"]
+events = ["tick", "status_added", "status_removed", "cast_started", "action_effect", "end_summary", "seq_finished"]
+frames = [798, 99999]
+reason = "user ruling R23 (03/12/2026): end of P4 read in the enrage replay 2026.12.02 22.46.25 (cast 41.7 s, statuses removed at cast + 55.07 s), the Godot journal stops at 352.5 s"
+approved_by = "décision de l'utilisateur R23, 03/12/2026"
+
+[[exception]]
+id = "R23-p4-enrage-length"
+journals = ["oracle/p4/m9_*", "oracle/seat_t1/p4/m9_*"]
+categories = ["status", "facing"]
+entities = ["2C55#0", "t1", "t2", "h1", "h2", "m1", "m2", "r1", "r2"]
+events = ["tick"]
+fields = ["st", "face"]
+frames = [798, 99999]
+reason = "user ruling R23 (03/12/2026): the Temporal Prison statuses last until cast + 55.07 s (their remaining time), the boss faces what the replay does at the enrage"
+approved_by = "décision de l'utilisateur R23, 03/12/2026"
+
+[[exception]]
+id = "R23-p4-enrage-length"
+journals = ["oracle/p4/phase__*", "oracle/seat_t1/p4/phase__*"]
+categories = ["entity", "event", "timing"]
+entities = ["2C55#0", "t1", "t2", "h1", "h2", "m1", "m2", "r1", "r2"]
+events = ["tick", "status_added", "status_removed", "cast_started", "action_effect", "end_summary", "seq_finished"]
+frames = [18600, 99999]
+reason = "user ruling R23 (03/12/2026): see R23-p4-enrage-length above (whole phase journals)"
+approved_by = "décision de l'utilisateur R23, 03/12/2026"
+
+[[exception]]
+id = "R23-p4-enrage-length"
+journals = ["oracle/p4/phase__*", "oracle/seat_t1/p4/phase__*"]
+categories = ["status", "facing"]
+entities = ["2C55#0", "t1", "t2", "h1", "h2", "m1", "m2", "r1", "r2"]
+events = ["tick"]
+fields = ["st", "face"]
+frames = [18600, 99999]
+reason = "user ruling R23 (03/12/2026): see R23-p4-enrage-length above (whole phase journals)"
+approved_by = "décision de l'utilisateur R23, 03/12/2026"
+
+# --- R23, end of P1 (user 2026-12-03, "on passe tout juste le dps check 0.1 sec avant la fin du cast"): the Godot journals stop at 112.5 s
+# (Living Liquid dies, tornadoes and Hand removed); the pack now plays the 2nd Hand, Pressurize, Hand of Pain 5, Splash x4, Fluid Swing
+# and the Cascade Enrage cast up to 140.14 s (sources in phases/p1/timeline.toml). Excused: what happens from the oracle's last
+# second on (the removals of 112.5, the extra ticks, events and entities), and the two choices the Godot header does not have.
+[[exception]]
+id = "R23-p1-end"
+journals = ["oracle/p1/phase__*", "oracle/seat_t1/p1/phase__*"]
+categories = ["entity", "event", "timing"]
+events = ["tick", "action_effect", "cast_started", "npc_spawned", "npc_removed", "status_added", "status_removed", "seq_finished", "end_summary"]
+frames = [6700, 99999]
+reason = "user ruling R23 (03/12/2026): P1 plays to the enrage cast, the boss dies 0.1 s before its end (Godot: 112.5 s)"
+approved_by = "décision de l'utilisateur R23, 03/12/2026"
+
+[[exception]]
+id = "R23-p1-end"
+journals = ["oracle/p1/m6_protean_2__*", "oracle/seat_t1/p1/m6_*", "oracle/human/p1_m6*"]
+categories = ["entity", "event", "timing"]
+events = ["tick", "action_effect", "cast_started", "npc_spawned", "npc_removed", "status_added", "status_removed", "seq_finished", "end_summary"]
+frames = [650, 99999]
+reason = "user ruling R23 (03/12/2026): P1 plays to the enrage cast, the boss dies 0.1 s before its end (Godot: 112.5 s)"
+approved_by = "décision de l'utilisateur R23, 03/12/2026"
+
+[[exception]]
+id = "R23-p1-end"
+journals = ["oracle/p1/*", "oracle/seat_t1/p1/*", "oracle/human/p1_*"]
+categories = ["draw"]
+entities = ["p1_hand2", "p1_embolus2"]
+events = ["config_read"]
+reason = "choices added by the pack for the 2nd Hand / 2nd Pressurize (R23), default 0, read at setup; the Godot journals do not have them"
+approved_by = "décision de l'utilisateur R23, 03/12/2026"
+
+# --- R23, end of P2: the Godot journals end at 205.0 s (phase_end right after the 2nd Whirlwind); the pack plays the enrage casts of BJ
+# (Final Sentence 205.85 -> 213.85) and CC (Eternal Darkness 215.85 -> 223.85, cactbot 413.7 / 423.7, BossMod 8 s), each boss
+# dies 0.1 s before the end of its cast, the phase ends at 223.85 s. Excused: the extra ticks, events and entities past the oracle's end.
+[[exception]]
+id = "R23-p2-end"
+journals = ["oracle/p2/phase__*", "oracle/seat_t1/p2/phase__*"]
+categories = ["entity", "event", "timing"]
+events = ["tick", "cast_started", "action_effect", "npc_removed", "seq_finished", "end_summary"]
+frames = [12250, 99999]
+reason = "user ruling R23 (03/12/2026): P2 plays to the enrage casts, the bosses die 0.1 s before their end (Godot: phase end 205.0 s)"
+approved_by = "décision de l'utilisateur R23, 03/12/2026"
+
+[[exception]]
+id = "R23-p2-end"
+journals = ["oracle/p2/m6_after_gavel_bpog__*", "oracle/seat_t1/p2/m6_*", "oracle/human/p2_m6*"]
+categories = ["entity", "event", "timing"]
+events = ["tick", "cast_started", "action_effect", "npc_removed", "seq_finished", "end_summary"]
+frames = [2400, 99999]
+reason = "user ruling R23 (03/12/2026): P2 plays to the enrage casts, the bosses die 0.1 s before their end (Godot: phase end 205.0 s)"
+approved_by = "décision de l'utilisateur R23, 03/12/2026"
+
+# --- R23, end of P3: the Godot journals pass the DPS check at 261.7 s (divine_judgment_success) and go on with the 19034 cast, the
+# raidwides and Down for the Count (277.3). The pack plays Divine Judgment (cast bar 74.7 s from 222.7, replay 23.12.50 op 804) up to
+# 297.3 s, 0.1 s before the end of the bar, and the same four entries follow 35.6 s later (297.3 / 298.0 / 303.0 / 312.7 / 312.9).
+[[exception]]
+id = "R23-p3-end"
+journals = ["oracle/p3/phase__*", "oracle/seat_t1/p3/phase__*"]
+categories = ["entity", "event", "timing", "status"]
+entities = ["2C53#0", "t1", "t2", "h1", "h2", "m1", "m2", "r1", "r2"]
+events = ["tick", "cast_started", "action_effect", "status_added", "status_removed", "seq_finished", "end_summary"]
+fields = ["st"]
+frames = [15650, 99999]
+reason = "user ruling R23 (03/12/2026): P3 plays to the end of the Divine Judgment cast, the check is passed 0.1 s before it (Godot: 261.7 s)"
+approved_by = "décision de l'utilisateur R23, 03/12/2026"
+
+[[exception]]
+id = "R23-p3-end"
+journals = ["oracle/p3/m7_mega_holy_j_storm__*", "oracle/seat_t1/p3/m7_*", "oracle/human/p3_m7*"]
+categories = ["entity", "event", "timing", "status"]
+entities = ["2C53#0", "t1", "t2", "h1", "h2", "m1", "m2", "r1", "r2"]
+events = ["tick", "cast_started", "action_effect", "status_added", "status_removed", "seq_finished", "end_summary"]
+fields = ["st"]
+frames = [4200, 99999]
+reason = "user ruling R23 (03/12/2026): P3 plays to the end of the Divine Judgment cast, the check is passed 0.1 s before it (Godot: 261.7 s)"
+approved_by = "décision de l'utilisateur R23, 03/12/2026"
+
+# --- R23: pull_offset of P2 / P3 follow the longer phases (pack.toml): the `pt` of every journal line is shifted by a constant.
+[[exception]]
+id = "R23-pull-offset"
+journals = ["oracle/p2/*", "oracle/seat_t1/p2/*", "oracle/human/p2_*"]
+categories = ["event", "flags", "draw"]
+fields = ["pt"]
+min_delta = 27.639
+max_delta = 27.641
+reason = "user ruling R23 (03/12/2026): P2 pull_offset 112.9 -> 140.54 (P1 dies at 140.14)"
+approved_by = "décision de l'utilisateur R23, 03/12/2026"
+
+[[exception]]
+id = "R23-pull-offset"
+journals = ["oracle/p3/*", "oracle/seat_t1/p3/*", "oracle/human/p3_*"]
+categories = ["event", "flags", "draw"]
+fields = ["pt"]
+min_delta = 46.489
+max_delta = 46.491
+reason = "user ruling R23 (03/12/2026): P3 pull_offset 484.5 -> 530.99 (P1 +27.64, P2 +18.85)"
+approved_by = "décision de l'utilisateur R23, 03/12/2026"
+
+# --- R24 / R25 (user 2026-12-03, "l'anneau tombe pile sur le cercle au sol et faut qu'un joueur s'y trouve, ensuite la geole se ferme"),
+# read in the enrage replay 2026.12.02 22.46.25 (docs/tech/p4-enrage-stasis-re.md A.0, A.5): the seven prison circles are the ground
+# points of the clocks, 12 y from the centre (Godot: LPDU spots at 10 y), so the seven seats walk 2 y further from prison_positions
+# (299.7 s) on; the statuses come at Temporal Prison + 9.91, 14.96, 19.92, 24.97, 29.96, 34.97, 39.97 (Godot: + 10 + 5 k); each caged
+# seat also gets status 2056 with its param (134: the cage effect), and every seat alive gets 2056 param 149 at + 43.3 (final cages).
+# Fails, draws and heights stay compared; nothing before prison_positions is excused.
+[[exception]]
+id = "R25-prison-cages"
+journals = ["oracle/p4/m9_*", "oracle/seat_t1/p4/m9_*"]
+categories = ["entity", "event", "timing", "position", "facing", "status"]
+entities = ["t1", "t2", "h1", "h2", "m1", "m2", "r1", "r2"]
+events = ["tick", "status_added", "status_removed", "status_param"]
+frames = [160, 99999]
+reason = "R24/R25 + replay 22.46.25: prison points at 12 y, status instants of the replay, cage status 2056 (param 134, then 149)"
+approved_by = "demande de l'utilisateur R24 / R25 du 03/12/2026 (enrage de P4 comme dans le jeu), pas une approbation d'ecart nommee : a confirmer"
+
+[[exception]]
+id = "R25-prison-cages"
+journals = ["oracle/p4/phase__*", "oracle/seat_t1/p4/phase__*"]
+categories = ["entity", "event", "timing", "position", "facing", "status"]
+entities = ["t1", "t2", "h1", "h2", "m1", "m2", "r1", "r2"]
+events = ["tick", "status_added", "status_removed", "status_param"]
+frames = [17980, 99999]
+reason = "R24/R25 + replay 22.46.25: see R25-prison-cages above (whole phase journals)"
+approved_by = "demande de l'utilisateur R24 / R25 du 03/12/2026 (enrage de P4 comme dans le jeu), pas une approbation d'ecart nommee : a confirmer"
+
+# --- R24/R25 + replay 22.46.25 (372.43 s): the True Heart turns gold by the game's own means, status 2147 "Enigma Codex" param 369
+# (a Transformation row: the gold material variant of its model) set when it has touched its 4 crystals. The Godot journals have no
+# status on the heart (its colour was a display-only call). Replaces the former R23-npc-tint (the theme tint is gone).
+[[exception]]
+id = "R25-heart-gold-status"
+journals = ["oracle/p3/*", "oracle/seat_t1/p3/*", "oracle/human/p3_*"]
+categories = ["status", "flags"]
+entities = ["2C52#0"]
+events = ["tick", "status_added", "status_removed", "status_param"]
+reason = "the True Heart's gold look is the game's status 2147 param 369 (docs/tech/p4-enrage-stasis-re.md D), not a tint"
+approved_by = "demande de l'utilisateur R24 / R25 du 03/12/2026 (le coeur passe gold comme dans le jeu), pas une approbation d'ecart nommee : a confirmer"
+
+# --- R24 (user 2026-12-03, "Le coeur est en succes/passe gold quand il touche et fait exploser les 4 crytaux"): each Judgment Crystal
+# (2C54#0-3) goes off when the True Heart's path (hitbox 3.5 since R26, user 04/12/2026 "Va pour 3.5"; it was 1.0 at R24; constant speed
+# from the wall to 8.8 y) enters the puddle, no longer at the fixed times 79.5 / 80.4 of the Godot script: since R26 the far pair at
+# 79.2 (the heart is already on it), the near pair at 80.4 (replay 80.4). The explosion (Tetrashatter 19080) carries the puddle centre as `pos`.
+[[exception]]
+id = "R24-heart-touch"
+journals = ["oracle/p3/m3_inception*", "oracle/p3/phase__*", "oracle/seat_t1/p3/m3_inception*", "oracle/seat_t1/p3/phase__*", "oracle/human/p3_m3_inception*"]
+categories = ["entity", "event", "timing", "flags"]
+entities = ["2C54#0", "2C54#1", "2C54#2", "2C54#3", "2C52#0", "2C53#0"]
+events = ["tick", "action_effect", "npc_removed"]
+reason = "R24: the crystals go off when the True Heart touches them (instant and puddle position carried by the event), the heart goes gold at the 4th"
+approved_by = "demande de l'utilisateur R24 du 03/12/2026 (regle de mecanique), pas une approbation d'ecart nommee : a confirmer"
+
+# --- R24 / R25 (user 2026-12-03, "soit OT passe main aggro soit mt reste devant dans les cones"): the tank who takes a buster Provokes
+# first (a player action, Action 7533): P3 Chastening Heat / Divine Spear (the OT at the swap), P4 Ordained (Capital) Punishment (the
+# target of each cast). Godot had no Provoke: new action_effect events of t1 / t2 and the boss following its new holder.
+[[exception]]
+id = "R24-provoke"
+journals = ["oracle/p3/*", "oracle/p4/*", "oracle/seat_t1/p3/*", "oracle/seat_t1/p4/*", "oracle/human/p3_*", "oracle/human/p4_*"]
+categories = ["entity", "event", "timing", "flags", "position", "facing"]
+entities = ["t1", "t2", "2C53#0", "2C55#0"]
+events = ["tick", "action_effect"]
+reason = "R24/R25: Provoke is a player action; the boss follows and faces its new holder"
+approved_by = "demande de l'utilisateur R25 du 03/12/2026 (regle de mecanique), pas une approbation d'ecart nommee : a confirmer"
+
+# --- R26 (user 2026-12-04, "Fais le provoke ig ... oublie pas de l'ajouter dans la barre des skills pour les tanks"): P1 Hand swap
+# (strats/lpdu/bots/p1.rhai hand_swap_mt / hand_swap_back). After the Prayer / Parting check the MT Provokes the Hand and uses Holmgang
+# (Action 43), takes Fluid Swing + Fluid Strike under it, the OT Provokes the Hand back at 36.85 s. Godot had no Provoke nor invulnerability:
+# new action_effect / status_added of t1 and t2, the Hand crossing the arena to the MT and back to the OT (its position, facing and the
+# positions of the Jagd Dolls it passes: the frame each is fed and removed), Fluid Strike aimed at the MT (target of the effect), the
+# Water Resistance Down that Godot gave the MT no longer given (invulnerable). Draws, fails and every other entity stay compared.
+[[exception]]
+id = "R26-hand-swap"
+journals = ["oracle/p1/*", "oracle/seat_t1/p1/*", "oracle/human/p1_*"]
+categories = ["entity", "event", "timing", "flags", "position", "facing", "status", "height"]
+entities = ["t1", "t2", "2C47#0", "2C48#0", "2C4A#0", "2C4A#1", "2C4A#2", "2C4A#3", "r1", "r2", "m1", "m2", "h1", "h2"]
+events = ["tick", "action_effect", "status_added", "npc_removed", "tether_removed"]
+reason = "R26: Provoke and Holmgang are player actions; the Hand follows its new holder"
+approved_by = "demande de l'utilisateur R26 du 04/12/2026 (regle de mecanique), pas une approbation d'ecart nommee : a confirmer"
+
+# --- R33 (user 2026-12-04, "Avec la souris on peut toujours selectionner les targets intargettable (exemple furie liquide en p1)",
+# then "diverge fuck godot" on the oracle divergence): Liquid Rage (2C49, the tornadoes of P1 and P2) is not targetable, as in the
+# game. Godot spawned it targetable: the `targetable` flag of its spawn and of every tick differs. Nothing else is excused.
+[[exception]]
+id = "R33-rage-untargetable"
+journals = ["oracle/p1/*", "oracle/p2/*", "oracle/seat_t1/p1/*", "oracle/seat_t1/p2/*", "oracle/human/p1_*", "oracle/human/p2_*"]
+categories = ["flags", "event"]
+entities = ["2C49#0", "2C49#1", "2C49#2", "2C49#3", "2C49#4", "2C49#5"]
+events = ["tick", "npc_spawned"]
+reason = "R33: Liquid Rage is not targetable in the game; Godot had it targetable"
+approved_by = "utilisateur, 04/12/2026 : \"diverge fuck godot\""
+
+# --- R35 (user 2026-12-04, task "liste d'inimitie", decision "chakrams non ciblables mais listes pour voir leurs casts"): the Steam
+# --- R36 (user 2026-12-05, "les caillots sont non ciblables aussi (P1)"): the Emboli (2C4B, P1 Pressurize) are not targetable, as in
+# the game; Godot spawned them targetable. Only the `targetable` flag of their spawn and of every tick differs.
+[[exception]]
+id = "R36-embolus-untargetable"
+journals = ["oracle/p1/*", "oracle/seat_t1/p1/*", "oracle/human/p1_*"]
+categories = ["flags", "event"]
+entities = ["2C4B#0", "2C4B#1", "2C4B#2", "2C4B#3"]
+events = ["tick", "npc_spawned"]
+reason = "R36: the Emboli are not targetable in the game; Godot had them targetable"
+approved_by = "utilisateur, 05/12/2026 : \"les caillots sont non ciblables aussi (P1)\""
+
+# Chakrams (2C4D, P2 and P3 wormhole) are not targetable, as in the game; Godot spawned them targetable. Only the `targetable`
+# flag of their spawn and of every tick differs.
+[[exception]]
+id = "R35-chakram-untargetable"
+journals = ["oracle/p2/*", "oracle/p3/*", "oracle/seat_t1/p2/*", "oracle/seat_t1/p3/*", "oracle/human/p2_*", "oracle/human/p3_*"]
+categories = ["flags", "event"]
+entities = ["2C4D#0", "2C4D#1", "2C4D#2", "2C4D#3", "2C4D#4", "2C4D#5", "2C4D#6", "2C4D#7", "2C4D#8", "2C4D#9", "2C4D#10", "2C4D#11", "2C4D#12", "2C4D#13", "2C4D#14", "2C4D#15"]
+events = ["tick", "npc_spawned"]
+reason = "R35: Steam Chakrams are not targetable in the game; Godot had them targetable"
+approved_by = "utilisateur, 04/12/2026 : \"Les chakram sont dans la liste vu qu'on en a beosin pour voir les casts mais ils sont legerement grise car non targetable\" ; confirme le 04/12/2026 : \"Oui, non ciblables\""

@@ -1,0 +1,15 @@
+# Ids du jeu et definitions de PNJ (crates/pack/src/schema.rs `IdsToml`). [action] [tether] [icon] [misc] sont aplatis dans le
+# module de script ids:: (noms uniques entre ces quatre tables, I001).
+[action]
+AID_CLEAVE = 1000001               # PLACEHOLDER : remplacer par l'id Action du jeu (cactbot / BossMod / replay)
+
+# Statut logique : la cle sert dans add_status / has_status / hit(..., #{ vuln: "cle" }).
+[status.cleave_vuln]
+id = 1000002                       # PLACEHOLDER : id Status du jeu (ou ids = [..] pour plusieurs variantes)
+
+# PNJ : la cle sert dans spawn_npc("boss", ...). oid = BNpcBase (le "OID" de BossMod / des logs).
+[npc.boss]
+oid = 1000003                      # PLACEHOLDER
+name = "tpl-npc-boss"              # cle de texte ; sinon name_id = <BNpcName> (I002 : l'un ou l'autre)
+hitbox = 4.0                       # yalms
+height = 6.0

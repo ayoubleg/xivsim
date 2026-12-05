@@ -1,0 +1,19 @@
+# MapEffect orders of the level (visual triggers only, no rule). Read by the app (crates/app/src/game/arena/orders.rs).
+# Source: opcode 334 packets of a recorded clear, docs/tech/decor-re/replay-orders.md; values are the packet's raw
+# {index, state, flag}; index -> shared group is `managed_sg` of game/index.toml [territory."887"].
+# `at` = the `call` of an entry of this phase's timeline (nth = which occurrence, default 0), or "start" (phase tick 0):
+# the order fires when the phase reaches that entry. A run that starts later (--phase, a start point) replays the earlier
+# orders as immediate poses.
+
+# Sky of the "arena only" decor mode (`--decor arena`): user ruling R19 (docs/night/user-rulings.md), "a sky in the four phases;
+# P3 and P4 are fine as they are; for p1 and p2 take the one of p3". Under that mode only, this phase shows the sky effects of
+# `phase` (the VFX of the shared group `index` of `managed_sg`, not its models), in the steady state the timelines of the
+# order mask `flag` leave them in once played (P3: slot of `p3_stg_move_a`, time running again), with none of that phase's
+# transition orders. The whole room (`--decor full`) ignores this table and keeps the game's own level for the phase.
+[arena_only_sky]
+phase = "p3"
+index = 2
+flag = 0x0020
+
+# No order in P1: the replay sends none between the pull and the J Kick (125.235 s). The index 7 order that stood here on
+# `liquid_dies` is the J Kick's: phases/p2/decor.toml (docs/tech/decor-re/replay-orders.md, "Limit Cut", R28).

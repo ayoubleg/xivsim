@@ -1,0 +1,209 @@
+# Choices exposed to the interface (one per random element of a mechanic; never a hidden seed, memory "Choix explicites").
+# What each choice is based on is in docs/tech/dsr-p1.md. The real game draws them at random.
+
+[[choice]]
+key = "p1_slash_first"             # BM1 HyperdimensionalSlash: 4 players get the icon (234) first, the other 4 the second time. LPDU: "completely random".
+label = "dsr-choice-p1-slash-first"
+options = { combinations = { of = "roles", k = 4 } }
+item_label = { join = "+", item = "role-short" }
+default = "random"
+
+[[choice]]
+key = "p1_adelphel_cardinal"       # BM1 ShiningBlade: Adelphel jumps to a cardinal of the arena edge; LPDU: "wherever Adelphel spawns, whichever cardinal"
+label = "dsr-choice-p1-adelphel-cardinal"
+options = ["compass-n", "compass-e", "compass-s", "compass-w"]
+default = "random"
+
+[[choice]]
+key = "p1_adelphel_dash"           # LPDU video: "he dashes either his left or his right"; BM1 ShiningBlade charges to the next cardinal
+label = "dsr-choice-p1-adelphel-dash"
+options = ["dsr-opt-dash-cw", "dsr-opt-dash-ccw"]
+default = "random"
+
+[[choice]]
+key = "p1_blaze_target"            # BM1 Heavensblaze: StackWithCastTargets, who the stack is on is not in the sources [to confirm]
+label = "dsr-choice-p1-blaze-target"
+options = ["role-h1", "role-h2", "role-m1", "role-m2", "role-r1", "role-r2"]
+default = "random"
+
+[[choice]]
+key = "p1_flame_healer"            # BM1 Heavensflame icons; LPDU video: a healer gets triangle or cross, never circle or square
+label = "dsr-choice-p1-flame-healer"
+options = ["dsr-opt-h1-cross", "dsr-opt-h2-cross"]
+default = "random"
+
+[[choice]]
+key = "p1_flame_tank"              # LPDU video: a tank gets cross or square (the healer with the cross pairs with the tank with the cross)
+label = "dsr-choice-p1-flame-tank"
+options = ["dsr-opt-t1-cross", "dsr-opt-t2-cross"]
+default = "random"
+
+[[choice]]
+key = "p1_flame_dps"               # LPDU video: the DPS take circle (two of them), the remaining triangle and square. Order: circle, circle, triangle, square
+label = "dsr-choice-p1-flame-dps"
+options = { permutations = ["m1", "m2", "r1", "r2"] }
+item_label = { join = ", ", item = "role-short" }
+default = "random"
+
+[[choice]]
+key = "p1_dimension2"              # CB "Empty Dimension/Full Dimension" at 104.2: either; the first one (23.2) is always Empty (LPDU video)
+label = "dsr-choice-p1-dimension2"
+options = ["dsr-opt-empty", "dsr-opt-full"]
+default = "random"
+
+# ---------------------------------------------------------------------------------------------------------------------------------------------
+# P2 (King Thordan). AS = AsuMech DsrP2ThordanState.cs (the rolls of its State class), BM2 = BossMod DSW2, LPDU = sheet + P2 video.
+[[choice]]
+key = "p2_thordan_bearing"         # [AS St:69] Thordan lands on one of 8 bearings for the second half of Strength; the paladins stand at +120 / +240 (LPDU: "opposite the paladins")
+label = "dsr-choice-p2-thordan-bearing"
+options = ["compass-n", "compass-ne", "compass-e", "compass-se", "compass-s", "compass-sw", "compass-w", "compass-nw"]
+default = "random"
+
+[[choice]]
+key = "p2_safe_line"               # [AS St:70] the line (letter / number waymark pair) no knight dashes along: A-1, B-2, C-3 or D-4
+label = "dsr-choice-p2-safe-line"
+options = ["dsr-opt-line-0", "dsr-opt-line-1", "dsr-opt-line-2", "dsr-opt-line-3"]
+default = "random"
+
+[[choice]]
+key = "p2_dash_ends"               # [AS St:72-74] each of the three dashers starts on either end of its line (bit i = the i-th other line, ascending, flipped)
+label = "dsr-choice-p2-dash-ends"
+options = ["dsr-opt-ends-0", "dsr-opt-ends-1", "dsr-opt-ends-2", "dsr-opt-ends-3", "dsr-opt-ends-4", "dsr-opt-ends-5", "dsr-opt-ends-6", "dsr-opt-ends-7"]
+default = "random"
+
+[[choice]]
+key = "p2_guerrique"               # [AS St:75] Guerrique (Heavy Impact) on one of the four cardinals, 7 from the centre
+label = "dsr-choice-p2-guerrique"
+options = ["compass-n", "compass-e", "compass-s", "compass-w"]
+default = "random"
+
+[[choice]]
+key = "p2_defamations"             # [AS St:77-78] three non-tanks get Skyward Leap (defamation); the three others stack; LPDU video: "completely random"
+label = "dsr-choice-p2-defamations"
+options = { combinations = { of = ["h1", "h2", "m1", "m2", "r1", "r2"], k = 3 } }
+item_label = { join = "+", item = "role-short" }
+default = "random"
+
+[[choice]]
+key = "p2_stack_target"            # [AS St:81] Dragon's Rage stack on one of the three players without a defamation (order of the roles)
+label = "dsr-choice-p2-stack-target"
+options = ["dsr-opt-stacker-0", "dsr-opt-stacker-1", "dsr-opt-stacker-2"]
+default = "random"
+
+[[choice]]
+key = "p2_bash_holders"            # [AS St:82] the two players of the stack side Adelphel / Janlenoux tether first (tanks take the tethers over)
+label = "dsr-choice-p2-bash-holders"
+options = ["dsr-opt-holders-0", "dsr-opt-holders-1", "dsr-opt-holders-2", "dsr-opt-holders-3", "dsr-opt-holders-4", "dsr-opt-holders-5"]
+default = "random"
+
+[[choice]]
+key = "p2_sanctity_dir"            # [AS St:84] the paladins charge clockwise (Adelphel starts east) or counter-clockwise; LPDU video: "it can be either"
+label = "dsr-choice-p2-sanctity-dir"
+options = ["dsr-opt-dash-cw", "dsr-opt-dash-ccw"]
+default = "random"
+
+[[choice]]
+key = "p2_dk_bearing"              # [AS St:85] the Dark Knight (Zephirin) on an intercardinal, 15 from the centre
+label = "dsr-choice-p2-dk-bearing"
+options = ["compass-ne", "compass-se", "compass-sw", "compass-nw"]
+default = "random"
+
+[[choice]]
+key = "p2_sanctity_thordan"        # [AS St:86] where Thordan stands for the gaze (radius 25)
+label = "dsr-choice-p2-sanctity-thordan"
+options = ["compass-n", "compass-ne", "compass-e", "compass-se", "compass-s", "compass-sw", "compass-w", "compass-nw"]
+default = "random"
+
+[[choice]]
+key = "p2_eye_offset"              # [AS St:87] the eye (second gaze, radius 40) is 45 x (1 to 7) degrees clockwise of Thordan
+label = "dsr-choice-p2-eye-offset"
+options = ["dsr-opt-eye-1", "dsr-opt-eye-2", "dsr-opt-eye-3", "dsr-opt-eye-4", "dsr-opt-eye-5", "dsr-opt-eye-6", "dsr-opt-eye-7"]
+default = "random"
+
+[[choice]]
+key = "p2_swords"                  # [AS St:88-90] one sword (first and third Sacred Sever), two swords (second and fourth): two different players; LPDU video: random
+label = "dsr-choice-p2-swords"
+options = { ordered_pairs = "roles" }
+item_label = { join = " / ", item = "role-short" }
+default = "random"
+
+[[choice]]
+key = "p2_meteor_class"            # [AS St:93-95] the two meteors (Prey) are two supports or two DPS (LPDU video: "tank and healer, or DPS")
+label = "dsr-choice-p2-meteor-class"
+options = ["dsr-opt-meteor-supports", "dsr-opt-meteor-dps"]
+default = "random"
+
+[[choice]]
+key = "p2_meteor_supports"         # [AS St:95] which two supports when the class is supports
+label = "dsr-choice-p2-meteor-supports"
+options = { combinations = { of = ["t1", "t2", "h1", "h2"], k = 2 } }
+item_label = { join = "+", item = "role-short" }
+default = "random"
+
+[[choice]]
+key = "p2_meteor_dps"              # [AS St:95] which two DPS when the class is DPS
+label = "dsr-choice-p2-meteor-dps"
+options = { combinations = { of = ["m1", "m2", "r1", "r2"], k = 2 } }
+item_label = { join = "+", item = "role-short" }
+default = "random"
+
+[[choice]]
+key = "p2_tw_set"                  # [AS St:136-138] the cardinals with ONE wall tower (and a middle tower in the same quadrant): 2 cardinals (3 chances in 5) or 3 (2 in 5)
+label = "dsr-choice-p2-tw-set"
+options = ["dsr-opt-tw-0", "dsr-opt-tw-1", "dsr-opt-tw-2", "dsr-opt-tw-3", "dsr-opt-tw-4", "dsr-opt-tw-5", "dsr-opt-tw-6", "dsr-opt-tw-7", "dsr-opt-tw-8", "dsr-opt-tw-9"]
+default = "random"
+
+[[choice]]
+key = "p2_tw_slot_n"               # [AS St:139-144] wall slot (c-30, c, c+30): the slot of a single tower, or the slot left empty of a double
+label = "dsr-choice-p2-tw-slot-n"
+options = ["dsr-opt-slot-0", "dsr-opt-slot-1", "dsr-opt-slot-2"]
+default = "random"
+
+[[choice]]
+key = "p2_tw_slot_e"
+label = "dsr-choice-p2-tw-slot-e"
+options = ["dsr-opt-slot-0", "dsr-opt-slot-1", "dsr-opt-slot-2"]
+default = "random"
+
+[[choice]]
+key = "p2_tw_slot_s"
+label = "dsr-choice-p2-tw-slot-s"
+options = ["dsr-opt-slot-0", "dsr-opt-slot-1", "dsr-opt-slot-2"]
+default = "random"
+
+[[choice]]
+key = "p2_tw_slot_w"
+label = "dsr-choice-p2-tw-slot-w"
+options = ["dsr-opt-slot-0", "dsr-opt-slot-1", "dsr-opt-slot-2"]
+default = "random"
+
+[[choice]]
+key = "p2_tw_inner"                # [AS St:145] the middle towers (6 from the centre) are on this many intercardinals taken in this order (one per single cardinal)
+label = "dsr-choice-p2-tw-inner"
+options = { permutations = ["45", "135", "225", "315"] }
+item_label = { join = ",", item = "raw" }
+default = "random"
+
+[[choice]]
+key = "p2_swing_target_1"          # [AS Sc:1285] Thordan turns to a random player before each Broad Swing
+label = "dsr-choice-p2-swing-target-1"
+options = "roles"
+default = "random"
+
+[[choice]]
+key = "p2_swing_dir_1"             # [AS St:104] right first or left first
+label = "dsr-choice-p2-swing-dir-1"
+options = ["dsr-opt-swing-right", "dsr-opt-swing-left"]
+default = "random"
+
+[[choice]]
+key = "p2_swing_target_2"
+label = "dsr-choice-p2-swing-target-2"
+options = "roles"
+default = "random"
+
+[[choice]]
+key = "p2_swing_dir_2"
+label = "dsr-choice-p2-swing-dir-2"
+options = ["dsr-opt-swing-right", "dsr-opt-swing-left"]
+default = "random"

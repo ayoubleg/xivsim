@@ -1,0 +1,355 @@
+# P1 Living Liquid. Source: tea_p1_seq.gd (P1) timeline() P1:202-255, start_points() P1:151-153,
+# mechanics() P1:140-148. Each call runs the Mechanics function of that name, then the Strat one (02 §3.2).
+# Start keys are named after the labels of P1:152-153; [[mechanic]] order = Godot menu index (oracle mechanic.index).
+
+[[start]]
+key = "pull"
+label = "tea-p1-start-pull"             # "Pull" (P1:152)
+t = 0.0
+
+[[start]]
+key = "tornadoes_1"
+label = "tea-p1-start-tornadoes-1"      # "Tornadoes 1" (P1:152)
+t = 19.0
+reach = "script"                        # skip_to(1), oracle parity (01 §15.1)
+
+[[start]]
+key = "dolls"
+label = "tea-p1-start-dolls"            # "Dolls" (P1:152)
+t = 32.0
+reach = "script"                        # skip_to(2)
+
+[[start]]
+key = "protean_1"
+label = "tea-p1-start-protean-1"        # "Protean 1" (P1:152)
+t = 63.0
+reach = "script"                        # skip_to(3)
+
+[[start]]
+key = "tank_tethers"
+label = "tea-p1-start-tank-tethers"     # "Tank tethers" (P1:153)
+t = 76.0
+reach = "script"                        # skip_to(4)
+
+[[start]]
+key = "throttle"
+label = "tea-p1-start-throttle"         # "Throttle" (P1:153)
+t = 90.0
+reach = "script"                        # skip_to(5)
+
+[[start]]
+key = "protean_2"
+label = "tea-p1-start-protean-2"        # "Protean 2" (P1:153)
+t = 101.0
+reach = "script"                        # skip_to(6)
+
+# --- Menu (P1:141-148) ---
+
+[[mechanic]]
+key = "opening_tornadoes_1"
+label = "tea-p1-mech-opening-tornadoes-1"   # "Opening + Tornadoes 1"
+start = "pull"                              # start index 0
+end = 32.0
+choices = ["p1_tornado1", "p1_embolus1", "p1_hand1"]
+
+[[mechanic]]
+key = "dolls_exhaust"
+label = "tea-p1-mech-dolls-exhaust"         # "Dolls / Exhaust"
+start = "dolls"                             # start index 2
+end = 63.0
+choices = ["p1_tornado1", "p1_hand1"]
+
+[[mechanic]]
+key = "protean_1"
+label = "tea-p1-mech-protean-1"             # "Protean 1"
+start = "protean_1"                         # start index 3
+end = 76.0
+choices = ["p1_tornado1"]
+
+[[mechanic]]
+key = "tank_tethers_drainage"
+label = "tea-p1-mech-tank-tethers-drainage" # "Tank tethers / Drainage"
+start = "tank_tethers"                      # start index 4
+end = 90.0
+choices = ["p1_tornado2"]
+
+[[mechanic]]
+key = "throttle"
+label = "tea-p1-mech-throttle"              # "Throttle"
+start = "throttle"                          # start index 5
+end = 101.0
+choices = ["p1_throttle_a", "p1_throttle_b"]
+
+[[mechanic]]
+key = "protean_2"
+label = "tea-p1-mech-protean-2"             # "Protean 2"
+start = "protean_2"                         # start index 6
+# end -1.0 in Godot = end of the phase timeline (last entry 112.5 + 0.5, SEQ:292-295)
+choices = ["p1_tornado2"]
+
+# --- Timeline (P1:204-254, same order) ---
+
+[[entry]]
+t = 0.05
+call = "pull"                           # P1:204 (strat only)
+
+[[entry]]
+t = 10.53
+call = "fluid_swing"                    # P1:205
+
+[[entry]]
+t = 14.63
+call = "cascade_cast"                   # P1:206
+
+[[entry]]
+t = 18.59
+call = "raidwide"                       # P1:207 ["Cascade", AID_CASCADE]; the unused spell name argument (P1:343 `_spell`) is dropped
+args = ["ids::AID_CASCADE"]
+
+[[entry]]
+t = 19.64
+call = "tornadoes_1"                    # P1:208
+
+[[entry]]
+t = 29.68
+call = "hand_posture"                   # P1:209
+
+[[entry]]
+t = 32.36
+call = "dolls_spawn"                    # P1:210
+
+[[entry]]
+t = 32.75
+call = "tornado_wave_cast"              # P1:211
+
+[[entry]]
+t = 33.0
+call = "dolls_go"                       # P1:212 (strat only)
+
+[[entry]]
+t = 34.80
+call = "hand_resolve"                   # P1:213
+
+[[entry]]
+t = 34.85
+call = "hand_swap_mt"                   # R26 (strat only): the MT provokes the Hand, 0.05 s after the Prayer / Parting check
+
+[[entry]]
+t = 35.65
+call = "dolls_tether"                   # P1:214
+
+[[entry]]
+t = 35.73
+call = "tornado_wave_hit"               # P1:215
+
+[[entry]]
+t = 36.80
+call = "fluid_swing_strike"             # P1:216
+
+[[entry]]
+t = 36.85
+call = "hand_swap_back"                 # R26 (strat only): the OT provokes the Hand back right after Fluid Swing / Fluid Strike
+
+[[entry]]
+t = 37.83
+call = "tornado_wave_invisible"         # P1:217
+
+[[entry]]
+t = 38.90
+call = "exhaust"                        # P1:218
+
+[[entry]]
+t = 38.98
+call = "hand_of_pain"                   # P1:219
+
+[[entry]]
+t = 40.77
+call = "pressurize"                     # P1:220
+
+[[entry]]
+t = 43.0
+call = "bosses_center"                  # P1:221 (strat only)
+
+[[entry]]
+t = 49.54
+call = "exhaust"                        # P1:222
+
+[[entry]]
+t = 51.5
+call = "ranged_feed"                    # P1:223 (strat only)
+
+[[entry]]
+t = 55.90
+call = "fluid_swing_strike"             # P1:224
+
+[[entry]]
+t = 59.66
+call = "embolus_clear"                  # P1:225
+
+[[entry]]
+t = 63.5
+call = "protean_stack"                  # P1:226 (strat only)
+args = [1]
+
+[[entry]]
+t = 66.06
+call = "protean_visible_cast"           # P1:227
+
+[[entry]]
+t = 66.23
+call = "hand_of_pain"                   # P1:228
+
+[[entry]]
+t = 69.04
+call = "protean_visible_hit"            # P1:229
+
+[[entry]]
+t = 71.14
+call = "protean_invisible_a"            # P1:230
+
+[[entry]]
+t = 74.12
+call = "sluice_hit"                     # P1:231
+
+[[entry]]
+t = 74.21
+call = "protean_invisible_b"            # P1:232
+
+[[entry]]
+t = 76.5
+call = "move_tethers"                   # P1:233 (strat only)
+
+[[entry]]
+t = 78.80
+call = "drainage_tethers"               # P1:234
+
+[[entry]]
+t = 80.36
+call = "splash"                         # P1:235
+args = [6]
+
+[[entry]]
+t = 85.39
+call = "hand_of_pain"                   # P1:236
+
+[[entry]]
+t = 85.93
+call = "drainage_hit"                   # P1:237
+
+[[entry]]
+t = 87.04
+call = "cascade_cast"                   # P1:238
+
+[[entry]]
+t = 87.73
+call = "tornadoes_clear"                # P1:239
+
+[[entry]]
+t = 89.0
+call = "protean_stack"                  # P1:240 (strat only)
+args = [2]
+
+[[entry]]
+t = 91.01
+call = "raidwide"                       # P1:241 ["Cascade", AID_CASCADE]
+args = ["ids::AID_CASCADE"]
+
+[[entry]]
+t = 92.06
+call = "tornadoes_2"                    # P1:242
+
+[[entry]]
+t = 95.16
+call = "liquid_gaol"                    # P1:243
+
+[[entry]]
+t = 95.60
+call = "throttle"                       # P1:244
+
+[[entry]]
+t = 103.26
+call = "protean_visible_cast"           # P1:245
+
+[[entry]]
+t = 105.18
+call = "hand_of_pain"                   # P1:246
+
+[[entry]]
+t = 106.25
+call = "protean_visible_hit"            # P1:247
+
+[[entry]]
+t = 108.35
+call = "protean_invisible_a"            # P1:248
+
+[[entry]]
+t = 109.28
+call = "tornado_wave_cast"              # P1:249
+
+[[entry]]
+t = 109.3
+call = "move_p2_b"                      # P1:250 (strat only)
+
+[[entry]]
+t = 111.33
+call = "sluice_hit"                     # P1:251
+
+[[entry]]
+t = 111.42
+call = "protean_invisible_b"            # P1:252
+
+[[entry]]
+t = 112.27
+call = "tornado_wave_hit"               # P1:253
+
+# --- R23: the rest of P1 up to the enrage (the Godot timeline stopped at 112.5, the boss dying there: P1:254). Rule R23: the party
+# passes the DPS check 0.1 s before the end of the enrage cast. Sources: BossMod chronology (ref/tea_spec_p1_p2.md section 2.1 rows
+# 38-45, column BM) shifted by +0.34 s to the pack's clock (mean of p30 - BM over rows 33-37: 0.36 0.28 0.35 0.38 0.33), cactbot
+# (the user's cactbot P1 timeline export) and the ACT log p27 (column "p27" - 0.34 for the rows it reaches).
+# DISCREPANCIES (not settled): cactbot has the 2nd Splash as x6 (127.4, 5.6 s) where BossMod has x4 (128.3 -> 131.6); cactbot puts
+# the enrage ability at 142.1 where BossMod gives 139.9 (cactbot is +0.96 s over BossMod until Fluid Swing, +1.86 s at the enrage).
+
+[[entry]]
+t = 114.37
+call = "tornado_wave_invisible"         # 112.27 + 2.10 (1st series 35.73 -> 37.83); cactbot Rage Wave 2 115.1 - 0.74; BM 113.9 + 0.34
+
+[[entry]]
+t = 118.26
+call = "hand_posture_2"                 # [Log] p27 posture 118.6 - 0.34; BM 117.8 + 0.34 = 118.14
+
+[[entry]]
+t = 118.31
+call = "pressurize_2"                   # [Log] p27 Pressurize 118.65 - 0.34 (118.76 for the 2nd tornado)
+
+[[entry]]
+t = 123.38
+call = "hand_resolve_2"                 # posture + 5.12 (1st: 29.68 -> 34.80); BM 122.9 + 0.34 = 123.24; cactbot 124.2 - 0.96
+
+[[entry]]
+t = 123.5
+call = "bosses_center_2"                # strat only: toolbox step 15 "Both bosses center"
+
+[[entry]]
+t = 125.34
+call = "hand_of_pain"                   # 5th Hand of Pain, BM 125.0 -> 128.0 (+0.34), cast 3.0
+
+[[entry]]
+t = 128.64
+call = "splash"                         # BM "Splash x4" 128.3 -> 131.6 (+0.34), one hit every 1.11 s [cactbot: x6, see above]
+args = [4]
+
+[[entry]]
+t = 133.14
+call = "fluid_swing"                    # BM Fluid Swing 132.8 (+0.34); cactbot 134.1 (Living Liquid only, no Fluid Strike line)
+
+[[entry]]
+t = 136.24
+call = "enrage_cast"                    # BM Enrage 18867, cast 4.0: 135.9 -> 139.9 (+0.34)
+
+[[entry]]
+t = 137.2
+call = "embolus_clear"                  # 2nd Pressurize + 18.89 (1st: 40.77 -> 59.66, Embolus ~18 s)
+
+[[entry]]
+t = 140.14
+call = "liquid_dies"                    # R23: the enrage cast ends at 140.24, the boss dies 0.1 s before (P1:254 had 112.5)

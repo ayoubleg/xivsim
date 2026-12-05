@@ -1,0 +1,14 @@
+# P1 #4 "Tank tethers / Drainage" (P1:145), oracle default run.
+[run]
+phase = "p1"
+mechanic = "tank_tethers_drainage"
+strat = "lpdu"
+choices = { p1_tornado1 = 1, p1_tornado2 = 0, p1_embolus1 = 1, p1_throttle_a = 4, p1_throttle_b = 1 }
+pilots = "bots"
+focus = "r1"
+
+[expect]
+clean = true
+fail_count = 0
+dead = []
+oracle = "oracle/p1/m4_tank_tethers_drainage__default.jsonl"

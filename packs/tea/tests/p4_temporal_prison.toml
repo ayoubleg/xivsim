@@ -1,0 +1,15 @@
+# P4 #9 "Temporal Interference / Prison" (P4:342), seed-1 default: 7 prisons on the LPDU spots every 5 s (P4:492-493,
+# P4:2296-2305), the statuses until the enrage, removed by phase_end (P4:674-680).
+[run]
+phase = "p4"
+mechanic = "temporal_interference_prison"
+strat = "lpdu"
+choices = { p4_fw_light = 1, p4_fw_dark = 0, _deal_p4_fw_player_5 = 1, _deal_p4_fw_player_4 = 3, _deal_p4_fw_player_3 = 1, _deal_p4_fw_player_2 = 2, _deal_p4_fw_player_1 = 1, p4_fw_ordained = 1, p4_opt_order = 1, p4_opt_t1 = 3, p4_opt_t2 = 1, p4_alpha_ss = 6, p4_alpha_def = 2, _deal_p4_alpha_player_5 = 3, _deal_p4_alpha_player_4 = 3, _deal_p4_alpha_player_3 = 1, _deal_p4_alpha_player_2 = 0, _deal_p4_alpha_player_1 = 0, p4_alpha_player = 0, p4_alpha_safe = 1, p4_alpha_ord1 = 1, p4_alpha_ord2 = 0, p4_beta_db = 5, p4_beta_lb = 7, _deal_p4_beta_player_5 = 0, _deal_p4_beta_player_4 = 0, _deal_p4_beta_player_3 = 2, _deal_p4_beta_player_2 = 2, _deal_p4_beta_player_1 = 0, p4_beta_player = 2, p4_beta_mech = 0, p4_beta_jumper = 1, p4_beta_donut = 2, p4_beta_light_arrow = 0, p4_aj1_order = 4, p4_aj2_order = 3 }
+pilots = "bots"
+focus = "t1"
+
+[expect]
+clean = true
+fail_count = 0
+dead = []
+oracle = "oracle/seat_t1/p4/m9_temporal_interference_prison__default.jsonl"

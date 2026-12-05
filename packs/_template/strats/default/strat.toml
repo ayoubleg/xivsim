@@ -1,0 +1,22 @@
+# Une strat = des places et des decisions de bots, jamais de regles de combat (crates/pack/src/schema.rs `StratHeaderToml`, `StratPhaseToml`).
+[strat]
+key = "default"
+label = "tpl-strat-default"
+phases = ["p1"]
+source = "PLACEHOLDER : d'ou viennent les places (guide LPDU, toolbox, ...)"
+
+[p1]
+frame = "xiv"                      # "xiv" = coordonnees absolues ; "rel" = decalages autour du centre tournes par un nord relatif
+
+[p1.points]
+TANK_SPOT = [100.0, 94.0]
+
+[p1.tables.POS_START]              # table a cles de roles : les 8 roles obligatoires (G001)
+t1 = [100.0, 108.0]
+t2 = [104.0, 108.0]
+h1 = [96.0, 108.0]
+h2 = [108.0, 108.0]
+m1 = [92.0, 108.0]
+m2 = [112.0, 108.0]
+r1 = [88.0, 108.0]
+r2 = [116.0, 108.0]

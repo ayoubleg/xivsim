@@ -1,0 +1,7 @@
+# Choix exposes a l'interface (crates/pack/src/schema.rs `ChoiceToml`). Le hasard = un choix par mecanique, modifiable (decision de l'utilisateur) :
+# jamais de graine implicite. default = "random" (de) ou un index entier fixe.
+[[choice]]
+key = "tpl_cleave_target"          # unique ; pas de "_" en tete (reserve aux tirages caches)
+label = "tpl-choice-cleave-target"
+options = ["tpl-opt-mt", "tpl-opt-ot"]   # cles de texte, au moins 2 (C001)
+default = 0

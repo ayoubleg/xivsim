@@ -1,0 +1,3 @@
+# Parcours 8, window B, home board again after the host left: the message is on screen.
+3 shot captures/multi/r2-b-home-left.png
+5 quit

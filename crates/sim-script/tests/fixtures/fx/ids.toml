@@ -1,0 +1,27 @@
+# Fixture ids (arbitrary test values).
+[action]
+AID_SWING = 100
+AID_WAVE = 101
+
+[tether]
+TETHER_X = 7
+
+[icon]
+ICON_A = 23
+
+[status.vuln_water]
+id = 500
+
+[status.mark]
+ids = [600, 601]
+
+[npc.boss]
+oid = 0x1000
+name = "fx-npc-boss"
+hitbox = 3.0
+
+[npc.add]
+oid = 0x1001
+name = "fx-npc-add"
+hitbox = 1.0
+height = 2.0

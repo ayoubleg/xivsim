@@ -1,0 +1,28 @@
+[package]
+name = "xivsim-render"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+bevy = { workspace = true, features = [
+    "std",
+    "bevy_asset",
+    "bevy_render",
+    "bevy_core_pipeline",
+    "bevy_mesh",
+    # diagnostics lines (XIVSIM_PACKET / XIVSIM_DRAW) of the backend parity check
+    "bevy_log",
+    # game models (src/model): a Bevy `Material` with our own fragment shader (Bevy keeps depth, culling, skinning)
+    "bevy_pbr",
+] }
+bytemuck = { workspace = true }
+# game models (src/model): Meddle player textures are PNG files (pure Rust, also on wasm); blob / glTF extras JSON
+png = "0.18"
+serde_json = { workspace = true }
+# The Apricot runtime (draw lists) and the game file readers (AVFX models, TEX / ATEX textures).
+xivsim-xvfx = { path = "../xvfx" }
+xivsim-xivformats = { path = "../xivformats" }
+# skinned models: skeleton rigs, clips and their sampling (renderer-independent player)
+xivsim-anim = { path = "../anim" }

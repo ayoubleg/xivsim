@@ -1,0 +1,17 @@
+[[choice]]
+key = "north"
+label = "fight-choice-north"
+options = ["compass-n", "compass-e"]
+default = "random"
+
+[[choice]]
+key = "target"
+label = "fight-choice-target"
+options = "roles"
+default = 3
+
+[[choice]]
+key = "spheres"
+label = "fight-choice-spheres"
+options = { permutations = ["WN", "WF", "EN"] }
+item_label = { join = ", ", item = "raw" }

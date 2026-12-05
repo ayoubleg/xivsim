@@ -1,0 +1,29 @@
+# NAUR strat: SKELETON. Every position, table, list, parameter, step and bot function is inherited from the LPDU strat
+# (03-pack-format.md §3.8.1) until a person describes NAUR's own. Nothing below invents a NAUR placement.
+# What to fill in, mechanic by mechanic: README.md next to this file. `xivsim-cli check packs/tea --no-run` lists
+# (G006) the keys this strat still inherits and (G007) what it already overrides.
+[strat]
+key = "naur"
+label = "tea-strat-naur"
+base = "lpdu"                       # every key not defined here resolves from the LPDU strat, key by key
+phases = ["p1", "p2", "p3", "p4"]
+source = "none yet: placements are inherited from the LPDU strat (strats/lpdu/strat.toml). Cite the NAUR guide / toolbox slide of each key you add."
+# Kinds of key this strat is expected to define: any key of these kinds still inherited from LPDU is a G006 warning.
+expects = ["points", "tables", "lists", "steps", "functions"]
+# Keys that NAUR deliberately shares with LPDU can be listed here to silence G006, e.g. shared = ["p1.points.BOSS_PULL"]
+shared = []
+
+# Add a phase section only for the keys NAUR changes; copy the key from strats/lpdu/strat.toml and edit its values:
+#
+# [p1.tables.POS_PULL]        # replaces LPDU's whole table (all 8 roles again)
+# t1 = [x, z]
+# ...
+#
+# [p1.points]
+# BOSS_PULL = [x, z]          # replaces this single point
+#
+# [p1.params]
+# TORNADO_DRAG_DELAY = 1.5    # replaces this single parameter
+#
+# A bot function of NAUR goes in strats/naur/bots/p1.rhai: only the functions that differ (same name, same number of
+# parameters); the others keep running from strats/lpdu/bots/p1.rhai.

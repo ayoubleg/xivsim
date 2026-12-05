@@ -1,0 +1,12 @@
+# Test de pack (crates/pack/src/schema.rs `TestToml`, lu par crates/cli/src/testrun.rs). Tourne sans fichiers du jeu.
+[run]
+phase = "p1"
+mechanic = "cleave"                # ou start = "<cle de depart>", ou full_pull = true
+strat = "default"
+choices = { tpl_cleave_target = 1 }  # valeurs forcees (le hasard est toujours explicite)
+pilots = "bots"
+
+[expect]
+clean = true
+fail_count = 0
+dead = []

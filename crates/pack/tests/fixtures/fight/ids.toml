@@ -1,0 +1,15 @@
+[action]
+SHARED = 20
+A_FIGHT = 2
+
+[tether]
+T_ONE = 3
+
+[status.nisi]
+ids = [2222, 2223]
+
+[npc.boss]
+oid = 0x2C47
+name = "fight-boss"
+hitbox = 3.5
+color = "boss"

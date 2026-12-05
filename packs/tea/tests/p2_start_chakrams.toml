@@ -1,0 +1,13 @@
+# P2 start point "chakrams" (50 s, after the 46.1 s initial Nisi entry): the start gives the initial Nisi itself and the
+# bots' Nisi window opens, so the passes and the Gavel are clean (it used to end with 8 "holds no Nisi" fails).
+[run]
+phase = "p2"
+start = "chakrams"
+strat = "lpdu"
+pilots = "bots"
+focus = "r1"
+
+[expect]
+clean = true
+fail_count = 0
+dead = []

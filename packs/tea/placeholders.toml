@@ -1,0 +1,163 @@
+# What the engine draws, in place of the game's own effects and icons, when the game files are not there (the public pack
+# has no game/ folder). Optional file, read generically by the app (crates/app/src/game/placeholders.rs); schema:
+# PlaceholdersToml, crates/pack/src/schema.rs, checked by `cli check`. The colours themselves are in
+# placeholders.colors.toml (written by tools/placeholder-colors from the game's files).
+#
+# [[indicator]] = a status or marker that carries information the player must read: a pastille above its holder while it
+# lasts (it goes with the status / marker). The pastille shows `glyphs[variant]`, or the game's name of the status when
+# `name = true`. Nothing is drawn for what the game's effect already shows (the effect is playing).
+
+# P2 Nisi (alpha beta gamma delta = variant 0..3, ids.toml [status.nisi]) and Final Judgment
+[[indicator]]
+status = "nisi"
+glyphs = ["α", "β", "γ", "δ"]
+
+[[indicator]]
+status = "judgment"
+glyphs = ["α", "β", "γ", "δ"]
+name = true
+
+# P2 Limit Cut numbers (visual marker `limit_cut_<n>`; the odd / even numbers have their own colour: lock-on icons 78 + n)
+[[indicator]]
+marker = "limit_cut_"
+color_icon_base = 78
+
+# P3 Limit Cut numbers: the visual marker `limit_cut_<n>` above already shows them (P3:1458, cleared with the mechanic);
+# the game's head marker icon 78 + n of the same number (P3:1460) is never removed by the scripts, so a second pastille of
+# it would double the number and outlive it: not declared.
+
+# Other head markers (enumeration, ice missile, incinerating heat). A game head marker has no removal event (the game's
+# effect ends by itself): `life_s` = the time the pack keeps the same mechanic's own timer, so the pastille goes with it.
+[[indicator]]
+icon = 65
+glyphs = ["◉"]
+life_s = 5.1    # ENUM_ICON_S (p2 params P2:1223; the P3 Enumeration status lasts the same, finale.rhai enum_icons)
+[[indicator]]
+icon = 67
+glyphs = ["◈"]
+life_s = 5.1    # ENUM_ICON_S (p2 params P2:1224)
+[[indicator]]
+icon = 93
+glyphs = ["●"]
+life_s = 5.0    # Incinerating Heat cast (finale.rhai ih_cast: 5.0 s)
+
+# Ground zones around the holder of a marker (the radius of the mechanic itself, as in params.toml; no pastille above the
+# player for these: the zone is the information)
+# P3 Inception crystal (visual marker `target`, put with the crystal icon 96 and cleared when the crystal drops,
+# inception.rhai crystal_icons / crystal_aoe); radius CRYSTAL_R of phases/p3/params.toml
+[[zone]]
+marker = "target"
+radius = 5.0
+color_icon = 96
+# Enumeration (icon 65, P2 missiles and P3 finale): radius ENUM_R of phases/p2/params.toml and phases/p3/params.toml (both
+# 5.0), shown ENUM_ICON_S (5.1 s, from the icon to the resolution enum_ice_resolve, P2 timeline icons -> 96.78); colour of the
+# lock-on of icon 65. The pastille of icon 65 above stays (the number of players the zone must hold is the strat's).
+[[zone]]
+icon = 65
+radius = 5.0
+life_s = 5.1
+# P4 Optical Sight stack (icon 62) / spread (icon 139): radius OPT_R of phases/p4/params.toml, shown OPT_PREVIEW_S (5.1 s,
+# the time from the cast to the resolution, p4 timeline optical_cast -> optical_resolve)
+[[zone]]
+icon = 62
+radius = 6.0
+life_s = 5.1
+[[zone]]
+icon = 139
+radius = 6.0
+life_s = 5.1
+
+# P4 Fate Calibration beta, the film donut: the Alexander clone that jumped onto a projection casts Radiant Sacrament (action
+# 18590, beta.rhai beta_film_donut) and the film shows the donut of the future safe zone around that clone until the film
+# ends (fate_cast_end puts the clones back and removes the projections, P4 timeline 168.7 -> 177.6). The script puts the
+# visual-only marker `film_donut` on that clone (no event, no rule) and takes it off at fate_cast_end. Radii: DONUT_IN 8 of
+# phases/p4/params.toml to 60 ("donut 8-60 [BM]", beta.rhai beta_radiant, P4:2141); colour: the red of theme.toml
+# p4_punishment (see below). The pastille of the clone (its label) is not touched.
+[[zone]]
+marker = "film_donut"
+inner_radius = 8.0
+radius = 60.0
+color = "p4_punishment"   # red, user ruling 2026-12-05 (green of p4_radiant read badly as a danger area)
+
+# P4 Fate Calibration beta: the light / dark of a projection (status 2195 with param 0x84 light / 0x85 dark, FCB_PARAM_LIGHT /
+# FCB_PARAM_DARK of phases/p4/params.toml, P4:1744), in the colours of its rim (theme.toml p4_light / p4_dark, P4:1748),
+# with the pack's own words
+[[indicator]]
+status = "fate_calibration_beta"
+param = 0x84
+name = true
+short = "tea-p4-word-light"
+color = "p4_light"
+[[indicator]]
+status = "fate_calibration_beta"
+param = 0x85
+name = true
+short = "tea-p4-word-dark"
+color = "p4_dark"
+
+# The projections of Fate Calibration alpha / beta carry their revealed words (move / stop / defamation / shared /
+# aggravated / nothing / light / dark / tethers) as the label tagged `clone_text` (projections.rhai proj_label, pack.toml
+# option `show_clone_text`): a pastille above the projection while that label is there; the option is on by default
+# while the game's effects are missing (the words stand in for what the projection's effects show)
+[[indicator]]
+label_tag = "clone_text"
+
+[options]
+show_clone_text = true
+
+# P2 Water / Lightning
+[[indicator]]
+status = "water"
+name = true
+[[indicator]]
+status = "lightning"
+name = true
+
+# P3 debuffs that decide who does what
+[[indicator]]
+status = "house_arrest"
+name = true
+[[indicator]]
+status = "restraining_order"
+name = true
+[[indicator]]
+status = "aggravated_assault"
+name = true
+[[indicator]]
+status = "shared_sentence"
+name = true
+
+# P4 Final Word: the beacon / follower debuffs, then their ordained twins (Stillness / Motion orders), Temporal Prison
+[[indicator]]
+status = "contact_regulation"
+name = true
+[[indicator]]
+status = "contact_prohibition"
+name = true
+[[indicator]]
+status = "escape_detection"
+name = true
+[[indicator]]
+status = "escape_prohibition"
+name = true
+[[indicator]]
+status = "contact_regulation_ordained"
+name = true
+[[indicator]]
+status = "contact_prohibition_ordained"
+name = true
+[[indicator]]
+status = "escape_detection_ordained"
+name = true
+[[indicator]]
+status = "escape_prohibition_ordained"
+name = true
+[[indicator]]
+status = "temporal_prison"
+name = true
+
+# The puddle under a Liquid Rage (event object 2005400, fx.toml [companions]): the zone of its void, radius TORNADO_VOID_R
+# of phases/p1/params.toml (7.6 y, P1:49 [BM])
+[[companion]]
+eobj = 2005400
+radius = 7.6

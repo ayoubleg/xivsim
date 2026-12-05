@@ -1,0 +1,15 @@
+# P1 #6 "Protean 2" (P1:147, end of the phase timeline), relative north SE.
+[run]
+phase = "p1"
+mechanic = "protean_2"
+strat = "lpdu"
+# p1_hand1 is not forced: the oracle (schema 2, pinned config) reads its fixed default (config_read, no draw)
+choices = { p1_tornado1 = 1, p1_tornado2 = 3, p1_embolus1 = 0, p1_throttle_a = 5, p1_throttle_b = 4 }
+pilots = "bots"
+focus = "r1"
+
+[expect]
+clean = true
+fail_count = 0
+dead = []
+oracle = "oracle/p1/m6_protean_2__p1_tornado2-3.jsonl"

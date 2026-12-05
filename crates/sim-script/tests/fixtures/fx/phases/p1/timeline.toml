@@ -1,0 +1,52 @@
+[[start]]
+key = "pull"
+label = "fx-p1-start-pull"
+t = 0.0
+
+[[start]]
+key = "mid"
+label = "fx-p1-start-mid"
+t = 2.0
+reach = "script"
+
+[[mechanic]]
+key = "opening"
+label = "fx-p1-mech-opening"
+start = "pull"
+end = 6.0
+choices = ["fx_side"]
+
+[[mechanic]]
+key = "late"
+label = "fx-p1-mech-late"
+start = "mid"
+choices = ["fx_pair"]
+
+[[entry]]
+t = 0.5
+call = "open"
+
+[[entry]]
+id = "tick"
+repeat = { k = [0, 1], t0 = 1.0, every = 0.5 }
+call = "pulse"
+args = ["$k"]
+
+[[entry]]
+at = "tick"
+offset = 0.25
+repeat = { k = [0, 1] }
+call = "pulse_after"
+args = ["$2k+1"]
+
+[[entry]]
+t = "p::WAVE_T"
+call = "wave"
+
+[[entry]]
+t = 4.0
+call = "spread"
+
+[[entry]]
+t = 5.0
+call = "resolve_all"

@@ -1,0 +1,28 @@
+# Parcours 3: Escape clears the target, then opens the menu (the run pauses); Resume; Restart; settings
+# (language FR, scale 125 %); back to the home board (next script).
+8 key Tab
+9 key Escape
+10 key Escape
+10.5 shot target-ui/s03-menu.png
+11.5 key Enter
+12.5 key Escape
+13 key ArrowDown
+13.5 key Enter
+15 shot target-ui/s03-restart.png
+15.5 key Escape
+16 key ArrowDown
+16.2 key ArrowDown
+16.5 key Enter
+17 key ArrowRight
+17.5 key ArrowDown
+18 key ArrowRight
+18.5 shot target-ui/s03-settings.png
+19 key Escape
+19.5 key Escape
+20.5 shot target-ui/s03-hud-fr.png
+21 key Escape
+21.5 key ArrowDown
+21.6 key ArrowDown
+21.7 key ArrowDown
+21.8 key ArrowDown
+22.5 key Enter

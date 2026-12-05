@@ -1,0 +1,13 @@
+# Colours RGBA 0..1. Placeholders in the style of packs/tea/theme.toml: nothing is measured on the game for DSR.
+[telegraph]
+aoe = [1.0, 0.45, 0.15, 0.6]
+bait = [1.0, 0.55, 0.2, 0.28]
+
+[npc]
+boss_adelphel = [0.85, 0.85, 0.95, 1.0]     # [inferred] display only
+boss_grinnaux = [0.9, 0.8, 0.7, 1.0]
+boss_charibert = [0.8, 0.8, 0.9, 1.0]
+boss_zephirin = [0.8, 0.85, 0.9, 1.0]
+tear = [0.5, 0.3, 0.8, 0.8]
+sphere = [1.0, 0.85, 0.4, 0.9]
+boss_thordan = [0.95, 0.9, 0.7, 1.0]        # [inferred] display only

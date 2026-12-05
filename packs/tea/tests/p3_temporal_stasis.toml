@@ -1,0 +1,16 @@
+# P3 #1 "Temporal Stasis" (P3:319) with CC east and the debuffs Blue H2 / R2, Green OT / R1, AA H1 / M1 (P3:492-498).
+# Every value Godot drew is forced, the hidden p3_lc_numbers shuffle included (keys "_<key>", values from the schema 2
+# header `draws` of the journal below, schema 2 with pinned config since the regeneration).
+[run]
+phase = "p3"
+mechanic = "temporal_stasis"
+strat = "lpdu"
+choices = { p3_stasis_cc = 0, p3_stasis_sup = 21, p3_stasis_dps = 22, p3_inc_alex = 1, p3_inc_tethers = 28, p3_inc_spheres = 13, p3_heart_dir = 4, p3_inc_descend = 1, p3_inc_tank = 1, p3_inc_dps = 1, p3_wh_bj = 1, p3_wh_layout = 1, _p3_lc_numbers_7 = 3, _p3_lc_numbers_6 = 0, _p3_lc_numbers_5 = 4, _p3_lc_numbers_4 = 3, _p3_lc_numbers_3 = 3, _p3_lc_numbers_2 = 0, _p3_lc_numbers_1 = 1, p3_wh_player = 2, p3_ih_target = 2, p3_enum = 2 }
+pilots = "bots"
+focus = "r1"
+
+[expect]
+clean = true
+fail_count = 0
+dead = []
+oracle = "oracle/p3/m1_temporal_stasis__p3_stasis_cc-0+p3_stasis_sup-21+p3_stasis_dps-22.jsonl"

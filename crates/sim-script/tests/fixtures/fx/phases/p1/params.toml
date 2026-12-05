@@ -1,0 +1,4 @@
+CONE_R = 40.0
+CONE_ANGLE = 30.0
+SPOT = [100.0, 90.0]
+WAVE_T = 3.0

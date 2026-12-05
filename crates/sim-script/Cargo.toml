@@ -1,0 +1,21 @@
+[package]
+name = "xivsim-sim-script"
+description = "Rhai script host of xivsim: pack scripts bound to sim-core (wasm-compatible)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "xivsim_sim_script"
+path = "src/lib.rs"
+
+[dependencies]
+xivsim-sim-core = { path = "../sim-core" }
+xivsim-pack = { path = "../pack" }
+# 02 §2: std, no_time (no wall clock), no_custom_syntax. `internals` exposes the AST types used by the static checks
+# S002-S011 / T030 only (no runtime effect); see 09-implementation-notes, sim-script.
+rhai = { workspace = true, features = ["std", "no_time", "no_custom_syntax", "internals"] }
+
+[dev-dependencies]
+serde_json = { workspace = true }

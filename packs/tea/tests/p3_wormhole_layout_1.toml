@@ -1,0 +1,15 @@
+# P3 #5 "Wormhole" (P3:324) with BJ north-west, the holes WSW + ENE (layout 1: spots mirrored N <-> S, P3:1533-1535,
+# and number 3's 0.5 s wait timer of P3:1679-1683), the player (r1) forced on number 3, chakrams aimed at H2 and M1.
+[run]
+phase = "p3"
+mechanic = "wormhole"
+strat = "lpdu"
+choices = { p3_stasis_cc = 1, p3_stasis_sup = 0, p3_stasis_dps = 13, p3_inc_alex = 0, p3_inc_tethers = 19, p3_inc_spheres = 17, p3_heart_dir = 5, p3_inc_descend = 1, p3_inc_tank = 1, p3_inc_dps = 11, p3_wh_bj = 0, p3_wh_layout = 1, _p3_lc_numbers_7 = 1, _p3_lc_numbers_6 = 6, _p3_lc_numbers_5 = 2, _p3_lc_numbers_4 = 1, _p3_lc_numbers_3 = 1, _p3_lc_numbers_2 = 0, _p3_lc_numbers_1 = 0, p3_wh_player = 2, p3_ih_target = 2, p3_enum = 2, p3_chakram_t1 = 3, p3_chakram_t2 = 4 }
+pilots = "bots"
+focus = "r1"
+
+[expect]
+clean = true
+fail_count = 0
+dead = []
+oracle = "oracle/p3/m5_wormhole__p3_wh_bj-0+p3_wh_layout-1+p3_wh_player-2+p3_chakram_t1-3+p3_chakram_t2-4.jsonl"

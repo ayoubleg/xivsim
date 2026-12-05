@@ -1,0 +1,15 @@
+# P3 #5 "Wormhole" (P3:324), seed-1 default: both chakrams drawn on T1, the 2nd re-drawn by the hidden roll
+# p3_chakram_t2_alt (SEQ:694-699 _two_random_roles), BJ north-east, holes WNW + ESE.
+[run]
+phase = "p3"
+mechanic = "wormhole"
+strat = "lpdu"
+choices = { p3_stasis_cc = 1, p3_stasis_sup = 0, p3_stasis_dps = 13, p3_inc_alex = 0, p3_inc_tethers = 19, p3_inc_spheres = 17, p3_heart_dir = 5, p3_inc_descend = 1, p3_inc_tank = 1, p3_inc_dps = 11, p3_wh_bj = 1, p3_wh_layout = 0, _p3_lc_numbers_7 = 2, _p3_lc_numbers_6 = 2, _p3_lc_numbers_5 = 3, _p3_lc_numbers_4 = 3, _p3_lc_numbers_3 = 2, _p3_lc_numbers_2 = 0, _p3_lc_numbers_1 = 0, p3_wh_player = 5, p3_ih_target = 1, p3_enum = 2, p3_chakram_t1 = 0, p3_chakram_t2 = 0, _p3_chakram_t2_alt = 2 }
+pilots = "bots"
+focus = "r1"
+
+[expect]
+clean = true
+fail_count = 0
+dead = []
+oracle = "oracle/p3/m5_wormhole__default.jsonl"

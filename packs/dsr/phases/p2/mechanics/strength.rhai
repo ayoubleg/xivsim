@@ -1,0 +1,355 @@
+// Strength of the Ward: the ring of eight knights, three dashers (Spiral Thrust) + Guerrique (Heavy Impact) + Lightning Storm, the second Mercy,
+// then Thordan at the wall with Skyward Leap (defamations), Dimensional Collapse, Conviction towers, Dragon's Rage and the paladins' Holy Shield Bash.
+// Sources: AS Sc:564-863 (timeline and rules), AS St (positions), BM2 P2StrengthOfTheWard1/2 (shapes), LPDU sheet + video (the tanks take the tethers).
+// The dasher / defamation pairing, the stun of Down for the Count and the Damage Down statuses are not modelled (docs/tech/dsr-p2.md).
+
+// [AS Sc:564-575] ring of eight knights around the centre (radius 8), bearing: Paulecrain 0, Ignasse 45, Janlenoux 90, Guerrique 135, Grinnaux 180,
+// Hermenost 225, Adelphel 270, Vellguine 315; each faces the centre
+fn knights_ring_strength() {
+    let names = ["paulecrain", "ignasse", "janlenoux", "guerrique", "grinnaux", "hermenost", "adelphel", "vellguine"];
+    for i in 0..8 {
+        let at = ab(45.0 * i, p::KNIGHT_RING_R);
+        rm(names[i]);
+        spawn_npc(names[i], at, norm(45.0 * i + 180.0));
+        set_targetable(names[i], false);
+    }
+}
+
+// [AS Sc:215] Strength of the Ward: 3.7 s cast on himself; the knights warp out at 35.82 [AS Sc:219]
+fn strength_cast() {
+    cast("thordan", ids::AID_STRENGTH_OF_THE_WARD, p::STRENGTH_CAST_S);
+}
+
+fn strength_hit() {
+    effect("thordan", ids::AID_STRENGTH_OF_THE_WARD, []);
+}
+
+fn knights_warp_out() {
+    for k in ["paulecrain", "ignasse", "janlenoux", "guerrique", "grinnaux", "hermenost", "adelphel", "vellguine"] {
+        set_visible(k, false);
+    }
+}
+
+fn guerrique_at() {
+    ab(this.g_b, p::GUERRIQUE_R)
+}
+
+// [AS Sc:595-602, St:72-75] three dashers on three of the four lines through the centre (the fourth is the safe line), Guerrique on a cardinal
+fn dash_knights_place() {
+    let names = ["ignasse", "paulecrain", "vellguine"];
+    for i in 0..3 {
+        teleport(names[i], ab(this.dash_b[i], p::DASH_R));
+        face_point(names[i], center());
+        set_visible(names[i], true);
+    }
+    teleport("guerrique", this.guerrique_at());
+    face_point("guerrique", center());
+    set_visible("guerrique", true);
+}
+
+// [AS Sc:224-228] 39.38: Guerrique's windup (4.0 s), Thordan's Lightning Storm (5.4 s), the three Spiral Thrusts (5.7 s; omen for the last 2.7 s)
+fn strength_casts() {
+    cast("guerrique", ids::AID_HEAVY_IMPACT, p::HEAVY_WINDUP_S);
+    cast("thordan", ids::AID_LIGHTNING_STORM, p::STORM_CAST_S);
+    for k in ["ignasse", "paulecrain", "vellguine"] {
+        cast(k, ids::AID_SPIRAL_THRUST, p::SPIRAL_CAST_S);
+    }
+    after(p::SPIRAL_CAST_S - 3.0, "spiral_omen");
+}
+
+fn spiral_omen() {
+    let names = ["ignasse", "paulecrain", "vellguine"];
+    for i in 0..3 {
+        show_rect(pos(names[i]), norm(this.dash_b[i] + 180.0), p::SPIRAL_LEN, p::SPIRAL_WIDTH, 3.0);
+    }
+}
+
+// [AS Sc:611-622] the dashers charge across the arena: lethal in the rectangle (BM2 AOEShapeRect(52, 8)); they stand on the far end 0.5 s later
+fn spiral_hit() {
+    let names = ["ignasse", "paulecrain", "vellguine"];
+    if debug_enabled("p2") { debug(`[P2 ${now()}] spiral dash_b=${this.dash_b} g_b=${this.g_b} safe=${this.safe_line} pos=${roles().map(|r| r + ":" + pos(r))}`); }
+    for i in 0..3 {
+        let from = pos(names[i]);
+        let b = norm(this.dash_b[i] + 180.0);
+        effect(names[i], ids::AID_SPIRAL_THRUST, []);
+        for r in roles_where(|q| in_rect(q, from, b, p::SPIRAL_LEN, p::SPIRAL_WIDTH)) {
+            if alive(r) {
+                fail(t("dsr-p2-fail-spiral", #{ who: role_ref(r) }));
+            }
+        }
+        npc_move(names[i], ab(this.dash_b[i] + 180.0, p::DASH_R), 0.5);
+    }
+}
+
+// [AS Sc:624-635] Heavy Impact: five rings around Guerrique, each 6 wide, the first at 45.36, then 47.28 / 49.14 / 51.02 / 52.89; lethal in the ring
+fn heavy_hit(k) {
+    let g = this.guerrique_at();
+    let ids_ = [ids::AID_HEAVY_IMPACT_HIT1, ids::AID_HEAVY_IMPACT_HIT2, ids::AID_HEAVY_IMPACT_HIT3, ids::AID_HEAVY_IMPACT_HIT4, ids::AID_HEAVY_IMPACT_HIT5];
+    let inner = k * p::HEAVY_RING_W;
+    let outer = inner + p::HEAVY_RING_W;
+    show_circle(g, outer, 0.4);
+    effect("guerrique", ids_[k], []);
+    for r in roles_where(|q| in_donut(q, g, inner, outer)) {
+        if alive(r) {
+            fail(t("dsr-p2-fail-heavy", #{ who: role_ref(r) }));
+        }
+    }
+}
+
+// [AS Sc:638-653] Lightning Storm on everyone: a circle of 5 under each player; a player inside another's circle takes the lethal second hit
+fn storm_hit() {
+    let live = [];
+    for r in roles() {
+        if alive(r) {
+            live.push(r);
+        }
+    }
+    for r in live {
+        effect("thordan", ids::AID_LIGHTNING_STORM_AOE, [r]);
+    }
+    let bad = [];
+    for r in live {
+        for o in live {
+            if o != r && pos(o).distance(pos(r)) < p::STORM_R && !bad.contains(r) {
+                bad.push(r);
+            }
+        }
+    }
+    for r in bad {
+        fail(t("dsr-p2-fail-storm", #{ who: role_ref(r) }));
+    }
+}
+
+// [AS Sc:655-661] Adelphel and Janlenoux 10 from the centre at Thordan's bearing +120 / +240, Grinnaux 15 out at his back (relative 180), Hermenost 23 out
+fn guide_knights_appear() {
+    let spots = [["adelphel", this.t_b + 120.0, p::GUIDE_R], ["janlenoux", this.t_b + 240.0, p::GUIDE_R],
+                 ["grinnaux", this.t_b + 180.0, p::GRINNAUX_REL_R], ["hermenost", this.t_b + 180.0, p::DASH_R]];
+    for s in spots {
+        let at = ab(s[1], s[2]);
+        teleport(s[0], at);
+        face_point(s[0], center());
+        set_visible(s[0], true);
+    }
+}
+
+// [AS Sc:663-667] Skyward Leap lock-on (icon 330 = 0x14A) on three non-tanks
+fn defamations_mark() {
+    for r in this.defam {
+        headmarker(r, ids::ICON_SKYWARD_LEAP_P2);
+    }
+}
+
+// [AS Sc:685-690] Dimensional Collapse: Grinnaux's windup 7.7 s, the portals 8.7 s at fixed spots relative to Thordan's bearing; they hit 9 around
+fn collapse_cast() {
+    cast("grinnaux", ids::AID_DIMENSIONAL_COLLAPSE, p::COLLAPSE_WINDUP_S);
+    this.puddles = [];
+    for s in p::PUDDLE_SPOTS {
+        let at = ab(this.t_b + s.x, s.z);        // a pair of numbers in params.toml is a Vec2: x = relative bearing, z = radius
+        this.puddles.push(at);
+        show_circle(at, p::PUDDLE_R, p::COLLAPSE_CAST_S);
+    }
+}
+
+// [AS Sc:692-704] avoidable damage (not lethal in AS): listed as a fail
+fn collapse_hit() {
+    effect("grinnaux", ids::AID_DIMENSIONAL_COLLAPSE_AOE, []);
+    if debug_enabled("p2") { debug(`[P2 ${now()}] collapse t_b=${this.t_b} puddles=${this.puddles} pos=${roles().map(|r| r + ":" + pos(r))}`); }
+    for at in this.puddles {
+        for r in roles_where(|q| in_circle(q, at, p::PUDDLE_R)) {
+            if alive(r) {
+                fail(t("dsr-p2-fail-collapse", #{ who: role_ref(r) }));
+            }
+        }
+    }
+    this.puddles = [];
+}
+
+// [AS Sc:706-710] six towers 12 from the centre at relative bearings 0, 45, 90, 180, 270, 315
+fn towers_spawn() {
+    this.towers = [];
+    for b in p::TOWER_BEARINGS {
+        this.towers.push(ab(this.t_b + b, p::TOWER_R));
+    }
+}
+
+// [AS Sc:714-724] Hermenost's windup 7.9 s, the towers resolve 10.7 s after the cast starts
+fn towers_cast() {
+    cast("hermenost", ids::AID_CONVICTION1, p::CONVICTION_WINDUP_S);
+    for at in this.towers {
+        show_circle(at, p::TOWER_SOAK_R, p::CONVICTION_CAST_S);
+    }
+}
+
+// [AS Sc:726-743] an unsoaked tower is lethal to the whole raid (Eternal Conviction): one fail per tower
+fn towers_hit() {
+    for at in this.towers {
+        let soakers = [];
+        for r in roles_where(|q| in_circle(q, at, p::TOWER_SOAK_R)) {
+            if alive(r) {
+                soakers.push(r);
+            }
+        }
+        effect("hermenost", ids::AID_CONVICTION1_AOE, soakers);
+        if soakers.len() == 0 {
+            fail(t("dsr-p2-fail-tower", #{}));
+        }
+    }
+    this.towers = [];
+}
+
+// [AS Sc:55-56... Sc:256] Dragon's Rage: 4.4 s cast, the stack is on one of the three players without a defamation
+fn rage_cast() {
+    cast("thordan", ids::AID_DRAGONS_RAGE, p::RAGE_CAST_S);
+    show_circle(pos(this.stack_target), p::RAGE_R, p::RAGE_CAST_S);
+}
+
+// [AS Sc:841-849] shared hit: at least 3 players (min targets) inside radius 8 [BM2] of the target
+fn rage_hit() {
+    let target = this.stack_target;
+    if !alive(target) {
+        return;
+    }
+    let at = pos(target);
+    let inside = [];
+    for r in roles_where(|q| in_circle(q, at, p::RAGE_R)) {
+        if alive(r) {
+            inside.push(r);
+        }
+    }
+    effect("thordan", ids::AID_DRAGONS_RAGE_AOE, inside);
+    if inside.len() < p::RAGE_MIN {
+        fail(t("dsr-p2-fail-rage", #{ who: role_ref(target), n: inside.len() }));
+    }
+}
+
+// [AS Sc:745-754] 56.84: Adelphel and Janlenoux tether two non-tanks (Holy Shield Bash, tether 84, passable)
+fn bash_tethers() {
+    tether("adelphel", this.bash_h[0], ids::TETHER_HOLY_SHIELD_BASH);
+    tether("janlenoux", this.bash_h[1], ids::TETHER_HOLY_SHIELD_BASH);
+}
+
+// [AS Sc:756-764, :752 End.Passable] the tether passes to the first player that stands on the beam. The engine has no passing: scripted here
+// (one check, after the tanks stepped into their tether): the player nearest to the paladin within BASH_PASS_RADIUS of the beam takes it.
+fn bash_pass() {
+    let knights = ["adelphel", "janlenoux"];
+    for i in 0..2 {
+        let a = pos(knights[i]);
+        let holder = this.bash_h[i];
+        let b = pos(holder);
+        let best = "";
+        let bd = 9999.0;
+        for r in roles() {
+            if alive(r) && r != holder {
+                let q = pos(r);
+                if seg_dist(q, a, b) <= p::BASH_PASS_RADIUS && q.distance(a) < bd {
+                    bd = q.distance(a);
+                    best = r;
+                }
+            }
+        }
+        if best != "" {
+            untether(knights[i]);
+            tether(knights[i], best, ids::TETHER_HOLY_SHIELD_BASH);
+            this.bash_h[i] = best;
+        }
+    }
+}
+
+// [AS Sc:803-812] the three dashers leap onto the Skyward Leap targets
+fn leaps_move() {
+    let names = ["ignasse", "paulecrain", "vellguine"];
+    for i in 0..3 {
+        if alive(this.defam[i]) {
+            teleport(names[i], pos(this.defam[i]));
+            set_visible(names[i], true);
+        }
+    }
+}
+
+// [AS Sc:814-839] circle 24 on each target: one hit is survivable, two are lethal (the target counts in its own circle)
+fn leaps_hit() {
+    let names = ["ignasse", "paulecrain", "vellguine"];
+    let centres = [];
+    for i in 0..3 {
+        if alive(this.defam[i]) {
+            centres.push(pos(this.defam[i]));
+            effect(names[i], ids::AID_SKYWARD_LEAP_P2, [this.defam[i]]);
+        }
+    }
+    for r in roles() {
+        if alive(r) {
+            let n = 0;
+            for c in centres {
+                if in_circle(pos(r), c, p::LEAP_R) {
+                    n += 1;
+                }
+            }
+            if n > 1 {
+                fail(t("dsr-p2-fail-leap", #{ who: role_ref(r) }));
+            }
+        }
+    }
+}
+
+// [AS Sc:766-785] the paladins charge their tether holder (rect 8 wide), stopping 5 short of him. The holder must be a tank; a tether shorter than 20
+// is lethal at the Bladedance (UNVERIFIED). Down for the Count on the players in the path is not modelled.
+fn bash_hit() {
+    let knights = ["adelphel", "janlenoux"];
+    for i in 0..2 {
+        let holder = this.bash_h[i];
+        let a = pos(knights[i]);
+        let b = pos(holder);
+        let len = a.distance(b);
+        let bearing = bearing_of(b - a);
+        show_rect(a, bearing, len, p::BASH_HALF_W * 2.0, 0.5);
+        effect(knights[i], ids::AID_HOLY_SHIELD_BASH, [holder]);
+        if !is_tank(holder) {
+            fail(t("dsr-p2-fail-bash-holder", #{ who: role_ref(holder) }));
+        }
+        this.bash_len[i] = len;
+        face_point(knights[i], b);
+        teleport(knights[i], b - bearing_dir(bearing) * p::BASH_LAND_SHORT);
+    }
+}
+
+// [AS Sc:270, :787-801] six Holy Bladedance hits on the holder, cone 60 degrees / 16 from the paladin: lethal to anybody else inside;
+// lethal to the holder too when his tether was shorter than 20 [AS Sc:76 UNVERIFIED]
+fn bladedance_hit(k) {
+    let knights = ["adelphel", "janlenoux"];
+    for i in 0..2 {
+        let holder = this.bash_h[i];
+        if !alive(holder) {
+            continue;
+        }
+        let a = pos(knights[i]);
+        let b = bearing_of(pos(holder) - a);
+        face_point(knights[i], pos(holder));
+        effect(knights[i], ids::AID_HOLY_BLADEDANCE_AOE, [holder]);
+        if k == 0 {
+            show_cone(a, b, p::BLADE_R, p::BLADE_ANGLE, 3.0);
+            if this.bash_len[i] < p::BASH_MIN_TETHER {
+                fail(t("dsr-p2-fail-bash-short", #{ who: role_ref(holder) }));
+            }
+        }
+        for r in roles_where(|q| in_cone(q, a, b, p::BLADE_R, p::BLADE_ANGLE)) {
+            if alive(r) && r != holder {
+                fail(t("dsr-p2-fail-bladedance", #{ who: role_ref(r) }));
+            }
+        }
+    }
+}
+
+// [AS Sc:268] 63.54: the dashers and Grinnaux fade; the others at 67.51 [AS Sc:276-277]
+fn dashers_fade() {
+    for k in ["ignasse", "paulecrain", "vellguine", "grinnaux", "guerrique"] {
+        rm(k);
+    }
+}
+
+fn guides_fade() {
+    untether("adelphel", #{ silent: true });
+    untether("janlenoux", #{ silent: true });
+    for k in ["hermenost", "adelphel", "janlenoux"] {
+        rm(k);
+    }
+}

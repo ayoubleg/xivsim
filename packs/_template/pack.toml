@@ -1,0 +1,24 @@
+# GABARIT de pack (docs/PACK_GUIDE.md). Les mots "tpl" sont a remplacer par l'id du combat (ex. "dsr") : voir README.md.
+# Lu par crates/pack/src/schema.rs `PackManifest` (toute cle inconnue est une erreur P011).
+format = 1                         # version du format de pack (SUPPORTED_FORMATS dans crates/pack/src/lib.rs)
+
+[pack]
+id = "tpl"                         # DOIT etre egal au nom du dossier (P002) ; une lettre en tete (prefixe des cles de texte)
+name = "tpl-pack-name"             # cle de texte (locales/en.ftl)
+version = "0.1.0"                  # semver du contenu
+engine = "^0.1"                    # exigence semver sur l'API de scripts (ENGINE_API_VERSION, P003)
+base = "common"                    # couche de base : packs/common (dossier frere)
+# territory = 968                  # id TerritoryType du jeu (lu par tools/collect pack et par les noms du jeu) ; absent = pas de decor
+default_strat = "default"
+strats = ["default"]               # dossiers de strats/
+
+# Une [[phase]] par phase du combat, dans l'ordre. pull_offset = temps de pull (s) auquel la phase commence
+# (sert aux horloges de journal, pas a la logique ; a mesurer sur un replay / un log, voir le guide, etape 3).
+[[phase]]
+id = "p1"
+dir = "phases/p1"
+label = "tpl-p1-name"
+pull_offset = 0.0
+arena = { shape = "circle", radius = 20.0, deathwall = "kill" }   # centre (100,100) par defaut ; deathwall : kill | counted | listed_not_counted | off
+
+# Actions de joueur (Sprint, anti-recul, ...) : optionnel, voir packs/tea/pack.toml. Sans [actions], les sieges n'ont aucune action.

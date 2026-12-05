@@ -1,0 +1,6 @@
+# Parcours 8, window A (host), home board 1440x900: players cannot die (training) on, nickname, Host.
+# The session code goes to target-ui/session.code (--session-code-file), the fight window of A keeps the script list.
+3.5 click 1296 289
+4.0 click 750 236
+4.5 text Hoster
+5.0 click 750 338

@@ -1,0 +1,39 @@
+# MapEffect orders of the level (format: phases/p1/decor.toml; `after` = seconds from the anchor, may be negative).
+
+# Sky of the "arena only" decor mode: same ruling and same table as phases/p1/decor.toml (R19, P3's sky in P1 and P2).
+[arena_only_sky]
+phase = "p3"
+index = 2
+flag = 0x0020
+
+# Limit Cut is played in P1's room; the room becomes P2's when Brute Justice and Cruise Chaser jump to the middle (user
+# ruling R28, docs/night/user-rulings.md). The phase starts in the level of `phase` and changes to its own at `until` (an
+# entry of this phase's timeline, read like an order's `at`). Replay (docs/tech/decor-re/replay-orders.md, "Limit Cut"): no
+# decor order from the pull to the J Kick; the index 7 order below comes on the millisecond of the J Kick hit (125.235 s =
+# P2 30.17 s). The exchange of the layers boss1 -> boss2 has no packet of its own: the client makes it under that order's
+# transition effect (`changevfx_anim`: `b1745warp1`, cut at 119 frames = 3.97 s). The instant of the exchange inside those
+# 3.97 s is not known: the timeline holds no visibility clip (one C058, one C140, two sound items), so the start of the
+# order is taken [inferred].
+[start_decor]
+phase = "p1"
+until = "j_kick"
+
+# J Kick hit. Replay 125.235 s (op 334 index 7 0004 / 0002, `changevfx_anim` of `sgvf_d2az_b1745`).
+[[order]]
+at = "j_kick"
+index = 7
+state = 0x0004
+flag = 0x0002
+
+# End of P2. Replay 292.55 s.
+[[order]]
+at = "phase_end"
+index = 7
+state = 0x0004
+flag = 0x0002
+
+[[order]]
+at = "phase_end"
+index = 2
+state = 0x0001
+flag = 0x0002

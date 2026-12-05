@@ -1,0 +1,4 @@
+[[entry]]
+t = 1.2
+call = "strat_only"
+args = [1]

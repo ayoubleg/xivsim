@@ -1,0 +1,10 @@
+# Parcours 14b (gallery 1440x900): a long list (40 choices) opened from the selector's value keeps inside the window and
+# scrolls with the wheel; End of the list by wheel, a click on a row picks it, Escape closes.
+2 click 808 543
+2.6 scroll 700 400 -20
+3.2 shot target-ui/s14-gallery-scrolled.png
+3.6 key Escape
+4 click 808 543
+4.4 scroll 700 400 -20
+4.8 click 800 500
+5.4 quit

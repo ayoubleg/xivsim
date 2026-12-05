@@ -1,0 +1,14 @@
+# Hand-run tool (needs the game files, which the public pack does not have): writes packs/<id>/placeholders.colors.toml.
+# Not a member of the engine workspace (the empty table below), builds with `cargo run --manifest-path tools/placeholder-colors/Cargo.toml -- packs/tea`.
+[package]
+name = "placeholder-colors"
+version = "0.0.1"
+edition = "2021"
+publish = false
+license = "GPL-3.0-only"
+
+[dependencies]
+xivsim-xivformats = { path = "../../crates/xivformats" }
+toml = "0.8"
+
+[workspace]

@@ -1,0 +1,5 @@
+# P1 Throttle (90-101 s): walk north for 1 s, back (S) for 0.8 s, then stop.
+91.0 W
+92.0 S
+92.8 -
+

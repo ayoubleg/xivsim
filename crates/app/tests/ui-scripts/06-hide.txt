@@ -1,0 +1,15 @@
+# Parcours 6: T hides / shows the timeline panel; F6 hides / shows the whole interface (the trace says so; the capture
+# shows the arena alone); F7 enters the interface (reticle), Escape leaves it.
+8 shot target-ui/s06-0.png
+9 key T
+10 shot target-ui/s06-t-off.png
+11 key T
+12 shot target-ui/s06-t-on.png
+13 key F6
+14 shot captures/ui/r2-hud-hidden.png
+15 key F6
+16 key F7
+17 shot target-ui/s06-f7.png
+18 key Escape
+19 shot target-ui/s06-f7-esc.png
+20 quit

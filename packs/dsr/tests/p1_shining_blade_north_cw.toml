@@ -1,0 +1,12 @@
+# Faith Unmoving (Arm's Length), Shining Blade from the north, clockwise, Execution on the OT.
+[run]
+phase = "p1"
+mechanic = "shining_blade"
+strat = "lpdu"
+choices = { p1_slash_first = 0, p1_adelphel_cardinal = 0, p1_adelphel_dash = 0 }
+pilots = "bots"
+
+[expect]
+clean = true
+fail_count = 0
+dead = []

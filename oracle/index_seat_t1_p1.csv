@@ -1,0 +1,3 @@
+"file";"seat";"verdict";"fail_count";"fails_listed";"dead";"lines";"wall_s";"determinism";"draws";"hidden_rolls";"rng_draws";"choices";"sha256"
+"m3_protean_1__default.jsonl";"t1";"CLEAN";"0";"0";"";"815";"26,8";"";"7";"0";"5";"p1_tornado1=1 (NE)";"E7EF7C78ACDB35E9CD3005A4E283B53BEB889D5B0DD9D760982B4EE38F69599C"
+"m5_throttle__default.jsonl";"t1";"CLEAN";"0";"0";"";"691";"25,8";"";"7";"0";"5";"p1_throttle_a=4 (M1) | p1_throttle_b=1 (T2)";"AB29B506190D5EB0F1FF346F70003BAF7535B157C4777E60517EF7F844C76016"

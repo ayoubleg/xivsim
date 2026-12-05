@@ -1,0 +1,120 @@
+# Constants of the P2 scripts (King Thordan), exposed as p::NAME. Sizes in yalms, times in seconds, angles in degrees (total cone angle).
+# AS = AsuMech (docs/tech/dsr-asumech.md, calibrated on game logs; "[AS Sc:N]" = Scenarios/Dsr/P2Thordan/DsrP2ThordanScenario.cs line N,
+# "[AS St:N]" = DsrP2ThordanState.cs, "[AS Co:N]" = DsrConstants.cs; AGPL: FACTS only). BM2 = BossMod DSW2 (DSW2.cs and P2*.cs, class names in the
+# comments). "[AS UNVERIFIED]" = marked so by AsuMech (BossMod value used when it has one). "[to confirm]" = in no source or only an UNVERIFIED one.
+# Rule (user, 04/12 evening): LPDU sheet / video (player placement) > BM2 (shapes, radii, angles, targets, rules) > AS (only where BM2 is silent or TODO:
+# fine instants, start positions, weather, uncovered bot behaviour) > cactbot. Each divergence: docs/tech/dsr-p2.md. Phase time = AsuMech scenario time: t = 0 is the Layout 0x1E director update, Thordan is already there.
+
+# --- Zone (decor is not scripted: layouts and map are for the app, see docs/tech/dsr-p2.md) ---
+WEATHER = 45                    # [AS DsrZone.cs:20 Thordan phase weather 45 Oppression, :27]
+ARENA_R = 21.5                  # [AS Co:17 ThordanArenaRadius] UNVERIFIED [to confirm]; the same radius is in pack.toml [[phase]] p2
+
+# --- Casts (AS NativeCast literals; BM2 AID comments are about 0.3 s longer) ---
+MERCY_CAST_S = 2.7              # [AS Sc:61 MercyCastSeconds]
+MERCY_CONE_CAST_S = 1.2         # [AS Sc:62 MercyConeCastSeconds]
+STRENGTH_CAST_S = 3.7           # [AS Sc:215]
+STORM_CAST_S = 5.4              # [AS Sc:227]
+HEAVY_WINDUP_S = 4.0            # [AS Sc:225 Guerrique windup]
+HEAVY_CAST_S = 5.7              # [AS Sc:226]
+SPIRAL_CAST_S = 5.7             # [AS Sc:607]
+COLLAPSE_WINDUP_S = 7.7         # [AS Sc:687 Grinnaux]
+COLLAPSE_CAST_S = 8.7           # [AS Sc:689 portals]
+CONVICTION_WINDUP_S = 7.9       # [AS Sc:716 Hermenost]
+CONVICTION_CAST_S = 10.7        # [AS Sc:721 towers]
+RAGE_CAST_S = 4.4               # [AS Sc:256]
+QUAGA_CAST_S = 5.7              # [AS Sc:275]
+HEEL_CAST_S = 3.7               # [AS Sc:854]
+SANCTITY_CAST_S = 3.7           # [AS Sc:294]
+GAZE_CAST_S = 3.7               # [AS Sc:305]
+STAKE_CAST_S = 6.7              # [AS Sc:1075 Charibert]
+STAKE_AOE_CAST_S = 7.2          # [AS Sc:1081 circles and donut]
+HIEMAL_CAST_S = 6.7             # [AS Sc:333 Haumeric]
+COMET_CAST_S = 11.7             # [AS Sc:331 Noudenet]
+TOWERS1_WINDUP_S = 8.9          # [AS Sc:329 Hermenost windup]
+TOWERS1_CAST_S = 11.7           # [AS Sc:330 first towers]
+TOWERS2_WINDUP_S = 7.9          # [AS Sc:353]
+TOWERS2_CAST_S = 10.7           # [AS Sc:354 second towers]
+FAITH_CAST_S = 3.7              # [AS Sc:355] same as P1 (BM2 4.0)
+BROAD_CAST_S = 2.7              # [AS Sc:1288] (BM2 3.0)
+BURST_CAST_S = 6.0              # [AS Sc:385 Aetheric Burst]; BM2 DSW2States.cs: Cast(AethericBurstP2, 2.4, 6) "Enrage"
+FLARE_CAST_S = 0.7              # [AS Sc:84 BrightFlareCastSeconds]
+FLARE_CAST_LEAD = 0.98          # [AS Sc:85 BrightFlareCastLead]: the cast starts this long before the explosion
+
+# --- Shapes ---
+AUTO_R = 10.0                   # [AS Sc:59 AutoAttackRange]
+AUTO_ANGLE = 90.0               # [AS Sc:58 AutoAttackHalfAngle PI/4] total; BM2 "?-degree cone" range 10
+MIGHT_R = 50.0                  # BM2 P2AscalonMight AOEShapeCone(50, 30 deg half); AS takes the shape from the Action sheet
+MIGHT_ANGLE = 60.0              # BM2 total angle
+MERCY_R = 50.0                  # BM2 P2AscalonsMercyConcealed AOEShapeCone(50, 15 deg half)
+MERCY_ANGLE = 30.0              # [AS Sc:63 PI/12 half] = BM2 15 deg half
+SPIRAL_LEN = 52.0               # BM2 P2StrengthOfTheWard1SpiralThrust AOEShapeRect(52, 8) (length, half width)
+SPIRAL_WIDTH = 16.0             # BM2 (full width = 2 x 8)
+HEAVY_RING_W = 6.0              # [AS Sc:66 HeavyImpactRingWidth] = BM2 _impactRadiusIncrement 6
+STORM_R = 5.0                   # [AS Sc:64] = BM2 UniformStackSpread spread radius 5: a second player inside is lethal [AS Sc:645-648]
+LEAP_R = 24.0                   # [AS Sc:68 SkywardLeapRadius] = BM2 spread 24; hit by two = lethal [AS Sc:828-833]
+RAGE_R = 8.0                    # BM2 P2StrengthOfTheWard2SpreadStack stack radius 8 (AS: Action sheet)
+RAGE_MIN = 5                    # BM2 P2StrengthOfTheWard2SpreadStack base(module, 8, 24, 5): min stack size 5 (BossMod wins; AS DragonsRageMinTargets 3 [Sc:70])
+PUDDLE_R = 9.0                  # [AS Sc:67 PuddleRadius 9; omen 3 UNVERIFIED] = BM2 Voidzones StandardAOEs radius 9
+TOWER_SOAK_R = 3.0              # [AS Sc:72 TowerSoakRadius] = BM2 CastTowers radius 3
+BASH_HALF_W = 4.0               # [AS Sc:118 ShieldBashHalfWidth] = BM2 charge half width 4
+BASH_MIN_TETHER = 20.0          # [AS Sc:76 MinShieldBashTetherLength] UNVERIFIED [to confirm]: a shorter tether = lethal Bladedance
+BASH_LAND_SHORT = 5.0           # [AS Sc:119 ShieldBashLandShort]: the knight stops this short of the holder
+BASH_PASS_RADIUS = 1.5          # [inferred] distance to the beam at which a player takes the tether over (AS: End.Passable, crossing the beam)
+BLADE_R = 16.0                  # [AS Sc:121 BladedanceRange]
+BLADE_ANGLE = 60.0              # [AS Sc:120 BladedanceHalfAngle PI/6] total
+SEVER_R = 6.0                   # BM2 P2SanctityOfTheWard1Sever UniformStackSpread radius 6 (AS: Action sheet)
+SEVER_MIN = 4                   # BM2 P2SanctityOfTheWard1Sever UniformStackSpread(module, 6, 0, 4): min 4 (BossMod wins; AS SacredSeverMinTargets 3 [Sc:86])
+CHARGE_HALF_W = 3.0             # [AS Sc:81 ShiningBladeHalfWidth] = BM2 _chargeHalfWidth 3
+CHARGE_LAND_S = 0.35            # [AS Sc:82 ShiningBladeLandDelay]
+FLARE_R = 9.0                   # [AS Sc:83 BrightFlareRadius] = BM2 _brightflareShape circle 9
+ORB_LINGER_S = 3.0              # [AS Sc:124 EffectCarrierLinger]
+STAKE_R = 7.0                   # [AS Sc:91 HeavensStakeCircleRadius] = BM2 circle 7
+STAKE_DONUT_IN = 15.0           # BM2 HeavensStakeDonut AOEShapeDonut(15, 30); AS inner 20 is UNVERIFIED [Sc:93]: BM2 wins
+STAKE_DONUT_OUT = 30.0          # BM2 / [AS Sc:1098 30]
+HIEMAL_R = 7.0                  # [AS Sc:89 HiemalStormRadius]; two circles = lethal [AS Sc:1178-1182]
+PUDDLE_BLEED_R = 7.0            # BM2 P2SanctityOfTheWard2VoidzoneFire / VoidzoneIce Components.Voidzone(module, 7, ...) (BossMod wins; AS BleedPuddleRadius 6 [Sc:96])
+PUDDLE_BLEED_STEP = 0.5         # [AS Sc:98 BleedCheckStep]
+COMET_R = 20.0                  # [AS Sc:101 HolyCometRadius] = BM2 range 20
+COMET_MIN_SPACING = 5.0         # [AS Sc:102] = BM2 _cometLinkRange 5
+COMET_EXPLODE_S = 1.04          # [AS Sc:105 HolyCometExplodeDelay]
+IMPACT_DELAY_S = 3.1            # [AS Sc:104 HolyImpactDelay]
+KB_DIST = 16.0                  # [AS Sc:1225 KnockbackId.FaithUnmoving, Co:500] = BM2 KnockbackFromCastTarget 16 = P1 FAITH_KB
+KB_SKIP_R = 10.0                # [AS Sc:107 BotAntiKnockbackRadius]: beyond it the knockback is resisted (the game stops a player at the wall)
+UE_KNIGHT_R = 19.0              # [AS Sc:109 UltimateEndKnightRadius]; Thordan stands (0,-19) from the centre [AS Sc:1239]
+BROAD_R = 40.0                  # [AS Sc:111 BroadSwingRange] = BM2 P2BroadSwing AOEShapeCone(40, 60 deg half)
+BROAD_ANGLE = 120.0             # [AS Sc:110 BroadSwingHalfAngle PI/3] total = BM2
+BROAD_SPOT = [100.0, 91.0]      # [AS Sc:122 BroadSwingSpot (0, -9)]
+
+# --- Placement of the encounter (offsets from the centre: AS State) ---
+DASH_R = 23.0                   # [AS St:15 DashKnightRadius]
+GUERRIQUE_R = 7.0               # [AS St:16 GuerriqueRadius]
+GUIDE_R = 10.0                  # [AS St:17 GuideKnightRadius]: Adelphel / Janlenoux at Thordan bearing +120 / +240
+THORDAN_LEAP_R = 23.0           # [AS St:18 ThordanLeapRadius]
+GRINNAUX_REL_R = 15.0           # [AS Sc:80 GrinnauxRelativeRadius]: Grinnaux (guide) at relative bearing 180
+TOWER_R = 12.0                  # [AS St:19 TowerRadius] Strength towers
+PUDDLE_SPOTS = [[0.0, 9.0], [90.0, 9.0], [180.0, 9.0], [270.0, 9.0], [45.0, 18.0], [135.0, 18.0], [225.0, 18.0], [315.0, 18.0]]   # [AS St:31-32] (relative bearing, radius)
+TOWER_BEARINGS = [0.0, 45.0, 90.0, 180.0, 270.0, 315.0]   # [AS St:33] relative to Thordan, radius TOWER_R
+KNIGHT_RING_R = 8.0             # [AS Sc:79 KnightRingRadius]
+SANCTITY_THORDAN_R = 25.0       # [AS St:20 SanctityThordanRadius]
+EYE_R = 40.0                    # [AS St:21 EyeRadius] = [AS Co:478-483 MapEffect eyes at 40]
+DARK_KNIGHT_R = 15.0            # [AS St:22 DarkKnightRadius]: Zephirin ("the Dark Knight" of the sheet)
+METEOR_PAIR_R = 10.0            # [AS St:23 MeteorPairRadius]
+OUTER_TOWER_R = 18.0            # [AS St:24 OuterTowerRadius]
+INNER_TOWER_R = 6.0             # [AS St:25 InnerTowerRadius]
+GAZE_ARC = 90.0                 # [AS DamageSolver.cs:128-146] looking = the source is inside the front 90 degree arc
+
+# --- Sanctity of the Ward: charges of the two paladins. Offsets from the centre (x east, z south), times s = +1 clockwise (Adelphel starts east) ---
+# [AS St:245-248] Adelphel: (5s, 0) -> (0, 21) -> (-19.4s, -8) -> (14.8s, -14.8); Janlenoux = the negation.
+CHARGE_PATH = [[5.0, 0.0], [0.0, 21.0], [-19.4, -8.0], [14.8, -14.8]]
+# Orb positions: fractions of each charge [AS Sc:955] ; the delay from the orb's spawn to its explosion = flare time - spawn time [AS Sc:956-957]
+ORB_FRAC = [[0.0, 0.5, 1.0], [0.3333333, 0.6666667, 1.0], [0.3333333, 0.6666667, 1.0]]
+ORB_FLARE_AFTER = [[1.98, 1.85, 2.20], [1.99, 1.85, 2.20], [1.91, 2.22, 2.20]]
+
+# --- Sanctity of the Ward: meteors ---
+# [AS Ai:34-39] clockwise sweep of the meteors: 130 degrees at radius 19; comets dropped at these times (also in the timeline)
+METEOR_SWEEP_R = 19.0
+PREY_S = 23.0                   # [AS Sc:94 PreySeconds]
+# (the puddles) fire at the four intercardinals, radius TOWER_R from the centre [AS Sc:1109]; ice under each support's feet
+ICE_SPAWN_DELAY = 0.36          # [AS Sc:1172]
+ICE_ACTIVE_UNTIL = 138.6        # [AS Sc:99 IcePuddleBleedEnds] UNVERIFIED [to confirm]
+FIRE_ACTIVE_UNTIL = 148.64      # [AS Sc:345]

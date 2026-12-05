@@ -1,0 +1,22 @@
+# Parcours 2: spectator camera keys, take the seat, actions 1 and 2, movement, give the seat back.
+8 key PageDown
+8.6 key V
+9.2 shot target-ui/s02-top.png
+9.4 key V
+10 key G
+10.6 key J
+11.2 shot target-ui/s02-g-j.png
+11.4 key PageDown
+12 key J
+13 shot target-ui/s02-seat.png
+13.2 key 1
+14 key 2
+14.8 shot target-ui/s02-actions.png
+15.2 keydown W
+17 shot target-ui/s02-run.png
+17.2 keyup W
+18.5 shot target-ui/s02-stop.png
+19 key D
+19.5 key J
+21 shot target-ui/s02-back.png
+22 quit

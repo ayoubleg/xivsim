@@ -1,0 +1,8 @@
+# Parcours 1 (home board): the focus starts on Phase; Right changes the phase, Down moves to Mechanic, Right changes it,
+# then a click on Start opens the fight (next script).
+3 shot target-ui/s01-home-a.png
+3.2 key ArrowRight
+3.5 key ArrowDown
+3.8 key ArrowRight
+4.4 shot target-ui/s01-home-b.png
+4.8 click 305 441

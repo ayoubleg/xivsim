@@ -1,0 +1,11 @@
+[package]
+name = "xivsim-xvfx"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Apricot VFX runtime: steps a parsed AVFX (curves, global RNG, scheduler / timeline, emitters, binders) and produces renderer-agnostic draw lists."
+
+# No Bevy, no wgpu, no file system: the crate builds for wasm32-unknown-unknown. Bytes come from xivformats.
+[dependencies]
+xivsim-xivformats = { path = "../xivformats" }

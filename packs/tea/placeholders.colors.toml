@@ -1,0 +1,79 @@
+# Placeholder colours of the pack, computed by tools/placeholder-colors from the game's own files (icons of the
+# statuses, colour keys of the effects). Values only, no file content; regenerate with the tool, do not edit by hand.
+# Read by the engine when the game's effect / icon is missing (schema: PlaceholdersToml, crates/pack/src/schema.rs).
+
+[status]
+"50" = "#70685b"   #  icon 210101_hr1.tex: 1690 samples
+"160" = "#46495f"   #  icon 210452_hr1.tex: 1695 samples
+"409" = "#b96d52"   #  icon 210266_hr1.tex: 1684 samples
+"695" = "#753735"   # lc_vuln/phys_vuln icon 215053_hr1.tex: 1688 samples
+"700" = "#7c3d3a"   # throttle icon 215665_hr1.tex: 1506 samples
+"783" = "#804543"   # down_for_the_count icon 215044_hr1.tex: 1685 samples
+"1025" = "#9c5866"   # water_res_down icon 215698_hr1.tex: 1704 samples
+"1119" = "#762a2a"   # temporal_displacement icon 215579_hr1.tex: 1673 samples
+"1121" = "#904b42"   # aggravated_assault icon 215739_hr1.tex: 1686 samples
+"1122" = "#859378"   # shared_sentence icon 215740_hr1.tex: 1685 samples
+"1123" = "#774c13"   # house_arrest icon 215741_hr1.tex: 1687 samples
+"1124" = "#2c4777"   # restraining_order icon 215742_hr1.tex: 1686 samples
+"1209" = "#747065"   #  icon 213915_hr1.tex: 1692 samples
+"1796" = "#7c3837"   # heavy icon 215002_hr1.tex: 1650 samples
+"1836" = "#58748c"   #  icon 213606_hr1.tex: 1689 samples
+"2098" = "#b2513a"   # fire_vuln icon 215595_hr1.tex: 1704 samples
+"2137" = "#54447f"   # nisi icon 215201_hr1.tex: 1600 samples
+"2138" = "#566631"   # nisi icon 215202_hr1.tex: 1567 samples
+"2139" = "#72526d"   # judgment icon 215203_hr1.tex: 1496 samples
+"2140" = "#786e2f"   # judgment icon 215204_hr1.tex: 1459 samples
+"2142" = "#1f7ca4"   # water icon 215696_hr1.tex: 1686 samples
+"2143" = "#606814"   # lightning icon 215697_hr1.tex: 1684 samples
+"2144" = "#9c5866"   # water_vuln icon 215698_hr1.tex: 1704 samples
+"2145" = "#ab4a6b"   # lightning_vuln icon 215597_hr1.tex: 1706 samples
+"2147" = "#2a93b7"   # enigma_codex icon 215210_hr1.tex: 1521 samples
+"2152" = "#cb8635"   # contact_prohibition icon 215215_hr1.tex: 1682 samples
+"2153" = "#8c5014"   # contact_regulation icon 215216_hr1.tex: 1661 samples
+"2154" = "#5f80b9"   # escape_prohibition icon 215217_hr1.tex: 1582 samples
+"2155" = "#7150ce"   # escape_detection icon 215218_hr1.tex: 1495 samples
+"2165" = "#762a2a"   # temporal_prison icon 215579_hr1.tex: 1673 samples
+"2222" = "#466674"   # nisi icon 215221_hr1.tex: 1692 samples
+"2223" = "#845e3d"   # nisi icon 215222_hr1.tex: 1690 samples
+"2224" = "#6a6e5b"   # judgment icon 215223_hr1.tex: 1559 samples
+"2225" = "#916632"   # judgment icon 215224_hr1.tex: 1552 samples
+"3055" = "#c78438"   # contact_prohibition_ordained icon 215211_hr1.tex: 1683 samples
+"3056" = "#8f551e"   # contact_regulation_ordained icon 215212_hr1.tex: 1437 samples
+"3057" = "#677eb0"   # escape_prohibition_ordained icon 215213_hr1.tex: 1579 samples
+"3058" = "#684ab7"   # escape_detection_ordained icon 215214_hr1.tex: 1590 samples
+
+[tether]
+"3" = "#2649ff"   # TETHER_DRAINAGE chn_water01f.avfx: 3 samples
+"12" = "#b0ffcf"   # TETHER_SPHERE chn_nomal01f.avfx: 3 samples
+"17" = "#ff8025"   # TETHER_DOLL chn_tergetfix1f.avfx: 6 samples
+"28" = "#b9ff37"   # TETHER_HOUSE_ARREST chn_alpha0h.avfx: 6 samples
+"29" = "#5ebcff"   # TETHER_RESTRAINING chn_beta0h.avfx: 9 samples
+"98" = "#ffc535"   # TETHER_PROJECTION chn_m0598_0c.avfx: 9 samples
+
+[lockon]
+"62" = "#90ff06"   # ICON_OPT_STACK com_share0c.avfx: 28 samples
+"65" = "#ffbe63"   # ICON_ENUMERATION alex2_robo_ballistick1t.avfx: 10 samples
+"67" = "#4617ff"   # ICON_ICE_MISSILE alex2_robo_icemissile0t.avfx: 23 samples
+"78" = "#771cff"   #  m0344trg_b0h.avfx: 14 samples
+"79" = "#004dff"   #  m0361trg_a1t.avfx: 11 samples
+"80" = "#5500ff"   #  m0361trg_a2t.avfx: 11 samples
+"81" = "#004dff"   #  m0361trg_a3t.avfx: 11 samples
+"82" = "#5500ff"   #  m0361trg_a4t.avfx: 11 samples
+"83" = "#004dff"   #  m0361trg_a5t.avfx: 11 samples
+"84" = "#5500ff"   #  m0361trg_a6t.avfx: 11 samples
+"85" = "#004dff"   #  m0361trg_a7t.avfx: 11 samples
+"86" = "#5500ff"   #  m0361trg_a8t.avfx: 11 samples
+"87" = "#ff3112"   #  m0361trg_b0t.avfx: 8 samples
+"93" = "#90ff06"   # ICON_INCINERATING_HEAT com_share1f.avfx: 35 samples
+"96" = "#a407ff"   # ICON_CRYSTAL loc05sp_05af.avfx: 26 samples
+"139" = "#a407ff"   # ICON_OPT_SPREAD target_ae_s5f.avfx: 26 samples
+
+[eobj]
+"2004364" = "#ff0724"   #  b0872_yuka_o.avfx: 8 samples
+"2004365" = "#cce6ff"   #  b0195_yuka_c.avfx: 6 samples
+"2004366" = "#cce6ff"   #  b0195_yuka_c.avfx: 6 samples
+"2005400" = "#c8ebff"   #  b0374_yuka_o.avfx: 9 samples
+"2007497" = "#ff1149"   # slow_zone b0993yuka1_o.avfx: 10 samples
+"2007519" = "#2b8aff"   # wormhole b0982zige1_o.avfx: 29 samples
+"2007520" = "#2b8aff"   #  b0982zige1_o.avfx: 29 samples
+"2007521" = "#2b8aff"   #  b0982zige1_o.avfx: 29 samples

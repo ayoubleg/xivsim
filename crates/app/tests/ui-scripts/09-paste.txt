@@ -1,0 +1,7 @@
+# Parcours 9 (home board): Ctrl+V in a field. The clipboard holds "Pasted Nick" (run-more.ps1 sets it); Host with no
+# relay running: the home trace shows the nickname the field held, then the fight window hands back to 09-back.txt.
+3.5 click 750 236
+4.0 keydown ctrl
+4.2 key V
+4.6 keyup ctrl
+6.0 click 750 338

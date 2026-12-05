@@ -1,0 +1,16 @@
+# Parcours 8, window B (guest), fight 1280x720: follow the first seat, take it (J), run north 2 s, try to pause (P),
+# open the menu on its settings page (read-only for a guest), try to pause again while A has paused, then A quits and
+# the home board comes back (08-b-after.txt).
+6 key PageDown
+7 key J
+16 keydown W
+18 keyup W
+21 key P
+22 shot captures/multi/r2-b-seat.png
+24 key Escape
+25 key ArrowDown
+25.4 key Enter
+26.5 shot captures/multi/r2-b-settings.png
+28 key Escape
+29 key Escape
+31 key P

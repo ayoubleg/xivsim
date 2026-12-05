@@ -1,0 +1,18 @@
+# P2 #4 with the OT aiming the Plasma Shield 35° off (p2_ot_shield = 2, choice_or P2:1371): one fail at 120.97 s, in
+# Godot too (oracle/README.md "Échecs trouvés en P2"). "%.0f" of 22.5 is "23" (GDScript rounding, godot_fixed).
+# User ruling 2026-12-02: reported as a WIPE with its reason (tea-p2-wipe-plasma-shield); the oracle comparison passes
+# through the approved exception R2-plasma-shield-wipe (fail text only). 35° off is never_rolled: only fixed by hand.
+[run]
+phase = "p2"
+mechanic = "verdict_water_lightning_2"
+strat = "lpdu"
+choices = { _p2_lc_numbers_7 = 1, _p2_lc_numbers_6 = 0, _p2_lc_numbers_5 = 1, _p2_lc_numbers_4 = 3, _p2_lc_numbers_3 = 1, _p2_lc_numbers_2 = 2, _p2_lc_numbers_1 = 1, p2_lc_player = 1, p2_blaster_axis = 3, p2_nisi_initial = 1, p2_chakram_axis = 3, p2_chakram_t1 = 1, p2_chakram_t2 = 6, p2_ice_tank = 0, p2_enum = 3, p2_lightning_dps = 1, p2_water_healer = 1, _p2_nisi_letters_3 = 1, _p2_nisi_letters_2 = 2, _p2_nisi_letters_1 = 1, p2_water2 = 0, p2_water3 = 0, _p2_judgment_a_3 = 1, _p2_judgment_a_2 = 0, _p2_judgment_a_1 = 1, _p2_judgment_b_3 = 0, _p2_judgment_b_2 = 2, _p2_judgment_b_1 = 0, p2_ot_shield = 2 }
+pilots = "bots"
+focus = "r1"
+
+[expect]
+clean = false
+fail_count = 1
+dead = []
+fails = ["WIPE: Plasma Shield not turned toward the group (35° off, max 23°): it cannot be damaged, Cruise Chaser's enrage wipes the party."]
+oracle = "oracle/p2/m4_verdict_water_lightning_2__p2_water2-0+p2_nisi_initial-1+p2_ot_shield-2.jsonl"

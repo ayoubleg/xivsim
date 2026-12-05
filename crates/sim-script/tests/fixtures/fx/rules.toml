@@ -1,0 +1,3 @@
+[rule.fx_wave]
+max_hits = 1
+vuln = { key = "vuln_water", secs = 4.0 }

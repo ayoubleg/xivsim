@@ -1,0 +1,16 @@
+# P4 #5 "Fate Calibration β" with the clones' long tether pair holding (choice p4_beta_long = 1, P4:547, P4:1768-1771:
+# both long-tether clones survive the film and leave with fate_cast_end, P4:1577-1586), light beacon east (variant A),
+# OT light beacon, M1 dark beacon, the player forced to "Light short tether".
+[run]
+phase = "p4"
+mechanic = "fate_calibration_beta"
+strat = "lpdu"
+choices = { p4_fw_light = 1, p4_fw_dark = 0, _deal_p4_fw_player_5 = 1, _deal_p4_fw_player_4 = 3, _deal_p4_fw_player_3 = 1, _deal_p4_fw_player_2 = 2, _deal_p4_fw_player_1 = 1, p4_fw_ordained = 1, p4_opt_order = 1, p4_opt_t1 = 3, p4_opt_t2 = 1, p4_alpha_ss = 6, p4_alpha_def = 2, _deal_p4_alpha_player_5 = 3, _deal_p4_alpha_player_4 = 3, _deal_p4_alpha_player_3 = 1, _deal_p4_alpha_player_2 = 0, _deal_p4_alpha_player_1 = 0, p4_alpha_player = 0, p4_alpha_safe = 1, p4_alpha_ord1 = 1, p4_alpha_ord2 = 0, p4_beta_db = 4, p4_beta_lb = 1, _deal_p4_beta_player_5 = 5, _deal_p4_beta_player_4 = 0, _deal_p4_beta_player_3 = 0, _deal_p4_beta_player_2 = 2, _deal_p4_beta_player_1 = 0, p4_beta_player = 1, p4_beta_mech = 0, p4_beta_jumper = 1, p4_beta_donut = 0, p4_beta_light_arrow = 1, p4_beta_short = 0, p4_beta_long = 1, p4_beta_tap = 0, p4_aj1_order = 5, p4_aj2_order = 4 }
+pilots = "bots"
+focus = "t1"
+
+[expect]
+clean = true
+fail_count = 0
+dead = []
+oracle = "oracle/seat_t1/p4/m5_fate_calibration__combo_1_4_1_0_1_0_1_0_1_0.jsonl"

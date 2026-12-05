@@ -1,0 +1,11 @@
+# Pure of Heart: Planar Prison, 4 Brightwing rounds (H > M > R > T) with the Skyblind puddles, raidwide, Charibert leaves.
+[run]
+phase = "p1"
+mechanic = "pure_of_heart"
+strat = "lpdu"
+pilots = "bots"
+
+[expect]
+clean = true
+fail_count = 0
+dead = []

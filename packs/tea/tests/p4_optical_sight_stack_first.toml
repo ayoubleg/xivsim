@@ -1,0 +1,15 @@
+# P4 #2 "Optical Sight" (P4:333), stack first on OT and H1 (the 2nd target keeps its colour: OT light, H1 dark,
+# P4:521-530), stacks West / East with the R1 / M2 flex rule (P4:913-940), then the spread on the clock spots.
+[run]
+phase = "p4"
+mechanic = "optical_sight"
+strat = "lpdu"
+choices = { p4_fw_light = 1, p4_fw_dark = 0, _deal_p4_fw_player_5 = 1, _deal_p4_fw_player_4 = 3, _deal_p4_fw_player_3 = 1, _deal_p4_fw_player_2 = 2, _deal_p4_fw_player_1 = 1, p4_fw_ordained = 1, p4_opt_order = 0, p4_opt_t1 = 1, p4_opt_t2 = 2, p4_alpha_ss = 3, p4_alpha_def = 3, _deal_p4_alpha_player_5 = 1, _deal_p4_alpha_player_4 = 3, _deal_p4_alpha_player_3 = 2, _deal_p4_alpha_player_2 = 0, _deal_p4_alpha_player_1 = 1, p4_alpha_player = 1, p4_alpha_safe = 0, p4_alpha_ord1 = 0, p4_alpha_ord2 = 0, p4_beta_db = 5, p4_beta_lb = 1, _deal_p4_beta_player_5 = 2, _deal_p4_beta_player_4 = 4, _deal_p4_beta_player_3 = 3, _deal_p4_beta_player_2 = 0, _deal_p4_beta_player_1 = 1, p4_beta_player = 0, p4_beta_mech = 1, p4_beta_jumper = 0, p4_beta_donut = 2, p4_beta_light_arrow = 0, p4_aj1_order = 5, p4_aj2_order = 2 }
+pilots = "bots"
+focus = "t1"
+
+[expect]
+clean = true
+fail_count = 0
+dead = []
+oracle = "oracle/seat_t1/p4/m2_optical_sight__p4_opt_order-0+p4_opt_t1-1+p4_opt_t2-2.jsonl"

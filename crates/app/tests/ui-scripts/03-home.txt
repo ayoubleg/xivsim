@@ -1,0 +1,6 @@
+# Parcours 3 (home board after "back to the home board"): settings were kept (FR, 125 %); at 125 % the board is taller
+# than the 1440 x 900 window, the wheel scrolls it.
+4 shot target-ui/s03-home-fr.png
+4.5 scroll 700 400 -12
+5.5 shot target-ui/s03-home-scrolled.png
+6.5 quit

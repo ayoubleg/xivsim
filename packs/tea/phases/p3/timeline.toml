@@ -1,0 +1,877 @@
+# P3 Alexander Prime (Temporal Stasis, Inception, Wormhole, J Storm). Source: tea_p3_seq.gd (P3) timeline()
+# P3:336-483, start_points() P3:330-333, mechanics() P3:317-327. Each call runs the Mechanics function of that name,
+# then the Strat one (02 §3.2). Start keys are named after the labels of P3:331-333; [[mechanic]] order = Godot menu
+# index (oracle mechanic.index), mechanic keys = oracle file slugs.
+#
+# P3:473-483 builds the list (fixed entries P3:337-454, Limit Cut / Repentance / Apocalyptic Ray / J Wave loops
+# P3:455-477), sorts it by time and moves a key that is not later than the previous one to the previous time + 0.01
+# ("Two keys at the same time on the method track overwrite each other"). The entries below are that final list, in
+# that order, with the loops expanded (their times are the float results of the GDScript sums). The sort of P3:479
+# is not stable in general; the three ties it meets keep the source order here, as measured in the journals:
+# stasis_alpha(0) before stasis_flare(0) at 20.5 (ORA p3/m1: Alpha f = 1231, Flarethrower f = 1232), wh_jump_north
+# before sacrament_wh_cast at 167.5 (ORA p3/m5: Sacrament cast at t 167.5167), sacrament_wh_hit before
+# lc_lock_pair(5) at 173.4 (Sacrament hit at t 173.4).
+
+[[start]]
+key = "temporal_stasis"
+label = "tea-p3-start-temporal-stasis"      # "Temporal Stasis" (P3:331)
+t = 0.0
+
+[[start]]
+key = "chastening_heat_1"
+label = "tea-p3-start-chastening-heat-1"    # "Chastening Heat 1" (P3:331)
+t = 26.2
+reach = "script"                            # skip_to(1)
+
+[[start]]
+key = "inception"
+label = "tea-p3-start-inception"            # "Inception" (P3:331)
+t = 47.0
+reach = "script"                            # skip_to(2)
+
+[[start]]
+key = "inception_flarethrowers"
+label = "tea-p3-start-inception-flarethrowers"   # "Inception: Flarethrowers" (P3:332)
+t = 78.6
+reach = "script"                            # skip_to(3)
+
+[[start]]
+key = "inception_debuffs"
+label = "tea-p3-start-inception-debuffs"    # "Inception: debuffs" (P3:332)
+t = 90.3
+reach = "script"                            # skip_to(4)
+
+[[start]]
+key = "chastening_heat_2"
+label = "tea-p3-start-chastening-heat-2"    # "Chastening Heat 2" (P3:332)
+t = 116.8
+reach = "script"                            # skip_to(5)
+
+[[start]]
+key = "wormhole"
+label = "tea-p3-start-wormhole"             # "Wormhole" (P3:333)
+t = 139.0
+reach = "script"                            # skip_to(6)
+
+[[start]]
+key = "incinerating_heat_enumeration"
+label = "tea-p3-start-ih-enumeration"       # "Incinerating Heat / Enumeration" (P3:333)
+t = 181.0
+reach = "script"                            # skip_to(7)
+
+[[start]]
+key = "mega_holy_j_storm"
+label = "tea-p3-start-mega-holy-j-storm"    # "Mega Holy / J Storm" (P3:333)
+t = 191.5
+reach = "script"                            # skip_to(8)
+
+# --- Menu (P3:318-327) ---
+
+[[mechanic]]
+key = "temporal_stasis"
+label = "tea-p3-mech-temporal-stasis"       # "Temporal Stasis"
+start = "temporal_stasis"                   # start index 0
+end = 26.2
+choices = ["p3_stasis_cc", "p3_stasis_sup", "p3_stasis_dps"]
+
+[[mechanic]]
+key = "chastening_heat_divine_spear"
+label = "tea-p3-mech-chastening-heat-divine-spear"   # "Chastening Heat / Divine Spear"
+start = "chastening_heat_1"                 # start index 1
+end = 47.0
+choices = []
+
+[[mechanic]]
+key = "inception"
+label = "tea-p3-mech-inception"             # "Inception"
+start = "inception"                         # start index 2
+end = 116.8
+choices = ["p3_inc_alex", "p3_inc_bj", "p3_inc_tethers", "p3_inc_spheres", "p3_inc_descend", "p3_heart_dir",
+           "p3_inc_tank", "p3_inc_dps"]
+
+[[mechanic]]
+key = "chastening_heat_2"
+label = "tea-p3-mech-chastening-heat-2"     # "Chastening Heat 2"
+start = "chastening_heat_2"                 # start index 5
+end = 139.0
+choices = []
+
+[[mechanic]]
+key = "wormhole"
+label = "tea-p3-mech-wormhole"              # "Wormhole"
+start = "wormhole"                          # start index 6
+end = 181.0
+choices = ["p3_wh_bj", "p3_wh_layout", "p3_wh_player", "p3_chakram_t1", "p3_chakram_t2"]
+
+[[mechanic]]
+key = "incinerating_heat_enumeration"
+label = "tea-p3-mech-ih-enumeration"        # "Incinerating Heat / Enumeration"
+start = "incinerating_heat_enumeration"     # start index 7
+end = 191.5
+choices = ["p3_ih_target", "p3_enum"]
+
+[[mechanic]]
+key = "mega_holy_j_storm"
+label = "tea-p3-mech-mega-holy-j-storm"     # "Mega Holy / J Storm"
+start = "mega_holy_j_storm"                 # start index 8
+# end -1.0 in Godot = end of the phase timeline (last entry 277.3 + 0.5, SEQ:292-295)
+choices = []
+
+# --- Timeline (sorted as P3:479-483) ---
+
+[[entry]]
+t = 0.05
+call = "p3_start"                       # P3:338
+
+[[entry]]
+t = 2.9
+call = "creator_yell"                   # P3:339
+
+# Temporal Stasis
+[[entry]]
+t = 7.4
+call = "stasis_debuffs"                 # P3:341
+
+[[entry]]
+t = 7.5
+call = "stasis_cast"                    # P3:342
+
+[[entry]]
+t = 15.5
+call = "stasis_effect"                  # P3:343
+
+[[entry]]
+t = 16.6
+call = "stasis_freeze"                  # P3:344
+
+[[entry]]
+t = 18.5
+call = "stasis_resolve"                 # P3:345
+
+[[entry]]
+t = 20.5
+call = "stasis_alpha"                   # P3:346
+args = [0]
+
+[[entry]]
+t = 20.51
+call = "stasis_flare"                   # P3:347 (20.5, moved to 20.5 + 0.01 by P3:480-482)
+args = [0]
+
+[[entry]]
+t = 21.6
+call = "stasis_alpha"                   # P3:348
+args = [1]
+
+[[entry]]
+t = 22.7
+call = "stasis_alpha"                   # P3:349
+args = [2]
+
+[[entry]]
+t = 22.8
+call = "stasis_flare"                   # P3:350
+args = [1]
+
+[[entry]]
+t = 25.6
+call = "stasis_unfreeze"                # P3:351
+
+[[entry]]
+t = 26.0
+call = "robots_leave"                   # P3:352
+
+# R22 / replay `2026.12.02 23.12.50` (op 373 category 0x36, Alexander Prime c0ab; P3 time = replay - 291.36 s, the Temporal
+# Stasis cast starting at 298.86 = 7.5 here): targetable 1 at 318.08 (= Temporal Stasis start + 19.22 = 26.72), 0 at 348.00
+# (Inception Formation cast 340.93 + 7.07 = 56.57), 1 at 407.54 (116.18), 0 at 439.34 (Wormhole Formation cast 432.24 +
+# 7.10 = 147.98), 1 at 481.15 (Incinerating Heat 472.00 + 9.15 = 189.79) and, in the same clear, back in the middle of the
+# arena at 481.95 (190.59, Mega Holy cast 485.90 = 194.54), 0 / 1 at 512.86 / 514.02 (Divine Judgment cast 514.15 = 222.79).
+[[entry]]
+t = 26.72
+call = "alex_targetable"
+
+[[entry]]
+t = 26.8
+call = "alex_to_tank_spot"              # P3:353
+
+# Chastening Heat + Divine Spear
+[[entry]]
+t = 32.0
+call = "chastening_cast"                # P3:354
+
+[[entry]]
+t = 36.9
+call = "chastening_hit"                 # P3:355
+
+[[entry]]
+t = 37.3
+call = "tank_swap"                      # P3:356 (strat only)
+
+[[entry]]
+t = 40.1
+call = "divine_spear"                   # P3:357
+
+[[entry]]
+t = 42.2
+call = "divine_spear"                   # P3:358
+
+[[entry]]
+t = 44.3
+call = "divine_spear"                   # P3:359
+
+[[entry]]
+t = 44.8
+call = "to_mid"                         # P3:360 (strat only)
+
+# Inception
+[[entry]]
+t = 49.5
+call = "inception_formation_cast"       # P3:362
+
+[[entry]]
+t = 53.5
+call = "inception_formation"            # P3:363
+
+# R22 / replay 23.12.50 op 681 (visible) of Brute Justice / Cruise Chaser: 352.13 (= 60.77) to 408.26 (CC) / 411.32 (BJ) (= 116.90 /
+# 119.96), P3 time = replay - 291.36. The sim used to show the pair 7.3 s early (at the Formation) and remove it at 116.5.
+[[entry]]
+t = 60.77
+call = "pair_show"
+
+[[entry]]
+t = 116.90
+call = "cc_leave"
+
+[[entry]]
+t = 119.96
+call = "bj_leave"
+
+[[entry]]
+t = 56.57
+call = "alex_untargetable"
+
+[[entry]]
+t = 60.0
+call = "cc_18545"                       # P3:364
+
+[[entry]]
+t = 60.9
+call = "spheres_spawn"                  # P3:365
+
+[[entry]]
+t = 65.0
+call = "judgment_crystal_cast"          # P3:366
+
+[[entry]]
+t = 68.7
+call = "crystal_icons"                  # P3:367
+
+[[entry]]
+t = 69.0
+call = "sphere_descend"                 # P3:368 (strat only)
+
+[[entry]]
+t = 72.5
+call = "shanoa_spawn"                   # P3:369
+
+[[entry]]
+t = 73.8
+call = "crystal_aoe"                    # P3:370
+
+[[entry]]
+t = 74.7
+call = "heart_spawn"                    # P3:371
+
+[[entry]]
+t = 75.0
+call = "inc_north"                      # P3:372 (strat only)
+
+[[entry]]
+t = 78.8
+call = "spheres_force"                  # P3:373
+
+[[entry]]
+t = 79.2
+call = "heart_advance"                  # P3:374
+
+# P3:375 and P3:377 (Tetrashatter at 79.5 and 80.4): R24, each crystal goes off when the heart touches it (`crystal_burst`)
+
+[[entry]]
+t = 80.3
+call = "flare_gather"                   # P3:376 (strat only)
+args = ["ot"]
+
+[[entry]]
+t = 80.5
+call = "effect_19023"                   # P3:380
+
+[[entry]]
+t = 81.5
+call = "flare_gather"                   # P3:378 (strat only)
+args = ["mt"]
+
+[[entry]]
+t = 82.1
+call = "inc_flare_preview"              # P3:381
+
+[[entry]]
+t = 83.0
+call = "flare_gather"                   # P3:379 (strat only)
+args = ["rest"]
+
+[[entry]]
+t = 85.1
+call = "inc_flare"                      # P3:382
+
+[[entry]]
+t = 85.3
+call = "flare_step"                     # P3:383 (strat only)
+args = [0]
+
+[[entry]]
+t = 87.2
+call = "inc_flare"                      # P3:384
+
+[[entry]]
+t = 87.4
+call = "flare_step"                     # P3:385 (strat only)
+args = [1]
+
+[[entry]]
+t = 89.3
+call = "inc_flare"                      # P3:386
+
+[[entry]]
+t = 89.6
+call = "inception_mid"                  # P3:387 (strat only)
+
+[[entry]]
+t = 91.5
+call = "inception_debuffs"              # P3:388
+
+[[entry]]
+t = 91.6
+call = "inception_cast"                 # P3:389
+
+[[entry]]
+t = 92.0
+call = "heart_move"                     # P3:390
+
+[[entry]]
+t = 92.5
+call = "inception_split"                # P3:391 (strat only)
+
+[[entry]]
+t = 100.6
+call = "heart_exit"                     # P3:392
+
+[[entry]]
+t = 104.7
+call = "inception_resolve"              # P3:393
+
+[[entry]]
+t = 104.9
+call = "sacrament_inception"            # P3:394
+
+[[entry]]
+t = 105.3
+call = "post_sacrament"                 # P3:395
+
+[[entry]]
+t = 110.0
+call = "super_jump_cast"                # P3:396
+
+[[entry]]
+t = 110.8
+call = "super_jump_preview"             # P3:400
+
+[[entry]]
+t = 111.0
+call = "inc_alpha"                      # P3:397
+
+[[entry]]
+t = 112.1
+call = "inc_alpha"                      # P3:398
+
+[[entry]]
+t = 113.1
+call = "inc_alpha"                      # P3:399
+
+[[entry]]
+t = 113.8
+call = "inc_super_jump"                 # P3:401
+
+[[entry]]
+t = 116.18
+call = "alex_targetable"
+
+[[entry]]
+t = 116.5
+call = "alex_return"                    # P3:402
+
+[[entry]]
+t = 121.3
+call = "chastening_cast"                # P3:403
+
+[[entry]]
+t = 126.3
+call = "chastening_hit"                 # P3:404
+
+[[entry]]
+t = 126.7
+call = "tank_swap"                      # P3:405 (strat only)
+
+[[entry]]
+t = 131.5
+call = "divine_spear"                   # P3:406
+
+[[entry]]
+t = 133.6
+call = "divine_spear"                   # P3:407
+
+[[entry]]
+t = 135.7
+call = "divine_spear"                   # P3:408
+
+[[entry]]
+t = 136.0
+call = "to_mid"                         # P3:409 (strat only)
+
+# Wormhole
+[[entry]]
+t = 140.9
+call = "wormhole_formation_cast"        # P3:411
+
+[[entry]]
+t = 144.8
+call = "wormhole_formation"             # P3:412
+
+# R22 / replay 23.12.50 op 681 = 1: the Wormhole pair is drawn from 442.97 (= 151.61, 6.8 s after the Formation).
+[[entry]]
+t = 151.61
+call = "pair_show"
+
+[[entry]]
+t = 147.98
+call = "alex_untargetable"
+
+[[entry]]
+t = 151.3
+call = "limit_cut_cast"                 # P3:413
+
+[[entry]]
+t = 153.3
+call = "link_up_cast"                   # P3:414
+
+[[entry]]
+t = 156.3
+call = "void_cast"                      # P3:415
+
+[[entry]]
+t = 157.1
+call = "lc_numbers"                     # P3:416
+
+[[entry]]
+t = 157.5
+call = "chakrams_spawn"                 # P3:417
+
+[[entry]]
+t = 159.2
+call = "chakram_cast"                   # P3:418
+
+[[entry]]
+t = 159.4
+call = "wh_prespots"                    # P3:419 (strat only)
+
+[[entry]]
+t = 160.7
+call = "wormholes_spawn"                # P3:420
+
+[[entry]]
+t = 162.5
+call = "wh_super_jump_cast"             # P3:421
+
+[[entry]]
+t = 163.4
+call = "super_jump_preview"             # P3:422
+
+[[entry]]
+t = 165.0
+call = "lc_lock_pair"                   # P3:459 alphas[0] - 1.6 (strat only)
+args = [1]
+
+[[entry]]
+t = 165.2
+call = "chakram_hit"                    # P3:423
+
+[[entry]]
+t = 165.4
+call = "cc_teleport"                    # P3:460 alphas[0] - 1.2
+args = [1]
+
+[[entry]]
+t = 166.4
+call = "wh_super_jump"                  # P3:424
+
+[[entry]]
+t = 166.6
+call = "lc_alpha"                       # P3:461 alphas[0]
+args = [1]
+
+[[entry]]
+t = 166.7
+call = "wh_after_jump"                  # P3:425 (strat only)
+
+[[entry]]
+t = 166.71
+call = "apoc_preview"                   # P3:426
+
+[[entry]]
+t = 166.75
+call = "lc_after"                       # P3:463 alphas[0] + 0.15 (strat only)
+args = [1]
+
+[[entry]]
+t = 167.5
+call = "wh_jump_north"                  # P3:427 (strat only)
+
+[[entry]]
+t = 167.51
+call = "sacrament_wh_cast"              # P3:428 (167.5, moved to 167.5 + 0.01 by P3:480-482)
+
+[[entry]]
+t = 168.0
+call = "lc_blassty"                     # P3:462 blasstys[0]
+args = [2]
+
+[[entry]]
+t = 168.15
+call = "lc_after"                       # P3:464 blasstys[0] + 0.15 (strat only)
+args = [2]
+
+[[entry]]
+t = 169.0
+call = "apoc_ray"                       # P3:429
+
+[[entry]]
+t = 169.2
+call = "lc_lock_pair"                   # P3:459 (170.8 - 1.6 = 169.20000000000002) (strat only)
+args = [3]
+
+[[entry]]
+t = 169.6
+call = "cc_teleport"                    # P3:460 (170.8 - 1.2 = 169.60000000000002)
+args = [3]
+
+[[entry]]
+t = 169.62
+call = "apoc_hit"                       # P3:475 169.62 + 1.07 * 0
+args = [0]
+
+[[entry]]
+t = 170.69
+call = "apoc_hit"                       # P3:475 k = 1
+args = [1]
+
+[[entry]]
+t = 170.8
+call = "lc_alpha"                       # P3:461
+args = [3]
+
+[[entry]]
+t = 170.95
+call = "lc_after"                       # P3:463 (strat only)
+args = [3]
+
+[[entry]]
+t = 171.11
+call = "wormhole_explode"               # P3:471 171.2 - WH_EXPLODE_BEFORE_S
+args = [1]
+
+[[entry]]
+t = 171.12
+call = "wormhole_next"                  # P3:470 171.2 - WH_NEXT_BEFORE_S
+args = [1]
+
+[[entry]]
+t = 171.2
+call = "repentance"                     # P3:467
+args = [0]
+
+[[entry]]
+t = 171.3
+call = "after_repentance"               # P3:468 171.2 + 0.1
+args = [0]
+
+[[entry]]
+t = 171.76
+call = "apoc_hit"                       # P3:475 k = 2
+args = [2]
+
+[[entry]]
+t = 172.0
+call = "wormhole_swap"                  # P3:472 171.2 + WH_OLD_GONE_S
+args = [1]
+
+[[entry]]
+t = 172.3
+call = "lc_blassty"                     # P3:462
+args = [4]
+
+[[entry]]
+t = 172.45
+call = "lc_after"                       # P3:464 (strat only)
+args = [4]
+
+[[entry]]
+t = 172.83
+call = "apoc_hit"                       # P3:475 k = 3
+args = [3]
+
+[[entry]]
+t = 173.4
+call = "sacrament_wh_hit"               # P3:430
+
+[[entry]]
+t = 173.41
+call = "lc_lock_pair"                   # P3:459 (175.0 - 1.6 = 173.4, moved to 173.4 + 0.01 by P3:480-482) (strat only)
+args = [5]
+
+[[entry]]
+t = 173.8
+call = "cc_teleport"                    # P3:460
+args = [5]
+
+[[entry]]
+t = 173.9
+call = "apoc_hit"                       # P3:475 k = 4
+args = [4]
+
+# R22 / replay 23.12.50 op 681 = 0 (Cruise Chaser 474.80, Brute Justice 477.81 = 183.44 / 186.45) and op 373 0x36.
+[[entry]]
+t = 183.44
+call = "cc_leave"
+
+[[entry]]
+t = 186.45
+call = "bj_leave"
+
+[[entry]]
+t = 175.0
+call = "lc_alpha"                       # P3:461
+args = [5]
+
+[[entry]]
+t = 175.15
+call = "lc_after"                       # P3:463 (strat only)
+args = [5]
+
+[[entry]]
+t = 175.31
+call = "wormhole_explode"               # P3:471
+args = [2]
+
+[[entry]]
+t = 175.32
+call = "wormhole_next"                  # P3:470
+args = [2]
+
+[[entry]]
+t = 175.4
+call = "repentance"                     # P3:467
+args = [1]
+
+[[entry]]
+t = 175.5
+call = "after_repentance"               # P3:468
+args = [1]
+
+[[entry]]
+t = 176.2
+call = "wormhole_swap"                  # P3:472
+args = [2]
+
+[[entry]]
+t = 176.5
+call = "lc_blassty"                     # P3:462
+args = [6]
+
+[[entry]]
+t = 176.65
+call = "lc_after"                       # P3:464 (strat only)
+args = [6]
+
+[[entry]]
+t = 177.7
+call = "lc_lock_pair"                   # P3:459 (strat only)
+args = [7]
+
+[[entry]]
+t = 178.1
+call = "cc_teleport"                    # P3:460
+args = [7]
+
+[[entry]]
+t = 179.1
+call = "missile_command_cast"           # P3:432
+
+[[entry]]
+t = 179.3
+call = "lc_alpha"                       # P3:461
+args = [7]
+
+[[entry]]
+t = 179.45
+call = "lc_after"                       # P3:463 (strat only)
+args = [7]
+
+[[entry]]
+t = 179.51
+call = "wormhole_explode"               # P3:471
+args = [3]
+
+[[entry]]
+t = 179.6
+call = "repentance"                     # P3:467
+args = [2]
+
+[[entry]]
+t = 179.7
+call = "after_repentance"               # P3:468
+args = [2]
+
+[[entry]]
+t = 180.4
+call = "wormhole_swap"                  # P3:472
+args = [3]
+
+[[entry]]
+t = 180.6
+call = "ih_cast"                        # P3:433
+
+[[entry]]
+t = 180.7
+call = "lc_blassty"                     # P3:462
+args = [8]
+
+[[entry]]
+t = 180.85
+call = "lc_after"                       # P3:464 (strat only)
+args = [8]
+
+[[entry]]
+t = 180.9
+call = "ih_positions"                   # P3:434
+
+[[entry]]
+t = 185.2
+call = "enum_icons"                     # P3:435
+
+[[entry]]
+t = 185.6
+call = "ih_hit"                         # P3:436
+
+[[entry]]
+t = 185.8
+call = "enum_positions"                 # P3:437 (strat only)
+
+[[entry]]
+t = 189.79
+call = "alex_targetable"
+
+[[entry]]
+t = 190.3
+call = "enum_hit"                       # P3:438
+
+# P3:431 had Alexander come back to the middle at 174.6 (after the Wormhole, [tester 22/11]). Replay 23.12.50 (user ruling
+# R22: "il revient apres les enumerations pour faire ses mega miracles en spawnant au milieu de l'arene"): Alexander stays
+# on the south edge (100 ; 121.5, MOVE at 472.13 with Incinerating Heat) untargetable until 481.15, then is at (100 ; 100)
+# at 481.95 = 190.59, 3.95 s before the first Mega Holy cast (485.90).
+[[entry]]
+t = 190.59
+call = "alex_center"
+
+[[entry]]
+t = 190.8
+call = "uptime"                         # P3:439 (strat only)
+
+[[entry]]
+t = 194.6
+call = "mega_holy_cast"                 # P3:440
+
+[[entry]]
+t = 198.5
+call = "raidwide"                       # P3:441
+args = ["ids::AID_MEGA_HOLY"]
+
+[[entry]]
+t = 201.7
+call = "mega_holy_cast"                 # P3:442
+
+[[entry]]
+t = 205.7
+call = "raidwide"                       # P3:443
+args = ["ids::AID_MEGA_HOLY"]
+
+[[entry]]
+t = 212.3
+call = "summon_cast"                    # P3:444
+
+[[entry]]
+t = 215.5
+call = "summon"                         # P3:445
+
+[[entry]]
+t = 221.6
+call = "j_storm"                        # P3:446
+
+[[entry]]
+t = 222.7
+call = "divine_judgment_cast"           # P3:447
+
+# R22 / replay 23.12.50 op 373 0x36 = 0 on the two adds: Cruise Chaser 535.04, Brute Justice 553.77 (= 243.68 / 262.41); they
+# were targetable from 514.02 / 514.99 (222.66 / 223.63, with the Divine Judgment cast) and hidden at 538.31 / 556.45.
+[[entry]]
+t = 243.68
+call = "cc_untargetable"
+
+[[entry]]
+t = 262.41
+call = "bj_untargetable"
+
+# P3:476-477 J Wave: 226.8 + 3.04 * k, k = 0..8 (float sums of the GDScript)
+[[entry]]
+repeat = { ts = [226.8, 229.84, 232.88000000000002, 235.92000000000002, 238.96, 242.0, 245.04000000000002, 248.08, 251.12] }
+call = "raidwide"
+args = ["ids::AID_J_WAVE"]
+
+[[entry]]
+t = 251.6
+call = "robots_leave"                   # P3:448
+
+# R23 (end of P3): "on passe tout juste le dps check 0.1 sec avant la fin du cast". Alexander Prime's Divine Judgment (18552) starts at
+# 222.7 with a 74.7 s cast bar (replay 23.12.50 op 804 f32 = 74.7; BossMod 75; cactbot "Divine Judgment Enrage" 4879 at 771.9 =
+# 771.9 = J Storm 705.7 + 66.2, i.e. 9.6 s before the end of a 74.7 s bar started with the J Storm: a cactbot / replay discrepancy
+# left to the user, see the report; the replay bar is followed). The bar ends at 222.7 + 74.7 = 297.4: the check is passed at 297.3 (P3:449 had 261.7, 35.6 s earlier). The three entries that followed it in Godot
+# (P3:450-453) keep their gaps and move by the same 35.6 s.
+[[entry]]
+t = 297.3
+call = "divine_judgment_success"        # P3:449 had 261.7
+
+[[entry]]
+t = 298.0
+call = "cast_19034"                     # P3:450 had 262.4
+
+[[entry]]
+t = 303.0
+call = "raidwide"                       # P3:451 had 267.4
+args = ["ids::AID_19034"]
+
+[[entry]]
+t = 312.7
+call = "raidwide"                       # P3:452 had 277.1
+args = ["ids::AID_DIVINE_JUDGMENT_RAIDWIDE"]
+
+[[entry]]
+t = 312.9
+call = "down_for_the_count"             # P3:453 had 277.3

@@ -1,0 +1,1468 @@
+//! Session tests (04 §9): lobby, nicknames, transports, time control, journals.
+
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+use xivsim_session::*;
+use xivsim_sim_core::journal::{Header, JournalWriter, KeyRenderer};
+use xivsim_sim_core::world::consts::DEFAULT_COLOR;
+use xivsim_sim_core::*;
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Fixture: a ~100 s mechanic with bots, NPC, statuses, casts, telegraphs, random choice and a check that humans can
+// fail (so human inputs change the journal).
+// ---------------------------------------------------------------------------------------------------------------------
+
+const WAVES: i64 = 50;
+
+fn defs(hash: [u8; 32]) -> Arc<RunDefs> {
+    let mut status_defs = BTreeMap::new();
+    status_defs.insert("mark".to_string(), StatusDef { ids: vec![1025], stackable: false });
+    let mut npc_defs = BTreeMap::new();
+    npc_defs.insert(
+        "boss".to_string(),
+        NpcDef {
+            oid: 0x2C47,
+            name_id: 0,
+            name: Some("test-npc-boss".into()),
+            hitbox: 2.0,
+            height: 4.0,
+            color: None,
+            visible: true,
+            targetable: true,
+            enemy_list: false,
+        },
+    );
+    let phase = |i: usize, waves: i64, pull_offset: f64| {
+        let mut entries: Vec<TimelineEntry> = (0..waves)
+            .map(|k| TimelineEntry::new(1.0 + 2.0 * k as f64, "wave", vec![Value::Int(k)], k as u32, EntrySource::Phase))
+            .collect();
+        defs::sort_entries(&mut entries);
+        PhaseDef {
+            id: format!("p{}", i + 1),
+            index: i as u8,
+            pull_offset,
+            arena: ArenaDef::default(),
+            starts: vec![StartPoint { key: "pull".into(), label: "s-pull".into(), t: 0.0, reach: StartReach::Script }],
+            mechanics: vec![MechanicDef { key: "all".into(), label: "m-all".into(), start: 0, end: None, choices: vec![] }],
+            entries,
+        }
+    };
+    Arc::new(RunDefs {
+        pack_id: "test".into(),
+        logic_hash: hash,
+        // p2 is only reached by a full pull (phase boundary test)
+        phases: vec![phase(0, WAVES, 0.0), phase(1, 12, 120.0)],
+        choices: vec![ChoiceDecl {
+            key: "north".into(),
+            label: "c".into(),
+            options: (0..8).map(|i| format!("o{i}")).collect(),
+            default: ChoiceSetting::Random,
+            hidden: false,
+            never_rolled: Vec::new(),
+        }],
+        npc_defs,
+        status_defs,
+        arena: ArenaDef::default(),
+        player_hitbox: 0.5,
+        party: PartyDef::default(),
+        aggro: Default::default(),
+        actions: Vec::new(),
+        role_actions: Default::default(),
+        hp_curves: Vec::new(),
+        hp_gaps: Vec::new(),
+        options: Vec::new(),
+    })
+}
+
+fn boss(w: &World) -> EntityRef {
+    EntityRef::Npc(w.npc_id("boss").expect("boss spawned by setup"))
+}
+
+fn st(w: &World, k: &str) -> i64 {
+    w.script.mech.as_map().and_then(|m| m.get(k)).and_then(|v| v.as_int()).unwrap_or(0)
+}
+
+fn set_st(w: &mut World, k: &str, v: i64) {
+    if let Some(m) = w.script.mech.as_map_mut() {
+        m.insert(k.into(), Value::Int(v));
+    }
+}
+
+#[derive(Default)]
+struct TestScripts;
+
+impl TestScripts {
+    fn run(&mut self, w: &mut World, d: &RunDefs, t: ScriptTarget, name: &str, args: &[Value])
+        -> Result<Value, ScriptErrorInfo> {
+        let e = |r: Result<(), SimError>| r.map_err(|e| e.to_script_error());
+        match (t, name) {
+            (ScriptTarget::Mechanics, "setup") => {
+                let north = w.choice(d, "north").map_err(|e| e.to_script_error())?;
+                set_st(w, "north", north as i64);
+                w.spawn_npc(d, "boss", "boss", geom::CENTER, 180.0, &SpawnOpts::default())
+                    .map_err(|e| e.to_script_error())?;
+            }
+            (ScriptTarget::Mechanics, "wave") => {
+                let k = args[0].as_int().unwrap_or(0);
+                set_st(w, "wave", k);
+                set_st(w, "touched", 0);
+                let north = st(w, "north") as f64 * 45.0;
+                let spots: Vec<(Slot, Vec2)> = Slot::ALL
+                    .iter()
+                    .map(|s| {
+                        let r = 4.0 + (k % 3) as f64 * 2.0;
+                        (*s, geom::rel(Vec2::new(0.0, -r), north + k as f64 * 37.0 + s.index() as f64 * 45.0, geom::CENTER))
+                    })
+                    .collect();
+                w.move_all(&spots);
+                w.npc_goto("boss", geom::rel(Vec2::new(0.0, -3.0), k as f64 * 90.0, geom::CENTER));
+                let who = Slot::ALL[(k % 8) as usize];
+                e(w.add_status(d, EntityRef::Player(who), "mark", 3.0, 1, 0))?;
+                let b = boss(w);
+                w.cast(b, 1000 + k as u32, 1.5, Some(EntityRef::Player(who)), true);
+                w.show(Shape::Circle { r: 3.0 }, geom::CENTER, 0.0, 1.0, DEFAULT_COLOR, None);
+                if k % 5 == 4 {
+                    let p = w.pos_of(EntityRef::Player(who)).unwrap_or(geom::CENTER);
+                    let hit = w.roles_where(|q| geom::in_circle(q, p, 2.0, 0.0));
+                    if hit.len() > 1 {
+                        w.fail(Text::with("test-stack", vec![("count", TextArg::Int(hit.len() as i64))]));
+                    }
+                }
+            }
+            (ScriptTarget::Mechanics, "on_tick") => {
+                if st(w, "touched") == 0 {
+                    let bp = w.pos_of(boss(w)).unwrap_or(geom::CENTER);
+                    let humans: Vec<Slot> = Slot::ALL
+                        .into_iter()
+                        .filter(|s| w.player(*s).pilot == Pilot::Human && w.player(*s).pos.distance(bp) < 2.5)
+                        .collect();
+                    if let Some(s) = humans.first() {
+                        set_st(w, "touched", 1);
+                        w.fail(Text::with("test-touch", vec![("who", TextArg::Role(*s))]));
+                    }
+                }
+            }
+            (ScriptTarget::Strat, "setup") => {
+                let spots: Vec<(Slot, Vec2)> = Slot::ALL
+                    .iter()
+                    .map(|s| (*s, geom::rel(Vec2::new(0.0, -8.0), s.index() as f64 * 45.0, geom::CENTER)))
+                    .collect();
+                w.teleport_all(&spots);
+            }
+            _ => {}
+        }
+        Ok(Value::Unit)
+    }
+}
+
+impl Scripts for TestScripts {
+    fn call_hook(&mut self, w: &mut World, d: &RunDefs, name: &str, args: &[Value]) -> Result<(), ScriptErrorInfo> {
+        for t in [ScriptTarget::Mechanics, ScriptTarget::Strat] {
+            if self.defines(t, name) {
+                self.run(w, d, t, name, args)?;
+            }
+        }
+        Ok(())
+    }
+    fn call_fn(&mut self, w: &mut World, d: &RunDefs, t: ScriptTarget, name: &str, args: &[Value])
+        -> Result<Value, ScriptErrorInfo> {
+        self.run(w, d, t, name, args)
+    }
+    fn defines(&self, t: ScriptTarget, name: &str) -> bool {
+        match t {
+            ScriptTarget::Mechanics => matches!(name, "setup" | "wave" | "on_tick"),
+            ScriptTarget::Strat => name == "setup",
+        }
+    }
+    fn begin_tick(&mut self) {}
+}
+
+struct Factory {
+    hash: [u8; 32],
+}
+
+impl RunFactory for Factory {
+    fn build(&self, req: &RunRequest) -> Result<BuiltRun, String> {
+        if req.pack != "test" {
+            return Err(format!("no pack {}", req.pack));
+        }
+        Ok(BuiltRun { defs: defs(self.hash), scripts: Box::new(TestScripts) })
+    }
+}
+
+fn pack(hash: [u8; 32]) -> PackVersion {
+    PackVersion { id: "test".into(), version: "1.0.0".into(), logic_hash: hash }
+}
+
+fn library_with(hash: [u8; 32]) -> PackLibrary {
+    PackLibrary::new(vec![pack(hash)], Arc::new(Factory { hash }))
+}
+
+fn library() -> PackLibrary {
+    library_with([7; 32])
+}
+
+fn request() -> RunRequest {
+    let mut r = RunRequest::new("test", RunMode::Mechanic { phase: "p1".into(), mechanic: "all".into() }, "lpdu");
+    r.seed = Some(42);
+    r
+}
+
+fn journal_spec() -> JournalSpec {
+    JournalSpec { text: Arc::new(KeyRenderer), include_extensions: false }
+}
+
+fn hello(nick: &str) -> ClientHello {
+    ClientHello {
+        app_version: "test".into(),
+        nickname: nick.into(),
+        packs: vec![pack([7; 32])],
+        rejoin_token: None,
+        admin_token: None,
+    }
+}
+
+const DT: f64 = 1.0 / 60.0;
+
+/// Host + clients sharing one clock. One `frame()` = 1/60 s.
+struct Net {
+    host: Host,
+    clients: Vec<Client>,
+    clock: LinkClock,
+    now: f64,
+}
+
+impl Net {
+    fn frame(&mut self) {
+        self.now += DT;
+        self.clock.set(self.now);
+        self.host.poll(self.now);
+        for c in self.clients.iter_mut() {
+            c.poll(self.now);
+        }
+    }
+    fn frames(&mut self, n: usize) {
+        for _ in 0..n {
+            self.frame();
+        }
+    }
+    fn head(&self) -> u64 {
+        self.host.time_state().tick
+    }
+}
+
+/// Solo: host + local client seated at T1.
+fn solo_net() -> Net {
+    let (mut host, client) = solo(library(), "test");
+    host.set_journal(Some(journal_spec()));
+    let mut net = Net { host, clients: vec![client], clock: LinkClock::new(), now: 0.0 };
+    net.frames(2);
+    net.clients[0].take_seat(Some(Slot::T1));
+    net.frames(2);
+    net
+}
+
+/// Input schedule keyed by host head: (tick, command).
+fn schedule() -> Vec<(u64, CommandKind)> {
+    let mut v = Vec::new();
+    for i in 0..40u64 {
+        let t = 30 + i * 140;
+        let a = (i as f64 * 1.3).sin();
+        let b = (i as f64 * 0.7).cos();
+        v.push((t, CommandKind::Move { dir: Vec2::new(a, b) }));
+        if i % 3 == 0 {
+            v.push((t + 50, CommandKind::Move { dir: Vec2::ZERO }));
+        }
+        if i % 4 == 1 {
+            v.push((t + 10, CommandKind::Jump));
+            v.push((t + 20, CommandKind::Face { bearing: i as f64 * 33.0 }));
+        }
+    }
+    v.sort_by_key(|(t, _)| *t);
+    v
+}
+
+/// Sends the scheduled commands whose tick == head (each at most once: `sent` survives rewinds).
+fn feed(net: &mut Net, client: usize, sched: &[(u64, CommandKind)], sent: &mut [bool], upto: u64) {
+    let h = net.head();
+    let cmds: Vec<CommandKind> = sched
+        .iter()
+        .enumerate()
+        .filter(|(i, (t, _))| *t == h && *t < upto && !sent[*i])
+        .map(|(_, (_, c))| c.clone())
+        .collect();
+    for (i, (t, _)) in sched.iter().enumerate() {
+        if *t == h && *t < upto {
+            sent[i] = true;
+        }
+    }
+    if !cmds.is_empty() {
+        net.clients[client].send_input(cmds);
+    }
+}
+
+/// Asks the host (through the local client) to seek, waits until the seek is done; the head is then the target.
+fn seek(net: &mut Net, tick: u64) {
+    net.clients[0].host_ctl(HostCtl::SeekTo { tick });
+    for _ in 0..1000 {
+        net.frame();
+        if !net.host.time_state().seeking {
+            break;
+        }
+    }
+    assert!(!net.host.time_state().seeking);
+    assert_eq!(net.head(), tick);
+}
+
+fn start(net: &mut Net) {
+    net.host.control(HostCtl::StartRun(request())).expect("start");
+    net.frame();
+}
+
+/// Plays to the end with the schedule; returns the journal.
+fn play_to_end(net: &mut Net, sched: &[(u64, CommandKind)], sent: &mut [bool]) -> String {
+    for _ in 0..20_000 {
+        if net.host.run_ended() {
+            break;
+        }
+        feed(net, 0, sched, sent, u64::MAX);
+        net.frame();
+    }
+    assert!(net.host.run_ended(), "run did not end");
+    net.host.take_journal().expect("journal")
+}
+
+fn direct_journal() -> String {
+    let mut net = solo_net();
+    start(&mut net);
+    let sched = schedule();
+    let mut sent = vec![false; sched.len()];
+    play_to_end(&mut net, &sched, &mut sent)
+}
+
+/// Journal of a plain `Sim` fed with a command log (what the host says it applied).
+fn replay_log(config: &RunConfig, log: &[(u64, PlayerCommand)]) -> String {
+    let mut scripts = TestScripts;
+    let mut sim = Sim::start(defs([7; 32]), config.clone(), &mut scripts).expect("start");
+    let mode = match config.mode {
+        RunMode::Mechanic { .. } => "mechanic",
+        RunMode::Phase { .. } => "phase",
+        RunMode::FullPull => "full_pull",
+    };
+    let mut jw = JournalWriter::new(Vec::new(), Header::new(mode, &config.strat, config.seed));
+    let ev = sim.drain_events();
+    jw.events(&ev, &sim.world, &KeyRenderer).unwrap();
+    let mut step = 0u64;
+    loop {
+        let lo = log.partition_point(|(s, _)| *s < step);
+        let hi = log.partition_point(|(s, _)| *s <= step);
+        let cmds: Vec<PlayerCommand> = log[lo..hi].iter().map(|(_, c)| c.clone()).collect();
+        let r = sim.step(&cmds, &mut scripts);
+        step += 1;
+        let ev = sim.drain_events();
+        jw.events(&ev, &sim.world, &KeyRenderer).unwrap();
+        if r.ended {
+            break;
+        }
+        jw.tick(&sim.world, &KeyRenderer).unwrap();
+        assert!(step < 100_000);
+    }
+    jw.verdict(&sim.world).unwrap();
+    String::from_utf8(jw.into_inner()).unwrap()
+}
+
+fn first_diff(a: &str, b: &str) -> String {
+    for (i, (x, y)) in a.lines().zip(b.lines()).enumerate() {
+        if x != y {
+            return format!("line {i}:\n  {x}\n  {y}");
+        }
+    }
+    format!("lengths {} vs {}", a.lines().count(), b.lines().count())
+}
+
+fn assert_same(a: &str, b: &str) {
+    assert!(a == b, "journals differ: {}", first_diff(a, b));
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Messages
+// ---------------------------------------------------------------------------------------------------------------------
+
+#[test]
+fn messages_round_trip_through_postcard() {
+    let mut scripts = TestScripts;
+    let mut sim = Sim::start(defs([7; 32]), RunConfig::new(request().mode, "lpdu"), &mut scripts).unwrap();
+    for _ in 0..200 {
+        sim.step(&[], &mut scripts);
+    }
+    let view = sim.view();
+    let events = sim.drain_events();
+    let m = HostMsg::RunStarted { run_id: 3, config: sim.world.config.clone(), pack: pack([1; 32]), state: view.clone() };
+    let back: HostMsg = msg::decode(&msg::encode(&m)).expect("decode");
+    assert_eq!(back, m);
+    let mut base = delta::Baseline::default();
+    let p = delta::Projection::of(&view);
+    let d = base.delta(&p, delta::ListVersions::default());
+    let m = HostMsg::Frame { run_id: 3, seek_epoch: 2, tick: 200, events, delta: d };
+    let back: HostMsg = msg::decode(&msg::encode(&m)).expect("decode");
+    assert_eq!(back, m);
+    let c = ClientMsg::Input { seq: 9, cmds: vec![CommandKind::Move { dir: Vec2::new(0.5, -0.5) }, CommandKind::Jump] };
+    assert_eq!(msg::decode::<ClientMsg>(&msg::encode(&c)), Some(c));
+    assert_eq!(msg::decode::<ClientMsg>(&[0xFF, 0xFF, 0x01]), None);
+}
+
+#[test]
+fn delta_rebuilds_the_view_within_quantization() {
+    let mut scripts = TestScripts;
+    let mut sim = Sim::start(defs([7; 32]), RunConfig::new(request().mode, "lpdu"), &mut scripts).unwrap();
+    let mut client_view = sim.view();
+    let mut base = delta::Baseline::default();
+    let mut ver = delta::Versioner::default();
+    let p = ver.update(delta::Projection::of(&client_view)).clone();
+    base.set_full(&p, ver.versions);
+    let mut sizes = Vec::new();
+    for _ in 0..600 {
+        sim.step(&[], &mut scripts);
+        let v = sim.view();
+        let p = ver.update(delta::Projection::of(&v)).clone();
+        let d = base.delta(&p, ver.versions);
+        sizes.push(msg::encode(&d).len());
+        delta::apply_delta(&mut client_view, &d);
+        for (a, b) in client_view.players.iter().zip(v.players.iter()) {
+            assert!(a.pos.distance(b.pos) <= 1.0 / 512.0, "{:?} {:?}", a.pos, b.pos);
+            assert_eq!(a.statuses, b.statuses);
+            assert_eq!(a.pilot, b.pilot);
+        }
+        assert_eq!(client_view.npcs.len(), v.npcs.len());
+        assert_eq!(client_view.telegraphs, v.telegraphs);
+        assert_eq!(client_view.fails, v.fails);
+        assert_eq!(client_view.run_tick, v.run_tick);
+    }
+    let avg = sizes.iter().sum::<usize>() as f64 / sizes.len() as f64;
+    // 04 §5.3 estimates ~230 bytes per send with 23 entities; this fixture has 9.
+    assert!(avg < 400.0, "average delta {avg} bytes");
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Lobby and nicknames
+// ---------------------------------------------------------------------------------------------------------------------
+
+fn host_with_remote(n: usize, nick: Option<&str>) -> (Host, Vec<MemoryTransport>) {
+    let mut host = Host::new(
+        HostConfig { app_version: "test".into(), nickname: nick.map(|s| s.to_string()), ..HostConfig::default() },
+        library(),
+    );
+    let (ht, cts) = MemoryTransport::hub(n);
+    host.add_transport(Box::new(ht), TransportRole::Remote).expect("remote transport");
+    (host, cts)
+}
+
+#[test]
+fn remote_transport_needs_a_host_nickname() {
+    let mut host = Host::new(HostConfig::default(), library());
+    let (ht, _) = MemoryTransport::hub(1);
+    assert_eq!(host.add_transport(Box::new(ht), TransportRole::Remote).err(), Some(HostError::NicknameRequired));
+    let (ht, _) = MemoryTransport::pair();
+    assert!(host.add_transport(Box::new(ht), TransportRole::Local).is_ok());
+    // a headless host with an admin token needs none
+    let mut host = Host::new(HostConfig { admin_token: Some("s3cret".into()), ..HostConfig::default() }, library());
+    let (ht, _) = MemoryTransport::hub(1);
+    assert!(host.add_transport(Box::new(ht), TransportRole::Remote).is_ok());
+}
+
+#[test]
+fn joining_without_a_nickname_is_refused() {
+    let (host, cts) = host_with_remote(3, Some("Host"));
+    let mut it = cts.into_iter();
+    let clients = vec![
+        Client::new(Box::new(it.next().unwrap()), hello(""), ClientConfig { interp_delay_s: None }),
+        Client::new(Box::new(it.next().unwrap()), hello("   "), ClientConfig { interp_delay_s: None }),
+        Client::new(Box::new(it.next().unwrap()), hello("<x>"), ClientConfig { interp_delay_s: None }),
+    ];
+    let mut net = Net { host, clients, clock: LinkClock::new(), now: 0.0 };
+    net.frames(4);
+    assert_eq!(net.clients[0].status(), &ClientStatus::Rejected(RejectReason::NicknameMissing));
+    assert_eq!(net.clients[1].status(), &ClientStatus::Rejected(RejectReason::NicknameMissing));
+    assert_eq!(net.clients[2].status(), &ClientStatus::Rejected(RejectReason::NicknameInvalid));
+    assert!(net.host.lobby().clients.is_empty());
+}
+
+#[test]
+fn duplicate_nicknames_get_suffixes() {
+    let mut host = Host::new(
+        HostConfig { app_version: "test".into(), nickname: Some("Waju".into()), ..HostConfig::default() },
+        library(),
+    );
+    let (lt, lc) = MemoryTransport::pair();
+    host.add_transport(Box::new(lt), TransportRole::Local).unwrap();
+    let (ht, cts) = MemoryTransport::hub(3);
+    host.add_transport(Box::new(ht), TransportRole::Remote).unwrap();
+    let mut clients = vec![Client::new(Box::new(lc), hello(""), ClientConfig { interp_delay_s: Some(0.0) })];
+    for (i, t) in cts.into_iter().enumerate() {
+        let nick = if i == 2 { "  Other " } else { "Waju" };
+        clients.push(Client::new(Box::new(t), hello(nick), ClientConfig { interp_delay_s: None }));
+    }
+    let mut net = Net { host, clients, clock: LinkClock::new(), now: 0.0 };
+    net.frames(4);
+    let names: Vec<&str> = net.clients.iter().map(|c| c.nickname()).collect();
+    assert_eq!(names, vec!["Waju", "Waju (2)", "Waju (3)", "Other"]);
+    let lobby = net.host.lobby();
+    assert_eq!(lobby.clients.len(), 4);
+    let ids: std::collections::BTreeSet<ClientId> = lobby.clients.iter().map(|c| c.id).collect();
+    assert_eq!(ids.len(), 4);
+    // `is_host` only for the local transport (04 §2)
+    assert_eq!(lobby.clients.iter().filter(|c| c.is_host).count(), 1);
+    assert!(lobby.client(net.clients[0].id().unwrap()).unwrap().is_host);
+}
+
+#[test]
+fn two_transports_give_unique_ids_and_host_right_only_to_local() {
+    let mut host = Host::new(
+        HostConfig { app_version: "test".into(), nickname: Some("Host".into()), ..HostConfig::default() },
+        library(),
+    );
+    let (lt, lc) = MemoryTransport::pair();
+    host.add_transport(Box::new(lt), TransportRole::Local).unwrap();
+    let (ht, cts) = MemoryTransport::hub(7);
+    host.add_transport(Box::new(ht), TransportRole::Remote).unwrap();
+    let mut clients = vec![Client::new(Box::new(lc), hello(""), ClientConfig { interp_delay_s: Some(0.0) })];
+    for (i, t) in cts.into_iter().enumerate() {
+        clients.push(Client::new(Box::new(t), hello(&format!("P{i}")), ClientConfig { interp_delay_s: None }));
+    }
+    let mut net = Net { host, clients, clock: LinkClock::new(), now: 0.0 };
+    net.frames(4);
+    let ids: std::collections::BTreeSet<ClientId> = net.clients.iter().map(|c| c.id().unwrap()).collect();
+    assert_eq!(ids.len(), 8);
+    // a remote client cannot drive the host
+    net.clients[3].host_ctl(HostCtl::FillBots);
+    net.frames(2);
+    assert_eq!(net.clients[3].drain_errors(), vec![ProtocolError::NotHost]);
+    assert!(net.host.lobby().seats.iter().all(|s| *s == Seat::Empty));
+    net.clients[0].host_ctl(HostCtl::FillBots);
+    net.frames(2);
+    assert!(net.host.lobby().seats.iter().all(|s| *s == Seat::Bot));
+    assert!(net.clients[5].lobby().unwrap().seats.iter().all(|s| *s == Seat::Bot));
+}
+
+#[test]
+fn admin_token_gives_the_host_right_to_a_remote_client() {
+    let mut host = Host::new(HostConfig { admin_token: Some("tok".into()), ..HostConfig::default() }, library());
+    let (ht, cts) = MemoryTransport::hub(2);
+    host.add_transport(Box::new(ht), TransportRole::Remote).unwrap();
+    let mut it = cts.into_iter();
+    let mut admin = hello("Admin");
+    admin.admin_token = Some("tok".into());
+    let mut wrong = hello("Guest");
+    wrong.admin_token = Some("nope".into());
+    let clients = vec![
+        Client::new(Box::new(it.next().unwrap()), admin, ClientConfig { interp_delay_s: None }),
+        Client::new(Box::new(it.next().unwrap()), wrong, ClientConfig { interp_delay_s: None }),
+    ];
+    let mut net = Net { host, clients, clock: LinkClock::new(), now: 0.0 };
+    net.frames(3);
+    let l = net.host.lobby();
+    assert!(l.client(net.clients[0].id().unwrap()).unwrap().is_host);
+    assert!(!l.client(net.clients[1].id().unwrap()).unwrap().is_host);
+}
+
+#[test]
+fn seats_policy_kick_lock_and_rejoin() {
+    let (mut host, cts) = host_with_remote(3, Some("Host"));
+    let (lt, lc) = MemoryTransport::pair();
+    host.add_transport(Box::new(lt), TransportRole::Local).unwrap();
+    let mut clients = vec![Client::new(Box::new(lc), hello(""), ClientConfig { interp_delay_s: Some(0.0) })];
+    let spare = cts[0].connect_client();
+    let spare2 = cts[0].connect_client();
+    for (i, t) in cts.into_iter().enumerate() {
+        clients.push(Client::new(Box::new(t), hello(&format!("P{i}")), ClientConfig { interp_delay_s: None }));
+    }
+    let mut net = Net { host, clients, clock: LinkClock::new(), now: 0.0 };
+    net.frames(3);
+    net.clients[1].take_seat(Some(Slot::H1));
+    net.frames(2);
+    net.clients[2].take_seat(Some(Slot::H1));
+    net.frames(2);
+    assert_eq!(net.clients[2].drain_errors(), vec![ProtocolError::SeatTaken]);
+    let c1 = net.clients[1].id().unwrap();
+    let c2 = net.clients[2].id().unwrap();
+    assert_eq!(net.host.lobby().seats[Slot::H1.index()], Seat::Human(c1));
+    // host assigns: free seating refused, assignment moves people
+    net.clients[0].host_ctl(HostCtl::SetSeatPolicy(SeatPolicy::HostAssigns));
+    net.frames(2);
+    net.clients[2].take_seat(Some(Slot::R1));
+    net.frames(2);
+    assert_eq!(net.clients[2].drain_errors(), vec![ProtocolError::SeatPolicy]);
+    net.clients[0].host_ctl(HostCtl::AssignSeat { client: c2, slot: Some(Slot::H1) });
+    net.frames(2);
+    assert_eq!(net.host.lobby().seats[Slot::H1.index()], Seat::Human(c2));
+    assert_eq!(net.host.lobby().seat_of(c1), None);
+    // run, then kick the seated human: seat -> bot in the world
+    net.clients[0].host_ctl(HostCtl::StartRun(request()));
+    net.frames(30);
+    assert_eq!(net.host.sim().unwrap().world.player(Slot::H1).pilot, Pilot::Human);
+    net.clients[0].host_ctl(HostCtl::LockLobby(true));
+    net.clients[0].host_ctl(HostCtl::Kick { client: c2 });
+    net.frames(3);
+    assert_eq!(net.clients[2].status(), &ClientStatus::Kicked);
+    assert_eq!(net.host.lobby().seats[Slot::H1.index()], Seat::Bot);
+    assert_eq!(net.host.sim().unwrap().world.player(Slot::H1).pilot, Pilot::Bot);
+    let h = net.host.time_state().tick;
+    assert!(net.host.command_log().iter().any(|(t, c)| *t + 4 >= h
+        && c.slot == Slot::H1
+        && c.kind == CommandKind::SetPilot(Pilot::Bot)));
+    // locked lobby: a newcomer is refused
+    net.clients.push(Client::new(Box::new(spare), hello("Late"), ClientConfig { interp_delay_s: None }));
+    net.frames(3);
+    assert_eq!(net.clients[4].status(), &ClientStatus::Rejected(RejectReason::LobbyLocked));
+    // a disconnected client comes back with its token: same nickname, same seat
+    net.clients[0].host_ctl(HostCtl::LockLobby(false));
+    net.clients[0].host_ctl(HostCtl::SetSeatPolicy(SeatPolicy::Free));
+    net.frames(2);
+    net.clients[3].take_seat(Some(Slot::M2));
+    net.frames(2);
+    let token = net.clients[3].rejoin_token().unwrap();
+    let nick = net.clients[3].nickname().to_string();
+    net.clients[3].bye();
+    net.frames(2);
+    assert_eq!(net.host.lobby().seats[Slot::M2.index()], Seat::Bot);
+    let mut h2 = hello("Someone");
+    h2.rejoin_token = Some(token);
+    net.clients.push(Client::new(Box::new(spare2), h2, ClientConfig { interp_delay_s: None }));
+    net.frames(3);
+    let me = net.clients[5].id().unwrap();
+    assert_eq!(net.clients[5].nickname(), nick);
+    assert_eq!(net.host.lobby().seats[Slot::M2.index()], Seat::Human(me));
+    // late joiner during a run: gets RunStarted + FullState
+    let v = net.clients[5].latest_view().expect("full state");
+    assert_eq!(v.run_tick, net.host.sim().unwrap().world.clock.run_tick);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Journals: solo, hub, rewind, fast-forward, pause
+// ---------------------------------------------------------------------------------------------------------------------
+
+#[test]
+fn host_journal_equals_a_direct_replay_of_its_command_log() {
+    let mut net = solo_net();
+    start(&mut net);
+    let sched = schedule();
+    let mut sent = vec![false; sched.len()];
+    let j = play_to_end(&mut net, &sched, &mut sent);
+    assert!(net.host.command_log().iter().any(|(_, c)| matches!(c.kind, CommandKind::Move { .. })));
+    let config = net.host.run_config().unwrap().clone();
+    assert_eq!(config.pilots[Slot::T1.index()], Pilot::Human);
+    let direct = replay_log(&config, net.host.command_log());
+    assert_same(&j, &direct);
+    assert!(j.contains("test-touch") || j.contains("\"fail\""), "the fixture should produce fails");
+}
+
+#[test]
+fn solo_and_eight_clients_give_the_same_journal() {
+    let solo_j = direct_journal();
+    // host with its local client + 7 simulated clients over lossy, latent links
+    let mut host = Host::new(
+        HostConfig { app_version: "test".into(), nickname: Some("Host".into()), ..HostConfig::default() },
+        library(),
+    );
+    host.set_journal(Some(journal_spec()));
+    let (lt, lc) = MemoryTransport::pair();
+    host.add_transport(Box::new(lt), TransportRole::Local).unwrap();
+    let clock = LinkClock::new();
+    let (ht, cts) = MemoryTransport::hub(7);
+    let cond = LinkConditions { latency_s: 0.06, jitter_s: 0.03, loss: 0.15, rto_s: 0.12, seed: 11 };
+    host.add_transport(Box::new(LossyTransport::new(Box::new(ht), clock.clone(), cond)), TransportRole::Remote).unwrap();
+    let mut clients = vec![Client::new(Box::new(lc), hello(""), ClientConfig { interp_delay_s: Some(0.0) })];
+    for (i, t) in cts.into_iter().enumerate() {
+        let c = LinkConditions { seed: 100 + i as u64, ..cond };
+        let t = LossyTransport::new(Box::new(t), clock.clone(), c);
+        clients.push(Client::new(Box::new(t), hello(&format!("Player{i}")), ClientConfig { interp_delay_s: None }));
+    }
+    let mut net = Net { host, clients, clock, now: 0.0 };
+    net.frames(30);
+    assert!(net.clients.iter().all(|c| c.status() == &ClientStatus::Welcomed));
+    net.clients[0].take_seat(Some(Slot::T1));
+    net.frames(2);
+    start(&mut net);
+    let sched = schedule();
+    let mut sent = vec![false; sched.len()];
+    // collect what every client sees: events, and the interpolated position of a bot each frame
+    let mut seen: Vec<Vec<StampedEvent>> = vec![Vec::new(); 8];
+    let mut last_pos: Vec<Option<(u32, Vec2)>> = vec![None; 8];
+    let mut max_step = 0.0f64;
+    let mut j = None;
+    for _ in 0..20_000 {
+        if net.host.run_ended() && j.is_none() {
+            j = net.host.take_journal();
+        }
+        if j.is_some() && net.clients.iter().all(|c| c.latest_tick() >= net.host.time_state().tick) {
+            break;
+        }
+        feed(&mut net, 0, &sched, &mut sent, u64::MAX);
+        net.frame();
+        for (i, c) in net.clients.iter_mut().enumerate() {
+            seen[i].extend(c.drain_events());
+            if i > 0 {
+                if let Some(v) = c.view_at(net.now) {
+                    let p = v.view.players[Slot::R2.index()].pos;
+                    let e = c.seek_epoch();
+                    if let Some((le, lp)) = last_pos[i] {
+                        if le == e {
+                            max_step = max_step.max(p.distance(lp));
+                        }
+                    }
+                    last_pos[i] = Some((e, p));
+                }
+            }
+        }
+    }
+    let j = j.expect("run ended");
+    assert_same(&solo_j, &j);
+    // no event lost on any client, in order
+    for (i, s) in seen.iter().enumerate().skip(1) {
+        assert_eq!(s.len(), seen[0].len(), "client {i} event count");
+        assert!(s == &seen[0], "client {i} events differ");
+    }
+    // continuous interpolation: a bot never jumps more than 2x the fastest walk in one display frame
+    let fastest = xivsim_sim_core::world::BOT_SPEED.max(xivsim_sim_core::world::consts::NPC_SPEED) * 1.25;
+    assert!(max_step <= 2.0 * fastest * DT, "max step {max_step} vs {}", fastest * DT);
+    assert!(max_step > 0.0);
+}
+
+#[test]
+fn eight_humans_over_lossy_links_match_a_direct_replay() {
+    let mut host = Host::new(
+        HostConfig { app_version: "test".into(), nickname: Some("Host".into()), ..HostConfig::default() },
+        library(),
+    );
+    host.set_journal(Some(journal_spec()));
+    let (lt, lc) = MemoryTransport::pair();
+    host.add_transport(Box::new(lt), TransportRole::Local).unwrap();
+    let clock = LinkClock::new();
+    let (ht, cts) = MemoryTransport::hub(7);
+    let cond = LinkConditions { latency_s: 0.04, jitter_s: 0.04, loss: 0.2, rto_s: 0.1, seed: 5 };
+    host.add_transport(Box::new(LossyTransport::new(Box::new(ht), clock.clone(), cond)), TransportRole::Remote).unwrap();
+    let mut clients = vec![Client::new(Box::new(lc), hello(""), ClientConfig { interp_delay_s: Some(0.0) })];
+    for (i, t) in cts.into_iter().enumerate() {
+        let c = LinkConditions { seed: 200 + i as u64, ..cond };
+        clients.push(Client::new(
+            Box::new(LossyTransport::new(Box::new(t), clock.clone(), c)),
+            hello(&format!("Player{i}")),
+            ClientConfig { interp_delay_s: None },
+        ));
+    }
+    let mut net = Net { host, clients, clock, now: 0.0 };
+    net.frames(30);
+    for (i, s) in Slot::ALL.iter().enumerate() {
+        net.clients[i].take_seat(Some(*s));
+    }
+    net.frames(30);
+    assert!(net.host.lobby().seats.iter().all(|s| matches!(s, Seat::Human(_))));
+    start(&mut net);
+    let sched = schedule();
+    let mut k = 0usize;
+    for f in 0..20_000u64 {
+        if net.host.run_ended() {
+            break;
+        }
+        // every client sends its own inputs on its own clock (they arrive whenever the links let them)
+        if f % 37 == 0 {
+            let (_, cmd) = &sched[k % sched.len()];
+            let who = k % 8;
+            net.clients[who].send_input(vec![cmd.clone()]);
+            k += 1;
+        }
+        net.frame();
+    }
+    assert!(net.host.run_ended());
+    let j = net.host.take_journal().unwrap();
+    let config = net.host.run_config().unwrap().clone();
+    assert!(config.pilots.iter().all(|p| *p == Pilot::Human));
+    let log = net.host.command_log().to_vec();
+    let humans: std::collections::BTreeSet<Slot> =
+        log.iter().filter(|(_, c)| matches!(c.kind, CommandKind::Move { .. })).map(|(_, c)| c.slot).collect();
+    assert_eq!(humans.len(), 8, "every seat sent moves");
+    assert_same(&j, &replay_log(&config, &log));
+}
+
+#[test]
+fn rewind_then_replay_gives_the_identical_journal() {
+    let direct = direct_journal();
+    let sched = schedule();
+    // (a) rewind, then nobody touches anything: the kept branch is replayed, then live play goes on
+    // (b) rewind, then the same inputs are sent again live: the branch is cut and rebuilt identically
+    for resend in [false, true] {
+        let mut net = solo_net();
+        start(&mut net);
+        let mut sent = vec![false; sched.len()];
+        while net.head() < 3000 {
+            feed(&mut net, 0, &sched, &mut sent, u64::MAX);
+            net.frame();
+        }
+        seek(&mut net, 1500);
+        let ts = net.host.time_state();
+        assert!(ts.branch_end.is_some_and(|b| b >= 3000), "{ts:?}");
+        assert_eq!(net.clients[0].seek_epoch(), ts.seek_epoch);
+        if resend {
+            for (i, (t, _)) in sched.iter().enumerate() {
+                if *t >= 1500 {
+                    sent[i] = false;
+                }
+            }
+        }
+        let j = play_to_end(&mut net, &sched, &mut sent);
+        assert_same(&direct, &j);
+    }
+}
+
+#[test]
+fn rewind_across_a_phase_boundary_of_a_full_pull() {
+    let mut req = request();
+    req.mode = RunMode::FullPull;
+    let sched = schedule();
+    let run = |rewind: bool| {
+        let mut net = solo_net();
+        net.host.control(HostCtl::StartRun(req.clone())).unwrap();
+        net.frame();
+        let mut sent = vec![false; sched.len()];
+        if rewind {
+            // p1 ends at 99.5 s = tick 5970; go into p2, then back into p1
+            while net.head() < 6400 {
+                feed(&mut net, 0, &sched, &mut sent, u64::MAX);
+                net.frame();
+            }
+            assert_eq!(net.host.sim().unwrap().world.clock.phase, 1);
+            seek(&mut net, 5500);
+            assert_eq!(net.host.sim().unwrap().world.clock.phase, 0);
+        }
+        play_to_end(&mut net, &sched, &mut sent)
+    };
+    let direct = run(false);
+    assert!(direct.contains("\"game_phase\":2") || direct.matches("phase_started").count() >= 2, "two phases played");
+    assert_same(&direct, &run(true));
+}
+
+#[test]
+fn rewind_then_fast_forward_to_the_old_head_keeps_the_branch() {
+    let direct = direct_journal();
+    let sched = schedule();
+    let mut net = solo_net();
+    start(&mut net);
+    let mut sent = vec![false; sched.len()];
+    while net.head() < 3200 {
+        feed(&mut net, 0, &sched, &mut sent, u64::MAX);
+        net.frame();
+    }
+    let log_before = net.host.command_log().to_vec();
+    seek(&mut net, 900);
+    seek(&mut net, 3200);
+    assert_eq!(net.host.command_log(), &log_before[..], "nothing logged while replaying the kept branch");
+    let j = play_to_end(&mut net, &sched, &mut sent);
+    assert_same(&direct, &j);
+}
+
+#[test]
+fn scrubbing_without_journal_jumps_to_kept_snapshots_exactly() {
+    let sched = schedule();
+    let view_at = |scrub: bool| {
+        let (host, client) = solo(library(), "test");
+        let mut net = Net { host, clients: vec![client], clock: LinkClock::new(), now: 0.0 };
+        net.frames(2);
+        net.clients[0].take_seat(Some(Slot::T1));
+        net.frames(2);
+        start(&mut net);
+        let mut sent = vec![false; sched.len()];
+        while net.head() < 3200 {
+            feed(&mut net, 0, &sched, &mut sent, u64::MAX);
+            net.frame();
+        }
+        if scrub {
+            net.clients[0].host_ctl(HostCtl::Pause);
+            net.frame();
+            seek(&mut net, 700);
+            seek(&mut net, 2000);
+            seek(&mut net, 1000);
+            seek(&mut net, 3200);
+            // the forward jumps used kept snapshots (no journal): fewer than 3200 steps replayed
+            assert!(net.host.restored_hashes().len() >= 3);
+        }
+        (net.host.sim().unwrap().view(), net.clients[0].latest_view().unwrap().clone())
+    };
+    let (direct, _) = view_at(false);
+    let (scrubbed, client_view) = view_at(true);
+    assert_eq!(direct, scrubbed);
+    assert_eq!(client_view, scrubbed, "FullState after the seek is exact");
+}
+
+#[test]
+fn fast_forward_beyond_the_branch_hands_humans_to_bots() {
+    let mut net = solo_net();
+    start(&mut net);
+    net.frames(100);
+    let from = net.head();
+    net.clients[0].host_ctl(HostCtl::SeekTo { tick: from + 1300 });
+    net.frames(1);
+    assert!(net.host.time_state().seeking, "1300 ticks take more than one poll (600 per poll)");
+    while net.host.time_state().seeking {
+        net.frame();
+    }
+    let to = net.head();
+    assert_eq!(to, from + 1300);
+    net.frames(2);
+    let log = net.host.command_log();
+    let bot = log.iter().find(|(_, c)| c.slot == Slot::T1 && c.kind == CommandKind::SetPilot(Pilot::Bot));
+    let human = log.iter().rfind(|(_, c)| c.slot == Slot::T1 && c.kind == CommandKind::SetPilot(Pilot::Human));
+    assert!(bot.is_some_and(|(t, _)| *t >= from && *t <= from + 2), "{bot:?}");
+    assert!(human.is_some_and(|(t, _)| *t == to), "{human:?}");
+    assert_eq!(net.host.sim().unwrap().world.player(Slot::T1).pilot, Pilot::Human);
+    // the whole thing replays identically
+    let config = net.host.run_config().unwrap().clone();
+    let log = log.to_vec();
+    let j = play_to_end(&mut net, &[], &mut Vec::new());
+    assert_same(&j, &replay_log(&config, net.host.command_log()));
+    assert!(net.host.command_log().starts_with(&log));
+}
+
+#[test]
+fn seat_taken_at_5000_survives_a_rewind_to_3000() {
+    let (mut host, client) = solo(library(), "test");
+    host.set_journal(Some(journal_spec()));
+    let mut net = Net { host, clients: vec![client], clock: LinkClock::new(), now: 0.0 };
+    net.frames(2);
+    start(&mut net);
+    while net.head() < 5000 {
+        net.frame();
+    }
+    assert_eq!(net.host.sim().unwrap().world.player(Slot::M1).pilot, Pilot::Bot);
+    net.clients[0].take_seat(Some(Slot::M1));
+    net.frames(3);
+    assert_eq!(net.host.sim().unwrap().world.player(Slot::M1).pilot, Pilot::Human);
+    net.clients[0].host_ctl(HostCtl::SeekTo { tick: 3000 });
+    net.frames(4);
+    // the seek finishes in the first poll (snapshot at 3000), then play goes on
+    assert!((3000..=3004).contains(&net.head()), "{}", net.head());
+    // the seat is piloted by the human after the restore (not ignored as a Bot, 04 §6)
+    assert_eq!(net.host.sim().unwrap().world.player(Slot::M1).pilot, Pilot::Human);
+    let log = net.host.command_log();
+    assert!(log.iter().any(|(t, c)| *t == 3000 && c.slot == Slot::M1 && c.kind == CommandKind::SetPilot(Pilot::Human)));
+    assert!(net.host.time_state().branch_end.is_none(), "the pilot change cut the branch");
+    assert_eq!(net.host.restored_hashes().len(), 1);
+}
+
+#[test]
+fn pause_inputs_are_logged_at_resume_and_replay_identically() {
+    let mut net = solo_net();
+    start(&mut net);
+    net.frames(600);
+    net.clients[0].host_ctl(HostCtl::Pause);
+    net.frames(2);
+    let paused_at = net.head();
+    net.clients[0].send_input(vec![CommandKind::Move { dir: Vec2::new(1.0, 0.0) }, CommandKind::Jump]);
+    net.frames(5);
+    net.clients[0].send_input(vec![CommandKind::Move { dir: Vec2::new(0.0, 1.0) }, CommandKind::Sprint]);
+    net.frames(30);
+    assert_eq!(net.head(), paused_at, "no tick while paused");
+    net.clients[0].host_ctl(HostCtl::Resume);
+    net.frames(60);
+    let log: Vec<_> = net.host.command_log().iter().filter(|(_, c)| c.slot == Slot::T1).cloned().collect();
+    let after: Vec<_> = log.iter().filter(|(t, _)| *t >= paused_at).collect();
+    assert_eq!(after.len(), 1, "{after:?}");
+    assert_eq!(after[0].0, paused_at);
+    assert_eq!(after[0].1.kind, CommandKind::Move { dir: Vec2::new(0.0, 1.0) });
+    // rewind before the pause and replay: same journal as a direct replay of the command log
+    net.clients[0].host_ctl(HostCtl::SeekTo { tick: 300 });
+    net.frames(3);
+    let j = play_to_end(&mut net, &[], &mut Vec::new());
+    let config = net.host.run_config().unwrap().clone();
+    assert_same(&j, &replay_log(&config, net.host.command_log()));
+}
+
+#[test]
+fn speed_and_tick_budget() {
+    let mut net = solo_net();
+    start(&mut net);
+    let h0 = net.head();
+    net.clients[0].host_ctl(HostCtl::SetSpeed { num: 2, den: 1 });
+    net.frames(1);
+    let h1 = net.head();
+    net.frames(60);
+    assert_eq!(net.head() - h1, 120);
+    net.clients[0].host_ctl(HostCtl::SetSpeed { num: 1, den: 4 });
+    net.frames(1);
+    let h2 = net.head();
+    net.frames(60);
+    assert_eq!(net.head() - h2, 15);
+    net.clients[0].host_ctl(HostCtl::SetSpeed { num: 5, den: 1 });
+    net.frames(1);
+    assert_eq!(net.clients[0].drain_errors(), vec![ProtocolError::BadSpeed]);
+    // a long stall never runs more than 8 ticks at once
+    let h3 = net.head();
+    net.now += 3.0;
+    net.frame();
+    assert!(net.head() - h3 <= 8);
+    let _ = h0;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Inputs
+// ---------------------------------------------------------------------------------------------------------------------
+
+#[test]
+fn bad_inputs_are_ignored_or_clamped_and_silence_stops_the_seat() {
+    let mut net = solo_net();
+    start(&mut net);
+    net.frames(10);
+    let me = net.clients[0].id().unwrap();
+    net.clients[0].send_input(vec![CommandKind::Move { dir: Vec2::new(f64::NAN, 0.0) }]);
+    net.frames(2);
+    assert_eq!(net.host.abuse_count(me), Some(1));
+    assert!(!net.host.command_log().iter().any(|(_, c)| matches!(c.kind, CommandKind::Move { .. })));
+    net.clients[0].send_input(vec![CommandKind::Move { dir: Vec2::new(50.0, 0.0) }]);
+    net.frames(2);
+    let mv = net.host.command_log().iter().find(|(_, c)| matches!(c.kind, CommandKind::Move { .. })).cloned();
+    assert_eq!(mv.map(|(_, c)| c.kind), Some(CommandKind::Move { dir: Vec2::new(1.0, 0.0) }));
+    let before = net.host.command_log().len();
+    net.clients[0].send_input(vec![CommandKind::Face { bearing: 370.0 }; 1000]);
+    net.frames(2);
+    let added = net.host.command_log().len() - before;
+    // R14: only the last Move / Face of a batch is kept (states), so a flood of them is one command
+    assert_eq!(added, 1);
+    assert!(net.host.command_log().iter().any(|(_, c)| c.kind == CommandKind::Face { bearing: 10.0 }));
+    // a client may not drive the pilot
+    net.clients[0].send_input(vec![CommandKind::SetPilot(Pilot::Bot)]);
+    net.frames(2);
+    assert_eq!(net.host.sim().unwrap().world.player(Slot::T1).pilot, Pilot::Human);
+    // rate limit: 120 per second
+    let before = net.host.command_log().len();
+    for _ in 0..20 {
+        net.clients[0].send_input(vec![CommandKind::Face { bearing: 1.0 }; 16]);
+    }
+    net.frames(2);
+    let added = net.host.command_log().len() - before;
+    assert!(added <= 120, "{added}");
+    // silence: the moving seat is stopped after 2 s (a logged Move 0)
+    net.frames(70);
+    net.clients[0].send_input(vec![CommandKind::Move { dir: Vec2::new(0.0, 1.0) }]);
+    net.frames(2);
+    // mute the client: its transport is not polled any more (no ping), the host keeps going
+    let t0 = net.now;
+    while net.now < t0 + 2.5 {
+        net.now += DT;
+        net.host.poll(net.now);
+    }
+    let last = net.host.command_log().iter().rfind(|(_, c)| c.slot == Slot::T1).cloned().unwrap();
+    assert_eq!(last.1.kind, CommandKind::Move { dir: Vec2::ZERO });
+    assert_eq!(net.host.sim().unwrap().world.player(Slot::T1).input.dir, Vec2::ZERO);
+}
+
+#[test]
+fn solo_key_to_image_latency_is_at_most_two_ticks() {
+    let mut net = solo_net();
+    start(&mut net);
+    net.frames(30);
+    let p0 = net.clients[0].latest_view().unwrap().players[0].pos;
+    let h0 = net.head();
+    net.clients[0].send_input(vec![CommandKind::Move { dir: Vec2::new(1.0, 0.0) }]);
+    let mut ticks = None;
+    for _ in 0..10 {
+        net.frame();
+        let v = net.clients[0].view_at(net.now).unwrap();
+        if v.view.players[0].pos.distance(p0) > 1e-6 {
+            ticks = Some(net.head() - h0);
+            break;
+        }
+    }
+    let t = ticks.expect("the seat moved");
+    assert!(t <= 2, "{t} ticks");
+}
+
+/// R14 (user ruling 2026-12-02: no inertia): the app's solo path (host + local client, interpolation delay 1/60 s, a
+/// 60 Hz frame). Measures, on the image of the own seat (`view_at`), the frames from the key press to the first
+/// movement and to full speed, and from the release to the full stop. Prints the numbers (`--nocapture`).
+fn measure_solo_latency() -> (u32, u32, u32) {
+    let (ht, ct) = MemoryTransport::pair();
+    let mut host = Host::new(HostConfig { app_version: "test".to_string(), ..HostConfig::default() }, library());
+    host.add_transport(Box::new(ht), TransportRole::Local).unwrap();
+    let client = Client::new(Box::new(ct), hello(""), ClientConfig { interp_delay_s: Some(1.0 / 60.0) });
+    let mut net = Net { host, clients: vec![client], clock: LinkClock::new(), now: 0.0 };
+    net.frames(2);
+    net.clients[0].take_seat(Some(Slot::T1));
+    net.frames(2);
+    start(&mut net);
+    net.frames(30);
+    let shown = |net: &Net| net.clients[0].view_at(net.now).unwrap().view.players[0].pos;
+    let speed = net.host.sim().unwrap().world.move_speed(Slot::T1);
+    let full = speed / 60.0;
+    // press
+    net.clients[0].send_input(vec![CommandKind::Move { dir: Vec2::new(1.0, 0.0) }]);
+    let mut prev = shown(&net);
+    let (mut first, mut at_full) = (0, 0);
+    for f in 1..=60u32 {
+        net.frame();
+        let p = shown(&net);
+        let step = p.distance(prev);
+        prev = p;
+        if first == 0 && step > 1e-6 {
+            first = f;
+        }
+        if at_full == 0 && (step - full).abs() < 1e-2 * full {
+            at_full = f;
+            break;
+        }
+    }
+    net.frames(30);
+    // release
+    net.clients[0].send_input(vec![CommandKind::Move { dir: Vec2::ZERO }]);
+    let mut prev = shown(&net);
+    let mut stopped = 0;
+    for f in 1..=60u32 {
+        net.frame();
+        let p = shown(&net);
+        if p.distance(prev) < 1e-4 {
+            stopped = f;
+            break;
+        }
+        prev = p;
+    }
+    println!("R14 solo latency (frames of 1/60 s): first movement {first}, full speed {at_full}, full stop {stopped}");
+    (first, at_full, stopped)
+}
+
+#[test]
+fn solo_movement_is_immediate() {
+    let (first, at_full, stopped) = measure_solo_latency();
+    assert!(first >= 1 && first <= 1, "first movement after {first} frame(s)");
+    assert!(at_full >= 1 && at_full <= 1, "full speed after {at_full} frame(s)");
+    assert!(stopped >= 1 && stopped <= 1, "full stop after {stopped} frame(s)");
+}
+
+#[test]
+fn late_joiner_receives_a_full_state() {
+    let mut host = Host::new(
+        HostConfig { app_version: "test".into(), nickname: Some("Host".into()), ..HostConfig::default() },
+        library(),
+    );
+    let (lt, lc) = MemoryTransport::pair();
+    host.add_transport(Box::new(lt), TransportRole::Local).unwrap();
+    // one unused client end kept as a handle on the hub, to connect the late joiner later
+    let (ht, mut handle) = MemoryTransport::hub(1);
+    let handle = handle.remove(0);
+    host.add_transport(Box::new(ht), TransportRole::Remote).unwrap();
+    let clients = vec![Client::new(Box::new(lc), hello(""), ClientConfig { interp_delay_s: Some(0.0) })];
+    let mut net = Net { host, clients, clock: LinkClock::new(), now: 0.0 };
+    net.frames(2);
+    start(&mut net);
+    net.frames(2000);
+    // paused so the state can be compared exactly with the host's
+    net.host.control(HostCtl::Pause).unwrap();
+    let spare = handle.connect_client();
+    net.clients.push(Client::new(Box::new(spare), hello("Late"), ClientConfig { interp_delay_s: None }));
+    net.frames(2);
+    let late = &net.clients[1];
+    assert_eq!(late.status(), &ClientStatus::Welcomed);
+    assert!(late.run_id().is_some());
+    let v = late.latest_view().expect("state");
+    let host_view = net.host.sim().unwrap().view();
+    assert_eq!(v, &host_view, "full state is exact");
+    assert_eq!(late.latest_tick(), net.head());
+    // and it then follows the deltas
+    net.host.control(HostCtl::Resume).unwrap();
+    net.frames(120);
+    net.host.control(HostCtl::Pause).unwrap();
+    net.frames(2);
+    let late = &net.clients[1];
+    let hv = net.host.sim().unwrap().view();
+    let lv = late.latest_view().unwrap();
+    for (a, b) in lv.players.iter().zip(hv.players.iter()) {
+        assert!(a.pos.distance(b.pos) <= 1.0 / 512.0);
+    }
+}
+
+/// 04 §7 test "kick a human during Protean 1: the bot reaches its LPDU place", on the fixture (no TEA pack yet): the
+/// bot that takes the seat walks to the last destination the strat gave that seat.
+#[test]
+fn kicked_human_seat_goes_to_the_strat_destination() {
+    let (mut host, cts) = host_with_remote(1, Some("Host"));
+    host.set_journal(Some(journal_spec()));
+    let clients =
+        vec![Client::new(Box::new(cts.into_iter().next().unwrap()), hello("Guest"), ClientConfig { interp_delay_s: None })];
+    let mut net = Net { host, clients, clock: LinkClock::new(), now: 0.0 };
+    net.frames(3);
+    net.clients[0].take_seat(Some(Slot::M1));
+    net.frames(3);
+    net.host.control(HostCtl::StartRun(request())).unwrap();
+    // just after wave 3 (t = 7 s): the strat gave M1 a place, the human did not walk there
+    while net.head() < 7 * 60 + 10 {
+        net.frame();
+    }
+    let w = &net.host.sim().unwrap().world;
+    let ghost = w.player(Slot::M1).nav.ghost.expect("strat destination of the human seat");
+    assert!(w.player(Slot::M1).pos.distance(ghost) > 1.0);
+    let id = net.clients[0].id().unwrap();
+    net.host.control(HostCtl::Kick { client: id }).unwrap();
+    net.frames(90);
+    let p = net.host.sim().unwrap().world.player(Slot::M1);
+    assert_eq!(p.pilot, Pilot::Bot);
+    assert!(p.pos.distance(ghost) < 0.2, "{:?} vs {:?}", p.pos, ghost);
+    assert_eq!(net.clients[0].status(), &ClientStatus::Kicked);
+}
+
+#[test]
+fn pack_mismatch_makes_a_spectator() {
+    let (host, cts) = host_with_remote(1, Some("Host"));
+    let mut h = hello("Other");
+    h.packs = vec![pack([9; 32])];
+    let clients = vec![Client::new(Box::new(cts.into_iter().next().unwrap()), h, ClientConfig { interp_delay_s: None })];
+    let mut net = Net { host, clients, clock: LinkClock::new(), now: 0.0 };
+    net.frames(2);
+    net.clients[0].take_seat(Some(Slot::R1));
+    net.frames(2);
+    net.host.control(HostCtl::StartRun(request())).unwrap();
+    net.frames(5);
+    assert!(net.clients[0].pack_mismatch().is_some());
+    assert_eq!(net.host.sim().unwrap().world.player(Slot::R1).pilot, Pilot::Bot);
+    assert!(!net.host.lobby().clients[0].pack_ok);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Retry and hot reload
+// ---------------------------------------------------------------------------------------------------------------------
+
+#[test]
+fn retry_and_hot_reload_with_kept_log() {
+    let sched = schedule();
+    let mut net = solo_net();
+    start(&mut net);
+    let mut sent = vec![false; sched.len()];
+    while net.head() < 1200 {
+        feed(&mut net, 0, &sched, &mut sent, u64::MAX);
+        net.frame();
+    }
+    let log = net.host.command_log().to_vec();
+    let epoch = net.clients[0].seek_epoch();
+    // hot reload with a new logic hash, "replay up to here"
+    net.host.hot_reload(library_with([8; 32]), true).expect("reload");
+    while net.host.time_state().seeking {
+        net.frame();
+    }
+    assert_eq!(net.head(), 1200);
+    assert!(net.clients[0].seek_epoch() > epoch);
+    assert!(net.host.snapshot_hashes().iter().all(|(_, h)| *h == [8; 32]));
+    assert!(net.host.restored_hashes().iter().all(|h| *h == [8; 32]));
+    assert_eq!(net.host.command_log(), &log[..]);
+    // fresh retry: empty log, head 0, same seed
+    let seed = net.host.run_config().unwrap().seed;
+    net.clients[0].host_ctl(HostCtl::Retry { new_seed: false, keep_log: false });
+    net.frames(1);
+    assert!(net.host.command_log().iter().all(|(_, c)| matches!(c.kind, CommandKind::SetPilot(_))) || net.host.command_log().is_empty());
+    assert_eq!(net.host.run_config().unwrap().seed, seed);
+    assert!(net.head() <= 1);
+    net.clients[0].host_ctl(HostCtl::Retry { new_seed: true, keep_log: false });
+    net.frames(1);
+    assert_ne!(net.host.run_config().unwrap().seed, seed);
+}
+
+#[test]
+fn ring_keeps_snapshot_zero() {
+    let mut host = Host::new(HostConfig { snapshot_ring: 3, ..HostConfig::default() }, library());
+    let (lt, lc) = MemoryTransport::pair();
+    host.add_transport(Box::new(lt), TransportRole::Local).unwrap();
+    let mut net = Net {
+        host,
+        clients: vec![Client::new(Box::new(lc), hello(""), ClientConfig { interp_delay_s: Some(0.0) })],
+        clock: LinkClock::new(),
+        now: 0.0,
+    };
+    net.frames(2);
+    start(&mut net);
+    net.frames(600);
+    let keys: Vec<u64> = net.host.snapshot_hashes().iter().map(|(k, _)| *k).collect();
+    assert_eq!(keys.len(), 4);
+    assert_eq!(keys[0], 0);
+    // rewind into the evicted zone: restored from 0 and replayed
+    net.host.control(HostCtl::SeekTo { tick: 100 }).unwrap();
+    net.frame();
+    assert_eq!(net.head(), 100);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Another fight inside the live session (protocol 3)
+// ---------------------------------------------------------------------------------------------------------------------
+
+struct TwoPacks;
+
+impl RunFactory for TwoPacks {
+    fn build(&self, req: &RunRequest) -> Result<BuiltRun, String> {
+        match req.pack.as_str() {
+            "test" => Ok(BuiltRun { defs: defs([7; 32]), scripts: Box::new(TestScripts) }),
+            "other" => Ok(BuiltRun { defs: defs([9; 32]), scripts: Box::new(TestScripts) }),
+            p => Err(format!("no pack {p}")),
+        }
+    }
+}
+
+fn other_pack() -> PackVersion {
+    PackVersion { id: "other".into(), version: "1.0.0".into(), logic_hash: [9; 32] }
+}
+
+fn two_packs() -> PackLibrary {
+    PackLibrary::new(vec![pack([7; 32]), other_pack()], Arc::new(TwoPacks))
+}
+
+fn p2_request() -> RunRequest {
+    let mut r = RunRequest::new("test", RunMode::Phase { phase: "p2".into(), start: "pull".into() }, "lpdu");
+    r.seed = Some(42);
+    r
+}
+
+/// A host whose local client sits at index 0 and two remote guests (T1 and H1) at 1 and 2, the run going.
+fn change_net() -> Net {
+    let mut host = Host::new(
+        HostConfig { app_version: "test".into(), nickname: Some("Host".into()), ..HostConfig::default() },
+        two_packs(),
+    );
+    let (lt, lc) = MemoryTransport::pair();
+    host.add_transport(Box::new(lt), TransportRole::Local).unwrap();
+    let (ht, cts) = MemoryTransport::hub(2);
+    host.add_transport(Box::new(ht), TransportRole::Remote).unwrap();
+    let mut clients = vec![Client::new(Box::new(lc), hello(""), ClientConfig { interp_delay_s: Some(0.0) })];
+    for (i, ct) in cts.into_iter().enumerate() {
+        clients.push(Client::new(Box::new(ct), hello(&format!("Guest{}", i + 1)), ClientConfig { interp_delay_s: None }));
+    }
+    let mut net = Net { host, clients, clock: LinkClock::new(), now: 0.0 };
+    net.frames(3);
+    net.clients[1].take_seat(Some(Slot::T1));
+    net.clients[2].take_seat(Some(Slot::H1));
+    net.frames(3);
+    net.host.control(HostCtl::StartRun(request())).unwrap();
+    net.frames(120);
+    net
+}
+
+fn seats_of(net: &Net) -> [Seat; 8] {
+    net.host.lobby().seats
+}
+
+#[test]
+fn changing_the_fight_waits_for_every_client_and_keeps_the_seats() {
+    let mut net = change_net();
+    let seats = seats_of(&net);
+    let ids: Vec<Option<ClientId>> = net.clients.iter().map(|c| c.id()).collect();
+    let old_run = net.clients[1].run_id().unwrap();
+    assert!(matches!(seats[Slot::T1.index()], Seat::Human(_)) && matches!(seats[Slot::H1.index()], Seat::Human(_)));
+    let tick_before = net.host.sim().unwrap().world.clock.phase_tick;
+    assert!(tick_before > 60);
+
+    net.host.control(HostCtl::ChangeFight(p2_request())).unwrap();
+    net.frames(30);
+    // announced to everybody (the local client too), nothing ticks, the old run is still the one clients hold
+    assert!(net.host.loading());
+    assert_eq!(net.host.lobby().phase, SessionPhase::Loading);
+    assert!(net.clients.iter().all(|c| c.loading() && c.fight().is_some_and(|f| f.pack.id == "test")));
+    assert_eq!(net.host.sim().unwrap().world.clock.phase_tick, tick_before);
+    assert_eq!(net.clients[1].run_id(), Some(old_run));
+
+    // two of three are ready: it still waits
+    let packs = vec![pack([7; 32])];
+    net.clients[0].fight_ready(packs.clone());
+    net.clients[1].fight_ready(packs.clone());
+    net.frames(10);
+    assert!(net.host.loading());
+    net.clients[2].fight_ready(packs);
+    net.frames(10);
+
+    // started for everyone: same people on the same seats, new run, the new mode, a fresh clock
+    assert!(!net.host.loading());
+    assert_eq!(net.host.lobby().phase, SessionPhase::Running);
+    assert_eq!(seats_of(&net), seats);
+    assert_eq!(net.clients.iter().map(|c| c.id()).collect::<Vec<_>>(), ids);
+    assert!(net.clients.iter().all(|c| !c.loading() && c.run_id() != Some(old_run)));
+    assert!(net.clients.iter().all(|c| c.status() == &ClientStatus::Welcomed));
+    assert!(matches!(&net.host.run_config().unwrap().mode, RunMode::Phase { phase, .. } if phase == "p2"));
+    assert_eq!(net.host.sim().unwrap().world.player(Slot::T1).pilot, Pilot::Human);
+    assert!(net.host.sim().unwrap().world.clock.phase_tick < 60);
+    assert!(net.clients[2].latest_view().is_some_and(|v| v.phase == 1));
+}
+
+#[test]
+fn a_client_that_never_answers_delays_the_start_by_the_timeout_only() {
+    let mut net = change_net();
+    net.host.control(HostCtl::ChangeFight(p2_request())).unwrap();
+    let packs = vec![pack([7; 32])];
+    net.clients[0].fight_ready(packs.clone());
+    net.clients[1].fight_ready(packs);
+    let frames = (FIGHT_LOAD_TIMEOUT_S * 60.0) as usize;
+    net.frames(frames - 120);
+    assert!(net.host.loading(), "still waiting before the delay");
+    net.frames(240);
+    assert!(!net.host.loading(), "started after the delay");
+    // the silent guest is still connected, on its seat, and sees the new run
+    assert_eq!(net.clients[2].status(), &ClientStatus::Welcomed);
+    assert!(matches!(seats_of(&net)[Slot::H1.index()], Seat::Human(_)));
+    assert!(!net.clients[2].loading());
+}
+
+#[test]
+fn a_guest_without_the_new_pack_stays_connected_and_watches() {
+    let mut net = change_net();
+    let req = RunRequest::new("other", RunMode::Phase { phase: "p1".into(), start: "pull".into() }, "lpdu");
+    net.host.control(HostCtl::ChangeFight(req)).unwrap();
+    net.frames(5);
+    assert!(net.clients.iter().all(|c| c.fight().is_some_and(|f| f.pack == other_pack())));
+    net.clients[0].fight_ready(vec![other_pack()]);
+    net.clients[1].fight_ready(vec![other_pack()]);
+    // guest 2 only has the old pack
+    net.clients[2].fight_ready(vec![pack([7; 32])]);
+    net.frames(10);
+    assert!(!net.host.loading());
+    assert_eq!(net.clients[2].status(), &ClientStatus::Welcomed);
+    assert!(net.clients[2].pack_mismatch().is_some(), "told which pack is missing");
+    let lobby = net.host.lobby();
+    assert!(matches!(lobby.seats[Slot::H1.index()], Seat::Human(_)), "keeps its seat");
+    assert!(!lobby.clients.iter().find(|c| c.nickname == "Guest2").unwrap().pack_ok);
+    assert!(lobby.clients.iter().find(|c| c.nickname == "Guest1").unwrap().pack_ok);
+    let w = &net.host.sim().unwrap().world;
+    assert_eq!(w.player(Slot::H1).pilot, Pilot::Bot);
+    assert_eq!(w.player(Slot::T1).pilot, Pilot::Human);
+    // it gets the pack later (downloaded): a late answer gives its seat back
+    net.clients[2].fight_ready(vec![other_pack()]);
+    net.frames(10);
+    assert_eq!(net.host.sim().unwrap().world.player(Slot::H1).pilot, Pilot::Human);
+}
+
+#[test]
+fn only_the_host_changes_the_fight_and_an_unknown_pack_is_refused() {
+    let mut net = change_net();
+    net.clients[1].host_ctl(HostCtl::ChangeFight(p2_request()));
+    net.frames(5);
+    assert!(!net.host.loading());
+    assert!(net.clients[1].drain_errors().contains(&ProtocolError::NotHost));
+    let r = net.host.control(HostCtl::ChangeFight(RunRequest::new("nope", RunMode::FullPull, "x")));
+    assert!(matches!(r, Err(ProtocolError::RunFailed { .. })));
+    assert!(!net.host.loading());
+    assert_eq!(net.host.lobby().phase, SessionPhase::Running);
+}
+
+#[test]
+fn a_joiner_during_the_load_is_told_and_a_leaver_is_not_waited_for() {
+    let mut net = change_net();
+    net.host.control(HostCtl::ChangeFight(p2_request())).unwrap();
+    net.frames(5);
+    let packs = vec![pack([7; 32])];
+    net.clients[0].fight_ready(packs.clone());
+    net.clients[1].fight_ready(packs);
+    // guest 2 leaves while the others wait: they start without waiting for the delay
+    net.clients[2].bye();
+    net.frames(10);
+    assert!(!net.host.loading());
+    assert_eq!(net.host.lobby().phase, SessionPhase::Running);
+}
+
+#[test]
+fn the_protocol_version_moved_with_the_new_messages() {
+    assert_eq!(PROTOCOL_VERSION, 4);
+    let m = HostMsg::NewFight(FightChange { id: 4, pack: pack([1; 32]), mode: RunMode::FullPull, strat: "s".into(), timeout_s: 20.0 });
+    assert_eq!(xivsim_session::msg::decode::<HostMsg>(&xivsim_session::msg::encode(&m)), Some(m));
+    let c = ClientMsg::FightReady { change: 4, packs: vec![pack([1; 32])] };
+    assert_eq!(xivsim_session::msg::decode::<ClientMsg>(&xivsim_session::msg::encode(&c)), Some(c));
+}

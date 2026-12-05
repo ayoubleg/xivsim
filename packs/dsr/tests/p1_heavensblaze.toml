@@ -1,0 +1,12 @@
+# Empty Dimension + Holy Shield Bash / Bladedance on the OT + Heavensblaze stack (0 to 30 s).
+[run]
+phase = "p1"
+mechanic = "heavensblaze"
+strat = "lpdu"
+choices = { p1_blaze_target = 2 }
+pilots = "bots"
+
+[expect]
+clean = true
+fail_count = 0
+dead = []

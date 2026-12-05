@@ -1,0 +1,445 @@
+# Choices shown as tokens (03-pack-format.md §3.4). Source: choices() P1:128-137; option order = Godot index.
+# "random" = TeaSeq.choice() (SEQ:636-639); an integer default = choice_or(key, n, default) (SEQ:658-666).
+
+[[choice]]
+key = "p1_tornado1"                # P1:131, read P1:157
+label = "tea-choice-p1-tornado1"   # "Tornadoes 1: relative north"
+options = ["compass-n", "compass-ne", "compass-e", "compass-se", "compass-s", "compass-sw", "compass-w", "compass-nw"]   # COMPASS P1:62
+default = "random"
+
+[[choice]]
+key = "p1_hand1"                   # P1:132
+label = "tea-choice-p1-hand1"      # "1st Hand"
+options = ["tea-opt-p1-hand-parting", "tea-opt-p1-hand-prayer"]
+default = 0                        # choice_or("p1_hand1", 2, 0), P1:159
+
+[[choice]]
+key = "p1_embolus1"                # P1:133, read P1:160
+label = "tea-choice-p1-embolus1"   # "Tornado without Embolus (rel.)"
+options = ["tea-opt-west", "tea-opt-south", "tea-opt-east"]   # "West", "South", "East" (P1:133)
+default = "random"
+
+[[choice]]
+key = "p1_hand2"                   # R23: 2nd Hand of Parting / Prayer (end of P1): Log p27 = Parting, p7 = Prayer
+label = "tea-choice-p1-hand2"      # "2nd Hand"
+options = ["tea-opt-p1-hand-parting", "tea-opt-p1-hand-prayer"]
+default = 0                        # fixed default, like p1_hand1 (no draw: the oracle journals have none for it)
+
+[[choice]]
+key = "p1_embolus2"                # R23: tornado of series 2 without Embolus
+label = "tea-choice-p1-embolus2"   # "Tornado without Embolus 2 (rel.)"
+options = ["tea-opt-west", "tea-opt-south", "tea-opt-east"]
+default = 0                        # fixed default (no draw: keeps the draw sequence of the oracle journals)
+
+[[choice]]
+key = "p1_tornado2"                # P1:134, read P1:158
+label = "tea-choice-p1-tornado2"   # "Tornadoes 2: relative north"
+options = ["compass-n", "compass-ne", "compass-e", "compass-se", "compass-s", "compass-sw", "compass-w", "compass-nw"]   # COMPASS P1:62
+default = "random"
+
+[[choice]]
+key = "p1_throttle_a"              # P1:135, read P1:161
+label = "tea-choice-p1-throttle-a" # "Throttle: spared player 1"
+options = ["tea-opt-role-t1", "tea-opt-role-t2", "tea-opt-role-h1", "tea-opt-role-h2",
+           "tea-opt-role-m1", "tea-opt-role-m2", "tea-opt-role-r1", "tea-opt-role-r2"]   # ROLE_KEYS upper-cased, P1:129
+default = "random"
+
+[[choice]]
+key = "p1_throttle_b"              # P1:136, read P1:162 (re-drawn by the hidden roll p1_throttle_b2 on a clash, P1:163-164)
+label = "tea-choice-p1-throttle-b" # "Throttle: spared player 2"
+options = ["tea-opt-role-t1", "tea-opt-role-t2", "tea-opt-role-h1", "tea-opt-role-h2",
+           "tea-opt-role-m1", "tea-opt-role-m2", "tea-opt-role-r1", "tea-opt-role-r2"]   # ROLE_KEYS upper-cased, P1:129
+default = "random"
+
+# --- P2 (choices() P2:174-192; option order = Godot index) ---
+
+[[choice]]
+key = "p2_lc_player"               # P2:177, read P2:334 (the player's number; the others come from the hidden roll_shuffle p2_lc_numbers)
+label = "tea-choice-p2-lc-player"  # "Limit Cut: your number"
+options = ["tea-opt-num-1", "tea-opt-num-2", "tea-opt-num-3", "tea-opt-num-4",
+           "tea-opt-num-5", "tea-opt-num-6", "tea-opt-num-7", "tea-opt-num-8"]
+default = "random"
+player_dependent = true            # P2:334-339: swapped onto Global.player_role_key
+
+[[choice]]
+key = "p2_blaster_axis"            # P2:178, read P2:342
+label = "tea-choice-p2-blaster-axis"   # "Hawk Blaster: 1st axis"
+options = ["tea-opt-axis-nw-se", "tea-opt-axis-n-s", "tea-opt-axis-ne-sw", "tea-opt-axis-e-w"]   # AXES P2:93
+default = "random"
+
+[[choice]]
+key = "p2_nisi_initial"            # P2:179, read P2:343
+label = "tea-choice-p2-nisi-initial"   # "Initial Nisi on"
+options = ["tea-opt-p2-nisi-dps", "tea-opt-p2-nisi-supports"]   # "4 DPS", "4 supports"
+default = "random"
+
+[[choice]]
+key = "p2_lightning_dps"           # P2:180, read P2:350
+label = "tea-choice-p2-lightning-dps"  # "1st Lightning (DPS)"
+options = ["tea-opt-role-m1", "tea-opt-role-m2", "tea-opt-role-r1", "tea-opt-role-r2"]
+default = "random"
+
+[[choice]]
+key = "p2_water_healer"            # P2:181, read P2:351
+label = "tea-choice-p2-water-healer"   # "1st Water (healer)"
+options = ["tea-opt-role-h1", "tea-opt-role-h2"]
+default = "random"
+
+[[choice]]
+key = "p2_chakram_axis"            # P2:182, read P2:344
+label = "tea-choice-p2-chakram-axis"   # "Chakrams axis"
+options = ["tea-opt-axis-nw-se", "tea-opt-axis-n-s", "tea-opt-axis-ne-sw", "tea-opt-axis-e-w"]   # AXES P2:93
+default = "random"
+
+[[choice]]
+key = "p2_chakram_t1"              # P2:183, read P2:345 (_two_random_roles, SEQ:694-699)
+label = "tea-choice-p2-chakram-t1" # "Chakram 1 aims at"
+options = ["tea-opt-role-t1", "tea-opt-role-t2", "tea-opt-role-h1", "tea-opt-role-h2",
+           "tea-opt-role-m1", "tea-opt-role-m2", "tea-opt-role-r1", "tea-opt-role-r2"]   # ROLE_KEYS upper-cased, P2:183
+default = "random"
+
+[[choice]]
+key = "p2_chakram_t2"              # P2:184, read P2:345 (a clash is re-drawn by the hidden roll p2_chakram_t2_alt, SEQ:697-698)
+label = "tea-choice-p2-chakram-t2" # "Chakram 2 aims at (another player)"
+options = ["tea-opt-role-t1", "tea-opt-role-t2", "tea-opt-role-h1", "tea-opt-role-h2",
+           "tea-opt-role-m1", "tea-opt-role-m2", "tea-opt-role-r1", "tea-opt-role-r2"]
+default = "random"
+
+[[choice]]
+key = "p2_ot_cleave"               # P2:185, read P2:1138
+label = "tea-choice-p2-ot-cleave"  # "OT vs Spin Crusher (cleave)"
+options = ["tea-opt-p2-ot-cleave-dodge", "tea-opt-p2-ot-cleave-fail"]   # "Dodges", "Fails (stays in front)"
+default = 0                        # choice_or("p2_ot_cleave", 2, 0), P2:1138
+never_rolled = [1]                 # user ruling 2026-12-02: the OT bot dodges avoidable cleaves; the fail only when fixed by hand
+
+[[choice]]
+key = "p2_ot_shield"               # P2:186, read P2:1371
+label = "tea-choice-p2-ot-shield"  # "OT aim of the Plasma Shield"
+options = ["tea-opt-p2-ot-shield-middle", "tea-opt-p2-ot-shield-10", "tea-opt-p2-ot-shield-35"]
+default = 0                        # choice_or("p2_ot_shield", 3, 0), P2:1371
+never_rolled = [2]                 # user ruling 2026-12-02: 35° off (a wipe) only when fixed by hand, never from a die
+
+[[choice]]
+key = "p2_ice_tank"                # P2:187, read P2:346
+label = "tea-choice-p2-ice-tank"   # "Ice Missile (tank)"
+options = ["tea-opt-p2-ice-mt", "tea-opt-p2-ice-ot"]   # "MT (BJ)", "OT (CC)"
+default = "random"
+
+[[choice]]
+key = "p2_enum"                    # P2:188, read P2:347-348
+label = "tea-choice-p2-enum"       # "Enumerations (2 DPS)"
+options = ["tea-opt-p2-enum-m1-m2", "tea-opt-p2-enum-m1-r1", "tea-opt-p2-enum-m1-r2",
+           "tea-opt-p2-enum-m2-r1", "tea-opt-p2-enum-m2-r2", "tea-opt-p2-enum-r1-r2"]
+default = "random"
+
+[[choice]]
+key = "p2_water2"                  # P2:189, read P2:860 (wl_apply 1) and P2:892 (late start)
+label = "tea-choice-p2-water2"     # "2nd Water (non-tank)"
+options = ["tea-opt-role-h1", "tea-opt-role-h2", "tea-opt-role-m1", "tea-opt-role-m2", "tea-opt-role-r1", "tea-opt-role-r2"]   # nontanks P2:175
+default = "random"
+
+[[choice]]
+key = "p2_water3"                  # P2:190
+label = "tea-choice-p2-water3"     # "3rd Water (non-tank)"
+options = ["tea-opt-role-h1", "tea-opt-role-h2", "tea-opt-role-m1", "tea-opt-role-m2", "tea-opt-role-r1", "tea-opt-role-r2"]
+default = "random"
+
+[[choice]]
+key = "p2_water4"                  # P2:191
+label = "tea-choice-p2-water4"     # "4th Water (non-tank)"
+options = ["tea-opt-role-h1", "tea-opt-role-h2", "tea-opt-role-m1", "tea-opt-role-m2", "tea-opt-role-r1", "tea-opt-role-r2"]
+default = "random"
+
+# --- P3 Alexander Prime: choices() P3:284-314, read in setup() P3:488-534 (and P3:1485 for the chakrams). Generated
+# options enumerate like _perms / _combos / _inc_dps_options (P3:242-281, crates/pack/src/choices.rs). ---
+
+[[choice]]
+key = "p3_stasis_cc"               # P3:296, read P3:493 (0 = CC east)
+label = "tea-choice-p3-stasis-cc"  # "Temporal Stasis: Cruise Chaser"
+options = ["tea-opt-east", "tea-opt-west"]   # "East", "West"
+default = "random"
+
+[[choice]]
+key = "p3_stasis_sup"              # P3:297, read P3:494 _perms(SUP_ROLE_KEYS)[choice]: Blue, Green, AA, None (STASIS_KINDS P3:129)
+label = "tea-choice-p3-stasis-sup" # "Temporal Stasis: supports"
+options = { permutations = ["t1", "t2", "h1", "h2"] }
+item_label = { message = "tea-opt-p3-stasis" }   # _stasis_labels P3:268-272
+default = "random"
+
+[[choice]]
+key = "p3_stasis_dps"              # P3:298, read P3:495 _perms(DPS_ROLE_KEYS)[choice]
+label = "tea-choice-p3-stasis-dps" # "Temporal Stasis: DPS"
+options = { permutations = ["m1", "m2", "r1", "r2"] }
+item_label = { message = "tea-opt-p3-stasis" }
+default = "random"
+
+[[choice]]
+key = "p3_inc_alex"                # P3:299, read P3:500 (1 = south)
+label = "tea-choice-p3-inc-alex"   # "Inception: Alexander"
+options = ["tea-opt-north", "tea-opt-south"]
+default = "random"
+
+[[choice]]
+key = "p3_inc_bj"                  # P3:300, read P3:501 (1 = east)
+label = "tea-choice-p3-inc-bj"     # "Inception: Brute Justice"
+options = ["tea-opt-west", "tea-opt-east"]
+default = 0                        # choice_or("p3_inc_bj", 2, 0), P3:501 [fflogs] BJ west in 7 kills out of 7
+
+[[choice]]
+key = "p3_inc_tethers"             # P3:301, read P3:502 _combos(ROLE_KEYS, 4)[choice]
+label = "tea-choice-p3-inc-tethers"   # "Inception: sphere tethers"
+options = { combinations = { of = "roles", k = 4 } }
+item_label = { join = "+", item = "role-short" }   # P3:286-287
+default = "random"
+
+[[choice]]
+key = "p3_inc_spheres"             # P3:302, read P3:503 _perms(["WN", "WF", "EN", "EF"])[choice]
+label = "tea-choice-p3-inc-spheres"   # "Inception: spheres of the tethered (role order; N = Alex side)"
+options = { permutations = ["WN", "WF", "EN", "EF"] }
+item_label = { join = ", ", item = "raw" }   # P3:289-290
+default = "random"
+
+[[choice]]
+key = "p3_inc_descend"             # P3:303, read P3:508
+label = "tea-choice-p3-inc-descend"   # "Inception: sphere bait moving down (each side)"
+options = ["tea-opt-p3-descend-1st", "tea-opt-p3-descend-2nd"]
+default = "random"
+
+[[choice]]
+key = "p3_heart_dir"               # P3:304, read P3:507 (bearing 22.5 + 45 * choice)
+label = "tea-choice-p3-heart-dir"  # "Inception: heart exit"
+options = ["tea-opt-nne", "tea-opt-ene", "tea-opt-ese", "tea-opt-sse", "tea-opt-ssw", "tea-opt-wsw", "tea-opt-wnw", "tea-opt-nnw"]   # HEART_DIRS P3:132
+default = "random"
+
+[[choice]]
+key = "p3_inc_tank"                # P3:305, read P3:511
+label = "tea-choice-p3-inc-tank"   # "Inception: Restraining Order tank"
+options = ["role-short-t1", "role-short-t2"]   # "MT", "OT"
+default = "random"
+
+[[choice]]
+key = "p3_inc_dps"                 # P3:306, read P3:512 _inc_dps_options()[choice] = [tether, shared]
+label = "tea-choice-p3-inc-dps"    # "Inception: DPS debuffs (others: Aggravated Assault)"
+options = { ordered_pairs = ["m1", "m2", "r1", "r2"] }
+item_label = { message = "tea-opt-p3-inc-dps" }   # "Tether %s · Shared %s" P3:293
+default = "random"
+
+[[choice]]
+key = "p3_wh_bj"                   # P3:307, read P3:520 (1 = north-east)
+label = "tea-choice-p3-wh-bj"      # "Wormhole: Brute Justice"
+options = ["tea-opt-north-west", "tea-opt-north-east"]
+default = "random"
+
+[[choice]]
+key = "p3_chakram_t1"              # P3:308, read P3:1485 (_two_random_roles, SEQ:694-699)
+label = "tea-choice-p3-chakram-t1" # "Wormhole: chakram 1 aims at"
+options = ["tea-opt-role-t1", "tea-opt-role-t2", "tea-opt-role-h1", "tea-opt-role-h2",
+           "tea-opt-role-m1", "tea-opt-role-m2", "tea-opt-role-r1", "tea-opt-role-r2"]   # ROLE_KEYS upper-cased, P3:308
+default = "random"
+
+[[choice]]
+key = "p3_chakram_t2"              # P3:309, read P3:1485 (a clash is re-drawn by the hidden roll p3_chakram_t2_alt, SEQ:697-698)
+label = "tea-choice-p3-chakram-t2" # "Wormhole: chakram 2 aims at (another player)"
+options = ["tea-opt-role-t1", "tea-opt-role-t2", "tea-opt-role-h1", "tea-opt-role-h2",
+           "tea-opt-role-m1", "tea-opt-role-m2", "tea-opt-role-r1", "tea-opt-role-r2"]
+default = "random"
+
+[[choice]]
+key = "p3_wh_layout"               # P3:310, read P3:521
+label = "tea-choice-p3-wh-layout"  # "Wormhole: holes"
+options = ["tea-opt-p3-wh-layout-0", "tea-opt-p3-wh-layout-1"]
+default = "random"
+
+[[choice]]
+key = "p3_wh_player"               # P3:311, read P3:524 (the player's number; the others come from the hidden roll_shuffle p3_lc_numbers)
+label = "tea-choice-p3-wh-player"  # "Wormhole: your number"
+options = ["tea-opt-num-1", "tea-opt-num-2", "tea-opt-num-3", "tea-opt-num-4",
+           "tea-opt-num-5", "tea-opt-num-6", "tea-opt-num-7", "tea-opt-num-8"]
+default = "random"
+player_dependent = true            # P3:524-529: swapped onto Global.player_role_key
+
+[[choice]]
+key = "p3_ih_target"               # P3:312, read P3:532
+label = "tea-choice-p3-ih-target"  # "Incinerating Heat target"
+options = ["role-short-t1", "role-short-t2", "role-short-h1", "role-short-h2",
+           "role-short-m1", "role-short-m2", "role-short-r1", "role-short-r2"]   # roles8 = ROLE_SHORT, P3:294
+default = "random"
+
+[[choice]]
+key = "p3_enum"                    # P3:313, read P3:533-534
+label = "tea-choice-p3-enum"       # "Enumerations (2 DPS)"
+options = ["tea-opt-p2-enum-m1-m2", "tea-opt-p2-enum-m1-r1", "tea-opt-p2-enum-m1-r2",
+           "tea-opt-p2-enum-m2-r1", "tea-opt-p2-enum-m2-r2", "tea-opt-p2-enum-r1-r2"]   # same labels as P2:188
+default = "random"
+
+# --- P4 Perfect Alexander: choices() P4:295-327, read by _roll_choices P4:513-550 in that order. ROLE_OPTIONS (P4:256)
+# = "MT", "OT", "H1" ... = role-short-*. The hidden draws of P4 are roll_shuffle("deal_" + player_key) (P4:567) and
+# roll_shuffle("p4_alpha_octagon") (P4:1146).
+
+[[choice]]
+key = "p4_fw_light"                # P4:298, read P4:515 _two_roles (1st)
+label = "tea-choice-p4-fw-light"   # "Final Word: light beacon"
+options = ["role-short-t1", "role-short-t2", "role-short-h1", "role-short-h2",
+           "role-short-m1", "role-short-m2", "role-short-r1", "role-short-r2"]   # ROLE_OPTIONS P4:256
+default = "random"
+
+[[choice]]
+key = "p4_fw_dark"                 # P4:299, read P4:515 _two_roles (2nd: next role when equal, P4:554-559)
+label = "tea-choice-p4-fw-dark"    # "Final Word: dark beacon"
+options = ["role-short-t1", "role-short-t2", "role-short-h1", "role-short-h2",
+           "role-short-m1", "role-short-m2", "role-short-r1", "role-short-r2"]
+default = "random"
+
+[[choice]]
+key = "p4_fw_player"               # P4:300, read P4:572 _deal (only when the player is not a beacon)
+label = "tea-choice-p4-fw-player"  # "Final Word: your debuff (if not a beacon)"
+options = ["tea-opt-p4-light-follower", "tea-opt-p4-dark-follower"]
+default = "random"
+player_dependent = true            # P4:570-578: swapped onto Global.player_role_key
+
+[[choice]]
+key = "p4_fw_ordained"             # P4:301, read P4:517
+label = "tea-choice-p4-fw-ordained"   # "Final Word: Ordained order"
+options = ["tea-opt-p4-still-motion", "tea-opt-p4-motion-still"]
+default = "random"
+
+[[choice]]
+key = "p4_opt_order"               # P4:302, read P4:519
+label = "tea-choice-p4-opt-order"  # "Optical Sight order"
+options = ["tea-opt-p4-stack-spread", "tea-opt-p4-spread-stack"]
+default = "random"
+
+[[choice]]
+key = "p4_opt_t1"                  # P4:303, read P4:520 _two_roles (1st)
+label = "tea-choice-p4-opt-t1"     # "Optical Sight: stack target 1"
+options = ["role-short-t1", "role-short-t2", "role-short-h1", "role-short-h2",
+           "role-short-m1", "role-short-m2", "role-short-r1", "role-short-r2"]
+default = "random"
+
+[[choice]]
+key = "p4_opt_t2"                  # P4:304, read P4:520 _two_roles (2nd), moved to the other colour P4:523-530
+label = "tea-choice-p4-opt-t2"     # "Optical Sight: stack target 2 (other colour)"
+options = ["role-short-t1", "role-short-t2", "role-short-h1", "role-short-h2",
+           "role-short-m1", "role-short-m2", "role-short-r1", "role-short-r2"]
+default = "random"
+
+[[choice]]
+key = "p4_alpha_ss"                # P4:305, read P4:532 _two_roles (1st)
+label = "tea-choice-p4-alpha-ss"   # "Fate α: Shared Sentence"
+options = ["role-short-t1", "role-short-t2", "role-short-h1", "role-short-h2",
+           "role-short-m1", "role-short-m2", "role-short-r1", "role-short-r2"]
+default = "random"
+
+[[choice]]
+key = "p4_alpha_def"               # P4:306, read P4:532 _two_roles (2nd)
+label = "tea-choice-p4-alpha-def"  # "Fate α: Defamation"
+options = ["role-short-t1", "role-short-t2", "role-short-h1", "role-short-h2",
+           "role-short-m1", "role-short-m2", "role-short-r1", "role-short-r2"]
+default = "random"
+
+[[choice]]
+key = "p4_alpha_player"            # P4:307, read P4:572 _deal
+label = "tea-choice-p4-alpha-player"   # "Fate α: your debuff (if not above)"
+options = ["tea-opt-p4-aggravated-assault", "tea-opt-p4-nothing"]
+default = "random"
+player_dependent = true            # P4:570-578
+
+[[choice]]
+key = "p4_alpha_soak"              # P4:308-309, read P4:534
+label = "tea-choice-p4-alpha-soak" # "Fate α: clones soaking the Shared Sentence (film)"
+options = ["tea-opt-p4-soak-0", "tea-opt-p4-soak-1", "tea-opt-p4-soak-2", "tea-opt-p4-soak-3"]
+default = 0                        # choice_or("p4_alpha_soak", 4, 0), P4:534 [ACT log alpha.md section 5: nobody soaked in 6 / 6 pulls]
+
+[[choice]]
+key = "p4_alpha_safe"              # P4:310, read P4:535 (alpha_safe = 1 + choice: index into CLONES)
+label = "tea-choice-p4-alpha-safe" # "Fate α: safe clone"
+options = ["tea-opt-nnw", "tea-opt-nne"]
+default = "random"
+
+[[choice]]
+key = "p4_alpha_ord1"              # P4:311, read P4:536
+label = "tea-choice-p4-alpha-ord1" # "Fate α: 1st Ordained"
+options = ["tea-opt-p4-motion", "tea-opt-p4-stillness"]
+default = "random"
+
+[[choice]]
+key = "p4_alpha_ord2"              # P4:312, read P4:536
+label = "tea-choice-p4-alpha-ord2" # "Fate α: 2nd Ordained"
+options = ["tea-opt-p4-motion", "tea-opt-p4-stillness"]
+default = "random"
+
+[[choice]]
+key = "p4_beta_lb"                 # P4:313, read P4:538 _two_roles (2nd: the dark beacon is drawn first)
+label = "tea-choice-p4-beta-lb"    # "Fate β: light beacon"
+options = ["role-short-t1", "role-short-t2", "role-short-h1", "role-short-h2",
+           "role-short-m1", "role-short-m2", "role-short-r1", "role-short-r2"]
+default = "random"
+
+[[choice]]
+key = "p4_beta_db"                 # P4:314, read P4:538 _two_roles (1st)
+label = "tea-choice-p4-beta-db"    # "Fate β: dark beacon"
+options = ["role-short-t1", "role-short-t2", "role-short-h1", "role-short-h2",
+           "role-short-m1", "role-short-m2", "role-short-r1", "role-short-r2"]
+default = "random"
+
+[[choice]]
+key = "p4_beta_player"             # P4:315-316, read P4:572 _deal (player_options [3, 5, 7, 2, 4, 6], P4:539)
+label = "tea-choice-p4-beta-player"   # "Fate β: your role (if not a beacon)"
+options = ["tea-opt-p4-beta-3", "tea-opt-p4-beta-5", "tea-opt-p4-beta-7",
+           "tea-opt-p4-beta-2", "tea-opt-p4-beta-4", "tea-opt-p4-beta-6"]
+default = "random"
+player_dependent = true            # P4:570-578
+
+[[choice]]
+key = "p4_beta_mech"               # P4:317, read P4:540 (1 = stack)
+label = "tea-choice-p4-beta-mech"  # "Fate β: after the jumps"
+options = ["tea-opt-p4-spread", "tea-opt-p4-stack"]
+default = "random"
+
+[[choice]]
+key = "p4_beta_jumper"             # P4:318, read P4:541 (1 = NNW jumps)
+label = "tea-choice-p4-beta-jumper"   # "Fate β: north clone that jumps"
+options = ["tea-opt-p4-jumper-nne", "tea-opt-p4-jumper-nnw"]
+default = "random"
+
+[[choice]]
+key = "p4_beta_donut"              # P4:319, read P4:542
+label = "tea-choice-p4-beta-donut" # "Fate β: donut clone"
+options = ["tea-opt-east", "tea-opt-west", "tea-opt-south"]
+default = "random"
+
+[[choice]]
+key = "p4_beta_light_arrow"        # P4:320-321, read P4:543 (0 = light beacon on arrow 1, west wall)
+label = "tea-choice-p4-beta-light-arrow"   # "Fate β: clones' arrows (light beacon / dark pair / dark nothing)"
+options = ["tea-opt-p4-arrow-west", "tea-opt-p4-arrow-east"]
+default = "random"
+
+[[choice]]
+key = "p4_beta_short"              # P4:322, read P4:546 (1 = holds)
+label = "tea-choice-p4-beta-short" # "Fate β: clones' short tether pair after the march"
+options = ["tea-opt-p4-tether-breaks", "tea-opt-p4-tether-holds"]
+default = 0                        # choice_or("p4_beta_short", 2, 0), P4:546 [ACT log beta.md section 5 + 10: breaks, 6 / 6 pulls]
+
+[[choice]]
+key = "p4_beta_long"               # P4:323, read P4:547 (1 = holds)
+label = "tea-choice-p4-beta-long"  # "Fate β: clones' long tether pair after the march"
+options = ["tea-opt-p4-tether-breaks", "tea-opt-p4-tether-holds"]
+default = 0                        # choice_or("p4_beta_long", 2, 0), P4:547
+
+[[choice]]
+key = "p4_beta_tap"                # P4:324, read P4:548 (0 = the tap kills)
+label = "tea-choice-p4-beta-tap"   # "Fate β: light beacon's tap on the last light attracted"
+options = ["tea-opt-p4-tap-kills", "tea-opt-p4-tap-misses"]
+default = 0                        # choice_or("p4_beta_tap", 2, 0), P4:548 [ACT log beta.md section 8 + 10: kills, 6 / 6 pulls]
+
+[[choice]]
+key = "p4_aj1_order"               # P4:325, read P4:550 AJ_ORDERS[choice]
+label = "tea-choice-p4-aj1-order"  # "Almighty Judgment 1: trine order"
+options = ["tea-opt-p4-aj-0", "tea-opt-p4-aj-1", "tea-opt-p4-aj-2", "tea-opt-p4-aj-3", "tea-opt-p4-aj-4", "tea-opt-p4-aj-5"]   # AJ_ORDERS P4:247 joined " > " (P4:296)
+default = "random"
+
+[[choice]]
+key = "p4_aj2_order"               # P4:326, read P4:550
+label = "tea-choice-p4-aj2-order"  # "Almighty Judgment 2: trine order"
+options = ["tea-opt-p4-aj-0", "tea-opt-p4-aj-1", "tea-opt-p4-aj-2", "tea-opt-p4-aj-3", "tea-opt-p4-aj-4", "tea-opt-p4-aj-5"]
+default = "random"

@@ -1,0 +1,13 @@
+# Whole P1 with the second dimension Full (everybody out), Adelphel on the east dashing counter-clockwise, other symbols.
+[run]
+phase = "p1"
+full_pull = true
+strat = "lpdu"
+choices = { p1_slash_first = 40, p1_adelphel_cardinal = 1, p1_adelphel_dash = 1, p1_blaze_target = 5, p1_flame_healer = 1, p1_flame_tank = 0, p1_flame_dps = 13, p1_dimension2 = 1 }
+pilots = "bots"
+
+[expect]
+clean = true
+fail_count = 0
+dead = []
+fails = []

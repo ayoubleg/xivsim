@@ -1,0 +1,37 @@
+[package]
+name = "xivsim-pack"
+description = "Pack loading for xivsim: layered sources, schemas, static checks, Fluent locales (wasm-compatible)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "xivsim_pack"
+path = "src/lib.rs"
+
+[dependencies]
+xivsim-sim-core = { path = "../sim-core" }
+serde = { workspace = true }
+toml = { workspace = true }
+thiserror = { workspace = true }
+# Versions of 03-pack-format.md / 07-crate-map.md §2 (fluent-bundle 0.16, unic-langid 0.9, sha2 0.10).
+fluent-bundle = "0.16"
+fluent-syntax = "0.12"
+unic-langid = "0.9"
+sha2 = "0.10"
+semver = "1"
+# remote.rs: manifest.json of the HTTP download (browser build)
+serde_json = { workspace = true }
+# .xpk archives (src/xpk*.rs): ZIP container, zstd (method 93) per entry. Reading is pure Rust and wasm-compatible.
+ruzstd = "0.9"
+crc32fast = "1"
+
+# Writing an archive (`xivsim-cli pack build`) is native only: the reference zstd encoder (C, levels up to 22).
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+zstd = { version = "0.13", default-features = false, optional = true }
+
+[features]
+default = ["build"]
+# writing archives (`xpk_build`); readers only (the extractor) turn it off
+build = ["dep:zstd"]

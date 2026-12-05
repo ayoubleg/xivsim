@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <title>xivsim</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: #111; overflow: hidden; overscroll-behavior: none; }
+    /* touch: the game reads the fingers itself (stick, camera drag, pinch); the browser must not scroll, zoom or select */
+    #xivsim { display: block; width: 100%; height: 100%; outline: none; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+    #status { position: fixed; bottom: 8px; left: 8px; color: #ccc; font: 13px monospace; }
+    /* page-side loading screen (wasm download); the game draws its own once it runs (ui/fight/loading.rs) */
+    #boot { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; background: #0b0d12; color: #cfd6e4; font: 600 14px system-ui, sans-serif; letter-spacing: .08em; text-transform: uppercase; z-index: 10; }
+    #boot[hidden] { display: none; }
+    #boot .track { width: min(340px, 80vw); height: 8px; border: 1px solid #3a4558; background: #151a24; }
+    #boot .fill { height: 100%; width: 0; background: #52c7e8; }
+    #boot small { font: 12px ui-monospace, monospace; letter-spacing: 0; text-transform: none; color: #8e99ad; }
+  </style>
+</head>
+<body>
+  <div id="stage" style="position:fixed;left:0;top:0;width:100%;height:100%;transform-origin:0 0"><canvas id="xivsim"></canvas></div>
+  <div id="boot"><span id="boot-title"></span><div class="track"><div class="fill" id="boot-fill"></div></div><small id="boot-count"></small></div>
+  <div id="status"></div>
+  <script>
+    // timings for docs/tech/web.md: first occurrence of each XIVSIM_* console marker (two words), ms since navigation start
+    window.__xs = { marks: {}, net: 0, cacheHits: 0, skipped: 0 };
+    for (const k of ['log', 'info', 'warn']) {
+      const o = console[k].bind(console);
+      console[k] = (...a) => {
+        const m = typeof a[0] === 'string' && a[0].match(/XIVSIM_[A-Z_]+( (loaded|shown|run|pack|index|reader|fx))?/);
+        if (m && !(m[0] in window.__xs.marks)) window.__xs.marks[m[0]] = Math.round(performance.now());
+        o(...a);
+      };
+    }
+  </script>
+  <script type="module">
+    const status = document.getElementById('status');
+    const boot = document.getElementById('boot');
+    const params = new URLSearchParams(location.search);
+    // page texts (the game's own come from crates/app/locales)
+    const T = (navigator.language || 'en').startsWith('fr')
+      ? { loading: 'Chargement', mb: 'Mo', nogpu: 'WebGPU indisponible dans ce navigateur.', noadapter: 'WebGPU : aucun adaptateur.' }
+      : { loading: 'Loading', mb: 'MB', nogpu: 'WebGPU unavailable in this browser.', noadapter: 'WebGPU: no adapter.' };
+    document.getElementById('boot-title').textContent = T.loading;
+    const setProgress = (done, total) => {
+      document.getElementById('boot-fill').style.width = total ? `${Math.min(100, (100 * done) / total)}%` : '0';
+      document.getElementById('boot-count').textContent = total ? `${(done / 1e6).toFixed(1)} / ${(total / 1e6).toFixed(1)} ${T.mb}` : `${(done / 1e6).toFixed(1)} ${T.mb}`;
+    };
+
+    // Device pixel ratio cap (a phone at 3 draws 9 times the pixels of a screen at 1): ?maxdpr=N, else localStorage
+    // "xivsim.maxdpr", else no cap. EXPERIMENTAL: the rendering size is capped as intended (checked), but a click on the
+    // capped canvas did not hit the control under it in the one test made, so it is off by default (docs/tech/web.md). winit sizes the canvas from the real device
+    // pixels, so the stage is made 1/k of the page (k = real / capped ratio), reports the capped ratio, and is scaled
+    // back up by k with CSS: the canvas then renders k times fewer pixels per axis and the browser stretches it.
+    const realDpr = window.devicePixelRatio || 1;
+    const maxDpr = parseFloat(params.get('maxdpr') || localStorage.getItem('xivsim.maxdpr')) || Infinity;
+    const dpr = Math.min(realDpr, maxDpr);
+    if (dpr < realDpr) {
+      const k = realDpr / dpr;
+      Object.defineProperty(window, 'devicePixelRatio', { get: () => dpr, configurable: true });
+      const stage = document.getElementById('stage');
+      stage.style.width = `${100 / k}%`;
+      stage.style.height = `${100 / k}%`;
+      stage.style.transform = `scale(${k})`;
+    }
+
+    // Game files: never ask for a file a layer does not have (packs/<layer>/game/files.json, written by
+    // tools/game-files.py), and keep the ones fetched in the Cache API (versioned by that list) for the next visit.
+    const origFetch = window.fetch.bind(window);
+    // Hosted build (Cloudflare, cloudflare/): config.json names the door of the private game files ("/private": a Worker
+    // route that wants `Authorization: Bearer <token>`). Absent (local serve-web.py): the files sit next to the page.
+    // The token comes once as a URL fragment (#token=..., never sent to a server), is kept in localStorage and removed
+    // from the address.
+    let cfg = {};
+    try {
+      const r = await origFetch('./config.json');
+      if ((r.headers.get('content-type') || '').includes('json')) cfg = await r.json();
+    } catch (_) { /* no config: local */ }
+    const frag = new URLSearchParams(location.hash.replace(/^#/, ''));
+    if (frag.has('token')) {
+      localStorage.setItem('xivsim.token', frag.get('token'));
+      history.replaceState(null, '', location.pathname + location.search);
+    }
+    const privatePrefix = cfg.privatePrefix || '';
+    const token = localStorage.getItem('xivsim.token') || '';
+    const isGamePath = (p) => /^\/packs\/[^/]+\/(game|players)\/.+/.test(p) && !/\/game\/index\.toml$/.test(p);
+    // where a request for a game file really goes (and with which headers)
+    const door = (url, init) => {
+      if (!privatePrefix || !isGamePath(url.pathname)) return [url.href, init];
+      const headers = new Headers(init && init.headers);
+      if (token) headers.set('Authorization', 'Bearer ' + token);
+      return [new URL(privatePrefix + url.pathname, location.origin).href, { ...init, headers }];
+    };
+    let locked = false;
+    const layers = new Map(); // '/packs/tea' -> { files: Set<lowercase path>, cache: Cache | null }
+    async function loadLayer(dir) {
+      try {
+        const [u, i] = door(new URL(`${dir}/game/files.json`, location.href), undefined);
+        const r = await origFetch(u, i);
+        if (r.status === 401 || r.status === 503) { locked = true; status.textContent = 'game files locked (token?)'; }
+        if (!r.ok) return;
+        const doc = await r.json();
+        let cache = null;
+        if (self.caches) {
+          const name = `xivsim-game${dir.replaceAll('/', '-')}-${doc.version}`;
+          const prefix = `xivsim-game${dir.replaceAll('/', '-')}-`;
+          for (const k of await caches.keys()) if (k.startsWith(prefix) && k !== name) await caches.delete(k);
+          cache = await caches.open(name);
+        }
+        layers.set(new URL(dir, location.href).pathname, { files: new Set(doc.files.map((f) => f[0].toLowerCase())), cache });
+      } catch (e) { console.warn('XIVSIM_WEB game-files', dir, e); }
+    }
+    window.fetch = async (input, init) => {
+      const href = typeof input === 'string' ? input : input.url;
+      const url = new URL(href, location.href);
+      const m = url.pathname.match(/^(\/packs\/[^/]+)\/((?:game|players)\/.+)$/);
+      const L = m && (!init || !init.method || init.method === 'GET') ? layers.get(m[1]) : null;
+      if (!L) {
+        const [u, i] = door(url, init);
+        return u === url.href ? origFetch(input, init) : origFetch(u, i);
+      }
+      if (!L.files.has(decodeURIComponent(m[2]).toLowerCase())) {
+        window.__xs.skipped++;
+        return new Response(null, { status: 404, statusText: 'Not in game/files.json' });
+      }
+      if (L.cache) {
+        const hit = await L.cache.match(url.href, { ignoreVary: true });
+        if (hit) { window.__xs.cacheHits++; return hit; }
+      }
+      const [u, i] = door(url, init);
+      const r = u === url.href ? await origFetch(input, init) : await origFetch(u, i);
+      window.__xs.net++;
+      if (r.ok && L.cache) L.cache.put(url.href, r.clone()).catch(() => {});
+      return r;
+    };
+    async function loadIndexes() {
+      if (!(params.has('phase') || params.has('mech') || params.has('full-pull') || params.has('join'))) return; // the home board needs no game file
+      const pack = params.get('pack') || '../packs/tea';
+      const dirs = [pack.replace(/\/$/, '')];
+      try {
+        const m = await (await origFetch(`${dirs[0]}/manifest.json`)).json();
+        if (m.base) dirs.push(dirs[0].replace(/[^/]*$/, '') + m.base);
+      } catch (_) { /* the game reports it */ }
+      await Promise.all(dirs.map(loadLayer));
+    }
+
+    // the wasm, with progress (a gzip-encoded body reports its raw size in X-Raw-Length)
+    async function wasmModule() {
+      const r = await origFetch('./pkg/xivsim_bg.wasm');
+      const total = parseInt(r.headers.get('x-raw-length') || (r.headers.get('content-encoding') ? '0' : r.headers.get('content-length')) || '0', 10);
+      let done = 0;
+      const stream = new ReadableStream({
+        async start(ctl) {
+          const rd = r.body.getReader();
+          for (;;) {
+            const { value, done: end } = await rd.read();
+            if (end) break;
+            done += value.length;
+            setProgress(done, total);
+            ctl.enqueue(value);
+          }
+          ctl.close();
+        },
+      });
+      return new Response(stream, { headers: { 'content-type': 'application/wasm' } });
+    }
+
+    // WebGPU only: the build has no WebGL2 fallback (bevy feature "webgpu").
+    if (!navigator.gpu) {
+      boot.hidden = true;
+      status.textContent = T.nogpu + ' (navigator.gpu is undefined)';
+      console.error('XIVSIM_NO_WEBGPU');
+    } else {
+      const adapter = await navigator.gpu.requestAdapter();
+      if (!adapter) {
+        boot.hidden = true;
+        status.textContent = T.noadapter;
+        console.error('XIVSIM_NO_WEBGPU_ADAPTER');
+      } else {
+        const info = adapter.info || {};
+        console.log('XIVSIM_WEBGPU_ADAPTER', JSON.stringify({
+          vendor: info.vendor, architecture: info.architecture,
+          device: info.device, description: info.description, dpr: { real: realDpr, used: dpr },
+        }));
+        const [{ default: init }] = await Promise.all([import('./pkg/xivsim.js'), loadIndexes()]);
+        try {
+          const module = await wasmModule();
+          window.__xs.marks.wasm_fetched = Math.round(performance.now());
+          await init({ module_or_path: module });
+          boot.hidden = true;
+        } catch (e) {
+          // winit uses an exception to hand control to the browser event loop; that one is expected.
+          boot.hidden = true; // the game runs and draws its own loading screen (ui/fight/loading.rs)
+          if (!String(e).includes('Using exceptions for control flow')) {
+            console.error('XIVSIM_INIT_ERROR', e);
+            status.textContent = 'init error: ' + e;
+          }
+        }
+      }
+    }
+  </script>
+</body>
+</html>

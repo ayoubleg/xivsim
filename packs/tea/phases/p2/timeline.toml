@@ -1,0 +1,603 @@
+# P2 Brute Justice + Cruise Chaser (Limit Cut intermission included). Source: tea_p2_seq.gd (P2) timeline()
+# P2:213-323, start_points() P2:207-210, mechanics() P2:195-204. Each call runs the Mechanics function of that name,
+# then the Strat one (02 §3.2). Start keys are named after the labels of P2:208-210; [[mechanic]] order = Godot menu
+# index (oracle mechanic.index). Entries are sorted at load (03 §3.5): the file keeps the source order.
+
+[[start]]
+key = "limit_cut"
+label = "tea-p2-start-limit-cut"        # "Limit Cut" (P2:208)
+t = 0.0
+
+[[start]]
+key = "bosses"
+label = "tea-p2-start-bosses"           # "Bosses (Nisi)" (P2:208)
+t = 33.0
+reach = "script"                        # skip_to(1)
+
+[[start]]
+key = "chakrams"
+label = "tea-p2-start-chakrams"         # "Chakrams" (P2:208)
+t = 50.0
+reach = "script"                        # skip_to(2)
+
+[[start]]
+key = "wl_1"
+label = "tea-p2-start-wl-1"             # "1st Water/Lightning" (P2:208)
+t = 72.0
+reach = "script"                        # skip_to(3)
+
+[[start]]
+key = "missiles"
+label = "tea-p2-start-missiles"         # "Missiles / Enumeration" (P2:209)
+t = 84.0
+reach = "script"                        # skip_to(4)
+
+[[start]]
+key = "verdict"
+label = "tea-p2-start-verdict"          # "Verdict" (P2:209)
+t = 104.0
+reach = "script"                        # skip_to(5)
+
+[[start]]
+key = "wl_3"
+label = "tea-p2-start-wl-3"             # "3rd Water/Lightning" (P2:209)
+t = 132.0
+reach = "script"                        # skip_to(6)
+
+[[start]]
+key = "gavel"
+label = "tea-p2-start-gavel"            # "Gavel" (P2:209)
+t = 144.0
+reach = "script"                        # skip_to(7)
+
+[[start]]
+key = "after_gavel"
+label = "tea-p2-start-after-gavel"      # "After Gavel" (P2:210)
+t = 163.5
+reach = "script"                        # skip_to(8)
+
+[[start]]
+key = "before_pass_3"
+label = "tea-p2-start-before-pass-3"    # "Before the 3rd pass" (P2:210)
+t = 124.0
+reach = "script"                        # skip_to(9)
+
+# --- Menu (P2:196-203) ---
+
+[[mechanic]]
+key = "limit_cut"
+label = "tea-p2-mech-limit-cut"             # "Limit Cut"
+start = "limit_cut"                         # start index 0
+end = 33.0
+choices = ["p2_lc_player", "p2_blaster_axis"]
+
+[[mechanic]]
+key = "nisi_chakrams_water_lightning_1"
+label = "tea-p2-mech-nisi-chakrams-wl-1"    # "Nisi + Chakrams + Water/Lightning 1"
+start = "bosses"                            # start index 1
+end = 84.0
+choices = ["p2_nisi_initial", "p2_chakram_axis", "p2_chakram_t1", "p2_chakram_t2", "p2_lightning_dps",
+           "p2_water_healer", "p2_ot_cleave"]
+
+[[mechanic]]
+key = "missiles_enumeration"
+label = "tea-p2-mech-missiles-enumeration"  # "Missiles / Enumeration"
+start = "missiles"                          # start index 4
+end = 104.0
+choices = ["p2_ice_tank", "p2_enum", "p2_nisi_initial"]
+
+[[mechanic]]
+key = "verdict_water_lightning_2"
+label = "tea-p2-mech-verdict-wl-2"          # "Verdict + Water/Lightning 2"
+start = "verdict"                           # start index 5
+end = 132.0
+choices = ["p2_water2", "p2_nisi_initial", "p2_ot_shield"]
+
+[[mechanic]]
+key = "third_pass_water_lightning_3_gavel"
+label = "tea-p2-mech-pass-3-wl-3-gavel"     # "3rd pass + Water/Lightning 3 + Gavel"
+start = "before_pass_3"                     # start index 9
+end = 163.5
+choices = ["p2_water3", "p2_water4", "p2_nisi_initial"]
+
+[[mechanic]]
+key = "after_gavel_bpog"
+label = "tea-p2-mech-after-gavel"           # "After Gavel (BPOG)"
+start = "after_gavel"                       # start index 8
+# end -1.0 in Godot = end of the phase timeline (last entry 205.0 + 0.5, SEQ:292-295)
+choices = ["p2_nisi_initial"]
+
+# --- Timeline (P2:214-322, same order) ---
+
+[[entry]]
+t = 0.05
+call = "intermission_start"             # P2:215
+
+[[entry]]
+t = 2.08
+call = "lc_numbers"                     # P2:216
+
+[[entry]]
+id = "hawk_salvo"
+repeat = { k = [0, 9], t0 = 4.13, every = 2.2 }   # P2:218-219 4.13 + 2.2 * k
+call = "hawk_salvo"
+args = ["$k"]
+
+# P2:220-222: k > 0, 2.25 s before the salvo ("shown a bit before the previous salvo so the bots path around it");
+# anchored on the salvo times (4.13 + 2.2 * k) - 2.25, k = 1..9.
+[[entry]]
+repeat = { k = [1, 9], t0 = 1.88, every = 2.2 }   # = 4.13 + 2.2 * k - 2.25
+call = "hawk_telegraph"
+args = ["$k"]
+
+# P2:223-229: alphas / blasstys of the 4 CC pairs.
+[[entry]]
+id = "alpha_sword"
+repeat = { ts = [11.59, 16.26, 20.88, 25.55] }    # alphas P2:223
+call = "alpha_sword"
+args = ["$2k+1"]                        # P2:228 2 * i + 1
+
+[[entry]]
+at = "alpha_sword"
+offset = -1.6                           # P2:226 alphas[i] - 1.6
+repeat = { k = [0, 3] }
+call = "lc_lock_pair"
+args = ["$2k+1"]
+
+[[entry]]
+at = "alpha_sword"
+offset = -1.2                           # P2:227 alphas[i] - 1.2
+repeat = { k = [0, 3] }
+call = "cc_teleport"
+args = ["$2k+1"]
+
+[[entry]]
+id = "blassty"
+repeat = { ts = [13.06, 17.72, 22.35, 27.02] }    # blasstys P2:224
+call = "blassty"
+args = ["$2k+2"]                        # P2:229 2 * i + 2
+
+# R27 (docs/night/user-rulings.md): Cruise Chaser is gone at the end of each dash until its next teleport. The replay
+# 2026.12.02 23.12.50 has no packet for it (see cc_vanish() in mechanics/limit_cut.rhai): the dash's own action timeline
+# hides the model, fully 21 frames (0.70 s) after the hit.
+# User ruling 2026-12-05: each bot presses its Sprint (10 s long) 10 s before its own hit, so the buff ends on the hit.
+# The hit of number 2k+1 is the Alpha Sword, of 2k+2 the Super Blassty Charge: same instants as the entries above.
+[[entry]]
+at = "alpha_sword"
+offset = -10.0
+repeat = { k = [0, 3] }
+call = "lc_sprint"
+args = ["$2k+1"]
+
+[[entry]]
+at = "blassty"
+offset = -10.0
+repeat = { k = [0, 3] }
+call = "lc_sprint"
+args = ["$2k+2"]
+
+[[entry]]
+at = "blassty"
+offset = 0.7
+repeat = { k = [0, 3] }
+call = "cc_vanish"
+
+# Replay: Cruise Chaser and Brute Justice are set at (104 ; 100) / (94 ; 100) at 125.108 s, 0.127 s before the J Kick hit
+# (125.235 = 30.17), Cruise Chaser's warp timeline 7747 at 125.176.
+[[entry]]
+at = "j_kick"
+offset = -0.13
+call = "lc_pair_arrives"
+
+[[entry]]
+t = 2.2
+call = "hawk_telegraph"                 # P2:231
+args = [0]
+
+[[entry]]
+id = "j_kick"
+t = 30.17
+call = "j_kick"                        # P2:232
+
+[[entry]]
+t = 30.5
+call = "bosses_take"                    # P2:233
+
+[[entry]]
+t = 33.2
+call = "spread"                         # P2:234 (strat only)
+
+[[entry]]
+t = 38.35
+call = "whirlwind_cast"                 # P2:235
+
+[[entry]]
+t = 41.33
+call = "judgment_nisi_cast"             # P2:236
+
+[[entry]]
+t = 42.31
+call = "raidwide"                       # P2:237
+args = ["ids::AID_WHIRLWIND"]
+
+[[entry]]
+t = 46.10
+call = "nisi_apply"                     # P2:238
+
+[[entry]]
+t = 48.46
+call = "link_up_cast"                   # P2:239
+
+[[entry]]
+t = 51.98
+call = "chakrams_spawn"                 # P2:240
+
+[[entry]]
+t = 52.24
+call = "wl_apply"                       # P2:241
+args = [0]
+
+[[entry]]
+t = 54.33
+call = "chakram_cast"                   # P2:242
+
+[[entry]]
+t = 54.6
+call = "chakram_dodge"                  # P2:243 (strat only)
+
+[[entry]]
+t = 57.49
+call = "optical_sight"                  # P2:244
+
+[[entry]]
+t = 59.67
+call = "hawk_p2_cast"                   # P2:245
+
+[[entry]]
+t = 60.30
+call = "chakram_hit"                    # P2:246
+
+[[entry]]
+t = 60.4
+call = "optical_back"                   # P2:247 (strat only)
+
+[[entry]]
+t = 63.59
+call = "photon_cast"                    # P2:248
+
+[[entry]]
+t = 64.65
+call = "hawk_p2_hit"                    # P2:249
+
+[[entry]]
+t = 66.92
+call = "raidwide"                       # P2:250
+args = ["ids::AID_PHOTON"]
+
+[[entry]]
+t = 68.3
+call = "nisi_pass_go"                   # P2:251 (strat only)
+
+[[entry]]
+t = 70.6
+call = "nisi_pass_back"                 # P2:252 (strat only)
+
+[[entry]]
+t = 70.7
+call = "cc_to_ot"                       # P2:253 (strat only)
+
+[[entry]]
+t = 73.77
+call = "spin_crusher_cast"              # P2:254
+
+[[entry]]
+t = 74.0
+call = "wl_positions"                   # P2:255 (strat only)
+args = [0]
+
+[[entry]]
+t = 76.75
+call = "spin_crusher_hit"               # P2:256
+
+[[entry]]
+t = 81.28
+call = "wl_resolve"                     # P2:257
+args = [0]
+
+[[entry]]
+t = 81.63
+call = "tornado_spawn"                  # P2:258
+args = [0]
+
+[[entry]]
+t = 81.95
+call = "wl_apply"                       # P2:259
+args = [1]
+
+[[entry]]
+t = 85.60
+call = "missile_command"                # P2:260
+
+[[entry]]
+t = 82.6
+call = "move_missiles"                  # P2:261 (strat only)
+
+[[entry]]
+t = 89.74
+call = "earth_missiles_cast"            # P2:262
+
+[[entry]]
+t = 90.9
+call = "move_mines"                     # P2:263 (strat only)
+
+[[entry]]
+t = 91.66
+call = "icons"                          # P2:264
+
+[[entry]]
+t = 91.75
+call = "minefield_cast"                 # P2:265
+
+[[entry]]
+t = 92.73
+call = "earth_missiles_hit"             # P2:266
+
+[[entry]]
+t = 92.8
+call = "ice_and_soakers"                # P2:267 (strat only)
+
+[[entry]]
+t = 93.6
+call = "enum_positions"                 # P2:268 (strat only)
+
+[[entry]]
+t = 94.73
+call = "minefield_placed"               # P2:269
+
+[[entry]]
+t = 96.78
+call = "enum_ice_resolve"               # P2:270
+
+[[entry]]
+t = 97.4
+call = "ot_mine"                        # P2:271 (strat only)
+args = [0]
+
+[[entry]]
+t = 98.61
+call = "mine_soak"                      # P2:272
+args = [0]
+
+[[entry]]
+t = 98.8
+call = "ot_mine"                        # P2:273 (strat only)
+args = [1]
+
+[[entry]]
+t = 100.03
+call = "mine_soak"                      # P2:274
+args = [1]
+
+[[entry]]
+t = 100.6
+call = "nisi_pass_go"                   # P2:275 (strat only)
+
+[[entry]]
+t = 104.2
+call = "nisi_pass_back"                 # P2:276 (strat only)
+
+[[entry]]
+t = 104.5
+call = "wl_positions"                   # P2:277 (strat only)
+args = [1]
+
+[[entry]]
+t = 108.77
+call = "verdict_cast"                   # P2:278
+
+[[entry]]
+t = 111.04
+call = "wl_resolve"                     # P2:279
+args = [1]
+
+[[entry]]
+t = 111.69
+call = "tornado_spawn"                  # P2:280
+args = [1]
+
+[[entry]]
+t = 111.71
+call = "wl_apply"                       # P2:281
+args = [2]
+
+[[entry]]
+t = "p::FINAL_JUDGMENT_YELL_T"
+call = "final_judgment_yell"            # P2:282
+
+[[entry]]
+t = 113.53
+call = "judgments_apply"                # P2:283
+
+[[entry]]
+t = 114.3
+call = "flare_positions"                # P2:284
+
+[[entry]]
+t = 115.89
+call = "flarethrower_cast"              # P2:285
+
+[[entry]]
+t = 115.93
+call = "limit_cut_cc"                   # P2:286
+
+[[entry]]
+t = 116.98
+call = "flarethrower_preview"           # P2:287
+
+[[entry]]
+t = 119.98
+call = "flarethrower_hit"               # P2:288
+
+[[entry]]
+t = 120.96
+call = "plasma_shield"                  # P2:289
+
+[[entry]]
+t = 125.6
+call = "nisi_pass_3"                    # P2:290 (strat only)
+
+[[entry]]
+t = 128.09
+call = "whirlwind_cast"                 # P2:291
+
+[[entry]]
+t = 132.05
+call = "raidwide"                       # P2:292
+args = ["ids::AID_WHIRLWIND"]
+
+[[entry]]
+t = 135.0
+call = "wl_positions"                   # P2:293 (strat only)
+args = [2]
+
+[[entry]]
+t = 140.77
+call = "wl_resolve"                     # P2:294
+args = [2]
+
+[[entry]]
+t = 141.24
+call = "tornado_spawn"                  # P2:295
+args = [2]
+
+[[entry]]
+t = 141.43
+call = "wl_apply"                       # P2:296
+args = [3]
+
+[[entry]]
+t = 145.0
+call = "pre_bpog"                       # P2:297
+
+[[entry]]
+t = 149.0
+call = "bpog_lineup"                    # P2:298 (strat only)
+
+[[entry]]
+t = 152.6
+call = "nisi_pass_4"                    # P2:299 (strat only)
+
+[[entry]]
+t = 153.21
+call = "propeller_cast"                 # P2:300
+
+[[entry]]
+t = 156.09
+call = "gavel_cast"                     # P2:301
+
+[[entry]]
+t = 159.16
+call = "propeller_hit"                  # P2:302
+
+[[entry]]
+t = 161.07
+call = "gavel_resolve"                  # P2:303
+
+[[entry]]
+t = 163.16
+call = "nisi_clear"                     # P2:304
+
+[[entry]]
+t = 164.0
+call = "move_west"                      # P2:305 (strat only)
+
+[[entry]]
+t = 166.6
+call = "photon_cast"                    # P2:306
+
+[[entry]]
+t = 169.9
+call = "raidwide"                       # P2:307
+args = ["ids::AID_PHOTON"]
+
+[[entry]]
+t = 170.4
+call = "wl_resolve"                     # P2:308
+args = [3]
+
+[[entry]]
+t = 173.3
+call = "drp_cast"                       # P2:309
+
+[[entry]]
+t = 176.0
+call = "super_jump_bait"                # P2:310 (strat only)
+
+[[entry]]
+t = 177.3
+call = "drp_hit"                        # P2:311
+
+[[entry]]
+t = 177.5
+call = "super_jump_cast"                # P2:312
+
+[[entry]]
+t = 178.8
+call = "super_jump_preview"             # P2:313
+
+[[entry]]
+t = 181.8
+call = "super_jump_hit"                 # P2:314
+
+[[entry]]
+t = 182.2
+call = "apoc_dodge"                     # P2:315 (strat only)
+
+[[entry]]
+t = 184.1
+call = "apoc_ray"                       # P2:316
+
+[[entry]]
+t = 191.1
+call = "whirlwind_cast"                 # P2:317
+
+[[entry]]
+t = 195.1
+call = "raidwide"                       # P2:318
+args = ["ids::AID_WHIRLWIND"]
+
+[[entry]]
+t = 199.3
+call = "whirlwind_cast"                 # P2:319
+
+[[entry]]
+t = 203.3
+call = "raidwide"                       # P2:320
+args = ["ids::AID_WHIRLWIND"]
+
+# R23 (end of P2): the phase plays to the enrages, each boss dies 0.1 s before the end of its own enrage cast ("on passe tout juste
+# le dps check 0.1 sec avant la fin du cast"). Cactbot timeline (the_epic_of_alexander.txt, ability lines): Whirlwind 395.0 / 403.1,
+# Final Sentence (BJ, 4856 = 18518) 413.7, Eternal Darkness Enrage (CC, 483A = 18490) 423.7. Whirlwinds of the pack at 195.1 / 203.3,
+# so pack time = cactbot - 199.9 (199.85 mean). Cast 8.0 s [BM] (ref/tea_spec_p1_p2.md row 59, "+10 TODO timing"; BJ 18518 8 s,
+# CC 18490 8 s): BJ casts 205.85 -> 213.85, CC 215.85 -> 223.85. DISCREPANCY: BossMod says the survivor of the first death casts
+# its enrage, cactbot lists both in sequence; the replay kills (CC 185.8, BJ 196.35, R22 untargetable instants of replay
+# 23.12.50, op 373 0x36 = 0, P2 time = replay - 95.06) came before any enrage and are no longer used.
+[[entry]]
+t = 205.85
+call = "bj_enrage_cast"
+
+[[entry]]
+t = 213.75
+call = "bj_untargetable"                # enrage effect 213.85 - 0.1
+
+[[entry]]
+t = 215.85
+call = "cc_enrage_cast"
+
+[[entry]]
+t = 223.75
+call = "cc_untargetable"                # enrage effect 223.85 - 0.1
+
+[[entry]]
+t = 223.85
+call = "phase_end"                      # P2:321 had 205.0; both bosses untargetable = start of P3 [BM]

@@ -1,0 +1,21 @@
+# sim-script test fixture: the P1 "Protean 1" example of 02-sim-script-rhai-api.md §10, copied as written there
+# (not the real TEA pack: packs/tea belongs to the pack translation agent). Used to run the design example against the
+# oracle journal oracle/p1/m3_protean_1__p1_tornado1-5.jsonl when present.
+format = 1
+
+[pack]
+id = "tea"
+name = "tea-pack-name"
+version = "0.0.1"
+engine = "^0.1"
+base = "common"
+territory = 887
+default_strat = "lpdu"
+strats = ["lpdu"]
+
+[[phase]]
+id = "p1"
+dir = "phases/p1"
+label = "tea-p1-name"
+pull_offset = 0.0                  # SEQ:42-43 default
+arena = { shape = "circle", radius = 20.0, deathwall = "listed_not_counted" }   # P1:124-125

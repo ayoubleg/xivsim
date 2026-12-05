@@ -1,0 +1,12 @@
+tpl-pack-name = Combat gabarit
+tpl-strat-default = Par défaut
+tpl-p1-name = Phase 1
+tpl-p1-start-pull = Pull
+tpl-p1-mech-cleave = Cleave
+tpl-choice-cleave-target = Cible du cleave
+tpl-opt-mt = MT
+tpl-opt-ot = OT
+tpl-npc-boss = Boss gabarit
+tpl-boss-label-defeated = Boss gabarit (vaincu)
+tpl-spell-cleave = Cleave
+tpl-fail-cleave = { $who } s'est pris Cleave.

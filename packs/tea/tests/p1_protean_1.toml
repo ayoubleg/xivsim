@@ -1,0 +1,15 @@
+# P1 #3 "Protean 1" (P1:144), relative north SW (the oracle default file is absent tonight; tornado1 = 5 exists).
+[run]
+phase = "p1"
+mechanic = "protean_1"
+strat = "lpdu"
+# p1_hand1 is not forced: the oracle (schema 2, pinned config) reads its fixed default (config_read, no draw)
+choices = { p1_tornado1 = 5, p1_tornado2 = 1, p1_embolus1 = 0, p1_throttle_a = 5, p1_throttle_b = 4 }
+pilots = "bots"
+focus = "r1"
+
+[expect]
+clean = true
+fail_count = 0
+dead = []
+oracle = "oracle/p1/m3_protean_1__p1_tornado1-5.jsonl"

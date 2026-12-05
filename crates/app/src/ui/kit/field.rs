@@ -1,0 +1,230 @@
+//! Single-line text field of the kit: a cell plate that takes the keyboard while it has the focus (click, Tab or the
+//! arrows to reach it). It edits its own text (typed characters, Backspace); Enter or Escape leaves it, which is
+//! done by the keyboard / pad navigation (`input.rs` knows a focused field is "typing": Space and Left / Right are
+//! then text, not navigation). The text is read back from the [`TextField`] by the screen that owns it.
+
+use bevy::input::keyboard::KeyboardInput;
+use bevy::input::ButtonState;
+use bevy::prelude::*;
+
+use super::input::{Focus, Focusable, Hit, Interact};
+use super::plate::Look;
+use super::text::Tr;
+use super::theme::Theme;
+use super::widgets::{cut, Kit, LookSet, Selected};
+use super::Style;
+
+/// A text field. `value` is the whole content; `text` is the node that shows it.
+#[derive(Component)]
+pub struct TextField {
+    pub value: String,
+    /// at most this many characters
+    pub max: usize,
+    /// Fluent key of the text shown while the field is empty and unfocused
+    pub hint: String,
+    /// accepted characters
+    pub accept: fn(char) -> bool,
+    /// typed letters are turned to upper case (codes)
+    pub upper: bool,
+    pub text: Entity,
+}
+
+/// Nickname characters (session relay rules: letters, digits, space, `-` `_` `.`).
+pub fn accept_nick(c: char) -> bool {
+    c.is_alphanumeric() || matches!(c, ' ' | '-' | '_' | '.')
+}
+
+/// Session code characters.
+pub fn accept_code(c: char) -> bool {
+    c.is_ascii_alphanumeric()
+}
+
+/// Server address characters (`ws://host:port`).
+pub fn accept_addr(c: char) -> bool {
+    c.is_ascii_alphanumeric() || matches!(c, ':' | '/' | '.' | '-' | '_' | '[' | ']')
+}
+
+impl Kit<'_, '_> {
+    /// A text field of `width` px holding `value`, on focus layer `layer`; returns the field entity.
+    #[allow(clippy::too_many_arguments)]
+    pub fn field(&mut self, parent: Entity, hint_key: &str, value: &str, max: usize, accept: fn(char) -> bool, upper: bool, width: f32, layer: u8) -> Entity {
+        let f = self.plate(
+            Some(parent),
+            Look::Cell,
+            cut::CHIP,
+            Node { padding: UiRect::axes(px(8), px(5)), min_width: px(width), align_items: AlignItems::Center, ..default() },
+        );
+        let ink = self.theme.ink;
+        let t = self.text(f, value, Style::Body, ink);
+        self.commands.entity(f).insert((
+            Hit,
+            Focusable { layer },
+            Interact::default(),
+            Selected(false),
+            LookSet { normal: Look::Cell, hover: Look::CellHover, down: Look::CellCurrent, on: Look::CellCurrent },
+            TextField { value: value.to_string(), max, hint: hint_key.to_string(), accept, upper, text: t },
+        ));
+        f
+    }
+}
+
+impl TextField {
+    /// Appends the first line of `text` (pasted), through the field's filter, up to its length limit.
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    pub fn push_text(&mut self, text: &str) {
+        for c in text.lines().next().unwrap_or("").trim().chars() {
+            let c = if self.upper { c.to_ascii_uppercase() } else { c };
+            if (self.accept)(c) && self.value.chars().count() < self.max {
+                self.value.push(c);
+            }
+        }
+    }
+}
+
+/// Typed characters and Backspace go to the focused field.
+pub fn edit(mut keys: MessageReader<KeyboardInput>, focus: Res<Focus>, held: Res<ButtonInput<KeyCode>>, mut fields: Query<&mut TextField>) {
+    let Some(mut f) = focus.entity.and_then(|e| fields.get_mut(e).ok()) else {
+        keys.clear();
+        return;
+    };
+    // browser: text pasted by the page's own `paste` event (Ctrl+V, the menu) or read from the clipboard by a click
+    #[cfg(target_arch = "wasm32")]
+    {
+        web_paste::hook();
+        if let Some(text) = web_paste::take() {
+            for c in text.lines().next().unwrap_or("").trim().chars() {
+                let c = if f.upper { c.to_ascii_uppercase() } else { c };
+                if (f.accept)(c) && f.value.chars().count() < f.max {
+                    f.value.push(c);
+                }
+            }
+        }
+    }
+    let ctrl = held.pressed(KeyCode::ControlLeft) || held.pressed(KeyCode::ControlRight) || held.pressed(KeyCode::AltLeft);
+    let command = held.pressed(KeyCode::ControlLeft) || held.pressed(KeyCode::ControlRight) || held.pressed(KeyCode::SuperLeft) || held.pressed(KeyCode::SuperRight);
+    for k in keys.read() {
+        // Ctrl+V (Cmd+V): the clipboard's first line goes through the same filter as typed text
+        if k.state == ButtonState::Pressed && k.key_code == KeyCode::KeyV && command {
+            if let Some(text) = clipboard_text() {
+                for c in text.lines().next().unwrap_or("").trim().chars() {
+                    let c = if f.upper { c.to_ascii_uppercase() } else { c };
+                    if (f.accept)(c) && f.value.chars().count() < f.max {
+                        f.value.push(c);
+                    }
+                }
+            }
+            continue;
+        }
+        if k.state != ButtonState::Pressed || ctrl {
+            continue;
+        }
+        if k.key_code == KeyCode::Backspace {
+            f.value.pop();
+            continue;
+        }
+        let Some(t) = &k.text else { continue };
+        for c in t.chars().filter(|c| !c.is_control()) {
+            let c = if f.upper { c.to_ascii_uppercase() } else { c };
+            if (f.accept)(c) && f.value.chars().count() < f.max {
+                f.value.push(c);
+            }
+        }
+    }
+}
+
+/// The system clipboard's text, through the platform's own tool (no clipboard crate in the build). Native only; a
+/// missing tool or an empty clipboard gives None. Blocks for the tool's start-up (a paste is a rare, deliberate act).
+pub fn clipboard_text() -> Option<String> {
+    #[cfg(target_arch = "wasm32")]
+    {
+        None
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        use std::process::Command;
+        #[cfg(windows)]
+        let out = {
+            use std::os::windows::process::CommandExt;
+            // CREATE_NO_WINDOW: no console flash
+            Command::new("powershell").args(["-NoProfile", "-NonInteractive", "-Command", "Get-Clipboard -Raw"]).creation_flags(0x0800_0000).output().ok()
+        };
+        #[cfg(target_os = "macos")]
+        let out = Command::new("pbpaste").output().ok();
+        #[cfg(all(not(windows), not(target_os = "macos")))]
+        let out = Command::new("wl-paste").arg("-n").output().ok().filter(|o| o.status.success()).or_else(|| Command::new("xclip").args(["-selection", "clipboard", "-o"]).output().ok());
+        let o = out.filter(|o| o.status.success())?;
+        let s = String::from_utf8_lossy(&o.stdout).to_string();
+        (!s.trim().is_empty()).then_some(s)
+    }
+}
+
+/// Browser clipboard: the page's `paste` event needs no permission and carries the text synchronously; a click can also
+/// ask the Clipboard API (`request`, which the browser allows during a user gesture, maybe after a prompt).
+#[cfg(target_arch = "wasm32")]
+pub mod web_paste {
+    use std::cell::{Cell, RefCell};
+    use wasm_bindgen::prelude::*;
+
+    thread_local! {
+        static TEXT: RefCell<Option<String>> = const { RefCell::new(None) };
+        static HOOKED: Cell<bool> = const { Cell::new(false) };
+    }
+
+    /// Installs the `paste` listener once.
+    pub fn hook() {
+        if HOOKED.replace(true) {
+            return;
+        }
+        let Some(win) = web_sys::window() else { return };
+        let cb = Closure::<dyn FnMut(web_sys::ClipboardEvent)>::new(|e: web_sys::ClipboardEvent| {
+            if let Some(s) = e.clipboard_data().and_then(|d| d.get_data("text").ok()) {
+                TEXT.with(|t| *t.borrow_mut() = Some(s));
+            }
+        });
+        let _ = win.add_event_listener_with_callback("paste", cb.as_ref().unchecked_ref());
+        cb.forget();
+    }
+
+    /// The pasted text waiting for the focused field, once.
+    pub fn take() -> Option<String> {
+        TEXT.with(|t| t.borrow_mut().take())
+    }
+
+    /// Asks the clipboard for its text (a button's click); the result is picked up by `take`.
+    pub fn request() {
+        let Some(win) = web_sys::window() else { return };
+        let p = win.navigator().clipboard().read_text();
+        wasm_bindgen_futures::spawn_local(async move {
+            if let Ok(v) = wasm_bindgen_futures::JsFuture::from(p).await {
+                if let Some(s) = v.as_string() {
+                    TEXT.with(|t| *t.borrow_mut() = Some(s));
+                }
+            }
+        });
+    }
+}
+
+/// A field shows as "on" while it has the focus.
+pub fn focus_look(focus: Res<Focus>, mut q: Query<(Entity, &mut Selected), With<TextField>>) {
+    for (e, mut s) in &mut q {
+        let on = focus.entity == Some(e);
+        if s.0 != on {
+            s.0 = on;
+        }
+    }
+}
+
+/// The text a field shows: its value and a caret while focused, else the hint (dim) when empty.
+pub fn show(focus: Res<Focus>, tr: Res<Tr>, theme: Res<Theme>, fields: Query<(Entity, &TextField)>, mut texts: Query<(&mut Text, &mut TextColor)>) {
+    for (e, f) in &fields {
+        let Ok((mut t, mut c)) = texts.get_mut(f.text) else { continue };
+        let focused = focus.entity == Some(e);
+        let (s, ink) = if f.value.is_empty() && !focused { (tr.t(&f.hint), theme.ink_3) } else if focused { (format!("{}\u{258F}", f.value), theme.ink) } else { (f.value.clone(), theme.ink) };
+        if t.0 != s {
+            t.0 = s;
+        }
+        if c.0 != ink {
+            c.0 = ink;
+        }
+    }
+}

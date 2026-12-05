@@ -1,0 +1,48 @@
+# 02 §10.1 (only the Protean 1 entries, P1:226-232); start points of P1:151-153 used by these entries.
+
+[[start]]
+key = "pull"
+label = "tea-p1-start-pull"
+t = 0.0
+
+[[start]]
+key = "protean_1"
+label = "tea-p1-start-protean-1"        # "Protean 1" (P1:152)
+t = 63.0                                # P1:152
+reach = "script"
+
+[[mechanic]]
+key = "protean_1"
+label = "tea-p1-mech-protean-1"         # "Protean 1" (P1:144)
+start = "protean_1"
+end = 76.0                              # P1:144
+choices = ["p1_tornado1"]               # P1:144
+
+[[entry]]
+t = 63.5
+call = "protean_stack"                  # strat only
+args = [1]                              # P1:226
+
+[[entry]]
+t = 66.06
+call = "protean_visible_cast"           # mechanics + strat (P1:227)
+
+[[entry]]
+t = 66.23
+call = "hand_of_pain"                   # P1:228
+
+[[entry]]
+t = 69.04
+call = "protean_visible_hit"            # P1:229
+
+[[entry]]
+t = 71.14
+call = "protean_invisible_a"            # mechanics + strat (P1:230)
+
+[[entry]]
+t = 74.12
+call = "sluice_hit"                     # P1:231
+
+[[entry]]
+t = 74.21
+call = "protean_invisible_b"            # P1:232

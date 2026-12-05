@@ -1,0 +1,20 @@
+[spawn]
+height = 0.5
+
+[role.t1]
+job = "WAR"
+player = "mt"
+[role.t2]
+job = "GNB"
+player = "ot"
+[role.h1]
+job = "AST"
+[role.h2]
+job = "SGE"
+[role.m1]
+job = "DRG"
+[role.m2]
+job = "VPR"
+[role.r1]
+[role.r2]
+job = "PCT"

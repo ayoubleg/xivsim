@@ -1,0 +1,3 @@
+# Parcours 1 (fight, spectating with 8 bots): runs 12 s then leaves.
+10 shot target-ui/s01-fight.png
+12 quit

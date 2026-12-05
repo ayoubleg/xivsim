@@ -1,0 +1,17 @@
+[package]
+name = "xivsim-sim-core"
+description = "Deterministic fight simulation core of xivsim (no rendering, no scripting language, wasm-compatible)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "xivsim_sim_core"
+path = "src/lib.rs"
+
+[dependencies]
+serde = { workspace = true }
+# float_roundtrip: snapshots serialized as JSON must restore bit-identical f64 values (01 §4.2, §16).
+serde_json = { workspace = true, features = ["float_roundtrip"] }
+thiserror = { workspace = true }

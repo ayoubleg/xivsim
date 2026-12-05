@@ -1,0 +1,15 @@
+# P1 #1 "Opening + Tornadoes 1" (P1:142), every value of the oracle default run forced (header "rolled"),
+# except p1_hand1: the default run reads its fixed default (choice_or, no draw; forcing it journals a draw).
+[run]
+phase = "p1"
+mechanic = "opening_tornadoes_1"
+strat = "lpdu"
+choices = { p1_tornado1 = 1, p1_tornado2 = 0, p1_embolus1 = 1, p1_throttle_a = 4, p1_throttle_b = 1 }
+pilots = "bots"
+focus = "r1"                      # oracle header player_role (the Godot `Player` node)
+
+[expect]
+clean = true
+fail_count = 0
+dead = []
+oracle = "oracle/p1/m1_opening_tornadoes_1__default.jsonl"

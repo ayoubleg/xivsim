@@ -1,0 +1,32 @@
+# P1:128-137 (option counts: tornadoes 8 = COMPASS P1:62, hand 2, embolus 3, throttle 8 roles)
+[[choice]]
+key = "p1_tornado1"
+label = "tea-choice-p1-tornado1"
+options = ["compass-n", "compass-ne", "compass-e", "compass-se", "compass-s", "compass-sw", "compass-w", "compass-nw"]
+default = "random"
+
+[[choice]]
+key = "p1_hand1"
+label = "tea-choice-p1-hand1"
+options = ["tea-opt-hand-parting", "tea-opt-hand-prayer"]
+default = 0                       # choice_or("p1_hand1", 2, 0), P1:159
+
+[[choice]]
+key = "p1_embolus1"
+label = "tea-choice-p1-embolus1"
+options = ["compass-w", "compass-s", "compass-e"]   # "West", "South", "East" (P1:133)
+
+[[choice]]
+key = "p1_tornado2"
+label = "tea-choice-p1-tornado2"
+options = ["compass-n", "compass-ne", "compass-e", "compass-se", "compass-s", "compass-sw", "compass-w", "compass-nw"]
+
+[[choice]]
+key = "p1_throttle_a"
+label = "tea-choice-p1-throttle-a"
+options = "roles"
+
+[[choice]]
+key = "p1_throttle_b"
+label = "tea-choice-p1-throttle-b"
+options = "roles"

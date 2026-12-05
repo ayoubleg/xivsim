@@ -1,0 +1,12 @@
+# Heavensflame (Playstation): MT cross with H2, OT square with a DPS, circle on M1 + M2.
+[run]
+phase = "p1"
+mechanic = "heavensflame"
+strat = "lpdu"
+choices = { p1_slash_first = 0, p1_flame_healer = 1, p1_flame_tank = 0, p1_flame_dps = 0 }
+pilots = "bots"
+
+[expect]
+clean = true
+fail_count = 0
+dead = []

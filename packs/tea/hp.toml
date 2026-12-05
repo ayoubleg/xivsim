@@ -1,0 +1,199 @@
+# Expected HP of the targetable enemies (user ruling 2026-12-02, R8; docs/night/user-rulings.md section 8; format:
+# docs/design/03-pack-format.md "hp.toml"). The party's damage is not simulated: each curve is the HP an entity should
+# be at, at the latest, for a clear ("at or below X by T"), linear between checkpoints. TEA: every entity must die
+# (0 %) by its kill time; the Jagd Dolls must be strictly below 25 % (24.9 or less) when absorbed, else a wipe.
+#
+# Sources (measured with scratch scripts on the user's ACT logs; HP = fields 24/25 of the 21/22 lines):
+#   [B] Split-Network_30305_20261119-...T210153.530Z.log, 15 clean P1 (paced pushes, Living Liquid dies ~112 s, like the
+#       pack), values = the WORST of the 15 (max), i.e. the "at or below" bound of a clear;
+#   [A] Network_30305_20261130.log, 9 P2 / 7 P3 / 4 P4 clears, values = worst (max);
+#   [Tb] toolbox ref/toolbox/p1.md:95 "get them below 25 % HP ... feed asap"; [Spec] ref/tea_spec_p1_p2.md:124 [BM].
+# Phase times are the pack's (P1: combat start; P2: t2 0 = the Hand's removal; P3: Temporal Stasis cast = 7.5;
+# P4: Final Word cast = 10.8). Uncertainty: P1 log anchors are ~0.5 s later than the pack's (the Hand of Pain points use
+# the pack's own entries); the curve times carry the spread of the clears (a few seconds).
+
+# --- P1 -----------------------------------------------------------------------------------------------------------------
+
+[curve.liquid]
+npc = "liquid"
+phase = "p1"
+max_hp = 3356051                    # [B] lines 21/22 field 25
+source = "[B] n=15, worst value per time; split at the Hand's spawn: Living Liquid's HP is halved, the Hand gets the other half"
+points = [
+  { t = 0.0, hp = 100.0 },
+  { entry = "tornadoes_1", hp = 82.4 },      # [B] t 20: <= 82.4 (median 80.0)
+  { entry = "tornadoes_1", hp = 41.2 },      # the split (80 % -> 38.9 % in [B], [A] 2.93 M -> 1.45 M)
+  { t = 30.0, hp = 32.3 },
+  { entry = "hand_of_pain", n = 1, hp = 30.4 },
+  { t = 45.0, hp = 29.9 },
+  { t = 55.0, hp = 26.0 },
+  { entry = "hand_of_pain", n = 2, hp = 22.7 },
+  { t = 75.0, hp = 20.0 },
+  { entry = "hand_of_pain", n = 3, hp = 14.0 },
+  { t = 95.0, hp = 9.5 },
+  { entry = "hand_of_pain", n = 4, hp = 4.9 },
+  { entry = "liquid_dies", hp = 0.0 },       # [B] last sample 109.2-116.8 s (median 112.4), 0.0-0.4 %
+]
+
+[curve.hand]
+npc = "hand"
+phase = "p1"
+max_hp = 3356051
+source = "[B] n=15, worst value per time; ends at 0 % with Living Liquid (user ruling 2026-12-02: in [B] it ends at 3.0-6.9 %, removed with Living Liquid)"
+points = [
+  { entry = "tornadoes_1", hp = 41.2 },      # spawns with half of Living Liquid's HP ([B] 39.9 %)
+  { t = 30.0, hp = 35.7 },
+  { entry = "hand_of_pain", n = 1, hp = 33.4 },
+  { t = 45.0, hp = 31.7 },
+  { t = 55.0, hp = 29.2 },
+  { entry = "hand_of_pain", n = 2, hp = 25.4 },
+  { t = 75.0, hp = 19.4 },
+  { entry = "hand_of_pain", n = 3, hp = 15.2 },
+  { t = 95.0, hp = 12.5 },
+  { entry = "hand_of_pain", n = 4, hp = 8.6 },
+  { entry = "liquid_dies", hp = 0.0 },       # user ruling 2026-12-02 ("fais-la finir à 0 % aussi")
+]
+
+# Hand of Pain: Living Liquid and the Liquid Hand within 5 points of each other at each cast, else a wipe (user ruling
+# 2026-12-02: "s'il y a plus de 5 % d'écart ça fait très mal ; le premier coup on le tank avec full mitigs, et le second
+# nous tuerait"; toolbox ref/toolbox/p1.md:101). The sim has no damage model: a violation is a WIPE line like the pack's
+# other wipes. Gaps of the curves above: 3.0, 2.7, 1.2, 3.7.
+[[gap]]
+curves = ["liquid", "hand"]
+entry = "hand_of_pain"
+at_most = 5.0
+fail = "tea-p1-wipe-hand-of-pain-gap"
+source = "user ruling 2026-12-02; toolbox p1.md:101"
+
+# Jagd Dolls: attached by the script at their spawn (dolls.rhai), by the DPS that takes them (melee / ranged). Ready
+# (24.9 %) at the pack's DOLL_READY_MELEE 44.0 / DOLL_READY_RANGED 52.0 (log feed times: melee 44.1-47.1 s, ranged
+# 52.2-59.1 s, [B]). Requirement: strictly below 25 % (24.9 or less, the user's rule) when absorbed (removed), else
+# the wipe line of P1:768 (fed above 25 %: [B] fed at 28.5 % = 3 deaths, at 84.1 % = 8 deaths; [Tb], [Spec]).
+[curve.doll_melee]
+max_hp = 43540                      # [A]/[B]
+source = "[Tb] p1.md:95, [Spec] p1_p2.md:124, pack DOLL_READY_MELEE (log feed times)"
+points = [
+  { entry = "dolls_spawn", hp = 100.0 },
+  { t = 44.0, hp = 24.9 },
+  { t = 48.0, hp = 10.0 },
+]
+require = [{ when = "remove", at_most = 24.9, fail = "tea-p1-fail-doll-fed-early" }]
+
+[curve.doll_ranged]
+max_hp = 43540
+source = "[Tb] p1.md:95, [Spec] p1_p2.md:124, pack DOLL_READY_RANGED (log feed times)"
+points = [
+  { entry = "dolls_spawn", hp = 100.0 },
+  { t = 52.0, hp = 24.9 },
+  { t = 59.0, hp = 10.0 },
+]
+require = [{ when = "remove", at_most = 24.9, fail = "tea-p1-fail-doll-fed-early" }]
+
+# --- P2 -----------------------------------------------------------------------------------------------------------------
+
+[curve.bj_p2]
+npc = "bj"
+phase = "p2"
+max_hp = 2168926
+source = "[A] n=9, worst value per time; targetable from 33.2; the first boss goes down at 179.4-185.6 s"
+points = [
+  { t = 33.2, hp = 100.0 },
+  { t = 40.0, hp = 98.5 },
+  { t = 60.0, hp = 89.5 },
+  { t = 80.0, hp = 79.4 },
+  { t = 100.0, hp = 68.5 },
+  { t = 120.0, hp = 49.4 },
+  { t = 140.0, hp = 34.5 },
+  { t = 160.0, hp = 20.7 },
+  { t = 170.0, hp = 10.2 },
+  { t = 180.0, hp = 4.0 },
+  { t = 185.0, hp = 0.6 },
+  { t = 213.75, hp = 0.0 },                  # R23: was 186.0 (log kill); the boss now dies 0.1 s before the end of its enrage cast (bj_untargetable)
+]
+
+[curve.cc_p2]
+npc = "cc"
+phase = "p2"
+max_hp = 2168926
+source = "[A] n=9, worst value per time; CC invulnerable ~118.5-140.8 (barely moves)"
+points = [
+  { t = 33.2, hp = 100.0 },
+  { t = 40.0, hp = 94.9 },
+  { t = 60.0, hp = 76.2 },
+  { t = 80.0, hp = 64.7 },
+  { t = 100.0, hp = 51.9 },
+  { t = 120.0, hp = 34.2 },
+  { t = 140.0, hp = 29.5 },
+  { t = 160.0, hp = 21.0 },
+  { t = 170.0, hp = 11.8 },
+  { t = 180.0, hp = 3.4 },
+  { t = 185.0, hp = 1.0 },
+  { t = 223.75, hp = 0.0 },                  # R23: was 186.0 (log kill); dies 0.1 s before the end of Eternal Darkness (cc_untargetable)
+]
+
+# --- P3 -----------------------------------------------------------------------------------------------------------------
+
+[curve.alex]
+npc = "alex"
+phase = "p3"
+max_hp = 3180181
+source = "[A] n=7, worst value per time; Alexander stops at 1 HP (shown 0.0 %), reached 216.0-218.8 s in 4 clears; the pack's divine_judgment_success is 261.7 (Divine Judgment enrage ~297.8)"
+points = [
+  { t = 0.0, hp = 100.0 },
+  { t = 26.7, hp = 100.0 },
+  { t = 40.0, hp = 91.6 },
+  { t = 56.6, hp = 67.6 },
+  { t = 130.0, hp = 52.1 },
+  { t = 148.0, hp = 35.8 },
+  { t = 200.0, hp = 25.4 },
+  { t = 210.0, hp = 13.4 },
+  { t = 215.0, hp = 8.0 },
+  { t = 221.5, hp = 3.8 },
+  { t = 297.3, hp = 0.0 },                   # R23: was 222.7; Alexander now dies 0.1 s before the end of Divine Judgment (297.4)
+]
+
+# The adds of the end of P3 (433,785 HP each): attached by the script at their summon (finale.rhai), not the BJ / CC
+# actors of Inception and Wormhole.
+[curve.cc_p3_add]
+max_hp = 433785
+source = "[A] n=7: CC dies at 240.4-246.6 s (its Eternal Darkness, 25 s cast from 222.8, lands ~247.8)"
+points = [
+  { t = 222.7, hp = 100.0 },
+  { t = 246.6, hp = 0.0 },
+]
+
+[curve.bj_p3_add]
+max_hp = 433785
+source = "[A] n=7: BJ dies at 257.2-260.7 s"
+points = [
+  { t = 222.7, hp = 100.0 },
+  { t = 260.7, hp = 0.0 },
+]
+
+# --- P4 -----------------------------------------------------------------------------------------------------------------
+
+[curve.pa]
+npc = "pa"
+phase = "p4"
+key = "pa"                          # not the clones ("clone<i>", same definition)
+max_hp = 7535109
+source = "[A] n=4 kills, worst value per time; deaths at 298.7, 307.3, 309.0, 310.4 s; Temporal Prison enrage 352.3 (pack)"
+points = [
+  { t = 0.0, hp = 100.0 },
+  { t = 20.0, hp = 90.5 },
+  { t = 40.0, hp = 85.1 },
+  { t = 60.0, hp = 79.5 },
+  { t = 80.0, hp = 72.1 },
+  { t = 92.6, hp = 68.3 },
+  { t = 130.0, hp = 60.6 },
+  { t = 160.0, hp = 46.4 },
+  { t = 180.5, hp = 40.2 },
+  { t = 230.0, hp = 31.5 },
+  { t = 250.0, hp = 25.5 },
+  { t = 270.0, hp = 17.0 },
+  { t = 280.0, hp = 11.3 },
+  { t = 290.0, hp = 7.7 },
+  { t = 300.0, hp = 3.7 },
+  { t = 305.0, hp = 2.3 },
+  { t = 310.4, hp = 0.0 },
+]

@@ -1,0 +1,24 @@
+# Frise de la phase (crates/pack/src/schema.rs `TimelineToml`). Temps en secondes depuis le debut de la phase.
+# Chaque instant doit citer sa source (cactbot / replay / BossMod) dans un commentaire : voir le guide, etape 3.
+[[start]]
+key = "pull"                       # le premier depart a t = 0.0 (T001) ; t et end multiples de 1/60 s (T020)
+label = "tpl-p1-start-pull"
+t = 0.0
+
+[[mechanic]]                       # une entree du menu "mecanique" ; start = cle d'un [[start]]
+key = "cleave"
+label = "tpl-p1-mech-cleave"
+start = "pull"
+choices = ["tpl_cleave_target"]    # jetons affiches sur ce bloc
+
+[[entry]]                          # appelle Mecaniques.<call>(args) puis Strat.<call>(args) si elles existent (T010)
+t = 3.0
+call = "cleave_cast"
+
+[[entry]]
+t = 7.0
+call = "cleave"
+
+[[entry]]                          # derniere entree : la phase finit 0,5 s apres (regle moteur) ; boss qui meurt = derniere entree
+t = 10.0
+call = "boss_dies"

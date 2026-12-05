@@ -1,0 +1,56 @@
+# Effect display rules the game's client files cannot give (read by the app, crates/app/src/game/fx/rules.rs;
+# docs/tech/vfx-in-fight.md section 5). Optional file: without it no level effect is started by trigger and no
+# companion effect plays.
+
+# Arena border. Layer vfx.lgb VFX_002 places the shared group sgvf_d2az_b1724.sgb, whose VFX instance
+# b1724yuka1_u.avfx (a cylinder of radius 19.5 y) has IsAutoPlay = 0 and no scheduler item: only trigger records.
+# The group's timelines are named line_on / line_stop / line_fast / line_off (strings at the end of the .sgb); their
+# TMB C059 clips carry the trigger numbers line_on 4, line_stop 2, line_fast 3, line_off 1, and trigger N fires
+# record N - 1 (time/1408ccf00). Which timeline the server runs is not in the client files: line_on (the lit, normal
+# state) is taken, as the Godot sim does (Waju-Sims xiv_vfx_decor.gd:1-10, H65/H66; ref/OPEN_ITEMS.md "line_on de la
+# bordure = declencheur", inferred). This effect is the game's death wall: the placeholder ring is hidden while it plays.
+# This rule is only the state before any server order (P1, P2): once an order runs one of the group's line_* timelines,
+# their C058 / C059 take over (a C059 with argument N fires record N - 1, docs/tech/decor-re/sgb-anim.md section 9).
+[[level_start]]
+avfx = "bg/ex1/02_dra_d2/common/vfx/eff/b1724yuka1_u.avfx"
+trigger = 3
+hides_deathwall = true
+
+# Blue lightning around the P1 platform. Layer vfx.lgb VFX_002 has no phase in the index (it also carries the arena
+# border, shown in every phase), and b0721bolt1_o.avfx has IsAutoPlay = 1, so it would play in all four phases. In the
+# game it is seen in P1 only (user captures, ref/tea_decor/p1_* against p2_* / p3_* / p4_*): the order that turns it off
+# is the server's and is not in the client files (docs/tech/decor-re/sgb-anim.md section 9). Decision of the user,
+# 2026-12-03: restrict it to P1 here. To revisit when a replay gives the real order.
+[[level_phases]]
+avfx = "bg/ex1/02_dra_d2/common/vfx/eff/b0721bolt1_o.avfx"
+phases = ["p1"]
+
+# Event objects the game spawns together with an NPC, which the sim does not model. Key = NPC OID (decimal).
+# 11337 = 0x2C49 LiquidRage -> 2005400 = 0x1E9998 VoidzoneLiquidRage ("spawn during fight together with LiquidRage",
+# BossMod TEAEnums.cs; Waju-Sims assets/tea/xvfx/entity_vfx_index.json "companions"). Its effect and SGB instance scale
+# come from game/index.toml [npc."2005400"].
+[companions]
+"11337" = [2005400]
+
+# R25 (user: the P2 Liquid Rage have no puddle). The clear's replay (op 568, object creation) makes the three 2005400 at 50.26 s
+# (P1) and none during P2 (125-292 s); P2 reuses the key `rage`, hence the OID, so the companion is limited to P1.
+[companion_phases]
+"11337" = ["p1"]
+
+# Model effects (IMC vm####.avfx) that are not the body of their NPC. R20 (docs/night/user-rulings.md): the bosses show no
+# cast / shield / glow at rest. The game starts the effect at the creation of the model and a timeline clip commands its state;
+# the clip that sends the rest state was not found (docs/tech/model-vfx-trigger.md section 5), so the pack declares the
+# windows instead. An NPC with an entry does not play its model effect outside of its windows; without an entry it loops (Liquid
+# Rage's vm0001 is its body).
+# 11342 Cruise Chaser: Plasma Shield (piece BNpcBase 11343) created 216.39 s in the clear 2026.12.02 23.12.50, i.e. 5.04 s after
+# the start of the Limit Cut 18483 cast (210.95 s + 5.04 = 215.99, op 373 cat 0x3F p1 = 4) and gone at 220.8 s: 4.83 s [P].
+[[model_vfx]]
+npc = 11342
+action = 18483
+after = 5.04
+for = 4.83
+
+# 11347 Alexander Prime: no 0x3F / 0x3E state in the replay, its vm0001 is never seen (the violet dot of the torso is the
+# origin of its tethers). No action: never played. Perfect Alexander has no vm in the pack, Brute Justice (11340) no IMC VfxId.
+[[model_vfx]]
+npc = 11347

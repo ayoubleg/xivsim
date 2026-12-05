@@ -1,0 +1,6 @@
+# Parcours 4: click a party row (target + follow), drag a grip (order changes and is saved).
+8 click 120 117
+9 shot target-ui/s04-click.png
+10 drag 27 55 27 200
+11.5 shot target-ui/s04-drag.png
+13 quit

@@ -1,0 +1,4 @@
+RADIUS = 5.0
+LATE_T = 9.5
+SPOT = [100.0, 90.0]
+NAME = "x"

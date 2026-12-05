@@ -1,0 +1,11 @@
+fight-name = Fight
+fight-p1 = Phase 1
+fight-start-pull = Pull
+fight-start-later = Later
+fight-mech-m = Mechanic
+fight-choice-north = North
+fight-choice-target = Target
+fight-choice-spheres = Spheres
+fight-boss = Boss
+fight-strat-a = Strat A
+shared-msg = From fight

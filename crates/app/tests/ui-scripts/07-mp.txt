@@ -1,0 +1,6 @@
+# Parcours 7 (home board, "Play together"): empty nickname refused with a message; Host with no server running.
+3 click 750 338
+4 shot target-ui/s07-nick.png
+4.5 click 750 236
+5 text Tester
+5.5 click 750 338

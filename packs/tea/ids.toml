@@ -1,0 +1,425 @@
+# Game ids of TEA, 03-pack-format.md §3.3. Flattened into the script module ids:: ([action] [tether] [icon] [misc]).
+# P1 = scenes/tea/p1/tea_p1_seq.gd (Waju-Sims). [BM] = BossMod, as tagged in the source.
+
+[action]
+# P1 Living Liquid (P1:13-30 [BM])
+AID_FLUID_SWING = 18864            # P1:14
+AID_FLUID_STRIKE = 18871           # P1:15
+AID_CASCADE = 18470                # P1:16
+AID_CASCADE_ENRAGE = 18867         # 0x49B3 [BM] ref/tea_spec_p1_p2.md row 45, cactbot "Cascade Enrage" 49B3 (R23)
+AID_TORNADO_VISIBLE = 18869        # P1:17
+AID_TORNADO_INVISIBLE = 18870      # P1:18
+AID_HAND_PARTING = 18476           # P1:19
+AID_HAND_PRAYER = 18475            # P1:20
+AID_HAND_OF_PAIN = 18477           # P1:21
+AID_EXHAUST = 18462                # P1:22
+AID_PRESSURIZE = 18473             # P1:23
+AID_REDUCIBLE = 18464              # P1:24
+AID_PROTEAN_VISIBLE = 18466        # P1:25
+AID_PROTEAN_INVIS_FIXED = 18467    # P1:26
+AID_SLUICE = 18865                 # P1:27
+AID_SPLASH = 18866                 # P1:28
+AID_DRAINAGE = 18471               # P1:29
+AID_LIQUID_GAOL = 18472            # P1:30
+# P2 Brute Justice + Cruise Chaser (P2:21-52 [BM / Log])
+AID_HAWK_INTER = 18480             # P2:21
+AID_ALPHA_SWORD = 18484            # P2:22
+AID_BLASSTY = 19279                # P2:23
+AID_J_KICK = 18516                 # P2:24
+AID_WHIRLWIND = 18882              # P2:25
+AID_JUDGMENT_NISI = 18494          # P2:26
+AID_LINK_UP = 18495                # P2:27
+AID_EYE_CHAKRAM = 18517            # P2:28
+AID_OPTICAL_SIGHT = 18479          # P2:29
+AID_PHOTON = 18486                 # P2:30
+AID_SPIN_CRUSHER = 19058           # P2:31
+AID_CRASHING_WAVE = 18496          # P2:32
+AID_CRASHING_THUNDER = 18497       # P2:33
+AID_MISSILE_COMMAND = 18509        # P2:34
+AID_ENUMERATION = 18512            # P2:35
+AID_EARTH_MISSILE = 18510          # P2:36
+AID_MINEFIELD = 18513              # P2:37
+AID_HIDDEN_MINE = 18514            # P2:38
+AID_MINE_SHRAPNEL = 18515          # P2:39
+AID_VERDICT = 18491                # P2:42
+AID_LIMIT_CUT = 18483              # P2:43
+AID_FLARETHROWER = 18501           # P2:44
+AID_FLARETHROWER_HIT = 18502       # P2:45
+AID_PROPELLER = 18482              # P2:46
+AID_GAVEL = 18492                  # P2:47
+AID_DRP = 18503                    # P2:48
+AID_SUPER_JUMP = 18505             # P2:49
+AID_SUPER_JUMP_AOE = 18506         # P2:50 [BM] BruteJustice->location, range 10 circle (landing)
+AID_FINAL_SENTENCE = 18518         # 0x4856 P2 BJ enrage, cast 8 s [BM] ref/tea_spec_p1_p2.md row 59, cactbot "Final Sentence" 4856 (R23)
+AID_ETERNAL_DARKNESS_P2 = 18490    # 0x483A P2 CC enrage, cast 8 s [BM], cactbot "Eternal Darkness Enrage" 483A (R23)
+AID_APOC_RAY = 18507              # P2:51
+AID_APOC_RAY_AOE = 18508           # P2:52 [BM] Helper->self, 25+R cone (each of the 5 hits)
+# P3 Alexander Prime (P3:27-73 [BM / Log]). P3 ids equal to a P2 one reuse its name: AID_SUPER_JUMP (P3:48),
+# AID_SUPER_JUMP_AOE (P3:49), AID_LINK_UP (P3:52), AID_EYE_CHAKRAM (P3:54), AID_ALPHA_SWORD = AID_ALPHA_LC (P3:55),
+# AID_APOC_RAY (P3:58), AID_APOC_RAY_AOE (P3:59), AID_MISSILE_COMMAND (P3:62), AID_ENUMERATION (P3:64).
+AID_TEMPORAL_STASIS = 18522        # P3:28
+AID_SEVERITY = 18529               # P3:29
+AID_SOLIDARITY = 18530             # P3:30
+AID_SURETY = 18531                 # P3:31
+AID_ALPHA_P3 = 18539               # P3:32 CC cones (Temporal Stasis, Inception)
+AID_FLARETHROWER_P3 = 18540        # P3:33
+AID_CHASTENING_HEAT = 19072        # P3:34
+AID_DIVINE_SPEAR = 19074           # P3:35
+AID_INCEPTION_FORMATION = 18543    # P3:36
+AID_CC_18545 = 18545               # P3:37 [Log] CC at 60.0 s, unnamed in fflogs
+AID_JUDGMENT_CRYSTAL = 18523       # P3:38
+AID_JUDGMENT_CRYSTAL_AOE = 18524   # P3:39
+AID_UNDYING_AFFECTION = 19020      # P3:40
+AID_AETHEROPLASM = 18546           # P3:41
+AID_EM_BURST = 18548               # P3:42
+AID_TETRASHATTER = 19080           # P3:43
+AID_19023 = 19023                  # P3:44 [Log] 80.5 s, unnamed
+AID_INCEPTION = 18526              # P3:45
+AID_TRUE_HEART_SUCCESS = 19024     # P3:46
+AID_SACRAMENT_INCEPTION = 18527    # P3:47
+AID_WORMHOLE_FORMATION = 18542     # P3:50
+AID_LIMIT_CUT_P3 = 19215           # P3:51
+AID_VOID_OF_REPENTANCE = 18534     # P3:53
+AID_BLASSTY_P3 = 18883             # P3:56
+AID_SACRAMENT_WORMHOLE = 18519     # P3:57
+AID_REPENTANCE_1 = 18537           # P3:60 AID_REPENTANCE[0]
+AID_REPENTANCE_2 = 18536           # P3:60 AID_REPENTANCE[1]
+AID_REPENTANCE_3 = 18535           # P3:60 AID_REPENTANCE[2]
+AID_CONFESSION = 18538             # P3:61
+AID_INCINERATING_HEAT = 19025      # P3:63
+AID_MEGA_HOLY = 19075              # P3:65
+AID_SUMMON_ALEXANDER = 19029       # P3:66
+AID_J_STORM = 18550                # P3:67
+AID_J_WAVE = 18551                 # P3:68
+AID_DIVINE_JUDGMENT = 18552        # P3:69
+AID_ETERNAL_DARKNESS = 18549       # P3:70
+AID_DIVINE_JUDGMENT_SUCCESS = 18553   # P3:71
+AID_19034 = 19034                  # P3:72 [Log] 262.4 s, 4.7 s cast, unnamed
+AID_DIVINE_JUDGMENT_RAIDWIDE = 18554  # P3:73
+# P4 Perfect Alexander (P4:23-78 [BM enums]). P4 ids equal to an earlier one reuse its name: AID_SEVERITY (P4:53),
+# AID_SOLIDARITY (P4:52), AID_SURETY (P4:54).
+AID_FINAL_WORD = 18557             # P4:23
+AID_ORD_MOTION = 18558             # P4:24
+AID_ORD_STILLNESS = 18559          # P4:25
+AID_MOTION_OK = 19039              # P4:26
+AID_MOTION_FAIL = 18560            # P4:27
+AID_STILL_OK = 19040               # P4:28
+AID_STILL_FAIL = 18561             # P4:29
+AID_DIVINE_RETRIBUTION = 18563     # P4:30
+AID_OPT_SPREAD = 18570             # P4:31
+AID_OPT_STACK = 18571              # P4:32
+AID_IND_REPRO = 18572              # P4:33
+AID_COL_REPRO = 18573              # P4:34
+AID_FP_PREPARE = 18581             # P4:35
+AID_FP_ALPHA = 18555               # P4:36
+AID_FC_ALPHA = 18556               # P4:37
+AID_FCA_CLONE1 = 18584             # P4:38
+AID_FCA_MOTION1 = 19213            # P4:39
+AID_FCA_STILL1 = 19214             # P4:40
+AID_FCA_DEFAM = 18596              # P4:41
+AID_FCA_AA = 18597                 # P4:42
+AID_FCA_SS = 18598                 # P4:43
+AID_FCA_CLONE2 = 18858             # P4:44
+AID_FCA_MOTION2 = 18585            # P4:45
+AID_FCA_STILL2 = 18586             # P4:46 absent from BM, cactbot 0x489A [spec]
+AID_FCA_SACRAMENT_FX = 18591       # P4:47
+AID_FCA_RES_MOTION = 18859         # P4:48
+AID_FCA_RES_STILL = 18860          # P4:49
+AID_FCA_RES_SACRAMENT = 18569      # P4:50
+AID_OBLOQUY = 18528                # P4:51
+AID_OCP = 18578                    # P4:55
+AID_OCP_AOE = 18579                # P4:56
+AID_OP = 18577                     # P4:57
+AID_FP_BETA = 19219                # P4:58
+AID_FC_BETA = 19220                # P4:59
+AID_FCB_KILL_DARK_T = 18588        # P4:61 (ACT log beta.md section 6 + 10: hits the DARK projections, P4:60)
+AID_FCB_KILL_LIGHT_T = 18587       # P4:62 (hits the LIGHT projections)
+AID_FCB_JUMP = 18589               # P4:63
+AID_FCB_DONUT = 18590              # P4:64
+AID_FCB_OS_SPREAD = 18592          # P4:65
+AID_FCB_OS_STACK = 18593           # P4:66
+AID_FCB_KILL_BEACON_SPREAD = 18594 # P4:67
+AID_FCB_KILL_BEACON_STACK = 18595  # P4:68
+AID_FCB_JJUMP = 18565              # P4:69
+AID_FCB_RES_SPREAD = 18861         # P4:70
+AID_FCB_RES_STACK = 18862          # P4:71
+AID_RADIANT = 18566                # P4:72
+AID_AJ = 18574                     # P4:73
+AID_AJ_VISUAL = 18575              # P4:74
+AID_AJ_AOE = 18576                 # P4:75
+AID_IG = 18580                     # P4:76
+AID_TI = 18582                     # P4:77
+AID_TP = 18583                     # P4:78
+
+[icon]
+ICON_ENUMERATION = 65              # P2:40 [BM IconID]
+ICON_ICE_MISSILE = 67              # P2:41 [BM IconID]
+ICON_CRYSTAL = 96                  # P3:89
+ICON_INCINERATING_HEAT = 93        # P3:90 (P3:91 ICON_ENUMERATION = 65 = ICON_ENUMERATION above)
+ICON_OPT_SPREAD = 139              # P4:88 [BM]
+ICON_OPT_STACK = 62                # P4:89 [BM]
+
+[tether]
+TETHER_DOLL = 17                   # P1:33
+TETHER_DRAINAGE = 3                # P1:34
+TETHER_HOUSE_ARREST = 28           # P3:86
+TETHER_RESTRAINING = 29            # P3:87
+TETHER_SPHERE = 12                 # P3:88 (also BJ / CC -> Alexander at Divine Judgment, P3:2003)
+TETHER_PROJECTION = 98             # P4:87 [BM] player -> Fate Projection (P4:85-86 TETHER_HOUSE_ARREST / RESTRAINING = 28 / 29 above)
+
+[misc]
+NAME_SAFE_CLONE = 0x2352           # P4:20 NameID 9042: safe clone of Fate alpha [Script]
+
+# --- Statuses (logical name -> SID) ---
+
+[status.water_res_down]            # P1:272-273 hit(..., "water_res_down", ...)
+id = 1025                          # SID_WATER_RES_DOWN, P1:31
+
+[status.throttle]                  # P1:676 add_status(..., "throttle", SID_THROTTLE, ...)
+id = 700                           # SID_THROTTLE, P1:32
+
+# P2 statuses: the logical names are the Godot status_name strings (they appear in the journal `st` lists).
+[status.lc_vuln]                   # P2:703 hit(hits, spell, "lc_vuln", 17.0, SID_PHYS_VULN, ...)
+id = 695                           # SID_PHYS_VULN, P2:54
+
+[status.nisi]                      # P2:768-769 add_status(..., "nisi", NISI_SID[letter], NISI_S)
+ids = [2222, 2223, 2137, 2138]     # NISI_SID P2:59: alpha beta gamma delta = variant 0..3
+
+[status.judgment]                  # P2:1354-1355 add_status(..., "judgment", JUDGMENT_SID[l], 45.0)
+ids = [2224, 2225, 2139, 2140]     # JUDGMENT_SID P2:60, same letter order
+
+[status.water]                     # P2:875 "water"
+id = 2142                          # SID_WATER, P2:55
+
+[status.lightning]                 # P2:876-877 "lightning"
+id = 2143                          # SID_LIGHTNING, P2:56
+
+[status.water_vuln]                # P2:985-987 kind + "_vuln"
+id = 2144                          # SID_WATER_VULN, P2:57
+
+[status.lightning_vuln]            # P2:985-987
+id = 2145                          # SID_LIGHTNING_VULN, P2:58
+
+[status.enumeration]               # P2:1223 add_status(..., "enumeration", 0, 5.1): the sim gives it no game SID
+id = 0                             # (oracle/README "Statuts sans id de jeu": sid 0 is the real value)
+
+[status.ice_missile]               # P2:1224 add_status(..., "ice_missile", 0, 5.1), same remark
+id = 0
+
+# P3 statuses (P3:75-84), logical names = the Godot status_name strings.
+[status.temporal_displacement]     # P3:761-762
+id = 1119                          # SID_TEMPORAL_DISPLACEMENT, P3:76
+
+[status.aggravated_assault]        # P3:710-711, P3:1212-1213
+id = 1121                          # SID_AGGRAVATED_ASSAULT, P3:77
+
+[status.shared_sentence]           # P3:1209-1210
+id = 1122                          # SID_SHARED_SENTENCE, P3:78
+
+[status.house_arrest]              # P3:714-715
+id = 1123                          # SID_HOUSE_ARREST, P3:79
+
+[status.restraining_order]         # P3:718-719, P3:1215-1216
+id = 1124                          # SID_RESTRAINING_ORDER, P3:80
+
+[status.phys_vuln]                 # P3:825 hit(..., "phys_vuln", PHYS_VULN_S, SID_PHYS_VULN, _vuln_icon())
+id = 695                           # SID_PHYS_VULN, P3:81
+
+[status.fire_vuln]                 # P3:858 hit(..., "fire_vuln", FIRE_VULN_S, SID_FIRE_RES_DOWN, _fire_icon())
+id = 2098                          # SID_FIRE_RES_DOWN, P3:82
+
+[status.heavy]                     # SZ:58 add_status(c, _icon, "heavy", SID_HEAVY, 9999.0)
+id = 1796                          # SID_HEAVY, P3:83, SZ:15
+
+[status.down_for_the_count]        # P3:2019-2020
+id = 783                           # SID_DOWN_FOR_THE_COUNT, P3:84
+
+# P4 statuses (P4:81-99), logical names = the Godot status_name strings (FW_STATUS / ORD_STATUS icon keys).
+[status.contact_regulation]        # FW_STATUS "lb" (light beacon), P4:93
+id = 2153
+[status.contact_prohibition]       # FW_STATUS "lf" (light follower), P4:93
+id = 2152
+[status.escape_detection]          # FW_STATUS "db" (dark beacon), P4:94
+id = 2155
+[status.escape_prohibition]        # FW_STATUS "df" (dark follower), P4:94
+id = 2154
+[status.contact_regulation_ordained]    # ORD_STATUS "lb", P4:97
+id = 3056
+[status.contact_prohibition_ordained]   # ORD_STATUS "lf", P4:97
+id = 3055
+[status.escape_detection_ordained]      # ORD_STATUS "db", P4:98
+id = 3058
+[status.escape_prohibition_ordained]    # ORD_STATUS "df", P4:98
+id = 3057
+[status.fate_calibration_beta]     # SID_FCB on the projections (P4:81, P4:1744-1745: status_param 0x84 light / 0x85 dark)
+id = 2195
+[status.temporal_prison]           # P4:2301-2302
+id = 2165                          # SID_TEMPORAL_PRISON, P4:84
+# The cage of Temporal Prison (docs/tech/p4-enrage-stasis-re.md A.5, replay 22.46.25): status 2056, no name, ParamEffect 28 =
+# its param is a StatusLoopVFX row: 134 (cage of one player, with 2165) and 149 (final cages, source = the boss).
+[status.temporal_prison_cage]
+id = 2056
+params = [134, 149]
+# Enigma Codex on the True Heart when Inception succeeds (same note, E; replay 23.12.50 at 372.43 s): ParamEffect 2 = its param
+# is a Transformation row: 369 -> ModelChara 2808 = m0321 variant 2 (gold material).
+[status.enigma_codex]
+id = 2147
+params = [369]
+
+# --- NPCs (spawn_npc definitions). name_id = BNpcName row, found by `collect bnpc-name "<English name>"` (docs/tech/strats-and-names.md
+# section 4.5: the game data has no OID -> NameID link, the match is by English name; the Godot sim's oracle has name_id 0).
+# The three NPCs with no BNpcName row (wormhole, plasmasphere zone, fate projection) keep a pack key (`name`).
+# Colours: theme.toml [npc]. ---
+
+[npc.liquid]
+oid = 0x2C47                       # OID_LIQUID, P1:36
+name_id = 9211                     # BNpcName, "Living Liquid", P1:166
+hitbox = 3.5                       # P1:166
+height = 6.0                       # P1:166
+color = "p1_liquid"                # Color(0.3, 0.55, 1.0), P1:166
+
+[npc.hand]
+oid = 0x2C48                       # OID_HAND, P1:37
+name_id = 9212                     # BNpcName, "Liquid Hand", P1:278
+hitbox = 1.6                       # P1:278
+height = 4.0                       # P1:278
+color = "p1_liquid"                # Color(0.3, 0.55, 1.0), P1:278
+
+[npc.rage]
+oid = 0x2C49                       # OID_RAGE, P1:38
+name_id = 9213                     # BNpcName, "Liquid Rage", P1:289
+hitbox = 4.0                       # P1:289
+height = 8.0                       # P1:289
+color = "p1_rage"                  # Color(0.4, 0.7, 1.0), P1:289
+targetable = false                 # the tornadoes cannot be targeted in the game (user report 2026-12-04); P1 and P2
+enemy_list = true                  # kept in the enmity list, greyed, in every phase (R34)
+
+[npc.doll]
+oid = 0x2C4A                       # OID_DOLL, P1:39
+name_id = 9214                     # BNpcName, "Jagd Doll", P1:391
+hitbox = 0.8                       # P1:391
+height = 2.5                       # P1:392
+color = "p1_doll"                  # Color(0.75, 0.75, 0.8), P1:392
+
+[npc.embolus]
+oid = 0x2C4B                       # OID_EMBOLUS, P1:40
+name_id = 9215                     # BNpcName, "Embolus", P1:486
+hitbox = 1.0                       # P1:486
+height = 2.0                       # P1:486
+color = "p1_embolus"               # Color(0.9, 0.3, 0.3), P1:486
+targetable = false                 # the Emboli cannot be targeted in the game (user report 2026-12-05); not in the enmity list either
+
+# P2 (the Liquid Rage tornadoes of P2:997 reuse [npc.rage]: same OID, hitbox 4.0, height 8.0 and colour as P1:289)
+[npc.bj]
+oid = 0x2C4C                       # OID_BJ, P2:14
+name_id = 9216                     # BNpcName, "Brute Justice", P2:358
+hitbox = 5.4                       # P2:358
+height = 9.0                       # P2:358
+color = "p2_bj"                    # Color(0.75, 0.45, 0.2), P2:358
+
+[npc.cc]
+oid = 0x2C4E                       # OID_CC, P2:15
+name_id = 9218                     # BNpcName, "Cruise Chaser", P2:359
+hitbox = 5.0                       # P2:359
+height = 7.0                       # P2:359
+color = "p2_cc"                    # Color(0.5, 0.5, 0.8), P2:359
+
+[npc.chakram]
+oid = 0x2C4D                       # OID_CHAKRAM, P2:16
+name_id = 9217                     # BNpcName, "Steam Chakram", P2:1019
+hitbox = 3.0                       # P2:1019
+height = 2.0                       # P2:1019
+color = "p2_chakram"               # Color(0.85, 0.85, 0.9), P2:1019
+targetable = false                 # user decision 2026-12-04: listed in the enmity list to read its casts, not selectable
+enemy_list = true
+
+[npc.gaol]
+oid = 0x2C81                       # OID_GAOL, P2:18
+name_id = 9219                     # BNpcName, "Gelid Gaol", P2:1006
+hitbox = 2.88                      # P2:1006
+height = 6.0                       # P2:1006
+color = "p2_gaol"                  # Color(0.7, 0.9, 1.0), P2:1006
+
+[npc.shield]
+oid = 0x2C4F                       # OID_SHIELD, P2:19
+name_id = 8658                     # BNpcName, "Plasma Shield", P2:1415 (OPEN: 3647 has the same four names)
+hitbox = 2.55                      # P2:1415-1416
+height = 4.0                       # P2:1416
+color = "p2_shield"                # Color(0.4, 0.9, 1.0), P2:1416
+
+# P3 (BJ, CC and the Steam Chakrams reuse [npc.bj] [npc.cc] [npc.chakram]: same OID, hitbox, height and colour,
+# P3:548-549, P3:1430-1432, P3:1478-1479)
+[npc.alex]
+oid = 0x2C53                       # OID_ALEX, P3:16
+name_id = 9220                     # BNpcName, "Alexander Prime", P3:536
+hitbox = 7.2                       # P3:536
+height = 12.0                      # P3:536
+color = "p3_alex"                  # Color(0.85, 0.75, 0.35), P3:536
+# collect also the effects carried by the timelines of its resident clips (m0354 monster.pap: cbbm_sp_a/b/c_2lp ->
+# m0354sp_abc_2lp_0c.avfx, cbbm_sp_d_2lp, cbbm_ded). Source: journal Penumbra de l'utilisateur, 05/12/2026 (that effect loaded
+# by Primo-Alexander 3.5 s after the warp, never freed) + the pap itself (docs/tech/pap-clip-vfx.md).
+clip_vfx = true
+# Parts animation played over the model's own pose, on the bones it drives only: 20 `n_figflame_*` (the black thorns of the
+# wheel, 80..104 vertices each, skinned to them in m0354b0001.mdl, resting folded at the body: the clip puts them on a circle of
+# radius ~6.5 behind the boss, one turn per 10 s), `n_jiku_a` (the golden blade), `n_ahri_b*` / `n_hari_a*` (needles).
+# Source of the file name: journal Penumbra de l'utilisateur, 05/12/2026 (m0354 loads this pap during a P3). The ActionTimeline
+# row is 2550 `parts_idle_sp/sp1` (Slot 1, Stance 9, IsLoop). WHAT STARTS it is NOT established: no ActorControl category
+# or op 681 payload (identical for every NPC) distinguishes Prime, so the pack plays it for as long as the NPC is shown.
+pap_overlay = ["chara/monster/m0354/animation/a0001/bt_common/parts_idle_sp/sp1.pap"]
+
+[npc.sphere]
+oid = 0x2C50                       # OID_SPHERE, P3:20
+name_id = 9221                     # BNpcName, "Plasmasphere", P3:966
+hitbox = 1.5                       # P3:966
+height = 2.0                       # P3:966
+color = "p3_sphere"                # Color(0.6, 0.4, 1.0), P3:966
+
+[npc.shanoa]
+oid = 0x2C51                       # OID_SHANOA, P3:21
+name_id = 9222                     # BNpcName, "Shanoa", P3:1065
+hitbox = 2.0                       # P3:1065
+height = 3.0                       # P3:1065
+color = "p3_shanoa"                # Color(0.9, 0.6, 0.8), P3:1065
+
+[npc.heart]
+oid = 0x2C52                       # OID_HEART, P3:22
+name_id = 9223                     # BNpcName, "True Heart", P3:1114, P3:1128
+hitbox = 1.0                       # P3:1114
+height = 2.0                       # P3:1115
+color = "p3_heart"                 # Color(1.0, 0.3, 0.35), P3:1115
+
+[npc.crystal]
+oid = 0x2C54                       # OID_CRYSTAL, P3:23
+name_id = 9224                     # BNpcName, "Judgment Crystal", P3:1100
+hitbox = 1.19                      # P3:1100
+height = 3.0                       # P3:1100
+color = "p3_crystal"               # Color(0.6, 0.9, 1.0), P3:1100
+
+[npc.wormhole]
+oid = 0x1EA1DF                     # OID_WORMHOLE, P3:24 (the smaller holes are OID + 1 / + 2, P3:1832: spawn option oid)
+name = "tea-npc-wormhole"          # "Wormhole", P3:1522
+hitbox = 0.8                       # P3:1522
+height = 0.2                       # P3:1522
+color = "p3_wormhole"              # Color(0.2, 0.2, 0.5), P3:1522
+
+[npc.slow_zone]
+oid = 0x1EA1C9                     # OID_SLOW_ZONE, P3:25 [Log] "VoidzonePlasmasphere"
+name = "tea-npc-plasmasphere-zone" # "Plasmasphere zone", SZ:36
+hitbox = 0.5                       # SZ:36
+height = 0.2                       # SZ:36
+color = "p3_sphere"                # Color(0.6, 0.4, 1.0), SZ:36
+
+# P4 (the Perfect Alexander clones of P4:1053 use [npc.pa]: same OID, name, hitbox, height and colour as the boss)
+[npc.pa]
+oid = 0x2C55                       # OID_PA, P4:18 (clones share the OID)
+name_id = 9042                     # BNpcName, "Perfect Alexander", P4:502, P4:1053
+hitbox = 10.8                      # P4:502
+height = 12.0                      # P4:503
+color = "p4_pa"                    # Color(0.85, 0.8, 0.55), P4:503
+
+[npc.proj]
+oid = 0x2C56                       # OID_PROJ, P4:19
+name = "tea-npc-fate-projection"   # "Fate Projection", P4:1040
+hitbox = 0.5                       # P4:1040
+height = 2.2                       # P4:1041
+color = "p4_projection"            # Color(0.75, 0.85, 1.0, 1.0), P4:1041

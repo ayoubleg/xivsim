@@ -1,0 +1,59 @@
+# Parcours 15 (spectator fight, 8 bots, 1280x720, `--phase 1`): Escape, Settings, the Video page (8 steps down from the
+# language, Enter), Right on "Show FPS" turns the counter on, Down + Right on the frame limit (30 FPS), back out of the menu,
+# the counter shows in the fight; then the Scenery selector (last row of the page, 5 more rows down): Right = arena only,
+# shot, the same way back in and Left = full room, shot; then the wheel zooms the camera all the way out.
+8 key Escape
+8.5 key ArrowDown
+8.6 key ArrowDown
+8.9 key Enter
+9.5 key ArrowDown
+9.6 key ArrowDown
+9.7 key ArrowDown
+9.8 key ArrowDown
+9.9 key ArrowDown
+10.0 key ArrowDown
+10.1 key ArrowDown
+10.2 key ArrowDown
+10.5 key Enter
+11 shot captures/ui/pause-video.png
+11.5 key Right
+12 key ArrowDown
+12.2 key Right
+12.4 key ArrowDown
+12.5 key ArrowDown
+12.6 key ArrowDown
+12.7 key ArrowDown
+12.8 key ArrowDown
+13.0 key Right
+13.5 shot captures/ui/pause-video-decor.png
+14 key Escape
+14.4 key Escape
+14.8 key Escape
+16.5 shot captures/ui/fight-decor-arena.png
+17 key Escape
+17.5 key ArrowDown
+17.6 key ArrowDown
+17.9 key Enter
+18.5 key ArrowDown
+18.6 key ArrowDown
+18.7 key ArrowDown
+18.8 key ArrowDown
+18.9 key ArrowDown
+19.0 key ArrowDown
+19.1 key ArrowDown
+19.2 key ArrowDown
+19.5 key Enter
+20.2 key ArrowDown
+20.3 key ArrowDown
+20.4 key ArrowDown
+20.5 key ArrowDown
+20.6 key ArrowDown
+20.7 key ArrowDown
+21.0 key Left
+21.5 key Escape
+21.9 key Escape
+22.3 key Escape
+24 shot captures/ui/fight-decor-full.png
+24.5 scroll 640 300 -40
+26 shot captures/ui/zoom-max.png
+26.5 quit

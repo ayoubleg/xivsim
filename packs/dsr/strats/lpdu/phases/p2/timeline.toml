@@ -1,0 +1,108 @@
+# Moves of the LPDU bots in P2. Times are the AsuMech Toolbox PF bot move times (DsrP2ThordanAi.cs, ai.Move calls, AGPL: facts only), on the same
+# clock as phases/p2/timeline.toml. The Strat functions are in bots/p2.rhai.
+[[entry]]
+t = 14.0                           # [AS Ai:55]
+call = "bot_mercy_split"
+[[entry]]
+t = 16.2                           # [AS Ai:56]
+call = "bot_mt_north"
+[[entry]]
+t = 37.4                           # [AS Ai:58]
+call = "bot_spread"
+[[entry]]
+t = 45.6                           # [AS Ai:66]
+call = "bot_healers_up"
+[[entry]]
+t = 50.18                          # [AS Ai:67]
+call = "bot_dodge_mercy"
+[[entry]]
+t = 52.05                          # [AS Ai:68]
+call = "bot_leave_outer"
+[[entry]]
+t = 53.0                           # [AS Ai:70]
+call = "bot_strength_out"
+[[entry]]
+t = 56.95                          # [AS Ai:71]
+call = "bot_tanks_grab"
+[[entry]]
+t = 57.25                          # [AS Ai:72 = 57.7]; earlier: 1.5 tether grab takes 0.25 s, then a tank goes at once. Needed: every circle of the portals (BM radius 9 + hitbox) covers the way across until 61.5
+call = "bot_tanks_cross"
+[[entry]]
+t = 62.0                           # [AS Ai:73]
+call = "bot_soak_towers"
+[[entry]]
+t = 68.05                          # [AS Ai:74]
+call = "bot_south_north"
+[[entry]]
+t = 106.3                          # [AS Ai:76]
+call = "bot_plunge"
+[[entry]]
+t = 113.9                          # [AS Ai:77]
+call = "bot_face_away"
+[[entry]]
+t = 117.22                         # [AS Ai:78] (when the last charge ends beside the other group: 118.47)
+call = "bot_dodge_spheres_early"
+[[entry]]
+t = 118.47                         # [AS Ai:78]
+call = "bot_dodge_spheres_late"
+[[entry]]
+t = 120.6                          # [AS Ai:80]
+call = "bot_meteor_pairs"
+[[entry]]
+t = 132.4                          # [AS Ai:81]
+call = "bot_first_towers"
+[[entry]]
+t = 136.5                          # [AS Ai:82]
+call = "bot_wait_second"
+[[entry]]
+t = 138.7                          # [AS Ai:83]
+call = "bot_ride"
+[[entry]]
+t = 136.85                         # [AS Ai:84-88] each comet drop + 0.05
+call = "bot_sweep"
+args = [1.0]
+[[entry]]
+t = 138.28
+call = "bot_sweep"
+args = [2.0]
+[[entry]]
+t = 139.71
+call = "bot_sweep"
+args = [3.0]
+[[entry]]
+t = 141.13
+call = "bot_sweep"
+args = [4.0]
+[[entry]]
+t = 142.55
+call = "bot_sweep"
+args = [5.0]
+[[entry]]
+t = 143.98
+call = "bot_sweep"
+args = [6.0]
+[[entry]]
+t = 145.41                         # [AS Ai:89]
+call = "bot_follow_wall"
+[[entry]]
+t = 148.3                          # [AS Ai:90]
+call = "bot_meteors_second"
+[[entry]]
+t = 150.5                          # [AS Ai:92]
+call = "bot_ue_stack"
+[[entry]]
+t = 177.25                         # [AS Ai:93]
+call = "bot_behind"
+args = [0]
+[[entry]]
+t = 180.95                         # [AS Ai:94]
+call = "bot_into_first"
+args = [0]
+[[entry]]
+t = 185.65                         # [AS Ai:95]
+call = "bot_behind"
+args = [1]
+[[entry]]
+t = 189.35                         # [AS Ai:96]
+call = "bot_into_first"
+args = [1]

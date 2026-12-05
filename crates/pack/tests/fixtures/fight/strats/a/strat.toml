@@ -1,0 +1,49 @@
+[strat]
+key = "a"
+label = "fight-strat-a"
+phases = ["p1"]
+source = "fixture"
+
+[p1]
+frame = "rel"
+values = ["holder"]
+
+[p1.points]
+CENTER_SPOT = [0.0, -1.0]
+
+[p1.tables.START]
+t1 = [0.0, -5.0]
+t2 = "CENTER_SPOT"
+h1 = [-5.0, 0.0]
+h2 = [5.0, 0.0]
+m1 = [-3.0, 3.0]
+m2 = [3.0, 3.0]
+r1 = [-3.0, -3.0]
+r2 = [3.0, -3.0]
+
+[p1.tables.SOME]
+roles = ["t1", "h1"]
+t1 = [1.0, 1.0]
+h1 = [2.0, 2.0]
+
+[p1.tables.KEYED]
+frame = "xiv"
+keys = ["1", "2"]
+"1" = [86.6, 86.6]
+"2" = [[118.0, 100.0], [112.7, 87.3]]
+
+[p1.lists]
+WAIT = [[81.0, 100.0], [82.0, 100.0]]
+
+[p1.params]
+DELAY = 0.3
+PARTNER = { m1 = "t1", r2 = "h2" }
+NAMES = ["a", "b"]
+
+[[p1.step]]
+on = "first"
+when = { phase_time_le = "p::LATE_T" }
+delay = "sp::DELAY"
+table = "START"
+north = "mech.north"
+override = { m1 = "CENTER_SPOT" }

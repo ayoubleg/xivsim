@@ -1,0 +1,4 @@
+# Constantes des scripts, exposees en p::NOM (MAJUSCULES). Une source en commentaire pour chaque valeur.
+CLEAVE_R = 10.0                    # yalms [PLACEHOLDER]
+CLEAVE_ANGLE = 90.0                # degres, angle total du cone [PLACEHOLDER]
+VULN_S = 5.0                       # secondes [PLACEHOLDER]

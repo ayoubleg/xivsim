@@ -1,0 +1,13 @@
+# Whole P1 from the pull to Charibert leaving, 8 LPDU bots, every choice fixed. Clean (no oracle: no replay / Godot journal of DSR).
+[run]
+phase = "p1"
+full_pull = true
+strat = "lpdu"
+choices = { p1_slash_first = 5, p1_adelphel_cardinal = 0, p1_adelphel_dash = 0, p1_blaze_target = 0, p1_flame_healer = 0, p1_flame_tank = 1, p1_flame_dps = 0, p1_dimension2 = 0 }
+pilots = "bots"
+
+[expect]
+clean = true
+fail_count = 0
+dead = []
+fails = []

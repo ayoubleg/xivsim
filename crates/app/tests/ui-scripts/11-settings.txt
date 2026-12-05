@@ -1,0 +1,22 @@
+# Parcours 11 (solo fight 1280x720): Escape opens the menu, Settings page: the two training toggles and the two TEA
+# options (4 steps down from the language, Right on each: Enter would open the list of choices), back, Restart: the new attempt runs with them (trace
+# "XIVSIM_GAME run config").
+8 key Escape
+8.5 key ArrowDown
+8.6 key ArrowDown
+8.9 key Enter
+9.5 key ArrowDown
+9.6 key ArrowDown
+9.7 key ArrowDown
+9.8 key ArrowDown
+10.1 key Right
+10.5 key ArrowDown
+10.8 key Right
+11.2 key ArrowDown
+11.5 key Right
+11.9 key ArrowDown
+12.2 key Right
+13 key Escape
+13.5 key ArrowDown
+14 key Enter
+18 quit

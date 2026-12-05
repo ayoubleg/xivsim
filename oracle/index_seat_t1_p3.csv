@@ -1,0 +1,3 @@
+"file";"seat";"verdict";"fail_count";"fails_listed";"dead";"lines";"wall_s";"determinism";"draws";"hidden_rolls";"rng_draws";"choices";"sha256"
+"m1_temporal_stasis__default.jsonl";"t1";"CLEAN";"0";"0";"";"1648";"32,3";"";"24";"7";"22";"p3_stasis_cc=1 (West) | p3_stasis_sup=0 (Blue (apart) MT · Green (close) OT · AA H1 · None H2) | p3_stasis_dps=13 (Blue (apart) R1 · Green (close) M1 · AA R2 · None M2)";"A7EA891A8F4436D3907389D2C0798E49B35FB18362F3852BDB3E6446CDCFBF30"
+"m5_wormhole__default.jsonl";"t1";"CLEAN";"0";"0";"";"2634";"56,2";"";"27";"8";"25";"p3_wh_bj=1 (North-east) | p3_chakram_t1=0 (T1) | p3_chakram_t2=0 (T1) | p3_wh_layout=0 (WNW + ESE (9:45 / 3:45)) | p3_wh_player=5 (6)";"905D74C944F2E084A1EA46FFB848A7AAF351D3D0186160530258CE8DFEE1CD53"

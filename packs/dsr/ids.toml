@@ -1,0 +1,550 @@
+# Dragonsong's Reprise (Ultimate): ids. Territory 968.
+# Sources: BM1 = BossMod DSW1 (BossMod.Ultimate/Endwalker/Ultimate/DSW1/DSW1Enums.cs, P1),
+#          BM2 = BossMod DSW2 (DSW2Enums.cs, P2 to P7, taken as they are, not yet used by any script),
+#          CB  = cactbot dragonsongs_reprise_ultimate.ts / .txt (cactbot repository; its ids are the hex of the BossMod ids).
+# Ids are the BossMod ones (decimal); the cactbot hex is the same number (62D4 = 25300). Nothing here is measured on a log/replay (none on this machine).
+
+# ------------------------------------------------------------------------------------------------------------------
+[action]
+# ---- P1 (BM1 AID) ----
+AID_AUTO_ATTACK_ADELPHEL = 28531     # BM1: SerAdelphel->player, no cast
+AID_AUTO_ATTACK_GRINNAUX = 28532     # BM1
+AID_TELEPORT_GRINNAUX = 25321        # BM1: SerGrinnaux->location, no cast
+AID_HOLIEST_OF_HOLY = 25300          # BM1 4.0 s cast raidwide; CB 62D4
+AID_EMPTY_DIMENSION = 25306          # BM1 5.0 s cast, range 6-70 donut; CB 62DA
+AID_FULL_DIMENSION = 25307           # BM1 5.0 s cast, range 6 circle; CB 62DB
+AID_HOLY_SHIELD_BASH = 25297         # BM1 no cast, width 8 rect charge on the tethered tank; CB 62D1
+AID_HOLY_SHIELD_BASH_VISUAL = 25579  # BM1 Helper, range 6 cone (visual)
+AID_HOLY_BLADEDANCE_VISUAL = 25298   # BM1 Adelphel self (visual); CB 62D2 is its hit
+AID_HOLY_BLADEDANCE_AOE = 25299      # BM1 Helper, range 16, 90 degree cone, 6 hits after the bash
+AID_HEAVENSBLAZE = 25309             # BM1 Charibert 5.0 s cast, range 4 shared aoe; CB 62DD
+AID_HYPERDIMENSIONAL_SLASH = 25302   # BM1 Grinnaux 5.0 s cast (visual); CB 62D6
+AID_HYPERDIMENSIONAL_SLASH_SECOND = 25365   # BM1 Grinnaux no cast (visual); CB 6315
+AID_HYPERDIMENSIONAL_SLASH_ICON = 25303     # BM1 Helper, range 70 width 8 rect at each marked player; CB 62D7
+AID_HYPERDIMENSIONAL_SLASH_REST = 25582     # BM1 Helper, range 40 120 degree cone at the nearest unmarked player
+AID_DIMENSIONAL_TORSION = 25304      # BM1 AetherialTear->player, hit if closer than 9 to a tear
+AID_DIMENSIONAL_PURGATION = 25305    # BM1 AetherialTear->self, if two tears are too close
+AID_FAITH_UNMOVING = 25308           # BM1 Grinnaux 4.0 s cast, knockback 16; CB 62DC
+AID_SHINING_BLADE = 25294            # BM1 Adelphel->location, no cast, width 6 rect charge
+AID_BRIGHT_FLARE = 25295             # BM1 Brightsphere 1.0 s cast, range 9
+AID_EXECUTION = 25301                # BM1 Adelphel->location, range 5 around the tank; CB 62D5
+AID_HOLIEST_HALLOWING = 25296        # BM1 Adelphel->Grinnaux 4.0 s cast, heal, interruptible; CB 62D0
+AID_HEAVENSFLAME = 25310             # BM1 Charibert 7.0 s cast; CB 62DE
+AID_HEAVENSFLAME_AOE = 25311         # BM1 Helper, range 10 around every player
+AID_HOLY_CHAIN = 25312               # BM1 Helper, hit if the tether is not broken at the cast end
+AID_BRIGHTBLADES_STEEL = 25292       # BM1 Adelphel 3.0 s cast, enrage; CB 62CC
+AID_THE_BULLS_STEEL = 25293          # BM1 Grinnaux 3.0 s cast, enrage; CB 62CD
+AID_PLANAR_PRISON = 25313            # BM1 Grinnaux no cast, range 70, pulls to the prison; CB 62E1
+AID_PLANAR_PRISON_AOE = 25580        # BM1 Helper, donut, keeps the raid inside a small circle around (89, 100)
+AID_SPEAR_OF_THE_FURY = 25314        # BM1 Zephirin 10.0 s cast, range 22 width 10 rect; CB 62E2
+AID_BRIGHTWINGED_FLIGHT = 25366      # BM1 Adelphel no cast, range 8 cone (two buffs on Charibert); CB 6316
+AID_PURE_OF_HEART = 25316            # BM1 Charibert 35.5 s cast, raidwide; CB 62E4
+AID_SHOCKWAVE = 25315                # BM1 SpearOfTheFury, no cast, raidwide, 7 casts about 1.1 s apart
+AID_BRIGHTWING = 25369               # BM1 Helper, range 18 cone on the 2 closest players; CB 6319
+AID_SKYBLIND = 25370                 # BM1 Helper->location 2.5 s cast, range 3 puddle; CB 631A
+# ---- intermission / P2 to P7 (BM2 AID, as they are) ----
+AID_AUTO_ATTACK_BACKGROUND = 870
+AID_AUTO_ATTACK_P2 = 25531
+AID_TELEPORT_P2 = 25540
+AID_REAPPEAR = 25532
+AID_WALK_TO = 25535
+AID_ASCALONS_MERCY_CONCEALED = 25544
+AID_ASCALONS_MERCY_CONCEALED_AOE = 25545
+AID_ASCALONS_MIGHT = 25541
+AID_KNIGHTS_OF_THE_ROUND = 25581
+AID_STRENGTH_OF_THE_WARD = 25555
+AID_LIGHTNING_STORM = 25548
+AID_LIGHTNING_STORM_AOE = 25549
+AID_SPIRAL_THRUST = 25556
+AID_HEAVY_IMPACT = 25557
+AID_HEAVY_IMPACT_HIT1 = 25558
+AID_HEAVY_IMPACT_HIT2 = 25559
+AID_HEAVY_IMPACT_HIT3 = 25560
+AID_HEAVY_IMPACT_HIT4 = 25561
+AID_HEAVY_IMPACT_HIT5 = 25562
+AID_DRAGONS_RAGE = 25550
+AID_DRAGONS_RAGE_AOE = 25551
+AID_DIMENSIONAL_COLLAPSE = 25563
+AID_DIMENSIONAL_COLLAPSE_AOE = 25564
+AID_SKYWARD_LEAP_P2 = 25565
+AID_CONVICTION1 = 25566
+AID_CONVICTION1_AOE = 25567
+AID_ETERNAL_CONVICTION = 25568
+AID_ANCIENT_QUAGA = 25542
+AID_HEAVENLY_HEEL = 25543
+AID_SANCTITY_OF_THE_WARD = 25569
+AID_DRAGONS_GAZE = 25552
+AID_DRAGONS_GAZE_AOE = 25553
+AID_DRAGONS_GLORY = 25554
+AID_SHINING_BLADE_P2 = 25570
+AID_SACRED_SEVER = 25571
+AID_HIEMAL_STORM = 25574
+AID_HIEMAL_STORM_AOE = 25575
+AID_HEAVENS_STAKE = 28590
+AID_HEAVENS_STAKE_AOE = 28591
+AID_HEAVENS_STAKE_DONUT = 28592
+AID_CONVICTION2 = 29563
+AID_CONVICTION2_AOE = 29564
+AID_HOLY_COMET = 25576
+AID_HOLY_COMET_AOE = 25577
+AID_HOLY_IMPACT = 25578
+AID_CONVICTION3 = 28650
+AID_CONVICTION3_AOE = 28651
+AID_ULTIMATE_END = 25533
+AID_ULTIMATE_END_AOE = 25534
+AID_BROAD_SWING_RL = 25536
+AID_BROAD_SWING_LR = 25537
+AID_BROAD_SWING_AOE = 25538
+AID_AETHERIC_BURST_P2 = 25539
+AID_FINAL_CHORUS = 26376
+AID_FINAL_CHORUS_AOE = 26377
+AID_AUTO_ATTACK_P3 = 26416
+AID_DIVE_FROM_GRACE = 26381
+AID_DARK_HIGH_JUMP = 26382
+AID_DARK_SPINESHATTER_DIVE = 26383
+AID_DARK_ELUSIVE_JUMP = 26384
+AID_DARKDRAGON_DIVE = 26385
+AID_DARKDRAGON_DIVE_FAIL = 26395
+AID_GNASH_AND_LASH = 26386
+AID_LASH_AND_GNASH = 26387
+AID_EYE_OF_THE_TYRANT = 26388
+AID_GNASHING_WHEEL = 26389
+AID_LASHING_WHEEL = 26390
+AID_GEIRSKOGUL = 26378
+AID_DRACHENLANCE = 26379
+AID_DRACHENLANCE_AOE = 26380
+AID_DARKDRAGON_DIVE1 = 26391
+AID_DARKDRAGON_DIVE2 = 26392
+AID_DARKDRAGON_DIVE3 = 26393
+AID_DARKDRAGON_DIVE4 = 26394
+AID_SOUL_TETHER = 26396
+AID_REVENGE_OF_THE_HORDE_P3 = 29750
+AID_ALPHINAUD_VISUAL1 = 25584
+AID_ALPHINAUD_VISUAL2 = 25585
+AID_ALPHINAUD_VISUAL3 = 25586
+AID_AUTO_ATTACK_EYE = 26811
+AID_TELEPORT_EYE = 29050
+AID_SOUL_OF_FRIENDSHIP = 26821
+AID_SOUL_OF_DEVOTION = 26822
+AID_RESENTMENT = 26810
+AID_HATEBOUND = 26814
+AID_FLARE_STAR = 26815
+AID_FLARE_STAR_FAIL = 26816
+AID_FLARE_NOVA = 26817
+AID_FLARE_NOVA_FAIL = 26818
+AID_MIRAGE_DIVE = 26819
+AID_MIRAGE_DIVE_AOE = 26820
+AID_STEEP_IN_RAGE = 26813
+AID_CREEPING_SHADOWS = 26823
+AID_REVENGE_OF_THE_HORDE_P4 = 26402
+AID_SPEAR_OF_THE_FURY_INTERMISSION = 25314
+AID_SHOCKWAVE_MITIGATED = 25368
+AID_PIERCE = 26971
+AID_PIERCE_SUCCESS = 25367
+AID_INCARNATION = 27526
+AID_DRAGONS_EYE = 27527
+AID_WRATH_OF_THE_HEAVENS = 27529
+AID_SKYWARD_LEAP_P5 = 29346
+AID_SPIRAL_PIERCE = 27530
+AID_TWISTING_DIVE = 27531
+AID_TWISTER = 27532
+AID_CAUTERIZE1 = 27533
+AID_CAUTERIZE2 = 27534
+AID_CHAIN_LIGHTNING = 27535
+AID_CHAIN_LIGHTNING_AOE = 27536
+AID_ASCALONS_MERCY_REVEALED = 25546
+AID_ASCALONS_MERCY_REVEALED_AOE = 25547
+AID_LIQUID_HEAVEN = 27537
+AID_ALTAR_FLARE = 25572
+AID_ALTAR_FLARE_AOE = 25573
+AID_DEATH_OF_THE_HEAVENS = 27538
+AID_SPEAR_OF_THE_FURY_P5 = 27539
+AID_DEATHSTORM = 27540
+AID_WINGS_OF_SALVATION = 27541
+AID_WINGS_OF_SALVATION_AOE = 27542
+AID_HOLY_METEOR = 27543
+AID_METEOR_IMPACT = 27544
+AID_SURRENDER = 26215
+AID_AETHERIC_BURST_P5 = 27528
+AID_AUTO_ATTACK_YSAYLE = 872
+AID_YSAYLE_BLIZZARD = 29751
+AID_WYRMCLAW_N = 27946
+AID_WYRMCLAW_H = 27938
+AID_DREAD_WYRMSBREATH_NORMAL = 27954
+AID_DREAD_WYRMSBREATH_GLOW = 27955
+AID_GREAT_WYRMSBREATH_NORMAL = 27956
+AID_GREAT_WYRMSBREATH_GLOW = 27957
+AID_FLAME_BREATH = 27958
+AID_ICE_BREATH = 27959
+AID_SWIRLING_BLIZZARD = 27960
+AID_DARK_ORB = 27961
+AID_HOLY_ORB = 27962
+AID_DARK_BREATH = 27963
+AID_HOLY_BREATH = 27964
+AID_STAGGERING_BREATH = 27965
+AID_MORTAL_VOW_APPLY = 27952
+AID_MORTAL_VOW_PASS = 27953
+AID_AKH_AFAH_N = 27971
+AID_AKH_AFAH_H = 27969
+AID_AKH_AFAH_N_AOE = 27972
+AID_AKH_AFAH_H_AOE = 27970
+AID_HALLOWED_WINGS_LN = 27939
+AID_HALLOWED_WINGS_LF = 27940
+AID_HALLOWED_WINGS_RN = 27942
+AID_HALLOWED_WINGS_RF = 27943
+AID_HALLOWED_WINGS_AOE_LEFT = 27941
+AID_HALLOWED_WINGS_AOE_RIGHT = 27944
+AID_HALLOWED_PLUME = 27945
+AID_CAUTERIZE_N = 27966
+AID_WROTH_FLAMES = 27973
+AID_CAUTERIZE_H = 27967
+AID_AKH_MORN_FIRST = 27974
+AID_AKH_MORN_REST = 27975
+AID_FLAME_BLAST = 26409
+AID_HOT_WING = 27947
+AID_HOT_WING_AOE = 27948
+AID_HOT_TAIL = 27949
+AID_HOT_TAIL_AOE = 27950
+AID_SPREADING_FLAMES = 29739
+AID_ENTANGLED_FLAMES = 29740
+AID_ENTANGLED_PYRE = 29741
+AID_TOUCHDOWN = 27968
+AID_TOUCHDOWN_AOE = 28903
+AID_REVENGE_OF_THE_HORDE_P6 = 27937
+AID_SHOCKWAVE_P7 = 29156
+AID_TRANSITION_P71 = 25587
+AID_TRANSITION_P72 = 29365
+AID_TRANSITION_P73 = 25588
+AID_ALTERNATIVE_END = 29752
+AID_FLAMES_OF_ASCALON = 28049
+AID_ICE_OF_ASCALON = 28050
+AID_EXAFLARES_EDGE = 28059
+AID_EXAFLARES_EDGE_FIRST = 28060
+AID_EXAFLARES_EDGE_REST = 28061
+AID_TRINITY = 28062
+AID_TRINITY_AOE1 = 28063
+AID_TRINITY_AOE2 = 28064
+AID_TRINITY_AOE3 = 28065
+AID_AKH_MORNS_EDGE = 28051
+AID_AKH_MORNS_EDGE_VISUAL1 = 28052
+AID_AKH_MORNS_EDGE_VISUAL2 = 28053
+AID_AKH_MORNS_EDGE_AOE_FIRST_NORMAL1 = 29452
+AID_AKH_MORNS_EDGE_AOE_FIRST_NORMAL2 = 29453
+AID_AKH_MORNS_EDGE_AOE_FIRST_TANKS = 29454
+AID_AKH_MORNS_EDGE_AOE_REST_NORMAL = 28054
+AID_AKH_MORNS_EDGE_AOE_REST_TANKS = 28055
+AID_AKH_MORNS_EDGE_AOE_FAIL = 28056
+AID_GIGAFLARES_EDGE = 28057
+AID_GIGAFLARES_EDGE_AOE1 = 28058
+AID_GIGAFLARES_EDGE_AOE2 = 28114
+AID_GIGAFLARES_EDGE_AOE3 = 28115
+AID_MORN_AFAHS_EDGE = 28206
+AID_MORN_AFAHS_EDGE_FIRST1 = 29455
+AID_MORN_AFAHS_EDGE_FIRST2 = 29456
+AID_MORN_AFAHS_EDGE_FIRST3 = 29457
+AID_MORN_AFAHS_EDGE_VISUAL = 28207
+AID_MORN_AFAHS_EDGE_REST = 28208
+AID_MORN_AFAHS_EDGE_FAIL = 28209
+
+# ------------------------------------------------------------------------------------------------------------------
+[tether]
+TETHER_HOLY_SHIELD_BASH = 84         # BM1 SerAdelphel->player (BM2: same id for Janlenoux / Nidhogg drakes / BossP3)
+TETHER_HEAVENSFLAME = 9              # BM1 player->player
+TETHER_LEFT_EYE = 178                # BM2 LeftEye->Estinien
+TETHER_RIGHT_EYE = 179               # BM2
+TETHER_SOUL_OF_FRIENDSHIP_DEVOTION = 12   # BM2
+TETHER_FANGBOUND = 51                # BM2 player->RightEye, blue
+TETHER_CLAWBOUND = 52                # BM2 player->LeftEye, red
+TETHER_INCARNATION = 165             # BM2
+TETHER_SPIRAL_PIERCE = 5             # BM2
+TETHER_FLAME_BREATH = 194            # BM2
+TETHER_ICE_BREATH = 195              # BM2
+TETHER_FLAME_ICE_BREATH_NEAR = 196   # BM2
+
+# ------------------------------------------------------------------------------------------------------------------
+[icon]
+ICON_HYPERDIMENSIONAL_SLASH = 234    # BM1 IconID (CB headmarker 00EA)
+ICON_HEAVENSFLAME_CIRCLE = 281       # BM1 (CB 0119 firechainCircle)
+ICON_HEAVENSFLAME_TRIANGLE = 282     # BM1 (CB 011A)
+ICON_HEAVENSFLAME_SQUARE = 283       # BM1 (CB 011B)
+ICON_HEAVENSFLAME_CROSS = 284        # BM1 (CB 011C)
+ICON_SACRED_SEVER1 = 50              # BM2
+ICON_SACRED_SEVER2 = 51
+ICON_SKYWARD_LEAP_P2 = 330
+ICON_PREY = 285
+ICON_JUMP1 = 319
+ICON_JUMP2 = 320
+ICON_JUMP3 = 321
+ICON_SOUL_OF_FRIENDSHIP = 286
+ICON_SOUL_OF_DEVOTION = 287
+ICON_SKYWARD_LEAP_P5 = 14
+ICON_CAUTERIZE = 20
+
+# ------------------------------------------------------------------------------------------------------------------
+[misc]
+# BNpcBase (OID), BM1 / BM2. Hitbox radius R in the BossMod comment.
+OID_SER_ADELPHEL = 0x3139            # R4.002
+OID_SER_GRINNAUX = 0x313A            # R4.002
+OID_SER_CHARIBERT = 0x313B           # R4.002, initially untargetable
+OID_SER_ZEPHIRIN = 0x3130            # R4.002
+OID_HELPER = 0x233C                  # R0.5
+OID_AETHERIAL_TEAR = 0x330F          # R1.0, spawned by Hyperdimensional Slash
+OID_BRIGHTSPHERE = 0x330E            # R1.0, spawned by Shining Blade
+OID_SPEAR_OF_THE_FURY = 0x2E22       # R2.0, intermission
+OID_ARENA_FEATURES = 0x1EA1A1
+OID_BOSS_P2 = 0x313C
+OID_SER_JANLENOUX = 0x3158
+OID_SER_VELLGUINE = 0x3159
+OID_SER_PAULECRAIN = 0x315A
+OID_SER_IGNASSE = 0x315B
+OID_SER_HERMENOST = 0x315C
+OID_SER_GUERRIQUE = 0x315D
+OID_SER_HAUMERIC = 0x315E
+OID_SER_NOUDENET = 0x315F
+OID_HOLY_COMET = 0x312F
+OID_VOIDZONE_FIRE = 0x1EB686
+OID_VOIDZONE_ICE = 0x1EB682
+OID_BOSS_P3 = 0x313D
+OID_NIDHOGG_DRAKE = 0x313E
+OID_BACKGROUND1 = 0x34FB
+OID_BACKGROUND2 = 0x34FC
+OID_BACKGROUND3 = 0x34FD
+OID_BACKGROUND4 = 0x34FE
+OID_BACKGROUND5 = 0x34FF
+OID_BACKGROUND6 = 0x3500
+OID_BACKGROUND7 = 0x3501
+OID_BACKGROUND8 = 0x3502
+OID_LEFT_EYE = 0x3141
+OID_RIGHT_EYE = 0x3142
+OID_NIDHOGG_P4 = 0x3147
+OID_ALPHINAUD = 0x35C9
+OID_HAURCHEFANT = 0x333D
+OID_YSAYLE = 0x333E
+OID_ESTINIEN = 0x333F
+OID_AZURE_PRICE = 0x313F
+OID_GILDED_PRICE = 0x3140
+OID_BOSS_P5 = 0x3143
+OID_VEDRFOLNIR = 0x3166
+OID_DARKSCALE_VISUAL = 0x3167
+OID_VIDOFNIR_VISUAL = 0x3168
+OID_DARKSCALE = 0x3156
+OID_VIDOFNIR = 0x3157
+OID_VOIDZONE_TWISTER = 0x1E8910
+OID_VOIDZONE_LIQUID_HEAVEN = 0x1EB684
+OID_VOIDZONE_CLEANSE = 0x1EB685
+OID_METEOR_VISUAL = 0x1EB687
+OID_METEOR_CIRCLE = 0x3660
+OID_NIDHOGG_P6 = 0x3144
+OID_HRAESVELGR_P6 = 0x3145
+OID_SCARLET_PRICE = 0x33B6
+OID_VOIDZONE_AKH_MORN = 0x1EB683
+OID_DRAGON_KING_THORDAN = 0x3148
+
+# ------------------------------------------------------------------------------------------------------------------
+# Statuses (BM1 SID / BM2 SID). Only SKYBLIND is used by the P1 scripts.
+[status.skyblind]
+id = 2661                            # BM1: Helper->player, after baiting a Brightwing cone; the puddle follows 2.5 s cast later
+
+[status.prey]
+id = 562                             # BM2
+[status.discomposed]
+id = 2733                            # BM2
+[status.jump1]
+id = 3004                            # BM2 First in Line
+[status.jump2]
+id = 3005                            # BM2
+[status.jump3]
+id = 3006                            # BM2
+[status.jump_center]
+id = 2755                            # BM2 High Jump Target
+[status.jump_forward]
+id = 2756                            # BM2 Spineshatter Dive Target
+[status.jump_backward]
+id = 2757                            # BM2 Elusive Jump Target
+[status.clawbound]
+id = 2775                            # BM2 red tether
+[status.fangbound]
+id = 2776                            # BM2 blue tether
+[status.bound_and_determined]
+id = 2777                            # BM2
+[status.piercing_resistance_down]
+id = 3131                            # BM2
+[status.doom]
+id = 2976                            # BM2
+[status.burning_chains]
+id = 769                             # BM2
+[status.mortal_vow]
+id = 2896                            # BM2
+[status.mortal_atonement]
+id = 2897                            # BM2
+[status.suppuration]
+id = 3133                            # BM2
+[status.spreading_flames]
+id = 2758                            # BM2
+[status.entangled_flames]
+id = 2759                            # BM2
+[status.boiling]
+id = 2898                            # BM2
+[status.freezing]
+id = 2899                            # BM2
+[status.pyretic]
+id = 960                             # BM2
+[status.generic_mechanic]
+id = 2056                            # BM2 on Adelphel / Haurchefant / Dragon-king Thordan (fire / ice sword in P7)
+
+# ------------------------------------------------------------------------------------------------------------------
+# NPC definitions used by the P1 scripts. oid = BNpcBase (BM1), hitbox = BossMod R. name = text key; name_id = BNpcName [AS DsrConstants.cs].
+[npc.adelphel]
+oid = 0x3139                         # [AS DsrConstants.cs:57 BNpcBase 12601]
+name_id = 3634                       # [AS DsrConstants.cs:100 BNpcName "Ser Adelphel"]
+name = "dsr-npc-adelphel"
+hitbox = 4.002                       # BM1 R4.002
+height = 6.0                         # [inferred] display only
+color = "boss_adelphel"
+
+[npc.grinnaux]
+oid = 0x313A                         # [AS :58 BNpcBase 12602]
+name_id = 3639                       # [AS :101 BNpcName]
+name = "dsr-npc-grinnaux"
+hitbox = 4.002                       # BM1 R4.002
+height = 6.0
+color = "boss_grinnaux"
+
+[npc.charibert]
+oid = 0x313B                         # [AS :59 BNpcBase 12603]
+name_id = 3642                       # [AS :102 BNpcName]
+name = "dsr-npc-charibert"
+hitbox = 4.002                       # BM1 R4.002
+height = 6.0
+color = "boss_charibert"
+
+[npc.zephirin]
+oid = 0x3130                         # [AS :61 BNpcBase 12592]
+name_id = 3633                       # [AS :104 BNpcName]
+name = "dsr-npc-zephirin"
+hitbox = 4.002                       # BM1 R4.002
+height = 6.0
+color = "boss_zephirin"
+targetable = false
+
+[npc.tear]
+oid = 0x330F                         # [AS :71 BNpcBase 13071]
+name_id = 3293                       # [AS :117 BNpcName "Aetherial Tear"]
+name = "dsr-npc-tear"
+hitbox = 1.0                         # BM1 R1.0
+height = 2.0
+color = "tear"
+targetable = false
+
+[npc.brightsphere]
+oid = 0x330E                         # [AS :70 BNpcBase 13070]
+name_id = 4385                       # [AS :116 BNpcName "Brightsphere"]
+name = "dsr-npc-brightsphere"
+hitbox = 1.0                         # BM1 R1.0
+height = 2.0
+color = "sphere"
+targetable = false
+
+[npc.spear]
+oid = 0x2E22                         # [AS DsrConstants.cs:72 BNpcBase 11810] = OID_SPEAR_OF_THE_FURY (BM1)
+name_id = 11320                      # [AS :115 BNpcName "Spear of the Fury"]
+name = "dsr-npc-spear"
+hitbox = 2.0                         # BM1 R2.0
+height = 2.0
+color = "sphere"
+targetable = false
+
+# ------------------------------------------------------------------------------------------------------------------
+# NPC definitions used by the P2 scripts. oid = BNpcBase (BM2 DSW2Enums.cs OID, = AS DsrConstants.cs BNpcBase), name_id = BNpcName [AS DsrConstants.cs:96-134].
+[npc.thordan]
+oid = 0x313C                         # BM2 BossP2 R5.001; [AS :53 BNpcBase 12604]
+name_id = 3632                       # [AS :99 BNpcName "King Thordan"]
+name = "dsr-npc-thordan"
+hitbox = 5.001                       # BM2 R5.001 (AS ThordanHitboxRadius 5)
+height = 6.0
+color = "boss_thordan"
+
+[npc.janlenoux]
+oid = 0x3158                         # BM2 R4.002; [AS :55 BNpcBase 12632]
+name_id = 3635                       # [AS :101]
+name = "dsr-npc-janlenoux"
+hitbox = 4.002
+height = 6.0
+color = "boss_adelphel"
+targetable = false
+
+[npc.vellguine]
+oid = 0x3159                         # BM2; [AS :56 BNpcBase 12633]
+name_id = 3636
+name = "dsr-npc-vellguine"
+hitbox = 4.002
+height = 6.0
+color = "boss_adelphel"
+targetable = false
+
+[npc.paulecrain]
+oid = 0x315A                         # BM2; [AS :57 BNpcBase 12634]
+name_id = 3637
+name = "dsr-npc-paulecrain"
+hitbox = 4.002
+height = 6.0
+color = "boss_adelphel"
+targetable = false
+
+[npc.ignasse]
+oid = 0x315B                         # BM2; [AS :58 BNpcBase 12635]
+name_id = 3638
+name = "dsr-npc-ignasse"
+hitbox = 4.002
+height = 6.0
+color = "boss_adelphel"
+targetable = false
+
+[npc.hermenost]
+oid = 0x315C                         # BM2; [AS :59 BNpcBase 12636]
+name_id = 3640
+name = "dsr-npc-hermenost"
+hitbox = 4.002
+height = 6.0
+color = "boss_adelphel"
+targetable = false
+
+[npc.guerrique]
+oid = 0x315D                         # BM2; [AS :60 BNpcBase 12637]
+name_id = 3641
+name = "dsr-npc-guerrique"
+hitbox = 4.002
+height = 6.0
+color = "boss_adelphel"
+targetable = false
+
+[npc.haumeric]
+oid = 0x315E                         # BM2; [AS :61 BNpcBase 12638]
+name_id = 3643
+name = "dsr-npc-haumeric"
+hitbox = 4.002
+height = 6.0
+color = "boss_adelphel"
+targetable = false
+
+[npc.noudenet]
+oid = 0x315F                         # BM2; [AS :62 BNpcBase 12639]
+name_id = 3644
+name = "dsr-npc-noudenet"
+hitbox = 4.002
+height = 6.0
+color = "boss_adelphel"
+targetable = false
+
+[npc.comet]
+oid = 0x312F                         # BM2 HolyComet R1.44; [AS :63 BNpcBase 12591]
+name_id = 11321                      # [AS :108 BNpcName]
+name = "dsr-npc-comet"
+hitbox = 1.44
+height = 2.0
+color = "sphere"
+targetable = false
+
+# ---- P2 statuses [AS DsrConstants.cs StatusId] ----
+[status.slashing_down]
+id = 3130                            # [AS Co: SlashingResistanceDown 0xC3A], 15 s from Heavenly Heel [AS Sc:115]

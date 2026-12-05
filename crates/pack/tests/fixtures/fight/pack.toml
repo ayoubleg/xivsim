@@ -1,0 +1,19 @@
+# pack crate fixture: fight layer over `common`
+format = 1
+
+[pack]
+id = "fight"
+name = "fight-name"
+version = "0.2.0"
+engine = "^0.1"
+base = "common"
+territory = 887
+default_strat = "a"
+strats = ["a"]
+
+[[phase]]
+id = "p1"
+dir = "phases/p1"
+label = "fight-p1"
+pull_offset = 3.5
+arena = { shape = "circle", radius = 20.0, deathwall = "counted" }

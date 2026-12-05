@@ -1,0 +1,4 @@
+# P2 Missiles / Enumeration: walk south-west (S+A) out of the arena from 86 s for 3 s.
+86.0 SA
+89.0 -
+

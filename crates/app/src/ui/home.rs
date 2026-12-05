@@ -1,0 +1,989 @@
+//! Home board (`xivsim` with no fight flag, or `--home`; web: the page without fight parameters). A fight selector
+//! (the packs found under `packs/`; native: the folder is listed; web: `packs/tea`, the only pack served; default:
+//! the last fight started, else tea, else the first) over one panel of the picked fight, with selectors for
+//! phase, mechanic (or the whole phase from a start point), strat and seat (or spectate), and Start. Settings: language
+//! EN / FR applied live, UI scale, telegraph colour preset (placeholder, saved, not applied yet), key list.
+//!
+//! Start opens the fight with the chosen options in the same window (`shell`: the board goes away, the fight is built
+//! from the options the board turns into a command line). The fight's pause menu (Escape) comes back here the same way.
+
+use std::sync::{Arc, Mutex};
+
+use bevy::prelude::*;
+use xivsim_pack::i18n::Localizer;
+use xivsim_pack::Pack;
+use xivsim_sim_core::{Slot, Text as Msg};
+
+use crate::game::args::GameArgs;
+use crate::shell::{Goto, Next};
+
+use super::kit::input::{Focus, KeyboardOwner};
+use super::kit::plate::Look;
+use super::kit::text::{Style, Tr, LANGS};
+use super::kit::widgets::cut;
+use super::kit::{self, Activate, Choices, Hint, Hints, Kit, NavMsg, PickMsg, StepMsg};
+use super::settings::{self, Dirty, UiSettings};
+use super::video::{self, Vid};
+
+pub fn requested() -> bool {
+    let a = crate::game::args::raw_args();
+    if a.iter().any(|x| x == "--home") {
+        return true;
+    }
+    // no screen asked at all: the home board (the VFX viewer needs --vfx)
+    !crate::game::requested() && !a.iter().any(|x| x == "--vfx" || x == "--model" || x == "--ui-gallery")
+}
+
+type Loaded = Vec<Result<(String, Pack), String>>;
+
+#[derive(Resource, Default)]
+pub(crate) struct Packs {
+    inbox: Arc<Mutex<Option<Loaded>>>,
+    /// the installed fights: pack folder, mounted pack, its texts
+    pub(crate) list: Vec<(String, Arc<Pack>, Localizer)>,
+    built: bool,
+    /// the packs were asked for (once per run of the app: they stay loaded when a fight is left for the board)
+    asked: bool,
+}
+
+/// What the selectors point at (the board's, and the pause menu's "change fight" page: same selectors, same code).
+#[derive(Resource, Default)]
+pub(crate) struct Pick {
+    pub(crate) pack: usize,
+    pub(crate) phase: usize,
+    /// 0 = whole phase (from a start point), 1.. = mechanic index + 1
+    pub(crate) mech: usize,
+    pub(crate) start: usize,
+    pub(crate) strat: usize,
+    /// 0 = spectate, 1..=8 = seat
+    pub(crate) seat: usize,
+    /// the fight runs on through the next phases after this start point (the whole fight is one session)
+    pub(crate) chain: bool,
+    inited: bool,
+}
+
+#[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Sel {
+    /// which installed fight (pack) the panel below is about
+    Fight,
+    /// the fight runs on through the next phases (default), or stops with this one
+    Chain,
+    Phase,
+    Mech,
+    Start,
+    Strat,
+    Seat,
+    Lang,
+    Scale,
+    Telegraph,
+    /// training: prevented deaths of the seats a person pilots / of the bot seats (R10 / R12)
+    ImmPlayers,
+    ImmBots,
+    /// the pack's own option number i (`[[option]]` of its pack.toml)
+    Opt(usize),
+    /// a video setting (`ui::video`)
+    Vid(Vid),
+}
+
+#[derive(Component)]
+struct SelValue(Sel);
+
+/// Summary lines of the picked fight (phases / strats, local progress): redrawn when the fight changes.
+#[derive(Component)]
+struct PackMeta;
+
+#[derive(Component)]
+struct PackProgress;
+
+/// A pack-option row of the settings (or its heading, index 0): shown only when the picked fight declares that option.
+#[derive(Component)]
+struct OptRow(usize);
+
+/// Selectors back to the first choice of the picked fight (its default strat), as at the first start of the board.
+pub(crate) fn reset_for(pick: &mut Pick, p: &Pack) {
+    pick.phase = 0;
+    pick.mech = 0;
+    pick.start = 0;
+    pick.strat = p.manifest.pack.default_strat.as_ref().and_then(|d| p.strats.keys().position(|k| k == d)).unwrap_or(0);
+}
+
+/// Text of a pack option's name (from the pack's own texts, redrawn when the language changes).
+#[derive(Component)]
+struct OptLabel(usize);
+
+/// Current value of the pack's option number `i`: what the user set (kept on this machine), else the default the pack
+/// gives while the game files are missing (`placeholders.toml` `[options]`), else the pack's default.
+fn opt_value(p: &Pack, s: &UiSettings, i: usize) -> bool {
+    let Some(o) = p.manifest.option.get(i) else { return false };
+    s.pack_options.get(&format!("{}/{}", p.id(), o.id)).copied().unwrap_or_else(|| {
+        crate::game::load::placeholder_options(p).into_iter().find(|(k, _)| *k == o.id).map_or_else(|| o.default.as_bool().unwrap_or(false), |(_, on)| on)
+    })
+}
+
+/// The "Play together" card: what its fields start with, and the last error (a token, `ui-net-err-<token>`).
+#[derive(Resource, Default)]
+struct Mp {
+    nick: String,
+    server: String,
+    code: String,
+    error: Option<String>,
+}
+
+#[derive(Component, Clone, Copy, PartialEq, Eq)]
+enum MpField {
+    Nick,
+    Server,
+    Code,
+}
+
+#[derive(Component, Clone, Copy, PartialEq, Eq)]
+enum MpBtn {
+    Host,
+    Join,
+    /// fills the session code from the clipboard
+    Paste,
+}
+
+#[derive(Component)]
+struct MpError;
+
+#[derive(Component)]
+struct StartBtn;
+
+/// A card of the board: never wider than the window (percent widths do not resolve in the wrapping row).
+#[derive(Component)]
+struct Card;
+
+/// The whole board (scrolls with the wheel when it does not fit).
+#[derive(Component)]
+struct HomePage;
+
+fn scroll_page(mut wheel: MessageReader<bevy::input::mouse::MouseWheel>, mut page: Query<(&mut ScrollPosition, &mut Node, &ComputedNode, &UiGlobalTransform), With<HomePage>>, mut touch: ResMut<kit::touch::TouchMode>, compact: Res<kit::touch::Compact>, windows: Query<&Window, With<bevy::window::PrimaryWindow>>, scale: Res<UiScale>, mut cards: Query<&mut Node, (With<Card>, Without<HomePage>)>, drop: Res<kit::DropState>, theme: Res<kit::Theme>, focus: Res<Focus>, nodes: Query<(&ComputedNode, &UiGlobalTransform), Without<HomePage>>, mut last: Local<Option<Entity>>) {
+    use bevy::input::mouse::MouseScrollUnit;
+    let mut dy: f32 = wheel.read().map(|w| if w.unit == MouseScrollUnit::Line { w.y * 40.0 } else { w.y }).sum();
+    // a finger drags the page (physical px to UI units)
+    let drag = std::mem::take(&mut touch.drag);
+    if let Some((_, _, n, _)) = page.iter().next() {
+        dy += drag.y * n.inverse_scale_factor();
+    }
+    // narrow window: less margin around the board
+    let pad = if compact.on { UiRect::new(px(12), px(12), px(16), px(24)) } else { UiRect::new(px(48), px(48), px(32), px(64)) };
+    for (_, mut node, _, _) in &mut page {
+        if node.padding != pad {
+            node.padding = pad;
+        }
+    }
+    if let Ok(w) = windows.single() {
+        let avail = (w.width() / scale.0.max(0.1) - if compact.on { 24.0 } else { 96.0 }).max(200.0);
+        // panels never wider than the window, never narrower than they can be drawn (the geometry's tokens)
+        let (maxw, minw) = (theme.geo.panel_max.min(avail), theme.geo.panel_min.min(avail));
+        for mut n in &mut cards {
+            if n.max_width != px(maxw) {
+                n.max_width = px(maxw);
+            }
+            if n.min_width != px(minw) {
+                n.min_width = px(minw);
+            }
+        }
+    }
+    // the window or the scale shrank the content: the scroll stays inside it
+    for (mut sp, _, n, _) in &mut page {
+        let max = ((n.content_size().y - n.size().y) * n.inverse_scale_factor()).max(0.0);
+        if sp.y > max {
+            sp.y = max;
+        }
+    }
+    // the control the keyboard / pad moved to stays in view
+    if *last != focus.entity {
+        *last = focus.entity;
+        if let Some((fnode, ftf)) = focus.entity.and_then(|f| nodes.get(f).ok()) {
+            for (mut sp, _, n, tf) in &mut page {
+                let max = ((n.content_size().y - n.size().y) * n.inverse_scale_factor()).max(0.0);
+                let (fmin, fsize) = kit::input::rect_of(fnode, ftf);
+                let (amin, asize) = kit::input::rect_of(n, tf);
+                let over = (amin.y + 4.0) - fmin.y;
+                let under = (fmin.y + fsize.y) - (amin.y + asize.y - 4.0);
+                if over > 0.0 {
+                    sp.y = (sp.y - over).max(0.0);
+                } else if under > 0.0 {
+                    sp.y = (sp.y + under).min(max);
+                }
+            }
+        }
+    }
+    // an open list takes the wheel
+    if dy == 0.0 || drop.open {
+        return;
+    }
+    for (mut sp, _, n, _) in &mut page {
+        let max = ((n.content_size().y - n.size().y) * n.inverse_scale_factor()).max(0.0);
+        sp.y = (sp.y - dy).clamp(0.0, max);
+    }
+}
+
+/// Local progress of the picked mechanic / start point.
+#[derive(Component)]
+struct ProgressLine;
+
+/// Progress key of the current pick (same as the fight records, `settings::progress_key`).
+fn pick_key(pick: &Pick, p: &Pack) -> Option<String> {
+    let ph = p.phases.get(pick.phase)?;
+    let mode = match pick.mech {
+        0 => xivsim_sim_core::RunMode::Phase { phase: ph.id.clone(), start: ph.starts.get(pick.start)?.key.clone() },
+        m => xivsim_sim_core::RunMode::Mechanic { phase: ph.id.clone(), mechanic: ph.mechanics.get(m - 1)?.key.clone() },
+    };
+    settings::progress_key(p.id(), &mode)
+}
+
+/// The home board's resources and systems (gated by the screen, see `shell`).
+pub fn install(app: &mut App) {
+    use crate::shell::{on_home, HomeEnter};
+    let args = crate::game::args::raw_args();
+    let get = |k: &str| args.iter().position(|a| a == k).and_then(|i| args.get(i + 1)).cloned();
+    let s = app.world().resource::<UiSettings>().clone();
+    let shot = get("--screenshot");
+    let exit_after: Option<f64> = get("--exit-after").and_then(|v| v.parse().ok());
+    // "Play together": what the last session left, else the values kept from last time
+    let mp = Mp {
+        nick: get("--nick").unwrap_or_else(|| s.nick.clone()),
+        server: get("--server").or_else(|| Some(s.server.clone()).filter(|v| !v.is_empty())).unwrap_or_else(crate::game::net::default_server),
+        // `?join=CODE` without a nickname lands here: the code is kept, the nickname asked for
+        code: get("--code").or_else(|| get("--join")).map(|c| crate::game::net::clean_code(&c)).unwrap_or_default(),
+        error: get("--mp-error").or_else(|| (get("--join").is_some() && get("--nick").is_none_or(|n| n.trim().is_empty() || n.starts_with("--"))).then(|| "nickname-missing".to_string())),
+    };
+    app.init_resource::<Packs>()
+        .init_resource::<Pick>()
+        .insert_resource(mp)
+        .insert_resource(Shot { path: shot, exit_after })
+        .add_systems(HomeEnter, setup)
+        .add_systems(Update, (receive, build, react, mp_react, paste_react, scroll_page, take_shot, help_sync).run_if(on_home));
+    // key bindings: the table of the actions, the screen that changes them (home window and pause page)
+    let bindings = super::keys::Bindings::from_saved(&s.keys);
+    app.insert_resource(bindings);
+    super::keys::screen::install(app);
+}
+
+/// Before the board is shown (again): it is built anew, the packs are asked for once, a relay session that ended
+/// leaves its reason and its fields.
+pub fn before_enter(world: &mut World, back: Option<crate::shell::MpBack>) {
+    {
+        let mut packs = world.resource_mut::<Packs>();
+        packs.built = false;
+        if !std::mem::replace(&mut packs.asked, true) {
+            let inbox = packs.inbox.clone();
+            start_loading(&inbox);
+        }
+    }
+    if let Some(b) = back {
+        let mut mp = world.resource_mut::<Mp>();
+        mp.error = Some(b.token);
+        mp.nick = b.nick;
+        mp.server = b.server;
+        mp.code = b.code;
+    }
+}
+
+#[derive(Resource)]
+struct Shot {
+    path: Option<String>,
+    exit_after: Option<f64>,
+}
+
+fn setup(mut commands: Commands, mut hints: ResMut<Hints>, mut owner: ResMut<KeyboardOwner>, mut touch: ResMut<kit::touch::TouchMode>) {
+    commands.spawn(Camera2d);
+    touch.drag_scroll = true;
+    owner.menu_screen = true;
+    owner.tab_targets = false;
+    hints.0 = vec![Hint::Navigate, Hint::Step, Hint::Confirm, Hint::Back];
+}
+
+/// Folder of the packs: `packs/` next to the exe, else the first `packs/` found going up from the exe, then from the
+/// current directory (a dev build lives in `target/<profile>/`). Web: served next to the page.
+pub(crate) fn pack_root() -> String {
+    if cfg!(target_arch = "wasm32") {
+        return "../packs".into();
+    }
+    let mut starts: Vec<std::path::PathBuf> = Vec::new();
+    if let Some(d) = std::env::current_exe().ok().and_then(|e| e.parent().map(|p| p.to_path_buf())) {
+        starts.push(d);
+    }
+    if let Ok(d) = std::env::current_dir() {
+        starts.push(d);
+    }
+    for s in starts {
+        for d in s.ancestors() {
+            let c = d.join("packs");
+            if c.is_dir() {
+                return c.to_string_lossy().replace('\\', "/");
+            }
+        }
+    }
+    "packs".into()
+}
+
+fn start_loading(inbox: &Arc<Mutex<Option<Loaded>>>) {
+    let inbox = inbox.clone();
+    let root = pack_root();
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        // the folders of `packs/`, then the `.xpk` archives next to it and next to the executable
+        let out: Loaded = crate::game::load::discover_native(&root).into_iter().map(|(loc, r)| r.map(|p| (loc, p))).collect();
+        *inbox.lock().unwrap() = Some(out);
+    }
+    #[cfg(target_arch = "wasm32")]
+    wasm_bindgen_futures::spawn_local(async move {
+        let dir = format!("{root}/tea");
+        let r = crate::game::load::load_web(dir.clone()).await.map(|p| (dir, p));
+        *inbox.lock().unwrap() = Some(vec![r]);
+    });
+}
+
+fn receive(mut packs: ResMut<Packs>) {
+    drain_packs(&mut packs);
+}
+
+/// The fight list is wanted outside the board (the pause menu's "change fight" page): asked once, then picked up as
+/// it arrives (the board's own system only runs on the board).
+pub(crate) fn ensure_packs(packs: &mut Packs) {
+    if !std::mem::replace(&mut packs.asked, true) {
+        let inbox = packs.inbox.clone();
+        start_loading(&inbox);
+    }
+    drain_packs(packs);
+}
+
+/// The selectors' own moves: one step (or a jump to a choice) of the fight, mode, phase, mechanic, start point and
+/// strat selectors. Returns true when the selector changed something.
+pub(crate) fn step(sel: Sel, d: i32, pick: &mut Pick, packs: &Packs) -> bool {
+    let Some((_, p, _)) = packs.list.get(pick.pack) else { return false };
+    let ph = p.phases.get(pick.phase);
+    let wrap = |v: usize, d: i32, n: usize| if n == 0 { 0 } else { (v as i32 + d).rem_euclid(n as i32) as usize };
+    match sel {
+        Sel::Fight => {
+            pick.pack = wrap(pick.pack, d, packs.list.len());
+            if let Some((_, np, _)) = packs.list.get(pick.pack) {
+                reset_for(pick, np);
+            }
+        }
+        Sel::Chain => pick.chain = !pick.chain,
+        Sel::Phase => {
+            pick.phase = wrap(pick.phase, d, p.phases.len());
+            pick.mech = 0;
+            pick.start = 0;
+        }
+        Sel::Mech => pick.mech = wrap(pick.mech, d, ph.map(|ph| ph.mechanics.len() + 1).unwrap_or(1)),
+        Sel::Start => pick.start = wrap(pick.start, d, ph.map(|ph| ph.starts.len()).unwrap_or(1)),
+        Sel::Strat => pick.strat = wrap(pick.strat, d, p.strats.len()),
+        Sel::Seat => pick.seat = wrap(pick.seat, d, 9),
+        _ => return false,
+    }
+    true
+}
+
+/// The selectors point at the fight that is running (the pause menu's "change fight" page opens on it).
+pub(crate) fn point_at(pick: &mut Pick, packs: &Packs, pack: &str, mode: &xivsim_sim_core::RunMode, at: Option<&(usize, String)>, strat: &str, seat: Option<Slot>) {
+    use xivsim_sim_core::RunMode;
+    let Some(pi) = packs.list.iter().position(|(_, p, _)| p.id() == pack) else { return };
+    let p = &packs.list[pi].1;
+    pick.pack = pi;
+    reset_for(pick, p);
+    pick.strat = p.strats.keys().position(|k| k == strat).unwrap_or(pick.strat);
+    pick.chain = matches!(mode, RunMode::FullPull);
+    pick.seat = seat.map(|s| s.index() + 1).unwrap_or(0);
+    match mode {
+        RunMode::Mechanic { phase, mechanic } => {
+            if let Some((i, ph)) = p.phases.iter().enumerate().find(|(_, ph)| &ph.id == phase) {
+                pick.phase = i;
+                pick.mech = ph.mechanics.iter().position(|m| &m.key == mechanic).map(|m| m + 1).unwrap_or(0);
+            }
+        }
+        RunMode::Phase { phase, start } => {
+            if let Some((i, ph)) = p.phases.iter().enumerate().find(|(_, ph)| &ph.id == phase) {
+                pick.phase = i;
+                pick.start = ph.starts.iter().position(|s| &s.key == start).unwrap_or(0);
+            }
+        }
+        RunMode::FullPull => {
+            if let Some((n, key)) = at {
+                if let Some(ph) = p.phases.get(*n) {
+                    pick.phase = *n;
+                    pick.start = ph.starts.iter().position(|s| &s.key == key).unwrap_or(0);
+                }
+            }
+        }
+    }
+}
+
+fn drain_packs(packs: &mut Packs) {
+    let Some(list) = packs.inbox.lock().unwrap().take() else { return };
+    for r in list {
+        match r {
+            // a base pack (no phase) is not a fight
+            Ok((dir, p)) if !p.phases.is_empty() => match Localizer::new(&p, None) {
+                Ok(l) => packs.list.push((dir, Arc::new(p), l)),
+                Err(e) => warn!("XIVSIM_HOME {dir}: {e:?}"),
+            },
+            Ok(_) => {}
+            Err(e) => warn!("XIVSIM_HOME pack: {e}"),
+        }
+    }
+}
+
+fn seat_key(i: usize) -> Option<Slot> {
+    if i == 0 { None } else { Slot::ALL.get(i - 1).copied() }
+}
+
+/// Every choice of a selector (their texts) and the current one.
+pub(crate) fn choices_of(sel: Sel, pick: &Pick, packs: &Packs, tr: &Tr, s: &UiSettings) -> (Vec<String>, usize) {
+    let Some((_, p, loc)) = packs.list.get(pick.pack) else { return (Vec::new(), 0) };
+    let t = |k: &str| loc.render(&tr.lang, &Msg::key(k));
+    let ph = p.phases.get(pick.phase);
+    let on_off = |on: bool| (vec![tr.t("ui-set-opt-off"), tr.t("ui-set-opt-on")], on as usize);
+    match sel {
+        Sel::Fight => (packs.list.iter().map(|(_, p, l)| p.manifest.pack.name.as_ref().map(|n| l.render(&tr.lang, &Msg::key(n))).unwrap_or_else(|| p.id().to_string())).collect(), pick.pack),
+        Sel::Chain => (vec![tr.t("ui-home-chain-on"), tr.t("ui-home-chain-off")], !pick.chain as usize),
+        Sel::Phase => (p.phases.iter().map(|ph| t(&ph.label)).collect(), pick.phase),
+        Sel::Mech => {
+            let mut v = vec![tr.t("ui-home-whole-phase")];
+            v.extend(ph.iter().flat_map(|ph| ph.mechanics.iter().map(|m| t(&m.label))));
+            (v, pick.mech)
+        }
+        Sel::Start => (ph.map(|ph| ph.starts.iter().map(|s| t(&s.label)).collect()).unwrap_or_default(), pick.start),
+        Sel::Strat => (p.strats.values().map(|s| t(&s.label)).collect(), pick.strat),
+        Sel::Seat => ((0..9).map(|i| seat_key(i).map(|s| t(&format!("role-short-{}", s.key()))).unwrap_or_else(|| tr.t("ui-home-spectate"))).collect(), pick.seat),
+        Sel::Lang => (LANGS.iter().map(|l| tr.t(&format!("ui-lang-{l}"))).collect(), LANGS.iter().position(|l| *l == tr.lang).unwrap_or(0)),
+        Sel::Scale => (settings::scale_labels(tr),settings::scale_index(s.scale)),
+        Sel::Telegraph => ((0..3).map(|i| tr.t(&format!("ui-tg-preset-{i}"))).collect(), s.telegraph_preset as usize),
+        Sel::ImmPlayers => on_off(s.immortal_players),
+        Sel::ImmBots => on_off(s.immortal_bots),
+        Sel::Opt(i) => on_off(opt_value(p, s, i)),
+        Sel::Vid(v) => video::choices(v, tr, s),
+    }
+}
+
+fn row(kit: &mut Kit, parent: Entity, label: &str, sel: Sel, sel_w: f32) -> Entity {
+    // narrow card: the selector wraps under its label
+    let r = kit.node(parent, Node { column_gap: px(12), row_gap: px(4), flex_wrap: FlexWrap::Wrap, align_items: AlignItems::Center, justify_content: JustifyContent::SpaceBetween, ..default() });
+    let ink = kit.theme.ink_2;
+    kit.label(r, label, true, Style::Label, ink);
+    let (s, v) = kit.selector(r, "", 0, sel_w);
+    kit.commands.entity(s).insert(sel);
+    kit.commands.entity(v).insert(SelValue(sel));
+    s
+}
+
+fn build(mut kit: Kit, mut packs: ResMut<Packs>, mut focus: ResMut<Focus>, set: Res<UiSettings>, mut pick: ResMut<Pick>, mp: Res<Mp>) {
+    if packs.built || packs.list.is_empty() && packs.inbox.lock().unwrap().is_some() {
+        return;
+    }
+    if packs.list.is_empty() {
+        return;
+    }
+    packs.built = true;
+    // the pack's default strat first (the board comes back with the last pick)
+    if !std::mem::replace(&mut pick.inited, true) {
+        pick.chain = true;
+        // the last fight started, else TEA when installed, else the first
+        pick.pack = [set.last_pack.as_str(), "tea"].iter().find_map(|id| packs.list.iter().position(|(_, p, _)| p.id() == *id)).unwrap_or(0);
+        if let Some((_, p, _)) = packs.list.get(pick.pack) {
+            reset_for(&mut pick, p);
+        }
+    }
+    pick.pack = pick.pack.min(packs.list.len() - 1);
+    let th = kit.theme.clone();
+    let page = kit
+        .commands
+        .spawn((
+            HomePage,
+            ScrollPosition::default(),
+            // the board is taller than a small window or a large interface scale: the wheel scrolls it
+            Node { width: percent(100), height: percent(100), flex_direction: FlexDirection::Column, padding: UiRect::new(px(48), px(48), px(32), px(64)), row_gap: px(18), overflow: Overflow::scroll_y(), ..default() },
+            BackgroundGradient(vec![Gradient::Radial(RadialGradient::new(UiPosition::TOP, RadialGradientShape::FarthestCorner, vec![ColorStop::percent(th.bg_glow, 0.0), ColorStop::percent(Color::NONE, 60.0)]))]),
+        ))
+        .id();
+    let head = kit.node(page, Node { flex_direction: FlexDirection::Column, ..default() });
+    kit.label(head, "ui-home-kicker", true, Style::Label, th.accent);
+    kit.label(head, "ui-home-title", true, Style::H1, th.ink);
+    let cols = kit.node(page, Node { column_gap: px(24), row_gap: px(18), flex_wrap: FlexWrap::Wrap, align_items: AlignItems::FlexStart, flex_shrink: 0.0, ..default() });
+    // one panel: the fight selector on top, then the settings of the picked fight (the selectors drive `Pick`)
+    let cn = Node { flex_grow: 1.0, flex_basis: px(th.geo.panel_basis), min_width: px(th.geo.panel_min), max_width: px(th.geo.panel_max), ..default() };
+    let (card, body) = kit.panel(Some(cols), None, Look::Panel, cn.clone());
+    kit.commands.entity(card).insert(Card);
+    kit.commands.entity(body).insert(Node { flex_direction: FlexDirection::Column, padding: UiRect::all(px(16)), row_gap: px(10), ..default() });
+    let first_start = Some(row(&mut kit, body, "ui-home-fight", Sel::Fight, 280.0));
+    let meta = kit.text(body, "", Style::Small, th.ink_3);
+    kit.commands.entity(meta).insert(PackMeta);
+    // local progress over the pack: mechanics cleared at least once / all mechanics
+    let prog = kit.text(body, "", Style::Small, th.accent);
+    kit.commands.entity(prog).insert(PackProgress);
+    row(&mut kit, body, "ui-home-chain", Sel::Chain, 280.0);
+    let note = kit.label(body, "ui-home-chain-note", false, Style::Small, th.ink_3);
+    // one line at the right, like the progress line below: a wrapping text sized by the probe's (Barlow) box lost its height
+    // and width under the game font (the note drew over the next row, one word wide)
+    kit.commands.entity(note).insert(Node { align_self: AlignSelf::FlexEnd, ..default() });
+    row(&mut kit, body, "ui-home-phase", Sel::Phase, 280.0);
+    row(&mut kit, body, "ui-home-mech", Sel::Mech, 280.0);
+    let pr = kit.text(body, "", Style::Small, th.ink_2);
+    kit.commands.entity(pr).insert((ProgressLine, Node { align_self: AlignSelf::FlexEnd, ..default() }));
+    row(&mut kit, body, "ui-home-start", Sel::Start, 280.0);
+    row(&mut kit, body, "ui-home-strat", Sel::Strat, 280.0);
+    row(&mut kit, body, "ui-home-seat", Sel::Seat, 280.0);
+    let b = kit.button(body, "ui-home-go", true);
+    kit.commands.entity(b).insert(StartBtn);
+    // play together: nickname, relay address, host (the fight picked in the card on the left) or join with a code
+    let (mpc, mpb) = kit.panel(Some(cols), Some("ui-home-mp"), Look::Hud, cn.clone());
+    kit.commands.entity(mpc).insert(Card);
+    kit.commands.entity(mpb).insert(Node { flex_direction: FlexDirection::Column, padding: UiRect::all(px(12)), row_gap: px(8), ..default() });
+    let wrap = Node { max_width: px(296), ..default() };
+    let l = kit.label(mpb, "ui-home-mp-text", false, Style::Small, th.ink_2);
+    kit.commands.entity(l).insert((wrap.clone(), TextLayout::default()));
+    kit.label(mpb, "ui-home-mp-nick", true, Style::Label, th.hud_label);
+    let f = kit.field(mpb, "ui-home-mp-nick-hint", &mp.nick, 20, kit::field::accept_nick, false, 296.0, 0);
+    kit.commands.entity(f).insert(MpField::Nick);
+    kit.label(mpb, "ui-home-mp-server", true, Style::Label, th.hud_label);
+    let f = kit.field(mpb, "ui-home-mp-server-hint", &mp.server, 60, kit::field::accept_addr, false, 296.0, 0);
+    kit.commands.entity(f).insert(MpField::Server);
+    let b = kit.button(mpb, "ui-home-mp-host", false);
+    kit.commands.entity(b).insert(MpBtn::Host);
+    kit.label(mpb, "ui-home-mp-code", true, Style::Label, th.hud_label);
+    let code_row = kit.node(mpb, Node { column_gap: px(th.gap), align_items: AlignItems::Center, ..default() });
+    let f = kit.field(code_row, "ui-home-mp-code-hint", &mp.code, crate::game::net::CODE_LEN, kit::field::accept_code, true, 190.0, 0);
+    kit.commands.entity(f).insert(MpField::Code);
+    let b = kit.button(code_row, "ui-home-mp-paste", false);
+    kit.commands.entity(b).insert(MpBtn::Paste);
+    let b = kit.button(mpb, "ui-home-mp-join", false);
+    kit.commands.entity(b).insert(MpBtn::Join);
+    let e = kit.commands.spawn((super::kit::text::para("", Style::Small, th.fail), wrap, ChildOf(mpb), MpError)).id();
+    let _ = e;
+    // settings
+    let (setc, set) = kit.panel(Some(cols), Some("ui-tab-settings"), Look::Panel, cn.clone());
+    kit.commands.entity(setc).insert(Card);
+    kit.commands.entity(set).insert(Node { flex_direction: FlexDirection::Column, padding: UiRect::all(px(14)), row_gap: px(10), ..default() });
+    row(&mut kit, set, "ui-set-lang", Sel::Lang, 240.0);
+    row(&mut kit, set, "ui-set-scale", Sel::Scale, 240.0);
+    // the interface theme right under the language: one or two clicks away
+    row(&mut kit, set, Vid::Theme.label(), Sel::Vid(Vid::Theme), 240.0);
+    row(&mut kit, set, "ui-set-telegraph", Sel::Telegraph, 240.0);
+    // training settings of the fights started from here (a session host's choice reaches everyone) and the options
+    // the pack declares; they are passed to the fight window on Start / Host
+    row(&mut kit, set, "ui-set-immortal-players", Sel::ImmPlayers, 120.0);
+    row(&mut kit, set, "ui-set-immortal-bots", Sel::ImmBots, 120.0);
+    // rows for the most options any fight declares; the picked fight shows its own (`react`)
+    {
+        let most = packs.list.iter().map(|(_, p, _)| p.manifest.option.len()).max().unwrap_or(0);
+        if most > 0 {
+            let h = kit.label(set, "ui-set-pack-options", true, Style::Label, th.accent);
+            kit.commands.entity(h).insert(OptRow(0));
+            for i in 0..most {
+                let r = kit.node(set, Node { column_gap: px(12), align_items: AlignItems::Center, justify_content: JustifyContent::SpaceBetween, ..default() });
+                kit.commands.entity(r).insert(OptRow(i));
+                let ink = kit.theme.ink_2;
+                let l = kit.text(r, "", Style::Label, ink);
+                kit.commands.entity(l).insert(OptLabel(i));
+                let (s, v) = kit.selector(r, "", 0, 120.0);
+                kit.commands.entity(s).insert(Sel::Opt(i));
+                kit.commands.entity(v).insert(SelValue(Sel::Opt(i)));
+            }
+        }
+    }
+    // player labels are an interface setting: they stay with the game's ones
+    row(&mut kit, set, Vid::PlateLabel.label(), Sel::Vid(Vid::PlateLabel), 240.0);
+    kit.label(set, "ui-set-keys", true, Style::Label, th.accent);
+    for k in ["ui-key-move", "ui-key-actions", "ui-key-target", "ui-key-time", "ui-key-timeline", "ui-key-camera", "ui-key-freecam", "ui-key-seat", "ui-key-interface"] {
+        // the key lines are sentences: they wrap inside the panel; they name the keys as bound now (`help_sync`)
+        let l = kit.text(set, "", Style::Small, th.ink_2);
+        kit.commands.entity(l).insert((TextLayout::default(), KeyHelp(k)));
+    }
+    // the bindings are changed in their own window
+    let b = kit.button(set, "ui-set-keys-open", false);
+    kit.commands.entity(b).insert(super::keys::screen::OpenKeys);
+    // graphical settings: their own card, beside the settings
+    let (gfxc, gfx) = kit.panel(Some(cols), Some("ui-set-video"), Look::Panel, cn);
+    kit.commands.entity(gfxc).insert(Card);
+    kit.commands.entity(gfx).insert(Node { flex_direction: FlexDirection::Column, padding: UiRect::all(px(14)), row_gap: px(10), ..default() });
+    for v in Vid::graphics() {
+        row(&mut kit, gfx, v.label(), Sel::Vid(v), 240.0);
+    }
+    // fight and settings side by side first (the settings stay on screen), the session card after them
+    kit.commands.entity(cols).add_child(mpc);
+    focus.request = first_start;
+}
+
+/// A help line that names the keys as they are bound (`ui-key-*` with the arguments of `keys::help_args`).
+#[derive(Component)]
+struct KeyHelp(&'static str);
+
+fn help_sync(binds: Res<super::keys::Bindings>, tr: Res<Tr>, mut q: Query<(&KeyHelp, &mut Text)>, added: Query<(), Added<KeyHelp>>) {
+    if !(binds.is_changed() || tr.is_changed() || !added.is_empty()) {
+        return;
+    }
+    for (k, mut t) in &mut q {
+        let s = tr.ta(k.0, super::keys::help_args(&binds, &tr));
+        if t.0 != s {
+            t.0 = s;
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn react(
+    packs: Res<Packs>,
+    mut pick: ResMut<Pick>,
+    mut s: ResMut<UiSettings>,
+    mut dirty: ResMut<Dirty>,
+    mut tr: ResMut<Tr>,
+    mut steps: MessageReader<StepMsg>,
+    mut picks: MessageReader<PickMsg>,
+    mut acts: MessageReader<Activate>,
+    mut nav: MessageReader<NavMsg>,
+    mut sels: Query<(&Sel, &mut Choices)>,
+    starts: Query<(), With<StartBtn>>,
+    mut vals: Query<(&SelValue, &mut Text), Without<ProgressLine>>,
+    (time, mut exit, mut goto, mut keys_window): (Res<Time<Real>>, MessageWriter<AppExit>, ResMut<Goto>, ResMut<super::keys::screen::HomeModal>),
+    mut prog: Query<&mut Text, With<ProgressLine>>,
+    mut labels: Query<(&OptLabel, &mut Text), (Without<ProgressLine>, Without<SelValue>)>,
+    (mut meta, mut cleared, mut rows): (
+        Query<&mut Text, (With<PackMeta>, Without<PackProgress>, Without<ProgressLine>, Without<SelValue>, Without<OptLabel>)>,
+        Query<&mut Text, (With<PackProgress>, Without<PackMeta>, Without<ProgressLine>, Without<SelValue>, Without<OptLabel>)>,
+        Query<(&OptRow, &mut Node)>,
+    ),
+) {
+    let Some((_, p, _)) = packs.list.get(pick.pack) else { return };
+    // an arrow / Left / Right steps by one; a pick in the list jumps to its choice
+    let mut moves: Vec<(Sel, i32)> = steps.read().filter_map(|m| sels.get(m.entity).ok().map(|(s, _)| (*s, m.dir))).collect();
+    moves.extend(picks.read().filter_map(|m| sels.get(m.entity).ok().map(|(s, c)| (*s, m.index as i32 - c.current as i32))));
+    moves.retain(|(_, d)| *d != 0);
+    let mut go = false;
+    for a in acts.read() {
+        if starts.get(a.0).is_ok() {
+            go = true;
+        }
+    }
+    for n in nav.read() {
+        // Escape inside the key bindings window only closes it
+        if *n == NavMsg::Back {
+            if keys_window.open {
+                keys_window.open = false;
+            } else {
+                exit.write(AppExit::Success);
+            }
+        }
+    }
+    let wrap = |v: usize, d: i32, n: usize| if n == 0 { 0 } else { (v as i32 + d).rem_euclid(n as i32) as usize };
+    let mut changed = !moves.is_empty() || tr.is_changed();
+    let before = (pick.pack, pick.phase, pick.mech, pick.start, pick.strat, pick.seat, pick.chain);
+    for (sel, d) in moves {
+        match sel {
+            Sel::Fight | Sel::Chain | Sel::Phase | Sel::Mech | Sel::Start | Sel::Strat | Sel::Seat => {
+                step(sel, d, &mut pick, &packs);
+                if sel == Sel::Fight {
+                    changed = true;
+                    break;
+                }
+            }
+            Sel::Lang => {
+                let i = LANGS.iter().position(|l| *l == tr.lang).unwrap_or(0);
+                let l = LANGS[wrap(i, d, LANGS.len())].to_string();
+                tr.lang = l.clone();
+                s.lang = l;
+                dirty.mark(time.elapsed_secs_f64());
+            }
+            Sel::Scale => {
+                s.scale = settings::step_scale(s.scale, d);
+                dirty.mark(time.elapsed_secs_f64());
+            }
+            Sel::Telegraph => {
+                s.telegraph_preset = wrap(s.telegraph_preset as usize, d, 3) as u8;
+                dirty.mark(time.elapsed_secs_f64());
+            }
+            Sel::ImmPlayers => {
+                s.immortal_players = !s.immortal_players;
+                dirty.mark(time.elapsed_secs_f64());
+            }
+            Sel::ImmBots => {
+                s.immortal_bots = !s.immortal_bots;
+                dirty.mark(time.elapsed_secs_f64());
+            }
+            Sel::Opt(i) => {
+                if let Some(o) = p.manifest.option.get(i) {
+                    let now = opt_value(p, &s, i);
+                    s.pack_options.insert(format!("{}/{}", p.id(), o.id), !now);
+                    dirty.mark(time.elapsed_secs_f64());
+                }
+            }
+            Sel::Vid(v) => {
+                let (items, cur) = video::choices(v, &tr, &s);
+                video::pick(v, wrap(cur, d, items.len()), &mut s);
+                dirty.mark(time.elapsed_secs_f64());
+            }
+        }
+        changed = true;
+    }
+    if before != (pick.pack, pick.phase, pick.mech, pick.start, pick.strat, pick.seat, pick.chain) {
+        info!("XIVSIM_INPUT home pick pack={} phase={} mech={} start={} strat={} seat={} chain={}", pick.pack, pick.phase, pick.mech, pick.start, pick.strat, pick.seat, pick.chain);
+    }
+    // the fight may have changed above
+    let Some((dir, p, loc)) = packs.list.get(pick.pack) else { return };
+    if changed || vals.iter().any(|(_, t)| t.0.is_empty()) {
+        let meta_line = tr.ta("ui-home-pack-meta", vec![("phases", xivsim_sim_core::TextArg::Int(p.phases.len() as i64)), ("strats", xivsim_sim_core::TextArg::Int(p.strats.len() as i64))]);
+        for mut t in &mut meta {
+            if t.0 != meta_line {
+                t.0 = meta_line.clone();
+            }
+        }
+        // local progress over the pack: mechanics cleared at least once / all mechanics
+        let all: Vec<String> = p.phases.iter().flat_map(|ph| ph.mechanics.iter().map(move |m| format!("{}/{}/m:{}", p.id(), ph.id, m.key))).collect();
+        let done = all.iter().filter(|k| s.progress.get(*k).is_some_and(|g| g.clean > 0)).count();
+        let done_line = tr.ta("ui-home-pack-progress", vec![("cleared", xivsim_sim_core::TextArg::Int(done as i64)), ("total", xivsim_sim_core::TextArg::Int(all.len() as i64))]);
+        for mut t in &mut cleared {
+            if t.0 != done_line {
+                t.0 = done_line.clone();
+            }
+        }
+        for (r, mut n) in &mut rows {
+            let d = if p.manifest.option.len() > r.0 { Display::Flex } else { Display::None };
+            if n.display != d {
+                n.display = d;
+            }
+        }
+        for (l, mut t) in &mut labels {
+            let v = p.manifest.option.get(l.0).map(|o| loc.render(&tr.lang, &Msg::key(&o.label))).unwrap_or_default();
+            if t.0 != v {
+                t.0 = v;
+            }
+        }
+        for (sv, mut t) in &mut vals {
+            let (items, cur) = choices_of(sv.0, &pick, &packs, &tr, &s);
+            let v = items.get(cur).cloned().unwrap_or_default();
+            if t.0 != v {
+                t.0 = v;
+            }
+        }
+        for (sel, mut c) in &mut sels {
+            let (items, cur) = choices_of(*sel, &pick, &packs, &tr, &s);
+            Choices::set(&mut c, items, cur);
+        }
+        let g = pick_key(&pick, p).and_then(|k| s.progress.get(&k).copied()).unwrap_or_default();
+        let line = if g.tries == 0 {
+            tr.t("ui-home-progress-none")
+        } else {
+            tr.ta("ui-home-progress", vec![("tries", xivsim_sim_core::TextArg::Int(g.tries as i64)), ("clean", xivsim_sim_core::TextArg::Int(g.clean as i64))])
+        };
+        for mut t in &mut prog {
+            if t.0 != line {
+                t.0 = line.clone();
+            }
+        }
+    }
+    if go {
+        let args = fight_args(dir, p, &pick, &tr.lang, &s);
+        info!("XIVSIM_HOME start {args:?}");
+        remember(&mut s, &mut dirty, p.id(), time.elapsed_secs_f64());
+        match to_game_args(&args) {
+            Ok(a) => goto.0 = Some(Next::Fight(Box::new(a))),
+            Err(e) => error!("XIVSIM_HOME cannot start {args:?}: {e}"),
+        }
+    }
+}
+
+/// The fight the board comes back to next time.
+fn remember(s: &mut UiSettings, dirty: &mut Dirty, id: &str, now: f64) {
+    if s.last_pack != id {
+        s.last_pack = id.to_string();
+        dirty.mark(now);
+    }
+}
+
+/// The options of a fight as the game parses them (the command line they stand for).
+pub(crate) fn to_game_args(args: &[(String, String)]) -> Result<GameArgs, String> {
+    let mut list = vec![String::new()];
+    for (k, v) in args {
+        list.push(format!("--{k}"));
+        if !v.is_empty() {
+            list.push(v.clone());
+        }
+    }
+    GameArgs::from_list(&list)
+}
+
+/// The command line of the fight the selectors point at (solo; a host adds `--host --nick ..`).
+pub(crate) fn fight_args(dir: &str, p: &Pack, pick: &Pick, lang: &str, set: &UiSettings) -> Vec<(String, String)> {
+    let ph = &p.phases[pick.phase.min(p.phases.len() - 1)];
+    let mut args: Vec<(String, String)> = vec![("pack".into(), dir.to_string()), ("lang".into(), lang.to_string())];
+    if pick.chain && p.phases.len() > 1 {
+        // the whole fight is one session: it starts at the picked point (a seek over the phases before it) and goes on
+        args.push(("full-pull".into(), String::new()));
+        let start_key = match pick.mech {
+            0 => ph.starts.get(pick.start).map(|sp| sp.key.clone()),
+            m => ph.mechanics.get(m - 1).and_then(|me| ph.starts.get(me.start)).map(|sp| sp.key.clone()),
+        };
+        if let Some(key) = start_key.filter(|_| pick.phase > 0 || pick.start > 0 || pick.mech > 0) {
+            args.push(("at".into(), format!("{}:{key}", ph.index + 1)));
+        }
+    } else {
+        args.push(("phase".into(), format!("{}", ph.index + 1)));
+        match pick.mech {
+            0 => {
+                if let Some(sp) = ph.starts.get(pick.start) {
+                    args.push(("start".into(), sp.key.clone()));
+                }
+            }
+            m => {
+                if let Some(me) = ph.mechanics.get(m - 1) {
+                    args.push(("mech".into(), me.key.clone()));
+                }
+            }
+        }
+    }
+    if let Some(st) = p.strats.keys().nth(pick.strat) {
+        args.push(("strat".into(), st.clone()));
+    }
+    if let Some(seat) = seat_key(pick.seat) {
+        args.push(("seat".into(), seat.key().to_string()));
+    }
+    if set.immortal_players {
+        args.push(("immortal-players".into(), String::new()));
+    }
+    if set.immortal_bots {
+        args.push(("immortal-bots".into(), String::new()));
+    }
+    for (i, o) in p.manifest.option.iter().enumerate() {
+        args.push(("option".into(), format!("{}={}", o.id, if opt_value(p, set, i) { "on" } else { "off" })));
+    }
+    args
+}
+
+/// Token (`ui-net-err-<token>`) of a nickname the relay would refuse, checked before leaving the home board.
+fn nick_error(nick: &str) -> Option<&'static str> {
+    match xivsim_session::validate_nickname(nick) {
+        Ok(_) => None,
+        Err(xivsim_session::RejectReason::NicknameMissing) => Some("nickname-missing"),
+        Err(_) => Some("nickname-invalid"),
+    }
+}
+
+/// "Play together": Host starts the picked fight as a session, Join enters the session of the typed code. The fight
+/// window does the talking to the relay; when that fails it comes back here with the reason (`--mp-error`).
+#[allow(clippy::too_many_arguments)]
+fn mp_react(
+    packs: Res<Packs>,
+    pick: Res<Pick>,
+    tr: Res<Tr>,
+    mut mp: ResMut<Mp>,
+    mut s: ResMut<UiSettings>,
+    mut dirty: ResMut<Dirty>,
+    mut acts: MessageReader<Activate>,
+    btns: Query<&MpBtn>,
+    fields: Query<(&MpField, &super::kit::field::TextField)>,
+    mut err: Query<&mut Text, With<MpError>>,
+    (time, mut goto): (Res<Time<Real>>, ResMut<Goto>),
+) {
+    let mut want = None;
+    for a in acts.read() {
+        if let Some(b) = btns.get(a.0).ok().filter(|b| **b != MpBtn::Paste) {
+            want = Some(*b);
+        }
+    }
+    let field = |k: MpField| fields.iter().find(|(f, _)| **f == k).map(|(_, t)| t.value.trim().to_string()).unwrap_or_default();
+    if let Some(b) = want {
+        let (nick, server, code) = (field(MpField::Nick), field(MpField::Server), field(MpField::Code));
+        let server = if server.is_empty() { crate::game::net::default_server() } else { server };
+        mp.error = None;
+        if let Some(e) = nick_error(&nick) {
+            mp.error = Some(e.into());
+        } else if b == MpBtn::Join && code.is_empty() {
+            mp.error = Some("code-missing".into());
+        } else if let Some((dir, p, _)) = packs.list.get(pick.pack) {
+            let mut args = match b {
+                MpBtn::Host => {
+                    let mut a = fight_args(dir, p, &pick, &tr.lang, &s);
+                    a.push(("host".into(), String::new()));
+                    a
+                }
+                MpBtn::Paste => return,
+                MpBtn::Join => {
+                    let mut a = vec![("pack".to_string(), dir.clone()), ("lang".to_string(), tr.lang.clone()), ("join".to_string(), code)];
+                    if let Some(seat) = seat_key(pick.seat) {
+                        a.push(("seat".into(), seat.key().to_string()));
+                    }
+                    a
+                }
+            };
+            // test scripts: the host writes its session code to this file (handed on as given)
+            let raw = crate::game::args::raw_args();
+            if let Some(f) = raw.iter().position(|a| a == "--session-code-file").and_then(|i| raw.get(i + 1)) {
+                args.push(("session-code-file".into(), f.clone()));
+            }
+            args.push(("nick".into(), nick.clone()));
+            args.push(("server".into(), server.clone()));
+            s.nick = nick;
+            s.server = server;
+            s.last_pack = p.id().to_string();
+            dirty.mark(time.elapsed_secs_f64());
+            info!("XIVSIM_HOME session {args:?}");
+            match to_game_args(&args) {
+                Ok(a) => goto.0 = Some(Next::Fight(Box::new(a))),
+                Err(e) => mp.error = Some(format!("other: {e}")),
+            }
+        }
+    }
+    // the error line (language changes apply live)
+    let line = match &mp.error {
+        Some(t) => {
+            let key = if crate::game::net::KNOWN.contains(&t.as_str()) || t == "code-missing" { t.as_str() } else { "other" };
+            tr.ta(&format!("ui-net-err-{key}"), vec![("server", xivsim_sim_core::TextArg::Raw(field(MpField::Server)))])
+        }
+        None => String::new(),
+    };
+    for mut t in &mut err {
+        if t.0 != line {
+            t.0 = line.clone();
+        }
+    }
+}
+
+/// The Paste button: the clipboard's first line replaces the session code (through the field's filter). Natively the
+/// system clipboard is read at once; in the browser the Clipboard API answers later, so the code field takes the focus
+/// and the field's own editing picks the text up when it arrives (`kit::field::web_paste`).
+fn paste_react(mut acts: MessageReader<Activate>, btns: Query<&MpBtn>, mut fields: Query<(Entity, &MpField, &mut kit::field::TextField)>, mut focus: ResMut<Focus>) {
+    if !acts.read().any(|a| btns.get(a.0).is_ok_and(|b| *b == MpBtn::Paste)) {
+        return;
+    }
+    let Some((e, _, mut f)) = fields.iter_mut().find(|(_, k, _)| **k == MpField::Code) else { return };
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let _ = &mut focus;
+        if let Some(text) = kit::field::clipboard_text() {
+            f.value.clear();
+            f.push_text(&crate::game::net::clean_code(text.lines().next().unwrap_or("")));
+        }
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        f.value.clear();
+        focus.request = Some(e);
+        kit::field::web_paste::hook();
+        kit::field::web_paste::request();
+    }
+    let _ = (e, &mut f);
+}
+
+fn take_shot(mut sh: ResMut<Shot>, time: Res<Time<Real>>, mut commands: Commands, mut exit: MessageWriter<AppExit>) {
+    let now = time.elapsed_secs_f64();
+    if now >= 2.5 {
+        if let Some(path) = sh.path.take() {
+            info!("XIVSIM_SHOT {path}");
+            #[cfg(not(target_arch = "wasm32"))]
+            {
+                use bevy::render::view::screenshot::{save_to_disk, Screenshot};
+                commands.spawn(Screenshot::primary_window()).observe(save_to_disk(path));
+            }
+            #[cfg(target_arch = "wasm32")]
+            let _ = (&mut commands, path);
+        }
+    }
+    if sh.exit_after.is_some_and(|e| now >= e) {
+        exit.write(AppExit::Success);
+    }
+    let _ = cut::CHIP;
+}

@@ -1,0 +1,15 @@
+# P4 #7 "Almighty Judgment 1" (P4:340) with the trine order "1 > 4 > S": the party packs on South, then goes to marker 1
+# through ONE waypoint round the marker-4 trine (P4:2196-2247: the 1 cm bisector search, the 2nd leg on a timer).
+[run]
+phase = "p4"
+mechanic = "almighty_judgment_1"
+strat = "lpdu"
+choices = { p4_fw_light = 1, p4_fw_dark = 0, _deal_p4_fw_player_5 = 1, _deal_p4_fw_player_4 = 3, _deal_p4_fw_player_3 = 1, _deal_p4_fw_player_2 = 2, _deal_p4_fw_player_1 = 1, p4_fw_ordained = 1, p4_opt_order = 1, p4_opt_t1 = 3, p4_opt_t2 = 1, p4_alpha_ss = 6, p4_alpha_def = 2, _deal_p4_alpha_player_5 = 3, _deal_p4_alpha_player_4 = 3, _deal_p4_alpha_player_3 = 1, _deal_p4_alpha_player_2 = 0, _deal_p4_alpha_player_1 = 0, p4_alpha_player = 0, p4_alpha_safe = 1, p4_alpha_ord1 = 1, p4_alpha_ord2 = 0, p4_beta_db = 5, p4_beta_lb = 7, _deal_p4_beta_player_5 = 0, _deal_p4_beta_player_4 = 0, _deal_p4_beta_player_3 = 2, _deal_p4_beta_player_2 = 2, _deal_p4_beta_player_1 = 0, p4_beta_player = 2, p4_beta_mech = 0, p4_beta_jumper = 1, p4_beta_donut = 2, p4_beta_light_arrow = 0, p4_aj1_order = 0, p4_aj2_order = 4 }
+pilots = "bots"
+focus = "t1"
+
+[expect]
+clean = true
+fail_count = 0
+dead = []
+oracle = "oracle/seat_t1/p4/m7_almighty_judgment_1__p4_aj1_order-0.jsonl"

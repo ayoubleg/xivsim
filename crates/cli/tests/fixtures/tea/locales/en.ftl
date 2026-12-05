@@ -1,0 +1,27 @@
+# 02 §10.9 (P1 phrases) and the labels this fixture references.
+tea-pack-name = The Epic of Alexander
+tea-p1-name = Living Liquid
+tea-p1-start-pull = Pull
+tea-p1-start-protean-1 = Protean 1
+tea-p1-mech-protean-1 = Protean 1
+tea-p1-protean-wave = Protean Wave
+tea-p1-protean-wave-cones = Protean Wave cones
+tea-p1-invisible-protean-wave = invisible Protean Wave
+tea-p1-invisible-protean-wave-cones = invisible Protean Wave cones
+tea-p1-2nd-invisible-protean-wave = 2nd invisible Protean Wave
+tea-p1-2nd-invisible-protean-wave-cones = 2nd invisible Protean Wave cones
+tea-p1-sluice-puddles = Sluice puddles
+tea-p1-hand-parting = Parting
+tea-p1-hand-prayer = Prayer
+tea-npc-living-liquid = Living Liquid
+tea-npc-liquid-hand = Liquid Hand
+tea-npc-liquid-rage = Liquid Rage
+tea-choice-p1-tornado1 = Tornadoes 1: relative north
+tea-choice-p1-tornado2 = Tornadoes 2: relative north
+tea-choice-p1-hand1 = 1st Hand
+tea-choice-p1-embolus1 = Tornado without Embolus (rel.)
+tea-choice-p1-throttle-a = Throttle: spared player 1
+tea-choice-p1-throttle-b = Throttle: spared player 2
+tea-opt-hand-parting = Parting (together)
+tea-opt-hand-prayer = Prayer (apart)
+tea-strat-lpdu = LPDU

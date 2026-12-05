@@ -1,0 +1,13 @@
+# P1 #5 with both spared players on the same seat: the second is re-drawn by the hidden roll p1_throttle_b2
+# (P1:163-164): (2 + 1 + 3) % 8 = 6 -> R1. No oracle journal has this case; expectation from the source only.
+[run]
+phase = "p1"
+mechanic = "throttle"
+strat = "lpdu"
+choices = { p1_throttle_a = 2, p1_throttle_b = 2, _p1_throttle_b2 = 3 }
+pilots = "bots"
+
+[expect]
+clean = true
+fail_count = 0
+dead = []

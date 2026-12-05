@@ -1,0 +1,310 @@
+# P1 timeline: Adelphel / Grinnaux (door boss), then Charibert (Pure of Heart, cactbot "Phase 1.5").
+# Phase time = AsuMech (AS) scenario time: t = 0 is its Layout 0x01 director update, the first Holiest of Holy cast starts at 2.14.
+# "[AS :N]" = line N of AsuMech/Scenarios/Dsr/P1Knights/DsrP1KnightsScenario.cs (AGPL: facts only, see docs/tech/dsr-asumech.md).
+# AS is calibrated on game logs; CB (cactbot dragonsongs_reprise_ultimate.txt) runs 3.9 to 4.3 s later on the same events
+# (CB = AS + 3.9 at the first Holiest, + 4.27 at the Execution): a CB-only instant is converted with that shift and marked "[CB-4.x]".
+# Enrage rule R23: the bosses die 0.1 s before the end of the enrage cast. The sim has no HP, so the kill is the enrage (CB 127.4 =
+# 123.3 here); every instant after it is the AS offset from AS's own kill (Layout 0x14 at 108.70), i.e. + 14.6 s (params KILL_T).
+# Layout / MapChange director updates (decor): 0x01 at 0 s, 0x14 (+ prison) at the kill, 0x1E + Map 765 at the kill + 42.81 s: doc only.
+
+[[start]]
+key = "pull"
+label = "dsr-p1-start-pull"
+t = 0.0
+
+[[start]]
+key = "slash"
+label = "dsr-p1-start-slash"
+t = 32.6                           # [CB-3.9] "--middle--" (CB 36.5)
+
+[[start]]
+key = "shining"
+label = "dsr-p1-start-shining"
+t = 50.7                           # [AS :164] Adelphel lands on a cardinal (50.71, start times are on the 1/60 s grid)
+
+[[start]]
+key = "flame"
+label = "dsr-p1-start-flame"
+t = 76.9                           # [AS :176] symbols on the players
+
+[[start]]
+key = "pure"
+label = "dsr-p1-start-pure"
+t = 126.9                          # [AS :198] (126.91, 1/60 s grid) Planar Prison = kill + 3.61 (AS 112.31 - 108.70)
+
+[[mechanic]]
+key = "heavensblaze"
+label = "dsr-p1-mech-heavensblaze"
+start = "pull"
+end = 26.0
+choices = ["p1_blaze_target"]
+
+[[mechanic]]
+key = "slash"
+label = "dsr-p1-mech-slash"
+start = "slash"
+end = 50.5
+choices = ["p1_slash_first"]
+
+[[mechanic]]
+key = "shining_blade"
+label = "dsr-p1-mech-shining-blade"
+start = "shining"
+end = 68.0
+choices = ["p1_adelphel_cardinal", "p1_adelphel_dash"]
+
+[[mechanic]]
+key = "heavensflame"
+label = "dsr-p1-mech-heavensflame"
+start = "flame"
+end = 86.5
+choices = ["p1_flame_healer", "p1_flame_tank", "p1_flame_dps"]
+
+[[mechanic]]
+key = "pure_of_heart"
+label = "dsr-p1-mech-pure"
+start = "pure"
+
+# ---- Holiest of Holy raidwides (3.7 s cast, the hit is 0.26 s after the cast bar ends) ----
+[[entry]]
+t = 2.14                           # [AS :140]
+call = "holiest_cast"
+args = [1]
+[[entry]]
+t = 6.10                           # [AS :141]
+call = "holiest_hit"
+args = [1]
+[[entry]]
+t = 52.93                          # [AS :166]
+call = "holiest_cast"
+args = [2]
+[[entry]]
+t = 56.90                          # [AS :168]
+call = "holiest_hit"
+args = [2]
+[[entry]]
+t = 94.19                          # [AS :186]
+call = "holiest_cast"
+args = [3]
+[[entry]]
+t = 98.17                          # [AS :188]
+call = "holiest_hit"
+args = [3]
+[[entry]]
+t = 114.25                         # [CB-4.0] CB 122.2 - 3.96 (AS has no 4th: its knights fall at 108.70)
+call = "holiest_cast"
+args = [4]
+[[entry]]
+t = 118.21                         # [CB-4.0] CB 122.2
+call = "holiest_hit"
+args = [4]
+
+# ---- Empty Dimension + tether tank (Holy Shield Bash / Holy Bladedance) + Heavensblaze ----
+[[entry]]
+t = 14.17                          # [AS :144] the Holy Shield Bash tether (id 0x54 = 84) appears
+call = "shield_tether"
+[[entry]]
+t = 14.26                          # [AS :145] Empty Dimension cast 4.7 s, no omen drawn
+call = "dimension_cast"
+args = [1]
+[[entry]]
+t = 19.25                          # [AS :146]
+call = "dimension_hit"
+args = [1]
+[[entry]]
+t = 19.29                          # [AS :148/:149] Holy Shield Bash effect on the holder + Heavensblaze cast start (4.7 s)
+call = "shield_bash"
+[[entry]]
+t = 19.29
+call = "heavensblaze_cast"
+[[entry]]
+id = "bladedance"
+repeat = { k = [0, 5], t0 = 22.32, every = 0.5 }   # [AS :150] Holy Bladedance on the holder (lethal without an invuln); 6 hits [BM1, spacing inferred]
+call = "bladedance_hit"
+args = ["$k"]
+[[entry]]
+t = 24.28                          # [AS :151]
+call = "heavensblaze_hit"
+
+# ---- Hyperdimensional Slash ----
+[[entry]]
+t = 32.6                           # [CB-3.9] "--middle--": Grinnaux to the centre (AS: he never leaves it)
+call = "slash_prepare"
+[[entry]]
+t = 34.62                          # [AS :153] Adelphel leaves
+call = "adelphel_leaves"
+[[entry]]
+t = 34.62                          # [AS :154] icons of the first four
+call = "slash_icons"
+args = [1]
+[[entry]]
+t = 34.71                          # [AS :155] cast 4.7 s
+call = "slash_cast"
+[[entry]]
+t = 40.86                          # [AS :157] slash 1 (tears open 0.6 s later)
+call = "slash_hit"
+args = [1]
+[[entry]]
+t = 41.66                          # [AS :158] icons of the other four
+call = "slash_icons"
+args = [2]
+[[entry]]
+t = 47.94                          # [AS :162] slash 2
+call = "slash_hit"
+args = [2]
+
+# ---- Faith Unmoving 1 + Shining Blade + Execution ----
+[[entry]]
+t = 50.71                          # [AS :164] Adelphel lands on a cardinal (AS: a random one, then a hourglass of 4 charges)
+call = "adelphel_returns"
+[[entry]]
+t = 51.86                          # [AS :165]
+call = "faith_cast"
+args = [1]
+[[entry]]
+t = 55.83                          # [AS :167] effect (cast end 55.56)
+call = "faith_hit"
+args = [1]
+[[entry]]
+t = 59.09                          # [AS :170] charge 1
+call = "shining_blade_charge"
+args = [0]
+[[entry]]
+t = 60.15                          # charge 2
+call = "shining_blade_charge"
+args = [1]
+[[entry]]
+t = 61.22                          # charge 3
+call = "shining_blade_charge"
+args = [2]
+[[entry]]
+t = 62.29                          # charge 4
+call = "shining_blade_charge"
+args = [3]
+[[entry]]
+t = 63.2                           # [CB-4.3] CB 67.5 "--untargetable--" (AS keeps him visible and targetable: UNVERIFIED here)
+call = "adelphel_leaves"
+[[entry]]
+t = 64.83                          # [AS :171] Execution
+call = "execution"
+[[entry]]
+t = 66.5                           # [CB-4.3] CB 70.8 "--targetable--"
+call = "adelphel_returns"
+[[entry]]
+t = 67.74                          # [AS :172] the tears close
+call = "tears_close"
+
+# ---- Holiest Hallowing (interruptible heals, 3.7 s) ----
+[[entry]]
+t = 67.96                          # [AS :173]
+call = "hallowing_cast"
+args = [1]
+[[entry]]
+t = 71.66
+call = "hallowing_end"
+args = [1]
+[[entry]]
+t = 86.22                          # [AS :184]
+call = "hallowing_cast"
+args = [2]
+[[entry]]
+t = 89.92
+call = "hallowing_end"
+args = [2]
+[[entry]]
+t = 105.41                         # [AS :191] (AS: UNVERIFIED, the log killed the knights before it; kept on the 18 s cadence)
+call = "hallowing_cast"
+args = [3]
+[[entry]]
+t = 109.11
+call = "hallowing_end"
+args = [3]
+
+# ---- Heavensflame (Playstation) ----
+[[entry]]
+t = 76.90                          # [AS :176] symbols on the players
+call = "flame_icons"
+[[entry]]
+t = 76.99                          # [AS :177] cast 6.7 s
+call = "heavensflame_cast"
+[[entry]]
+t = 78.02                          # [AS :178]
+call = "faith_cast"
+args = [2]
+[[entry]]
+t = 80.92                          # [AS :179] the Burning Chains tethers (id 9) appear
+call = "flame_tethers"
+[[entry]]
+t = 81.98                          # [AS :180]
+call = "faith_hit"
+args = [2]
+[[entry]]
+t = 84.04                          # [AS :182] Holy Chain on the pairs whose chain is not broken
+call = "heavensflame_end"
+[[entry]]
+t = 84.61                          # [AS :183]
+call = "heavensflame_aoe"
+
+# ---- Second Empty / Full Dimension ----
+[[entry]]
+t = 95.21                          # [AS :187]
+call = "dimension_cast"
+args = [2]
+[[entry]]
+t = 100.18                         # [AS :189]
+call = "dimension_hit"
+args = [2]
+
+# ---- Enrage and kill (R23) ----
+[[entry]]
+t = 120.4                          # [CB-4.0] CB 127.4 - 3.0: Brightblade's Steel (Adelphel) + The Bull's Steel (Grinnaux)
+call = "enrage_cast"
+[[entry]]
+t = 123.3                          # R23: the bosses die 0.1 s before the end of the enrage cast; AS Layout 0x14 would change here
+call = "doors_die"
+
+# ---- Pure of Heart: AS offsets from its kill (108.70), shifted by KILL_T - FALL_T = 14.6 ----
+[[entry]]
+t = 124.68                         # [AS :195/:196] Grinnaux, Charibert, Zephirin appear (kill + 1.38)
+call = "pure_appear"
+[[entry]]
+t = 126.91                         # [AS :198] Planar Prison (kill + 3.61)
+call = "planar_prison"
+[[entry]]
+t = 126.91                         # [AS :199] Zephirin's Spear of the Fury cast, 9.7 s
+call = "spear_cast"
+[[entry]]
+t = 127.44                         # [AS :202] Pure of Heart cast, 35.2 s (kill + 4.14)
+call = "pure_cast"
+[[entry]]
+t = 136.88                         # [AS :208/:210] the spear lands, the Spear of the Fury actor appears (kill + 13.58)
+call = "spear_end"
+[[entry]]
+id = "shockwave"
+repeat = { k = [0, 6], t0 = 138.71, every = 1.07 }   # [AS :211] 7 Shockwaves (AS 124.11 + k * 1.07)
+call = "shockwave"
+args = ["$k"]
+[[entry]]
+id = "brightwing"
+repeat = { k = [0, 3], t0 = 142.76, every = 5.04 }   # [AS :213] 128.16 / 133.20 / 138.23 / 143.27 (+14.6)
+call = "brightwing"
+args = ["$k"]
+[[entry]]
+id = "skyblind_cast"
+repeat = { k = [0, 3], t0 = 148.24, every = 5.04 }   # [AS :829] Brightwing + 5.48 s (status 5.0 + 0.48), cast 2.5 s
+call = "skyblind_cast"
+args = ["$k"]
+[[entry]]
+id = "skyblind_hit"
+repeat = { k = [0, 3], t0 = 150.74, every = 5.04 }   # cast end: Brightwing + 7.98 s
+call = "skyblind_hit"
+args = ["$k"]
+[[entry]]
+t = 162.91                         # [AS :220] Pure of Heart hit (cast end 162.64)
+call = "pure_hit"
+[[entry]]
+t = 164.0                          # [AS :221] the knights depart (kill + 40.70)
+call = "charibert_leaves"
+[[entry]]
+t = 166.11                         # [AS :225-227] Layout 0x1E + Map 765 + weather 45 (kill + 42.81); Thordan appears at 165.98
+call = "weather_thordan"

@@ -1,0 +1,44 @@
+# MapEffect orders of the level (format: phases/p1/decor.toml; `after` = seconds from the anchor, may be negative).
+#
+# Anchors: the replay's Temporal Stasis cast starts at 298.86 s (docs/tech/decor-re/replay-orders.md, "Ancres"); the sim's
+# `stasis_cast` entry (P3 t = 7.5) is the start of that cast. The two orders of the time stop come 9.07 s and 18.05 s after it.
+# (The replay's resume at 316.91 s therefore falls 25.55 s into the sim's P3, not at its tick 0.)
+
+# Time stop (replay 307.93 s, cast +9.07 s).
+[[order]]
+at = "stasis_cast"
+after = 9.07
+index = 1
+state = 0x0010
+flag = 0x0020
+
+[[order]]
+at = "stasis_cast"
+after = 9.07
+index = 2
+state = 0x0040
+flag = 0x0080
+
+# Time resumes (replay 316.91 s, cast +18.05 s).
+[[order]]
+at = "stasis_cast"
+after = 18.05
+index = 1
+state = 0x0001
+flag = 0x0002
+
+[[order]]
+at = "stasis_cast"
+after = 18.05
+index = 2
+state = 0x0001
+flag = 0x0020
+
+# index 3 0x0004/0x0008 (falx_on), replay 514.02 s: Summon Alexander cast +10.26 s (Divine Judgment starts 0.13 s later,
+# like the sim's `divine_judgment_cast` at 222.7 s).
+[[order]]
+at = "summon_cast"
+after = 10.26
+index = 3
+state = 0x0004
+flag = 0x0008

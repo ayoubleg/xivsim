@@ -1,0 +1,7 @@
+# pack crate fixture: base layer
+format = 1
+
+[pack]
+id = "common"
+version = "0.1.0"
+engine = "^0.1"

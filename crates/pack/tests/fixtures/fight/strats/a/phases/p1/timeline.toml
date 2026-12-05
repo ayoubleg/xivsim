@@ -1,0 +1,9 @@
+[[entry]]
+t = 1.0
+call = "strat_move"
+args = [1]
+
+[[entry]]
+t = 0.25
+call = "strat_move"
+args = [0]

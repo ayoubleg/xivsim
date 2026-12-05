@@ -1,0 +1,6 @@
+[meta]
+source = "fixture"
+
+[Action]
+1 = "Common Action"
+2 = "Overridden"

@@ -1,0 +1,5 @@
+# Parcours 12 (solo fight, spectator): G frees the camera, then J has no seat to take: a short hint appears.
+8 key G
+9 key J
+9.8 shot captures/ui/r2-j-hint.png
+11 quit

@@ -1,0 +1,10 @@
+[package]
+name = "xivsim-anim"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Renderer-independent animation player: skeleton rigs merged from game skeleton parts, Havok clips bound by bone name, sampling, cross-fades. No Bevy, no file system."
+
+[dependencies]
+xivsim-xivformats = { path = "../xivformats" }

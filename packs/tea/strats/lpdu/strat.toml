@@ -1,0 +1,669 @@
+# LPDU strat (03-pack-format.md §3.8). Places and bot decisions only, never combat rules.
+# Source of P1: the LPDU toolbox "Tea P1 LPDU" (ref/toolbox/p1.md), as transcribed in tea_p1_seq.gd (P1:67-98),
+# drawn with the relative north (= the missing tornado) up; offsets in yalms from the centre in that frame.
+[strat]
+key = "lpdu"
+label = "tea-strat-lpdu"
+phases = ["p1", "p2", "p3", "p4"]
+source = "LPDU toolbox \"Tea P1 LPDU\" (ref/toolbox/p1.md), transcribed in tea_p1_seq.gd P1:67-98; LPDU toolbox \"Tea P2 LPDU\" (ref/toolbox/p2_split.md) and the user's Limit Cut script, transcribed in tea_p2_seq.gd P2:96-137; LPDU toolboxes ref/toolbox/p3_inception.md and p3_wormhole.md, the LPDU cheatsheet and the user's scripts, transcribed in tea_p3_seq.gd P3:134-199; LPDU toolbox \"Tea P4 LPDU\" (ref/toolbox/p4.md), the user's P4 scripts and the LPDU waymarks, transcribed in tea_p4_seq.gd P4:130-254"
+
+[p1]
+frame = "rel"   # offsets in yalms, relative north up, rotated by rel() (P1:8-9, SEQ:669-673)
+# t1 = MT (WAR), t2 = OT (DRK), h1 = regen healer, h2 = shield healer (the toolbox slots are swapped, remapped, P1:67-68)
+values = ["doll_picks", "esuna_plan"]   # strat_value names read by the P1 mechanics (02 §3.4)
+
+[p1.points]
+BOSS_TORNADO_BAIT = [-4.6, 9.8] # P1:94 toolbox "Main Boss"
+HAND_TORNADO_BAIT = [6.9, -7.8] # P1:95 toolbox "Add 1"
+HAND_PARTING = [-7.7, 11.6]     # P1:96
+BOSS_CENTER = [-0.1, -1.6]      # P1:97 toolbox "Main Boss"
+HAND_CENTER = [-0.2, 0.8]       # P1:98 toolbox "Add 1"
+BOSS_P2_C = [5.4, -7.5]         # R23 toolbox step 14 "Main Boss" (105.4, 92.5)
+HAND_P2_C = [-9.3, 8.2]         # R23 toolbox step 14 "Add 1" (90.7, 108.2)
+FEED_OFFSET = [0.0, -3.0]      # P1:498, P1:505 doll feeding spot: 3 y from the boss centre, turned by FEED_*_TURN
+# P1:539 literal; P1:538: "3.0 y: with the player hitbox counted in cones, 2.4 y left M1 1° inside R1's cone"
+M1_P2_SIDESTEP = [3.0, 3.3]
+
+[p1.tables.POS_PULL]            # P1:69-70
+t1 = [-0.1, -7.3]
+t2 = [-0.1, 0.8]
+h1 = [0.4, 3.3]
+h2 = [2.5, 3.2]
+m1 = [2.4, 1.0]
+m2 = [-2.5, 1.0]
+r1 = [-3.1, 3.6]
+r2 = [-1.6, 3.3]
+
+[p1.tables.POS_TORNADO_BAIT]    # P1:71-72
+t1 = [-8.7, 15.9]
+t2 = [8.0, -11.0]
+h1 = [-0.1, -13.6]
+h2 = [9.6, 11.1]
+m1 = [-6.0, 3.7]
+m2 = [-2.2, 4.4]
+r1 = [13.4, -8.7]
+r2 = [-13.9, -8.4]
+
+[p1.tables.POS_DOLLS]           # P1:73-74
+t1 = [-7.2, 16.2]
+t2 = [-10.0, 8.7]
+h1 = [-0.8, -1.4]
+h2 = [0.1, 0.3]
+m1 = [-5.5, 2.2]
+m2 = [6.6, 8.2]
+r1 = [14.8, -7.5]
+r2 = [-13.9, -7.8]
+
+[p1.tables.POS_CENTER]          # P1:75-76
+t1 = [3.2, 3.5]
+t2 = [-2.7, 3.4]
+h1 = [-0.8, -3.7]
+h2 = [1.3, -4.6]
+m1 = [-0.1, -5.1]
+m2 = [0.6, -3.7]
+r1 = [11.0, -7.2]
+r2 = [-9.9, -7.5]
+
+[p1.tables.POS_PROTEAN_STACK]   # P1:77-78
+t1 = [0.4, 3.8]
+t2 = [0.1, 5.0]
+h1 = [-0.8, -3.7]
+h2 = [0.8, -5.0]
+m1 = [-0.4, -4.6]
+m2 = [0.5, -3.7]
+r1 = [-0.2, -7.2]
+r2 = [-0.3, -6.2]
+
+[p1.tables.POS_PROTEAN_A]       # P1:79-80
+t1 = [3.1, 3.6]
+t2 = [-2.8, 3.5]
+h1 = [-8.5, -7.8]
+h2 = [11.8, -8.8]
+m1 = [-4.4, 0.3]
+m2 = [4.2, 0.6]
+r1 = [10.2, -8.0]
+r2 = [-10.6, -8.9]
+
+[p1.tables.POS_PROTEAN_B]       # P1:81-82
+t1 = [5.1, 5.9]
+t2 = [-5.1, 5.8]
+h1 = [-3.3, -1.7]
+h2 = [2.6, -1.7]
+m1 = [-6.4, 7.5]
+m2 = [6.5, 7.8]
+r1 = [3.8, 0.8]
+r2 = [-4.7, 1.0]
+
+[p1.tables.POS_TETHERS]         # P1:83-84
+t1 = [5.1, 5.9]
+t2 = [-5.1, 5.8]
+h1 = [-1.1, -6.3]
+h2 = [0.2, -7.4]
+m1 = [-1.2, -6.9]
+m2 = [0.0, -8.2]
+r1 = [-0.3, -8.4]
+r2 = [-1.0, -8.7]
+
+[p1.tables.POS_P2_STACK]        # P1:85-86
+t1 = [-0.6, -6.8]
+t2 = [0.6, 6.6]
+h1 = [-0.3, -5.1]
+h2 = [0.1, 3.7]
+m1 = [-0.6, 4.5]
+m2 = [-0.4, 5.9]
+r1 = [0.7, 4.8]
+r2 = [-0.3, -8.3]
+
+[p1.tables.POS_P2_A]            # P1:87-88
+t1 = [2.9, -2.8]
+t2 = [-4.8, 0.3]
+h1 = [-12.3, -7.7]
+h2 = [-8.1, 14.5]
+m1 = [0.1, 4.4]
+m2 = [3.6, -0.8]
+r1 = [15.4, 8.2]
+r2 = [-11.6, -9.0]
+
+# P1:89-90: M2 (A) and R2 / M2 (B) moved 1-2 y from the toolbox: with the player hitbox counted in cones, the
+# toolbox spots put R1 in M2's invisible cone, T2 in R2's, and M2 0.5 y inside a tornado zone [Déduit].
+[p1.tables.POS_P2_B]            # P1:91-92
+t1 = [5.6, -5.3]
+t2 = [-15.8, 8.8]
+h1 = [-3.1, -3.0]
+h2 = [0.2, 4.2]
+m1 = [8.2, 14.5]
+m2 = [15.6, -9.0]
+r1 = [3.3, 0.3]
+r2 = [-4.2, -0.7]
+
+# R23: toolbox step 14 (ref/toolbox/p1.md "14. Protean 2", 2nd Hand + 2nd Embolus). Toolbox absolute position - (100, 100), with
+# the slots remapped as for POS_P2_B (toolbox MT/DRK = t2, OT/WAR = t1, H1/Sage = h2, H2/AST = h1: step 13 reproduces POS_P2_B).
+[p1.tables.POS_P2_C]
+t1 = [8.1, -8.8]
+t2 = [-12.6, 11.1]
+h1 = [-0.2, -1.7]
+h2 = [0.0, 0.9]
+m1 = [1.0, -5.1]
+m2 = [4.6, -3.2]
+r1 = [1.9, -0.9]
+r2 = [-1.9, -0.3]
+
+[p1.params]                     # module sp:: (reaction delays in seconds, angles in degrees)
+DOLL_DPS = ["m1", "m2", "r1", "r2"]   # P1:382 DPS order of the doll pick
+MELEE_FEEDERS = ["m1", "m2"]    # P1:497
+DRAG_POLL_S = 0.1               # R6 drag(): the tank checks every 0.1 s whether its boss has caught up (bots/p1.rhai)
+DRAG_ARRIVED_Y = 0.3            # R6 drag(): "on the boss spot" / "boss caught up" tolerance
+DRAG_MAX_WAIT_S = 4.0           # R6 drag(): the tank stops waiting for its boss after 4 s (a cast roots the boss)
+RANGED_FEEDERS = ["r1", "r2"]   # P1:504
+MELEE_FEED_TURN = 60.0          # P1:498 m2 +60°, m1 -60°
+RANGED_FEED_TURN = 100.0        # P1:505 r1 +100°, r2 -100°
+RANGED_FEED_BACK_DELAY = 4.0    # P1:506
+PROTEAN1_SPREAD_DELAY = 0.3     # P1:534
+PROTEAN2_SPREAD_DELAY = 1.2     # P1:536 ("the party leaves ~1.3 s after the cast", ACT log pull 27, P1:531-532)
+PROTEAN2_M1_BACK_DELAY = 3.1    # P1:540
+PROTEAN1_RETURN_DELAY = 0.2     # P1:596
+ESUNA_FIRST_DELAY = 1.5         # P1:683 first Esuna 1.5 s after Throttle
+
+# Pure choreography: on a timeline call, after a delay, move a table in a relative-north frame (02 §5.8).
+# Steps of the same `on` create their timers in file order, after the Strat function `on` if it exists.
+[[p1.step]]                     # P1:533-534, series 1
+on = "protean_visible_cast"
+when = { phase_time_le = "p::SERIES2_AFTER" }   # not _series2() (P1:301-302)
+delay = "sp::PROTEAN1_SPREAD_DELAY"
+table = "POS_PROTEAN_A"
+north = "mech.north1"           # read when the step fires (the P1:534 lambda reads the member then)
+
+[[p1.step]]                     # P1:536-539, series 2
+on = "protean_visible_cast"
+when = { phase_time_gt = "p::SERIES2_AFTER" }
+delay = "sp::PROTEAN2_SPREAD_DELAY"
+table = "POS_P2_A"
+north = "mech.north2"
+override = { m1 = "M1_P2_SIDESTEP" }   # after the table move (P1:537), m1 gets a second move (P1:539)
+
+[[p1.step]]                     # P1:540
+on = "protean_visible_cast"
+when = { phase_time_gt = "p::SERIES2_AFTER" }
+delay = "sp::PROTEAN2_M1_BACK_DELAY"
+table = "POS_P2_A"
+roles = ["m1"]
+north = "mech.north2"
+
+[[p1.step]]                     # P1:594-596
+on = "protean_invisible_a"
+when = { phase_time_le = "p::SERIES2_AFTER" }
+delay = "sp::PROTEAN1_RETURN_DELAY"
+table = "POS_PROTEAN_B"
+north = "mech.north1"
+
+# =====================================================================================================================
+# P2 Brute Justice + Cruise Chaser. Source: tea_p2_seq.gd (P2) P2:96-137 and the bot code of each function: LPDU
+# toolbox "Tea P2 LPDU" (ref/toolbox/p2_split.md, absolute positions) and the user's Limit Cut script
+# (user script, P2 transition 1256), as transcribed there. XIV coordinates.
+[p2]
+frame = "xiv"   # absolute XIV positions (P2:99 "Toolbox positions (XIV coordinates)"); a rotation turns them about (100, 100)
+values = ["wl_lightning_holder", "nisi_pairs", "first_water_spot", "shield_cc_spot"]   # strat_value names read by the P2 mechanics
+
+[p2.points]
+# Limit Cut spots (user script; frame: explosion direction = north), offsets in yalms rotated by rel() (P2:129-137).
+LC_ACTIVE = [0.0, -14.0]        # P2:132
+LC_ODD = [0.0, -14.0]           # P2:133 "at 14 y it misses them by 65°"
+LC_EVEN = [-5.29, -13.89]       # R15 (Godot P2:134 had [-5.4, -13.35]): behind CC (3.1 y), the Blassty line (CC -> even) turned ~10° outward from the tangent
+LC_WALL = [-0.8, -18.5]         # P2:137 wall spot 0.8 y towards CC's side [user 22/11]
+BJ_SPREAD = [100.4, 99.7]       # P2:730 (also the late-start BJ teleport, P2:384)
+CC_SPREAD = [100.3, 99.2]       # P2:731 (P2:385)
+BJ_CHAKRAM_DODGE = [105.7, 92.7]   # P2:107, drawn with the chakrams N-S: rotated with the real axis
+CC_CHAKRAM_DODGE = [93.0, 108.2]   # P2:108
+BJ_OPTICAL = [99.9, 99.3]       # P2:1081
+CC_OPTICAL = [94.2, 107.4]      # P2:1082
+WM_D = [86.238, 100.036]        # P2:127 waymark D: 1st Water stack, the 1st tornado appears under it
+WM_B = [112.766, 91.446]        # P2:128 waymark B: 2nd / 3rd Water stack
+WL_OT_1 = [96.5, 104.3]         # P2:939 OT during the 2nd stack
+WL_MT_2 = [97.1, 88.9]          # P2:947 MT during the 3rd stack
+WL_LIGHT_2 = [88.6, 109.2]      # P2:944 3rd Lightning stack
+WL_M1_0 = [103.6, 95.4]         # P2:933 melee on BJ, 1st stack (toolbox, BJ at y 91.8)
+WL_M2_0 = [96.1, 95.4]          # P2:933
+WL_M1_1 = [99.6, 96.6]          # P2:940
+WL_M2_1 = [97.4, 99.0]          # P2:941
+ICE_SPOT = [90.4, 90.9]         # P2:1196 toolbox step 9, NW of D (9.7 y from D; log: froze at 9.6-9.9 y)
+ENUM_LEFT = [96.8, 97.6]        # P2:1267 looking north: left stack
+ENUM_RIGHT = [107.5, 96.5]      # P2:1267 right stack
+SKIP_104_MT = [101.0, 89.5]     # P2:420 the MT starts the Verdict north with BJ [tester 22/11]
+SKIP_104_M1 = [102.3, 90.2]     # P2:422 its M1 partner next to it (2nd pass)
+BJ_PRE_BPOG = [95.1, 96.3]      # P2:1444
+CC_PRE_BPOG = [81.2, 99.7]      # P2:1445 the OT takes CC behind the Gelid Gaol
+BJ_WEST = [90.4, 96.5]          # P2:1650
+CC_WEST = [89.1, 98.4]          # P2:1651
+WEST_WATER = [91.5, 103.0]      # P2:1654 4th Water [Déduit, no log]
+WEST_VULN = [93.0, 113.5]       # P2:1658 players still under Water vulnerability
+SUPER_JUMP_BAIT = [117.8, 100.4]   # P2:1677 LPDU: physical ranged baits the Super Jump
+
+[p2.tables.P_START]             # P2:100-101
+t1 = [96.7, 100.0]
+t2 = [103.4, 100.6]
+h1 = [100.3, 100.8]
+h2 = [99.2, 103.5]
+m1 = [98.8, 100.3]
+m2 = [101.5, 99.3]
+r1 = [98.1, 101.9]
+r2 = [102.4, 102.1]
+
+[p2.tables.P_SPREAD]            # P2:102-103
+t1 = [100.0, 97.3]
+t2 = [100.2, 103.5]
+h1 = [97.0, 100.3]
+h2 = [103.5, 100.3]
+m1 = [102.3, 98.2]
+m2 = [97.7, 98.1]
+r1 = [97.6, 102.8]
+r2 = [102.6, 103.0]
+
+[p2.tables.P_CHAKRAM_DODGE]     # P2:104-106 drawn with the chakrams on the N-S axis: rotated with the real axis
+t1 = [110.7, 87.9]
+t2 = [88.7, 113.6]
+h1 = [83.2, 100.2]
+h2 = [117.7, 100.3]
+m1 = [112.0, 91.5]
+m2 = [107.8, 85.6]
+r1 = [85.0, 108.1]
+r2 = [110.5, 113.8]
+
+[p2.tables.P_OPTICAL_BACK]      # P2:109-110
+t1 = [99.9, 97.3]
+t2 = [99.9, 103.5]
+h1 = [96.1, 100.4]
+h2 = [103.7, 100.4]
+m1 = [103.0, 97.7]
+m2 = [97.2, 97.6]
+r1 = [97.4, 103.4]
+r2 = [102.8, 103.0]
+
+[p2.tables.P_MISSILES]          # P2:111-112
+t1 = [99.9, 84.8]
+t2 = [95.7, 117.1]
+h1 = [95.2, 99.6]
+h2 = [109.8, 94.7]
+m1 = [103.6, 95.3]
+m2 = [96.1, 95.4]
+r1 = [103.3, 117.4]
+r2 = [107.1, 98.8]
+
+[p2.tables.P_MINES]             # P2:113-114
+t1 = [90.4, 90.9]
+t2 = [94.9, 111.0]
+h1 = [95.2, 99.6]
+h2 = [109.8, 94.7]
+m1 = [103.6, 95.3]
+m2 = [96.1, 95.4]
+r1 = [103.3, 110.9]
+r2 = [107.1, 98.8]
+
+# P2:115-118 late starts [dump of a full P2 run, Ice on the OT]: 104 s (DPS at their support for the 2nd pass)
+[p2.tables.P_SKIP_104]
+t1 = [103.2, 112.1]
+t2 = [90.4, 91.0]
+h1 = [98.6, 98.8]
+h2 = [109.4, 97.6]
+m1 = [102.8, 111.3]
+m2 = [98.2, 98.0]
+r1 = [91.3, 91.4]
+r2 = [108.9, 96.8]
+
+[p2.tables.P_SKIP_132]          # P2:119-120 124-132 s (around the 3rd pass, the bots do not move in between)
+t1 = [101.7, 91.7]
+t2 = [95.9, 105.0]
+h1 = [99.6, 102.0]
+h2 = [99.8, 98.6]
+m1 = [95.5, 93.8]
+m2 = [93.5, 96.2]
+r1 = [104.2, 106.2]
+r2 = [104.6, 103.3]
+
+[p2.tables.P_FLARE]             # P2:121-122
+t1 = [104.2, 90.9]
+t2 = [95.9, 105.1]
+h1 = [99.6, 102.1]
+h2 = [99.7, 98.6]
+m1 = [95.4, 93.7]
+m2 = [93.3, 96.1]
+r1 = [104.2, 106.3]
+r2 = [105.9, 102.8]
+
+[p2.tables.P_PRE_BPOG]          # P2:123-124
+t1 = [91.8, 102.3]
+t2 = [83.2, 93.7]
+h1 = [105.7, 99.5]
+h2 = [95.4, 108.0]
+m1 = [96.3, 90.0]
+m2 = [102.9, 93.0]
+r1 = [110.0, 102.9]
+r2 = [105.7, 106.9]
+
+[p2.tables.P_WEST]              # P2:125-126
+t1 = [83.7, 96.1]
+t2 = [83.0, 95.8]
+h1 = [90.3, 105.5]
+h2 = [90.4, 102.7]
+m1 = [92.9, 100.8]
+m2 = [92.0, 101.6]
+r1 = [117.8, 100.4]
+r2 = [92.6, 104.7]
+
+[p2.tables.APOC_DODGE]          # P2:1706-1708 toolbox step 21: the party moves further west out of the ray, R1 steps north
+t1 = [83.7, 96.1]
+t2 = [83.0, 95.8]
+h1 = [83.9, 104.2]
+h2 = [84.9, 102.4]
+m1 = [86.8, 101.3]
+m2 = [85.7, 99.7]
+r1 = [116.9, 94.1]
+r2 = [86.4, 104.4]
+
+[p2.params]                     # module sp::
+# P2:96-97 LPDU Nisi partners (DPS -> support), in the source dictionary order m1, r2, r1, m2.
+NISI_PAIRS = [["m1", "t1"], ["r2", "h2"], ["r1", "t2"], ["m2", "h1"]]
+# P2:355-357 "Human" avoidance [user 30/11]: R1 takes wide detours round a zone, R2 and the healers hug it.
+DETOUR_EXTRA = [["r1", 0.5], ["r2", -0.5], ["h1", -0.3], ["h2", -0.3]]
+# R13 (user ruling 2026-12-02): no push between players (Godot separation was 1.6 y, P2:744 / P2:393). The Nisi window is planned
+# by the choreography below; the guard is only the safety net: a walking
+# bot keeps NISI_GUARD_Y from a player it must not touch during the Nisi window (bots/p2.rhai nisi_guard), stepping
+# aside through a point NISI_STEP_ASIDE_Y from them. Contact = NISI_CONTACT_Y 1.0 (phases/p2/params.toml).
+NISI_GUARD_Y = 1.0
+NISI_STEP_ASIDE_Y = 1.7
+# R13 choreography (bots/p2.rhai nplan): the moves of one mechanic are planned once, in a fixed order (least mobile seat
+# first), each seat taking the first lane (straight, then a lateral detour, then a later start) that keeps NISI_PLAN_Y from
+# every player it must not touch (and from a Liquid Rage tornado). The guard above is only a safety net.
+NISI_PLAN_Y = 1.55
+NISI_PLAN_DELAYS = [0.0, 0.6, 1.2, 2.0, 3.0, 4.5]
+NISI_PLAN_CALL_EVALS = 25       # evaluations after which a search goes on the next tick (operation budget)
+NISI_PLAN_OFFSETS = [2.4, -2.4, 4.2, -4.2]
+NISI_PLAN_FAR_OFFSETS = [6.0, -6.0]   # wide detours, tried only at the reduced margin level
+NISI_GUARD_ON = false            # the safety net (nisi_guard): one step aside per pair, only for a predicted contact
+NISI_GUARD_DONE_Y = 3.0          # a pair that has parted this far may be stepped aside of again
+PLAN_LOG = false                # print every plan of the choreography (also from `journal oracle`)
+TRACE2_FROM = 150.2            # debug tag trace2: every tick between these times
+TRACE2_TO = 150.5
+PLAYER_HITBOX = 0.5             # SEQ:686 PLAYER_HITBOX_Y (P2:1044)
+CHAKRAM_CLEAR = 1.5             # P2:1044 extra yalms out of a chakram line
+NISI_PASS_CONTACT_S = 4.0       # P2:843 allow_contact for passes 1 and 2
+NISI_PASS_STOP_Y = 0.8          # P2:844 the DPS stops 0.8 y short of its support (P2:1433 for pass 3)
+PASS3_CONTACT_S = 6.0           # P2:1436
+PASS3_BACK_DELAY = 4.5          # P2:1438
+PASS4_CONTACT_S = 6.0           # P2:1536
+PASS4_RETRY_S = 1.0             # P2:1544
+PASS4_STEP_Z = 0.5              # P2:1543 into the holder, 0.5 y south of it
+PASS4_FALLBACK_Z = 99.5         # P2:1539 no holder found: the slot at y 99.5
+# P2:1102-1110 from the 1st pass on the tanks hold the bosses split, MT FULL north with BJ and OT FULL south with CC
+# [tester 22/11; user 30/11]; the boss sits one hitbox + 0.3 y in front of its tank (log: MT 86.1, BJ 91.8).
+TANK_WALL_Y = 18.5              # P2:1102
+TANK_REACH_Y = 0.3              # P2:1103
+BJ_HITBOX_Y = 5.4               # P2:1104 (spawn_npc, setup())
+CC_HITBOX_Y = 5.0               # P2:1105
+BJ_LOG_Y = 91.8                 # P2:1114 the melee toolbox spots were drawn with BJ at y 91.8 (log)
+WL_LIGHT_ABOVE_WALL = 0.1       # P2:1117 WL_LIGHT_Y = 100 - TANK_WALL_Y + 0.1
+WL_LIGHT_X = [101.5, 102.0]     # P2:927, P2:936 x of the 1st / 2nd Lightning stack
+WL_B_SHIFT_X = 3.5              # P2:943 3rd Water: WM_B.x - 3.5
+WATER_SOAK_Y = 2.6              # P2:951-953 soakers around the holder, 2.6 y away (no body contact: Nisi)
+WATER_SOAK_TURN = 30.0          # P2:953
+LIGHT_PARTNER_Y = 2.4           # P2:955 the Lightning partner 2.4 y east of the holder
+OT_CLEAVE_DODGE_DEG = 22.0      # P2:1132 along the wall: 6.9 y sideways at 18.5 y = 53° off the cone axis (> 45°)
+OT_CLEAVE_DODGE_DELAY = 1.0     # P2:1139 7.5 y along the wall: ~1.2 s, the hit is at 3.0 s
+ENUM_RING_Y = 2.2               # P2:1270
+ENUM_RING_TURN = 120.0          # P2:1270
+ENUM_ZONE_EXTRA = 0.5           # P2:1272 ENUM_R + 0.5 soft zone
+FLARE_MT_STEP = 2.0             # P2:1363 the MT steps into BJ's hitbox, 2 y towards the 2nd tornado
+SHIELD_SPOT_BEARING = 225.0     # P2:1403 south-west [user 30/11]
+BPOG_XS = [90.8, 93.8, 96.7, 99.6]   # P2:1452
+BPOG_SLOT = [0, 2, 1, 3]        # P2:63-64 BPOG = Blue (α) > Purple (γ) > Orange (β) > Green (δ): lineup slot of each letter
+BPOG_Y_HOLD = 99.0              # P2:1453
+BPOG_Y_WAIT = 101.4             # P2:1454
+BPOG_PASS4_T = 152.6            # P2:1455
+BPOG_CLEAR_Y = 1.65             # P2:1459
+BPOG_LANE_Y = 2.2               # R13: the lanes north / south of the rows keep this far from a row (a bot must not graze a standing one)
+BPOG_ROW_SLACK = 1.0            # P2:1492, P2:1499, P2:1504, P2:1506 "y < row - 1.0" tests
+BPOG_END_SLACK = 0.5            # P2:1498 "already past the row end"
+BPOG_SPRINT_MARGIN = 0.5        # P2:1476
+LOOK_OUT_Y = 10.0               # R7: the odd number looks 10 y outward (as P3:1618 look_at_direction(pos + away * yl(10)))
+EVEN_FACE_CC_DELAY = 0.9        # R7: the even number turns to CC 0.5 s after CC appears (lc_lock_pair at alpha - 1.6, CC at alpha - 1.2)
+FACE_OUT_POLL_S = 0.1          # R7: face_out() checks again every 0.1 s until the bot has arrived
+SPRINT_TO_LC = true            # R7 user 2026-12-02: bots press Sprint; user 2026-12-05: 10 s before their own Limit Cut hit (bots/p2.rhai lc_sprint)
+WEST_SHIFT_X = 1.5              # P2:1643-1646 the group stands 1.5 y further east than drawn [Déduit]
+WEST_TANK_SHIFT_Z = 2.5         # P2:1647-1648
+
+# =====================================================================================================================
+# P3 Alexander Prime. Source: tea_p3_seq.gd (P3) P3:134-199 and the bot code of each function: LPDU toolboxes
+# (ref/toolbox/p3_inception.md, p3_wormhole.md), the LPDU cheatsheet, the user's scripts, BossMod spots, as
+# transcribed there with their tags ([TB] [LPDU] [Script] [BM] [Log] [user] [Déduit]). XIV coordinates.
+# Inception spots are drawn in the frame "Alex north, BJ west" and flipped by the bot code (P3:595-607); Wormhole spots
+# in the layout "holes at 292.5° / 112.5°" and mirrored N <-> S for the other layout (P3:1533-1535).
+[p3]
+frame = "xiv"   # absolute XIV positions (P3:134 "Positions (XIV coordinates)")
+values = []
+
+[p3.points]
+# Temporal Stasis (P3:731-747): LPDU blue = supports east / DPS west, green = N / S of the east robot, AA = wall on BJ's
+# side, none = N / S of the west robot [LPDU image, TB, Script, BM].
+STASIS_AA_SUP_W = [81.0, 101.5]     # P3:740 BJ west
+STASIS_AA_DPS_W = [81.0, 100.5]
+STASIS_AA_SUP_E = [119.0, 101.5]    # P3:740 BJ east
+STASIS_AA_DPS_E = [119.0, 100.5]
+STASIS_GREEN_SUP = [106.0, 98.0]    # P3:742
+STASIS_GREEN_DPS = [106.0, 102.0]
+STASIS_BLUE_SUP_CC_E = [114.0, 100.0]   # P3:745 CC east
+STASIS_BLUE_SUP_CC_W = [119.0, 99.5]    # P3:745 CC west
+STASIS_BLUE_DPS_CC_W = [86.0, 100.0]    # P3:746 CC west
+STASIS_BLUE_DPS_CC_E = [81.0, 99.5]     # P3:746 CC east
+STASIS_NONE_SUP = [94.0, 98.0]      # P3:747
+STASIS_NONE_DPS = [94.0, 102.0]
+# Chastening Heat / Divine Spear [Déduit] (P3:143-147): MT holds Alex facing north, party behind (south).
+CH_MT = [100.0, 87.0]
+CH_OT = [106.5, 89.5]
+CH_MT_AFTER = [92.5, 101.0]
+CH_PARTY = [100.0, 108.5]
+TO_MID = [100.0, 104.0]             # P3:922 to_mid ring centre (also the late starts 2 / 6, P3:562)
+# Inception, frame "Alex north, BJ west" [Script / TB / BM] (P3:149-181)
+INC_OT_FLARE1 = [83.0, 107.5]       # P3:170
+INC_MT_WAIT = [87.0, 94.3]          # P3:171 [TB] step 10
+INC_MT_FLARE2 = [84.5, 100.2]       # P3:172
+INC_GROUP = [87.0, 88.0]            # P3:173 [Script][TB] between BJ and Alex
+INC_MT_MID = [97.4, 109.9]          # P3:174 [TB] step 12
+INC_OT_MID = [100.4, 111.4]         # P3:175
+INC_GROUP_E = [107.3, 100.0]        # P3:177 after Sacrament, frame "BJ west" [Script][TB step 16][LPDU]
+INC_OT_JUMP = [119.2, 100.0]        # P3:178
+INC_H1_S = [100.0, 103.5]           # P3:179
+INC_H2_N = [100.0, 96.5]            # P3:180
+INC_TETHER_W = [96.5, 100.0]        # P3:181
+# Wormhole (Alex south, odds west) [BM][LPDU][TB][cheatsheet] (P3:183-199)
+LC3_LAYOUT1_WAIT = [84.0, 111.0]    # P3:1682-1683 layout 1: number 3 waits at (84, 111) [Déduit]
+ENUM_W = [95.5, 100.0]              # P3:197 [Script][TB] healers, true north: left (west)
+ENUM_E = [106.0, 100.0]             # P3:198 [Script][TB] tanks, true north: right (east)
+SUMMON_STACK = [101.0, 105.5]       # P3:1974 the party stacked between BJ and CC [fflogs, 7 kills]
+
+[p3.tables.P_START]             # P3:140-142 [TB] Timestop 1
+t1 = [106.1, 114.0]
+t2 = [92.6, 111.8]
+h1 = [96.3, 108.2]
+h2 = [92.2, 106.2]
+m1 = [100.2, 110.6]
+m2 = [99.9, 100.6]
+r1 = [106.4, 109.1]
+r2 = [100.3, 104.7]
+
+[p3.tables.INC_TETHER_SPOTS]    # P3:150-152 side of the sphere -> [sphere near Alex, sphere far from Alex] [BM, 18 y]
+keys = ["W", "E"]
+W = [[118.0, 100.0], [112.7, 87.3]]
+E = [[82.0, 100.0], [87.3, 87.3]]
+
+[p3.tables.WH_ACTIVE]           # P3:188 [BM] 19 y at 45°, by Limit Cut number
+keys = ["1", "2", "5", "6"]
+1 = [86.6, 86.6]
+2 = [113.4, 86.6]
+5 = [86.6, 86.6]
+6 = [113.4, 86.6]
+
+[p3.tables.WH_PRE]              # P3:191 [BM] 17.8 side - 6.5 to Alex, by Limit Cut number
+keys = ["5", "6", "7", "8"]
+5 = [83.2, 92.0]
+6 = [116.8, 92.0]
+7 = [82.0, 93.3]
+8 = [118.0, 93.3]
+
+[p3.lists]
+# P3:192-195 [User 23/11] waiting spots: due west / due east at the wall, ~9 y from the holes in both layouts
+WH_WAIT_W = [[81.0, 100.0], [81.0, 100.0], [81.0, 100.0]]
+WH_WAIT_E = [[119.0, 100.0], [119.0, 100.0], [119.0, 100.0]]
+ENUM_OUT = [[98.9, 93.0], [101.5, 93.0]]   # P3:199 [TB] DPS without Enumeration
+
+[p3.params]                     # module sp::
+# Ring spots (P3:614-618 _ring_spots(centre, r): role i at 45° x i) radii of each call
+TANK_RING_Y = 1.5               # P3:878
+MID_RING_Y = 1.5                # P3:922, P3:953, P3:1201, P3:1958, P3:1974 (and late starts P3:562, P3:569, P3:579)
+NORTH_RING_Y = 1.5              # P3:1135 _inc_north_spots
+FLARE_RING_Y = 0.9              # P3:1155
+WH_RING_Y = 0.5                 # P3:1435 [TB] steps 1-2: everyone baits the chakrams in the middle
+IH_RING_Y = 1.2                 # P3:1905 [TB] step 15 (and late start P3:574)
+SKIP3_RING_Y = 1.2              # P3:567
+# Temporal Stasis: CC strikes the 3 players around it from their back [user] (P3:763-772)
+STASIS_BACK_COUNT = 3           # P3:766 slice(0, 3)
+LOOK_AHEAD_Y = 10.0             # P3:771, P3:1618 look_at_direction(pos + away * yl(10))
+FACE_OUT_POLL_S = 0.1           # R7: face_out() of the Wormhole odd number checks again every 0.1 s until arrived
+# Inception crystal box [Log: 10 pulls x 4 Judgment Crystal hits, ACT 30/11] (P3:155-160): x = 100 +- 5.21,
+# y = 107.94 / 118.26, corners by role order [Déduit] (P3:972-980).
+INC_BOX_DX = 5.21               # P3:157
+INC_BOX_Y_NEAR = 107.94         # P3:158 INC_BOX_Y[0]
+INC_BOX_Y_FAR = 118.26          # P3:158 INC_BOX_Y[1]
+# Inception split (P3:1239-1263): tanks + Shared Sentence right, the rest left [LPDU], 17.5 y [Script]
+SPLIT_Y = 17.5                  # P3:1249-1250
+SPLIT_SPREAD_Y = 1.0            # P3:1262
+SPLIT_SPREAD_TURN = 72.0        # P3:1262
+# After Sacrament (P3:1348-1351): the others line up in two columns of 3 at INC_GROUP_E
+POST_SAC_Y0 = 98.8              # P3:1349
+POST_SAC_DY = 1.2               # P3:1349
+POST_SAC_BACK_X = 1.0           # P3:1350 (i >= 3)
+# Wormhole
+WH_SOAK_D = [6.6, 4.6, 2.0]     # P3:187 [fflogs] soakers stand 6.7 / 4.5 / 2.4 y out (radius 8 / 6 / 3)
+WH_CORNER_JUMP = 18.0           # P3:189 [Log] BJ landed at (112.8, 112.8)
+WH_CORNER_OTHER = 19.3          # P3:190 [Déduit]
+JUMP_WALL_Y = 19.6              # P3:1577, P3:1591
+JUMP_STEPS = [8.0, 6.0, 4.0, 2.0]   # P3:1590 the step north is cut short to stay out of a hole
+JUMP_HOLE_MARGIN = 1.5          # P3:1592 WORMHOLE_R[0] + 1.5
+LC3_WAIT_DELAY = 0.5            # P3:1683 layout 1: number 3 stays on its corner until Repentance 1 has fired
+ENUM_STACK_DZ = 1.8             # P3:1933-1937 the tanks / healers 1.8 y north and south of their Enumeration DPS
+
+# --- P4 Perfect Alexander (positions of tea_p4_seq.gd P4:130-254, P4:1659-1662, P4:2190-2193; sources as tagged
+# there: LPDU toolbox "Tea P4 LPDU" (ref/toolbox/p4.md), the user's P4 scripts, LPDU waymarks).
+[p4]
+frame = "xiv"   # absolute XIV positions (P4:130 "Positions (XIV coordinates)")
+values = ["beta_first_spot_table", "ocp_target", "op_target", "prison_spot"]   # strat_value names read by the P4 mechanics
+
+[p4.points]
+FW_LB = [100.0, 83.0]               # P4:138 [Script P4 Final Word, Tb step 4] light beacon on the north wall
+FW_DB = [100.0, 113.0]              # P4:139 dark beacon inside C
+FW_FOLLOW = [100.4, 110.4]          # P4:140 everybody else on the edge of C
+FW_SKIP_FOLLOW = [100.2, 90.5]      # P4:592 late start 1 (Optical Sight): the followers where the march left them
+OPT_STACK_W = [93.0, 100.0]         # P4:148 [user 22/11, LPDU / Tessan] light party 1
+OPT_STACK_E = [107.0, 100.0]        # P4:149 light party 2
+TANK_FRONT = [99.9, 90.4]           # P4:159 [Tb step 18]
+TANK_SHARE = [101.7, 90.6]          # P4:160
+TANK_EAST = [110.5, 98.5]           # P4:161 moved 2 y east so that Ordained Punishment (r5) on it misses M1 [Déduit]
+BETA_DB = [113.77, 99.93]           # P4:165 marker 2
+BETA_LB = [93.047, 83.879]          # P4:166 new marker 3
+BETA_S_WALL = [100.3, 118.5]        # P4:170
+BETA_LIGHT_STACK = [96.6, 86.4]     # P4:232 [Tb step 15]
+BETA_DARK_STACK = [100.2, 100.4]    # P4:233
+AJ_WAIT = [100.0, 102.0]            # P4:249 gathering spot before the grid appears [Déduit]
+AJ_MARKER_1 = [107.393, 99.91]      # P4:2190 AJ_MARKER["1"] LPDU waymark 1 (with the centre) [user 27/11]
+AJ_MARKER_4 = [107.488, 107.503]    # P4:2190 AJ_MARKER["4"] waymark 4
+AJ_MARKER_S = [100.03, 107.1]       # P4:2190 AJ_MARKER["S"] South, just above C (old place of marker 3)
+PRISON_M2 = [100.0, 106.0]          # P4:254 M2 has no prison
+
+[p4.tables.P_START]             # P4:135-136 [Tb step 2] pre Final Word uptime
+t1 = [98.9, 108.7]
+t2 = [104.2, 102.4]
+h1 = [96.1, 106.4]
+h2 = [101.5, 104.5]
+m1 = [104.6, 106.4]
+m2 = [96.0, 102.4]
+r1 = [98.6, 104.0]
+r2 = [101.7, 107.5]
+
+[p4.tables.P_POST]              # P4:157-158 [Tb step 18] tankbusters / trines uptime (the tanks: TANK_FRONT / TANK_EAST)
+roles = ["h1", "h2", "m1", "m2", "r1", "r2"]
+h1 = [100.8, 104.4]
+h2 = [102.2, 108.1]
+m1 = [103.9, 103.5]
+m2 = [97.1, 103.5]
+r1 = [96.8, 107.5]
+r2 = [105.6, 106.0]
+
+[p4.tables.P_BETA_PRE]          # P4:163-164 [Script Beta LPDU, waymarks, cheatsheet]
+t1 = [104.2, 92.7]
+t2 = [98.2, 92.5]
+h1 = [95.3, 100.6]
+h2 = [103.5, 99.3]
+m1 = [93.6, 107.4]
+m2 = [106.9, 106.2]
+r1 = [101.0, 108.7]
+r2 = [89.8, 103.9]
+
+[p4.tables.PRISON_SPOTS]        # P4:251-252 [Script Temporal_Prison] (M2 has no prison: PRISON_M2)
+roles = ["t1", "t2", "h1", "h2", "m1", "r1", "r2"]
+# The spots are the game's prison points (phases/p4/params.toml PRISON_POINTS: 12 y from the centre, replay 22.46.25); P4:251-252 had 10 y.
+h1 = [108.49, 91.51]
+h2 = [112.0, 100.0]
+t1 = [108.49, 108.49]
+t2 = [100.0, 112.0]
+r1 = [91.51, 108.49]
+r2 = [88.0, 100.0]
+m1 = [91.51, 91.51]
+
+[p4.tables.BETA_SPREAD]         # P4:235-236 [Tb step 16, re-spaced >= 7 y, Déduit] projection index -> spot
+keys = ["1", "3", "5", "7", "4"]
+1 = [90.5, 90.0]
+3 = [100.0, 86.5]
+5 = [110.0, 90.0]
+7 = [100.0, 93.5]
+4 = [100.0, 101.5]
+
+[p4.params]                     # module sp::
+JIGGLE_Y = 0.6                  # P4:113 bots step back and forth this far for Ordained Motion [Déduit]
+JIGGLE_TAIL_S = 0.3             # P4:855, P4:1595 the steps go on until the check + 0.3 s
+ALPHA_JIGGLE_Y = 0.5            # P4:1596 Fate alpha: one step of 0.5 y towards / away from the centre
+FW_FOLLOW_RING_Y = 0.6          # P4:592, P4:844 followers 60° apart, 0.6 y around FW_FOLLOW
+FW_FOLLOW_TURN = 60.0           # P4:592, P4:844
+# Optical Sight [user 22/11, LPDU / Tessan] (P4:141-147): spread on the LPDU clock spots, 10 y out; stacks West / East,
+# R1 / M2 flex.
+OPT_CLOCK = { t1 = 0.0, r2 = 45.0, h2 = 90.0, m2 = 135.0, t2 = 180.0, m1 = 225.0, h1 = 270.0, r1 = 315.0 }   # P4:144
+OPT_CLOCK_ORDER = ["t1", "r2", "h2", "m2", "t2", "m1", "h1", "r1"]   # P4:144 dictionary order
+OPT_SPREAD_Y = 10.0             # P4:145
+OPT_GROUP_W = ["t1", "h1", "m1", "r1"]   # P4:146
+OPT_GROUP_E = ["t2", "h2", "m2", "r2"]   # P4:147
+OPT_FLEX_W = "r1"               # P4:921
+OPT_FLEX_E = "m2"               # P4:921
+OPT_STACK_RING_Y = 1.0          # P4:938-939
+# Fate alpha relative to the safe clone [Script Alpha + BM] (P4:150-154)
+ALPHA_DEF_Y = 16.5              # P4:152
+ALPHA_FAR_Y = 17.4              # P4:153
+ALPHA_FAR_STEP_Y = 0.4          # P4:1551, P4:1554
+ALPHA_SIDE_Y = 3.0              # P4:154 BM 3, script 2.5, toolbox ~2.9
+# Bots follow their projection during the film (P4:1196-1201)
+FOLLOW_EVERY_S = 0.4            # P4:1198
+FOLLOW_GAP_Y = 2.5              # P4:1200
+FOLLOW_KEEP_Y = 2.0             # P4:1201
+# Ordained (Capital) Punishment order [LPDU cheatsheet]: 1st shared, 2nd OT invuln, 3rd MT invuln; provoke on OP
+OCP_TARGET = ["t2", "t2", "t1"]  # P4:1661
+OP_TARGET = ["t1", "t1", "t2"]   # P4:1662
+# Fate beta first spots [Tb step 11, Script] (P4:1977-1999)
+BETA_CORNER_Y = 2.5             # P4:1994, P4:1997 db + u * 2.5, dark nothing 2.5 y west of the dark beacon
+BETA_CORNER_SIDE_Y = 0.3        # P4:1997 side * 0.3 * (n - 1.5)
+BETA_STACK_RING_Y = 0.9         # P4:2099-2100
+DONUT_IN_Y = 5.0                # P4:2138 the party stacks 5 y inside the donut clone
+DONUT_RING_Y = 0.8              # P4:2138
+# Almighty Judgment [user 27/11] (P4:2190-2193)
+AJ_WAIT_RING_Y = 1.5            # P4:2163
+AJ_PACK_Y = 0.4                 # P4:2191 tight pack
+AJ_MARGIN_Y = 1.0               # P4:2192 [user 27/11 "un peu de marge"]
+BOT_SPEED_Y = 6.22              # P4:2193 PlayableCharacter.move_speed 14.3 / TeaGlobal.YALM 2.3
+AJ_WAYPOINT_STEP_Y = 0.01       # P4:2206 1 cm steps
+AJ_WAYPOINT_MAX_Y = 20.0        # P4:2202 while d < clear + 20.0
+PRISON_ORDER = ["h1", "h2", "t1", "t2", "r1", "r2", "m1"]   # P4:253 LPDU default order [Script]

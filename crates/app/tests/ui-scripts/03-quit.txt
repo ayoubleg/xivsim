@@ -1,0 +1,8 @@
+# Parcours 3: Quit closes the process (run with --exit-after 60 as a guard: the process must end well before).
+8 key Escape
+9 key ArrowDown
+9.1 key ArrowDown
+9.2 key ArrowDown
+9.3 key ArrowDown
+9.4 key ArrowDown
+10 key Enter

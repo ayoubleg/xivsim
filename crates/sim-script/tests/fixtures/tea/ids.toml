@@ -1,0 +1,30 @@
+# 02 §10.3
+[action]
+AID_HAND_OF_PAIN = 18477          # P1:21 [BM]
+AID_PROTEAN_VISIBLE = 18466       # P1:25 [BM]
+AID_PROTEAN_INVIS_FIXED = 18467   # P1:26 [BM]
+AID_SLUICE = 18865                # P1:27 [BM]
+
+[status.water_res_down]           # logical name used by hit() (P1:273)
+id = 1025                         # SID_WATER_RES_DOWN, P1:31 [BM]
+
+[npc.liquid]
+oid = 0x2C47                      # OID_LIQUID, P1:36
+name = "tea-npc-living-liquid"    # "Living Liquid" (P1:166)
+hitbox = 3.5                      # P1:166
+height = 6.0                      # P1:166
+color = "p1_liquid"               # P1:166
+
+[npc.hand]
+oid = 0x2C48                      # OID_HAND, P1:37
+name = "tea-npc-liquid-hand"      # P1:278
+hitbox = 1.6                      # P1:278
+height = 4.0                      # P1:278
+color = "p1_liquid"               # P1:278
+
+[npc.rage]
+oid = 0x2C49                      # OID_RAGE, P1:38
+name = "tea-npc-liquid-rage"      # P1:289
+hitbox = 4.0                      # P1:289
+height = 8.0                      # P1:289
+color = "p1_rage"                 # P1:289

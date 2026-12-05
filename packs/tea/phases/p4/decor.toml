@@ -1,0 +1,306 @@
+# MapEffect orders of the level (format: phases/p1/decor.toml; `after` = seconds from the anchor, may be negative).
+#
+# Clock: the replay's boss casts put the sim's P4 tick 0 at replay ~629 s (Final Word 640.17 - fw_cast 10.8 = 629.4;
+# Fate Projection alpha 688.53 - 59.5 = 629.0; Almighty Judgment 2 901.88 - 273.2 = 628.7; Temporal Prison 939.09 - 310.3 =
+# 628.8). The replay's three orders before that (572.28, 580.20, 624.99 s: change of phase, falx off, sky) come before the
+# sim's tick 0. They hang on the start of the Final Word cast (`fw_cast`, replay 640.17 s) with the replay's gaps
+# (replay-orders.md, "Ancres"): their ticks are negative and the engine resumes each timeline where its clock says it is
+# (the sky began 4.4 s before tick 0, the others are over).
+
+# Change of phase P3 -> P4 (replay 572.28 s = Final Word -67.89 s).
+[[order]]
+at = "fw_cast"
+after = -67.89
+index = 2
+state = 0x0004
+flag = 0x0008
+
+[[order]]
+at = "fw_cast"
+after = -67.89
+index = 5
+state = 0x0001
+flag = 0x0002
+
+# Replay 580.20 s (Final Word -59.97 s): falx off.
+[[order]]
+at = "fw_cast"
+after = -59.97
+index = 3
+state = 0x0001
+flag = 0x0002
+
+# Replay 624.99 s (Final Word -15.18 s): the sky of P4 on.
+[[order]]
+at = "fw_cast"
+after = -15.18
+index = 4
+state = 0x0001
+flag = 0x0002
+
+# First episode (Fate Calibration alpha). Start: replay 694.66 s = Fate Projection alpha cast (688.53 s) +6.13 s.
+[[order]]
+at = "fp_alpha_cast"
+after = 6.13
+index = 1
+state = 0x0040
+flag = 0x0080
+
+[[order]]
+at = "fp_alpha_cast"
+after = 6.13
+index = 5
+state = 0x0040
+flag = 0x0080
+
+[[order]]
+at = "fp_alpha_cast"
+after = 6.13
+index = 4
+state = 0x0040
+flag = 0x0080
+
+# End: replay 719.78 s = Fate Calibration alpha cast (696.67 s) +23.11 s.
+[[order]]
+at = "fc_alpha_cast"
+after = 23.11
+index = 1
+state = 0x0001
+flag = 0x0002
+
+[[order]]
+at = "fc_alpha_cast"
+after = 23.11
+index = 5
+state = 0x0001
+flag = 0x0020
+
+[[order]]
+at = "fc_alpha_cast"
+after = 23.11
+index = 4
+state = 0x0001
+flag = 0x0020
+
+# Second episode (beta). Start: replay 769.49 s = Fate Projection beta cast (763.38 s) +6.11 s.
+[[order]]
+at = "fp_beta_cast"
+after = 6.11
+index = 1
+state = 0x0040
+flag = 0x0080
+
+[[order]]
+at = "fp_beta_cast"
+after = 6.11
+index = 5
+state = 0x0040
+flag = 0x0080
+
+[[order]]
+at = "fp_beta_cast"
+after = 6.11
+index = 4
+state = 0x0040
+flag = 0x0080
+
+# End: replay 807.57 s = Fate Calibration beta cast (771.52 s) +36.05 s.
+[[order]]
+at = "fc_beta_cast"
+after = 36.05
+index = 1
+state = 0x0001
+flag = 0x0002
+
+[[order]]
+at = "fc_beta_cast"
+after = 36.05
+index = 5
+state = 0x0001
+flag = 0x0020
+
+[[order]]
+at = "fc_beta_cast"
+after = 36.05
+index = 4
+state = 0x0001
+flag = 0x0020
+
+# Replay 901.82 s: 0.06 s before the cast of the second Almighty Judgment (901.88 s).
+[[order]]
+at = "aj_cast"
+nth = 1
+after = -0.06
+index = 6
+state = 0x0001
+flag = 0x0002
+
+# End of the fight: the sim runs to the enrage and the prisons (docs/night/user-rulings.md R17), so the four orders of the
+# replay's clear (Temporal Prison cast + 5.39 s, boss death: indexes 1, 4, 5, 6) are not played. Only the enrage's orders are:
+# replay 2026.12.02 22.46.25, 43.10 s after the start of the Temporal Prison cast (cast 41.7 s + 1.4 s),
+# docs/tech/decor-re/replay-orders.md "Autres replays". Index 4 / 5 bit 9 = p4_sky_stop_a / p4_stg_stop_a.
+# Anchor: the Temporal Prison cast + 43.10 s as in the replay; the phase now runs to the end of the prisons (cast + 55.07 s, R23).
+[[order]]
+at = "tp_cast"
+after = 43.1
+index = 1
+state = 0x0010
+flag = 0x0020
+
+[[order]]
+at = "tp_cast"
+after = 43.1
+index = 4
+state = 0x0100
+flag = 0x0200
+
+[[order]]
+at = "tp_cast"
+after = 43.1
+index = 5
+state = 0x0100
+flag = 0x0200
+
+# The eight clocks of the arena (`cka0` x7 + `ckb0`, bg.lgb layer boss4, LayoutId 8150078..8150085). They are event objects
+# the server drives one by one with the same packet pair (state, flag) as the index orders (opcode 373, category 0x19d;
+# replays 2026.12.02 22.46.25 (enrage) and the clear, docs/tech/decor-re/p4-clocks.md). `layouts = [...]` addresses them by
+# LayoutId. The flag is read as a mask over the slot table of the clock's `.sgb` (`cka0`: bit 1 = clock1_on_a, bit 5 =
+# clock1_on2_a, bit 6 = hk_on1, bit 11 = clock1_on3_a): proven for the decor orders by index, applied here by analogy [inferred].
+# The clocks are absent until the end of the fight (user ruling R21, docs/night/user-rulings.md) by the game's own mechanism,
+# no key of this file: the timelines of `cka0` / `ckb0` play timelines of their nested groups (clip C082, [inferred, strong],
+# docs/tech/p4-enrage-stasis-re.md A.2). `clock1_off` (the default) and `clock1_on_a` (the start of P4) play `clock0_hide` on
+# the dial group `cka1` and `gear0_hide` on the ring; `clock1_on2_a` (Temporal Prison cast - 3.1 s) plays `clock0_ani_s` (the
+# dial appears) and, 70 frames later, starts the hands and the gears; `clock1_on3_a` shows the ring and lowers it;
+# `clock1_stop_a` stops the hands. (The `[[hidden_until]]` key that stood here for it, R21, is no longer used by this pack.)
+
+# Start of P4: same instant as the phase-change order (index 2 / 5), Final Word cast - 67.89 s.
+[[order]]
+at = "fw_cast"
+after = -67.89
+layouts = [8150078, 8150079, 8150080, 8150081, 8150082, 8150083, 8150084, 8150085]
+state = 0x0001
+flag = 0x0002
+
+# Temporal Prison cast - 3.1 s (clear -3.08, enrage -3.13): the eight.
+[[order]]
+at = "tp_cast"
+after = -3.1
+layouts = [8150078, 8150079, 8150080, 8150081, 8150082, 8150083, 8150084, 8150085]
+state = 0x0010
+flag = 0x0020
+
+# From the cast on the seven `cka0` clocks are driven one after the other, 5 s apart, 8150078 first and 8150084 last
+# (object -> LayoutId read from the creation packets, op 568): each gets 0400 / 0840 (hk_on1 + clock1_on3_a) at cast + 1.88,
+# + 6.93, + 11.91, + 16.93, + 21.94, + 26.93, + 31.96 s, then 1000 / 2000 (bit 13 = clock1_stop_a) 8.03 s later (+ 9.91,
+# 14.96, 19.92, 24.97, 29.96, 34.97, 39.97): enrage replay, docs/tech/p4-enrage-stasis-re.md A.0 (packet
+# `+9.91 op373 oid=4000a399 cat=19d 00001000 00002000`; an earlier reading had 0010 / 0020 here).
+# Between the two, the same clock receives a burst of 179 identical packets of category 0x199 (0x940, 0x800502f0), not
+# decoded and not played here. In the clear only the first clock starts (the boss dies at cast + 5.39 s).
+[[order]]
+at = "tp_cast"
+after = 1.88
+layout = 8150078
+state = 0x0400
+flag = 0x0840
+
+[[order]]
+at = "tp_cast"
+after = 6.93
+layout = 8150079
+state = 0x0400
+flag = 0x0840
+
+[[order]]
+at = "tp_cast"
+after = 9.91
+layout = 8150078
+state = 0x1000
+flag = 0x2000
+
+[[order]]
+at = "tp_cast"
+after = 11.91
+layout = 8150080
+state = 0x0400
+flag = 0x0840
+
+[[order]]
+at = "tp_cast"
+after = 14.96
+layout = 8150079
+state = 0x1000
+flag = 0x2000
+
+[[order]]
+at = "tp_cast"
+after = 16.93
+layout = 8150081
+state = 0x0400
+flag = 0x0840
+
+[[order]]
+at = "tp_cast"
+after = 19.92
+layout = 8150080
+state = 0x1000
+flag = 0x2000
+
+[[order]]
+at = "tp_cast"
+after = 21.94
+layout = 8150082
+state = 0x0400
+flag = 0x0840
+
+[[order]]
+at = "tp_cast"
+after = 24.97
+layout = 8150081
+state = 0x1000
+flag = 0x2000
+
+[[order]]
+at = "tp_cast"
+after = 26.93
+layout = 8150083
+state = 0x0400
+flag = 0x0840
+
+[[order]]
+at = "tp_cast"
+after = 29.96
+layout = 8150082
+state = 0x1000
+flag = 0x2000
+
+[[order]]
+at = "tp_cast"
+after = 31.96
+layout = 8150084
+state = 0x0400
+flag = 0x0840
+
+[[order]]
+at = "tp_cast"
+after = 34.97
+layout = 8150083
+state = 0x1000
+flag = 0x2000
+
+[[order]]
+at = "tp_cast"
+after = 39.97
+layout = 8150084
+state = 0x1000
+flag = 0x2000
+
+# Cast + 43.10 s (replay), with the enrage orders above. It goes to the eighth clock, `ckb0` (8150085), which has no hk_* / on3
+# timelines and gets no 0400 / 0840: 1000 / 2000 = bit 13 `clock2_stop_a`.
+[[order]]
+at = "tp_cast"
+after = 43.1
+layout = 8150085
+state = 0x1000
+flag = 0x2000
+
+# Reset after a wipe (all eight, 0001 / 0001) and the clear's TP + 5.39 s are not played (R17).
