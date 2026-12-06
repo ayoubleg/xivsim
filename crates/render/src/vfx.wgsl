@@ -89,9 +89,11 @@ fn vertex(in: VsIn) -> VsOut {
     var out: VsOut;
     out.clip = p;
     out.world_pos = wp.xyz;
-    // normal matrix = transpose of the inverse basis
-    let inv3 = mat3x3<f32>(d.inv_world[0].xyz, d.inv_world[1].xyz, d.inv_world[2].xyz);
-    out.normal = transpose(inv3) * in.normal;
+    // Normal: the game's apricot_model vertex shaders (all 46, e.g. vs_0 `mad o3.xyz, r0.zzzz, cb2[2]..` on `v1 - 0.5`)
+    // rotate it by rows 0..2 of g_VS_PerInstanceParameters.WorldMatrix, the same matrix as the position, scale included:
+    // NOT the inverse transpose. The pixel shader only normalises it. docs/tech/vfx-fresnel.md.
+    let w3 = mat3x3<f32>(d.world[0].xyz, d.world[1].xyz, d.world[2].xyz);
+    out.normal = w3 * in.normal;
     out.uv = in.uv;
     out.col = in.col;
     out.draw = in.instance;

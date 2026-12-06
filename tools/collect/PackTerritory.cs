@@ -136,6 +136,40 @@ sealed partial class PackJob
             var p = N(m.Value);
             if (Need(p, from + " (lvb)") && !terrLvbRefs.Contains(p)) terrLvbRefs.Add(p);
         }
+        foreach (var p in terrLvbRefs.Where(p => p.EndsWith(".envb")).ToList()) CollectClouds(p, from);
+    }
+
+    public const string CloudDir = "bgcommon/nature/cloud/texture/";
+
+    /// <summary>The cloud textures of every ENVB entry: kind 2 key = `t, alt, main, f3, f4, o_c1, o_c2, colours` (docs/tech/decor-re/clouds.md),
+    /// `alt` / `main` = N of `bgcommon/nature/cloud/texture/cloud_NNN.tex` and `cloudside_NNN.tex` (0 = none). Both files of each non-zero
+    /// number are copied when the game has them (the XIViewer lead names both; which one the shader samples is not proven).</summary>
+    void CollectClouds(string envb, string from)
+    {
+        var d = Bytes(envb);
+        uint U(int o) => BitConverter.ToUInt32(d, o);
+        const int data0 = 0x14;
+        if (d.Length < data0 + 12) return;
+        var n = (int)U(data0 + 8);
+        var tab = data0 + (int)U(data0 + 4);
+        var numbers = new SortedSet<uint>();
+        for (var i = 0; i < n; i++)
+        {
+            var row = tab + i * 16;
+            int dir = (int)U(row), count = (int)U(row + 4);
+            for (var k = 0; k < count; k++)
+            {
+                var ent = row + dir + k * 12;
+                if (U(ent + 8) != 2) continue;
+                var block = ent + (int)U(ent);
+                var key = block + (int)U(block);
+                numbers.Add(U(key + 4));
+                numbers.Add(U(key + 8));
+            }
+        }
+        foreach (var num in numbers.Where(x => x != 0))
+            foreach (var prefix in new[] { "cloud_", "cloudside_" })
+                Maybe($"{CloudDir}{prefix}{num:D3}.tex", from + " (envb clouds)");
     }
 
     /// <summary>The engine's light attenuation LUT (`g_SamplerAttenuation`, L8 256 x 1), read by the point / spot light passes

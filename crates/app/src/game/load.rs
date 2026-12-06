@@ -182,6 +182,57 @@ pub async fn web_pack_ids(root: &str) -> Vec<String> {
     }
 }
 
+/// The pack archives a site lists in its `/api/site` answer (`packs: [{ fight, public, url, .. }]`), one per fight, as
+/// `(fight, url)` in the order the fights first appear: the full archive (`public: false`, game files inside) when the
+/// fight has one, else the public one. Data decides, not the host: a public site lists only public archives and so gets
+/// those. Entries without a fight or an address are skipped. Pure.
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+pub fn site_archives(doc: &serde_json::Value) -> Vec<(String, String)> {
+    let mut out: Vec<(String, String, bool)> = Vec::new();
+    for p in doc.get("packs").and_then(|p| p.as_array()).into_iter().flatten() {
+        let (Some(fight), Some(url)) = (p.get("fight").and_then(|f| f.as_str()), p.get("url").and_then(|u| u.as_str())) else { continue };
+        if fight.is_empty() || url.is_empty() || !fight.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-') {
+            continue;
+        }
+        let public = p.get("public").and_then(|v| v.as_bool()).unwrap_or(true);
+        match out.iter_mut().find(|(f, _, _)| f == fight) {
+            Some(e) if e.2 && !public => *e = (fight.to_string(), url.to_string(), false),
+            Some(_) => {}
+            None => out.push((fight.to_string(), url.to_string(), public)),
+        }
+    }
+    out.into_iter().map(|(f, u, _)| (f, u)).collect()
+}
+
+/// Where each fight of the home board is read from when the site lists its archives: the archive of each fight, except the
+/// fight the page was opened on (`page` = its location and id), which keeps the page's archive. Pure.
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+pub fn site_locations(site: &[(String, String)], page: Option<(&str, &str)>) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    if let Some((loc, id)) = page {
+        if !site.iter().any(|(f, _)| f == id) {
+            out.push(loc.to_string());
+        }
+    }
+    for (fight, url) in site {
+        match page {
+            Some((loc, pid)) if pid == fight => out.push(loc.to_string()),
+            _ => out.push(url.clone()),
+        }
+    }
+    out
+}
+
+/// The archives the hosting site serves (`/api/site`, same origin), `(fight, url)`; empty when the page has no such
+/// answer (a plain static folder, a login page): the board then lists `packs/index.json`.
+#[cfg(target_arch = "wasm32")]
+pub async fn web_site_archives() -> Vec<(String, String)> {
+    match xivsim_pack::remote::Fetch::fetch(&WebFetch, "/api/site").await {
+        Ok(b) => serde_json::from_slice::<serde_json::Value>(&b).map(|v| site_archives(&v)).unwrap_or_default(),
+        Err(_) => Vec::new(),
+    }
+}
+
 /// Where each fight of the home board is read from on the web: `root/<id>` (the public folders of `index.json`), except
 /// the fight the page was opened on when that was an archive (`?pack=<url of a .xpk>`, its id `page.1`): that fight
 /// keeps the archive (so keeps its game files) for every launch, the change of fight of a session included. An archive
@@ -382,6 +433,25 @@ mod tests {
         assert_eq!(web_pack_locations("../packs", &ids, Some(("/files/tea.xpk", "tea"))), ["../packs/dsr", "/files/tea.xpk"]);
         // an archive of a fight the index does not list is offered too, first
         assert_eq!(web_pack_locations("../packs", &ids, Some(("/files/x.xpk", "x"))), ["/files/x.xpk", "../packs/dsr", "../packs/tea"]);
+    }
+
+    #[test]
+    fn the_site_list_gives_the_full_archive_of_each_fight_by_default() {
+        let doc = serde_json::json!({ "packs": [
+            { "name": "tea-public.xpk", "fight": "tea", "public": true, "url": "/files/tea-public.xpk" },
+            { "name": "tea.xpk", "fight": "tea", "public": false, "url": "/files/tea.xpk" },
+            { "name": "dsr-public.xpk", "fight": "dsr", "public": true, "url": "/files/dsr-public.xpk" },
+            { "name": "bad", "fight": "../x", "public": false, "url": "/files/bad" },
+        ] });
+        let s = |a: &str, b: &str| (a.to_string(), b.to_string());
+        // data decides: the fight with a full archive gets it, the one with only a public archive keeps that one
+        assert_eq!(site_archives(&doc), [s("tea", "/files/tea.xpk"), s("dsr", "/files/dsr-public.xpk")]);
+        let public_only = serde_json::json!({ "packs": [{ "fight": "tea", "public": true, "url": "/files/tea-public.xpk" }] });
+        assert_eq!(site_archives(&public_only), [s("tea", "/files/tea-public.xpk")]);
+        assert!(site_archives(&serde_json::json!({ "error": "x" })).is_empty());
+        let site = site_archives(&doc);
+        assert_eq!(site_locations(&site, None), ["/files/tea.xpk", "/files/dsr-public.xpk"]);
+        assert_eq!(site_locations(&site, Some(("/files/tea-public.xpk", "tea"))), ["/files/tea-public.xpk", "/files/dsr-public.xpk"]);
     }
 
     #[test]

@@ -4,7 +4,7 @@
 # P6DoubleDragons (facts only), LPDU = the LPDU strat sheet + video. Trust order: LPDU > FFL > BM = BMR = LAY > AS > cactbot.
 
 # --- Arena ---
-WEATHER = 3                       # same as P3 to P5 [AS DsrZone: weather 3 for P6, docs/tech/dsr-asumech.md]
+WEATHER = 3                       # choix de l'utilisateur (celle de P4 ; « probablement une autre en jeu »). p6_game_dragons : sol / roche gris neutre (67,70,73) contre bleu en P4 (60,68,79) : candidates 170 (jumelle de 3, plus sombre) ou 44 (brouillard gris neutre). docs/tech/dsr-decor.md « Météo par phase »
 ARENA_R = 21.0                    # BM DSW2.BoundsSquare(21), inscribed circle (engine: circles only)
 
 # --- Dragons ---

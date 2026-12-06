@@ -5,7 +5,7 @@
 # "[AS Sc:N]", DsrP4EyesAi.cs; AGPL: facts only), LPDU = ref/dsr_lpdu_strat.md + the P4 video transcript. Trust order: LPDU > FFL > BM = BMR = LAY > AS > cactbot.
 
 # --- Arena ---
-WEATHER = 3                       # [AS DsrZone.cs] same as P3 [to confirm for P4]
+WEATHER = 3                       # déduit de l'image (p4_game_eyes : roche / ciel bleu froid (24,36,48) ; entrée 3 = brouillard (15,27,38), lumières bleu pâle (178,218,255)) ; recoupe AS DsrZone.cs. Alternative jumelle : 170. docs/tech/dsr-decor.md « Météo par phase »
 ARENA_R = 21.5                    # [AS Sc:Geometry.ThordanArenaRadius, enforced in the P4 scenario] UNVERIFIED [to confirm]; BM2 bounds are a square of half-width 21 (engine: circles only)
 
 # --- Actors ---

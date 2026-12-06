@@ -18,6 +18,8 @@ bevy = { workspace = true, features = [
     "bevy_pbr",
 ] }
 bytemuck = { workspace = true }
+# the cloud meshes store their vertices as half floats, like the game's (bg/cloud.rs)
+half = "2"
 # game models (src/model): Meddle player textures are PNG files (pure Rust, also on wasm); blob / glTF extras JSON
 png = "0.18"
 serde_json = { workspace = true }

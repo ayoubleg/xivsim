@@ -210,6 +210,124 @@ pub struct EnvTone {
     pub filter: [f32; 4],
     /// Tint stage of the same filter: colour (s8..s10) and strength (s11); strength 0 = identity.
     pub tint: [f32; 4],
+    /// ENVB kind 13 fog / sky colour block of the entry (`None`: the entry has none, or a built-in entry)
+    pub fog: Option<EnvFog>,
+    /// ENVB kind 0 colours and kind 1 light 1 direction of the entry (`None`: built-in entry)
+    pub light: Option<EnvLight>,
+    /// ENVB kind 7 (light shaft) of the entry: the tints of the vertical fog slab (`None`: no tint, the slab is not drawn)
+    pub shaft: Option<EnvShaft>,
+    /// ENVB kind 2 (clouds) of the entry: what `bg::cloud` draws (`None`: no clouds)
+    pub cloud: Option<EnvCloud>,
+}
+
+/// ENVB kind 2 of the active entry ([`xivsim_xivformats::envb::CloudKey`], docs/tech/decor-re/clouds.md §5.1): `alt` = number of
+/// the sheet texture `cloud_NNN`, `main` = number of the band texture `cloudside_NNN` (0 = none), the two colours
+/// `(r, g, b) * I / 255` (side lit by the sun direction, opposite side), `f3` = weight of the band, `f4` = exponent.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct EnvCloud {
+    pub alt: u32,
+    pub main: u32,
+    pub colour: [[f32; 3]; 2],
+    pub f3: f32,
+    pub f4: f32,
+}
+
+impl EnvCloud {
+    pub fn from_key(k: &xivsim_xivformats::envb::CloudKey) -> EnvCloud {
+        EnvCloud { alt: k.alt, main: k.main, colour: k.colour, f3: k.f3, f4: k.f4 }
+    }
+
+    /// Weather transition: the numbers (a step in the game: the textures fade by their own weights) follow the target once
+    /// `t > 0`; colours and the two floats blend like every key word.
+    pub fn lerp(self, to: EnvCloud, t: f32) -> EnvCloud {
+        let m = |a: f32, b: f32| a + (b - a) * t;
+        let c = |i: usize| [m(self.colour[i][0], to.colour[i][0]), m(self.colour[i][1], to.colour[i][1]), m(self.colour[i][2], to.colour[i][2])];
+        let src = if t > 0.0 { to } else { self };
+        EnvCloud { alt: src.alt, main: src.main, colour: [c(0), c(1)], f3: m(self.f3, to.f3), f4: m(self.f4, to.f4) }
+    }
+}
+
+/// The textures of the clouds of the active weather, raw `.tex` bytes read from the pack by number (`None`: the file is not
+/// in the pack, nothing is drawn for that part). Set by the app next to [`VfxScene::sky`].
+#[derive(Clone, Debug, Default)]
+pub struct CloudSource {
+    /// `(alt, bytes)` of `bgcommon/nature/cloud/texture/cloud_NNN.tex`
+    pub top: Option<(u32, std::sync::Arc<Vec<u8>>)>,
+    /// `(main, bytes)` of `cloudside_NNN.tex`
+    pub side: Option<(u32, std::sync::Arc<Vec<u8>>)>,
+}
+
+/// ENVB kind 7 of the active entry ([`xivsim_xivformats::envb::ShaftKey`]): `(near tint, thick tint, thickness scale)` =
+/// `cb4[1].xyz`, `cb4[2].xyz`, `cb4[1].w` of the vertical fog pixel shader.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct EnvShaft {
+    pub colour: [f32; 3],
+    pub radiance: [f32; 3],
+    pub scale: f32,
+}
+
+impl EnvShaft {
+    pub fn lerp(self, to: EnvShaft, t: f32) -> EnvShaft {
+        let m = |a: f32, b: f32| a + (b - a) * t;
+        EnvShaft {
+            colour: [m(self.colour[0], to.colour[0]), m(self.colour[1], to.colour[1]), m(self.colour[2], to.colour[2])],
+            radiance: [m(self.radiance[0], to.radiance[0]), m(self.radiance[1], to.radiance[1]), m(self.radiance[2], to.radiance[2])],
+            scale: m(self.scale, to.scale),
+        }
+    }
+}
+
+/// ENVB kind 0 / kind 1 words of the active entry the level light reads (`bg::sun`): the three kind 0 colour blocks in file
+/// order (`byte * I / 255`, [`xivsim_xivformats::envb::LightKey`]) and the pitch / yaw base of kind 1 light 1
+/// ([`xivsim_xivformats::envb::DirKey`]). Blended linearly with the weather, like every key word.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct EnvLight {
+    pub colour: [[f32; 3]; 3],
+    /// kind 1 a1 (degrees)
+    pub pitch: f32,
+    /// kind 1 w7 (degrees)
+    pub yaw: f32,
+}
+
+impl EnvLight {
+    pub fn from_entry(e: &xivsim_xivformats::envb::EnvbEntry) -> Option<EnvLight> {
+        let k = e.light?;
+        let (pitch, yaw) = e.dirs.map_or((0.0, 0.0), |d| (d.pitch[0], d.yaw));
+        Some(EnvLight { colour: k.colour, pitch, yaw })
+    }
+
+    pub fn lerp(self, to: EnvLight, t: f32) -> EnvLight {
+        let mut colour = self.colour;
+        for (a, b) in colour.iter_mut().zip(to.colour) {
+            for (x, y) in a.iter_mut().zip(b) {
+                *x += (y - *x) * t;
+            }
+        }
+        EnvLight { colour, pitch: self.pitch + (to.pitch - self.pitch) * t, yaw: self.yaw + (to.yaw - self.yaw) * t }
+    }
+}
+
+/// ENVB kind 13 state of the active entry: the 26 words `v` the game's parser writes (see
+/// [`xivsim_xivformats::envb::FogKey`]) and the time key of the entry. The weather blend is linear on every word
+/// (`1400681e0`: `dst[i] = (1 - f) A[i] + f B[i]`, envb.md section 9); the time key is not blended.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct EnvFog {
+    pub time: f32,
+    pub v: [f32; xivsim_xivformats::envb::FOG_WORDS],
+}
+
+impl EnvFog {
+    pub fn from_key(k: &xivsim_xivformats::envb::FogKey) -> EnvFog {
+        EnvFog { time: k.time, v: k.v }
+    }
+
+    pub fn lerp(self, to: EnvFog, t: f32) -> EnvFog {
+        let mut v = self.v;
+        for (a, b) in v.iter_mut().zip(to.v) {
+            *a += (b - *a) * t;
+        }
+        EnvFog { time: if t > 0.0 { to.time } else { self.time }, v }
+    }
 }
 
 /// The entries of the mounted pack's environment file (`install`), read before the built-in copy.
@@ -229,7 +347,7 @@ impl EnvTone {
             Some(f) => ([f.lut_p1, f.sat, f.fade, f.contrast], [f.tint[0], f.tint[1], f.tint[2], f.tint_strength]),
             None => ([0.0; 4], [0.0; 4]),
         };
-        Some(EnvTone { id, k, filter, tint })
+        Some(EnvTone { id, k, filter, tint, fog: e.fog.as_ref().map(EnvFog::from_key), light: EnvLight::from_entry(e), shaft: e.shaft.map(|s| EnvShaft { colour: s.colour, radiance: s.radiance, scale: s.scale }), cloud: e.cloud.as_ref().map(EnvCloud::from_key) })
     }
 
     /// The entry `id`: from the installed environment file when there is one, else from the built-in copy of the six
@@ -260,7 +378,7 @@ impl EnvTone {
             _ => [0.0; 4],
         };
         let tint = if id == 72 { [1.0, 211.0 / 255.0, 127.0 / 255.0, 0.15] } else { [0.0; 4] };
-        Some(EnvTone { id, k, filter, tint })
+        Some(EnvTone { id, k, filter, tint, fog: None, light: None, shaft: None, cloud: None })
     }
 
     /// The same entry without the colour filter stage.
@@ -284,13 +402,51 @@ impl EnvTone {
         for (a, b) in tint.iter_mut().zip(to.tint) {
             *a += (b - *a) * t;
         }
-        EnvTone { id: if t > 0.0 { to.id } else { self.id }, k, filter, tint }
+        // an entry without kind 13 (built-in copy) has no fog words to blend: the nearer side's block is kept
+        let fog = match (self.fog, to.fog) {
+            (Some(a), Some(b)) => Some(a.lerp(b, t)),
+            (a, b) => if t >= 0.5 { b } else { a },
+        };
+        let light = match (self.light, to.light) {
+            (Some(a), Some(b)) => Some(a.lerp(b, t)),
+            (a, b) => if t >= 0.5 { b } else { a },
+        };
+        let shaft = match (self.shaft, to.shaft) {
+            (Some(a), Some(b)) => Some(a.lerp(b, t)),
+            (a, b) => if t >= 0.5 { b } else { a },
+        };
+        let cloud = match (self.cloud, to.cloud) {
+            (Some(a), Some(b)) => Some(a.lerp(b, t)),
+            (a, b) => if t >= 0.5 { b } else { a },
+        };
+        EnvTone { id: if t > 0.0 { to.id } else { self.id }, k, filter, tint, fog, light, shaft, cloud }
     }
+}
+
+/// The sky volume of the active weather (`bgcommon/nature/sky/sky_NNN.tex` raw bytes, named by the pack index
+/// `[territory.<id>.weather.sky]`): `id` = the weather id, the cache key of the GPU texture.
+#[derive(Clone, Debug)]
+pub struct SkySource {
+    pub id: u32,
+    pub bytes: std::sync::Arc<Vec<u8>>,
+    /// hour (0..24) the pack asks the volume to be read at for this weather; `None` = the time key of the ENVB entry
+    pub hour: Option<f32>,
+}
+
+/// The sky to draw behind the level this frame: the volume and the time key of the ENVB entry (seconds of the day).
+#[derive(Clone, Debug)]
+pub struct SkyDraw {
+    pub src: SkySource,
+    pub time: f32,
+    /// `c25` of `cSkyParam`: (fog colour 1 rgb, `p6`) of the fog key, `[0; 4]` without one (see `sky::sky_params`)
+    pub mix: [f32; 4],
 }
 
 /// Everything the render world needs for one frame.
 #[derive(Clone, Debug, Default)]
 pub struct FramePacket {
+    /// Sky behind the level (drawn in the encode pass where no level geometry wrote depth)
+    pub sky: Option<SkyDraw>,
     pub vertices: Vec<Vertex>,
     pub indices: Vec<u32>,
     pub draws: Vec<GpuDraw>,
@@ -919,7 +1075,10 @@ mod tests {
         let f = xivsim_xivformats::envb::EnvbFile::parse(&d).unwrap();
         assert_eq!(f.entries.len(), 6);
         for (id, e) in &f.entries {
-            assert_eq!(EnvTone::from_entry(*id, e), EnvTone::builtin(*id), "entry {id}");
+            // the built-in copy keeps the post chain's words only: the fog block (kind 13) is read from the file
+            let file_entry = EnvTone::from_entry(*id, e).unwrap();
+            assert!(file_entry.fog.is_some(), "entry {id}");
+            assert_eq!(EnvTone { fog: None, light: None, shaft: None, cloud: None, ..file_entry }, EnvTone::builtin(*id).unwrap(), "entry {id}");
         }
     }
 

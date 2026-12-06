@@ -12,9 +12,15 @@
 //! storage buffer, so a phase change rewrites one buffer, not every material.
 
 pub mod cpu;
+pub mod cloud;
+pub mod depth;
+pub mod fog;
+pub mod sun;
 pub mod lights;
 pub mod material;
+pub mod screenfog;
 pub mod shaft;
+pub mod vfog;
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -35,8 +41,12 @@ pub use cpu::{ArenaPlan, CpuArena, GameFiles};
 pub use lights::{GpuLevelHeader, GpuLight};
 pub use material::{BgMaterial, BgParams};
 pub use shaft::ShaftMaterial;
+pub use vfog::VfogMaterial;
 
+pub(crate) const VFOG_SHADER: Handle<Shader> = uuid_handle!("5d92a0e4-1b7c-4e38-8f6a-c3d04b7e1a95");
+pub(crate) const SCREENFOG_SHADER: Handle<Shader> = uuid_handle!("e2a96b13-7d40-4c8e-9f15-0b6c3a8d5e71");
 pub(crate) const BG_SHADER: Handle<Shader> = uuid_handle!("3b0e1f6c-2d8a-4c57-a9e4-7a1c5d0b9f28");
+pub(crate) const CLOUD_SHADER: Handle<Shader> = uuid_handle!("a7c3e915-4b2d-4f68-8d0a-91e5f6b2c370");
 pub(crate) const SHAFT_SHADER: Handle<Shader> = uuid_handle!("8c41d7a2-6e3b-4f09-b5d1-2a9e7f60c314");
 
 /// Registers [`BgMaterial`] and the shared [`LevelLighting`].
@@ -46,9 +56,17 @@ impl Plugin for BgPlugin {
     fn build(&self, app: &mut App) {
         load_internal_asset!(app, BG_SHADER, "bg.wesl", Shader::from_wesl);
         load_internal_asset!(app, SHAFT_SHADER, "shaft.wesl", Shader::from_wesl);
+        load_internal_asset!(app, VFOG_SHADER, "vfog.wesl", Shader::from_wesl);
+        load_internal_asset!(app, SCREENFOG_SHADER, "screenfog.wgsl", Shader::from_wgsl);
+        load_internal_asset!(app, CLOUD_SHADER, "cloud.wgsl", Shader::from_wgsl);
+        depth::build(app);
+        screenfog::build(app);
+        cloud::build(app);
         app.add_plugins(MaterialPlugin::<BgMaterial>::default())
             .add_plugins(MaterialPlugin::<ShaftMaterial>::default())
+            .add_plugins(MaterialPlugin::<VfogMaterial>::default())
             .add_systems(Startup, init_lighting)
+            .add_systems(Update, fog::update_fog)
             .add_systems(PostUpdate, fit_far_plane.after(VisibilitySystems::CalculateBounds).after(TransformSystems::Propagate));
     }
 }
@@ -98,6 +116,16 @@ pub struct LevelLighting {
     pub env: Handle<Image>,
     pub header: GpuLevelHeader,
     pub lights: Vec<GpuLight>,
+    /// distance fog block (`g_FogParameter`, [`fog`]), one small buffer shared by every bg material and rewritten when the
+    /// active ENVB entry changes
+    pub fog: Handle<ShaderBuffer>,
+    pub fog_block: fog::FogBlock,
+    /// game -> Bevy height offset of the level root (the fog heights are game-frame heights)
+    pub fog_y_offset: f32,
+    /// game -> Bevy offset of the level root (the clouds' world matrices are in the game frame, [`cloud`])
+    pub offset: [f32; 3],
+    /// copy of the opaque level's depth ([`depth`]), bound by the vertical fog
+    pub depth: Handle<Image>,
 }
 
 /// Exposure factor written in the header (`g_CommonParameter.m_Misc2.x`, 1.0: `22_player_lighting_inputs.md` §4).
@@ -110,7 +138,12 @@ fn init_lighting(mut commands: Commands, mut buffers: ResMut<Assets<ShaderBuffer
     let buffer = buffers.add(ShaderBuffer::new(lights::buffer_bytes(&header, &[], None), RenderAssetUsages::default()));
     let lut = images.add(lut_image(&[1.0]));
     let env = images.add(fallback_cube());
-    commands.insert_resource(LevelLighting { buffer, lut, env, header, lights: Vec::new() });
+    let fog_block = fog::FogBlock::default();
+    let fog = buffers.add(fog_block.buffer());
+    let depth = images.add(depth::depth_image(1, 1));
+    commands.insert_resource(depth::SceneDepth { image: depth.clone() });
+    commands.insert_resource(screenfog::ScreenFog { enabled: false, fog: fog.clone(), depth_floor: 0.0 });
+    commands.insert_resource(LevelLighting { buffer, lut, env, header, lights: Vec::new(), fog, fog_block, fog_y_offset: 0.0, offset: [0.0; 3], depth });
 }
 
 fn cube_view(img: &mut Image) {
@@ -171,6 +204,8 @@ impl LevelLighting {
     /// Replaces the lights, the SH ambient and the LUT (one phase), positions shifted by `offset` (game -> Bevy).
     pub fn set(&mut self, arena: &CpuArena, offset: [f32; 3], buffers: &mut Assets<ShaderBuffer>, images: &mut Assets<Image>) {
         self.lights = arena.lights.iter().map(|l| l.gpu(offset)).collect();
+        self.fog_y_offset = offset[1];
+        self.offset = offset;
         let (sh, s) = arena.sh.map(|sh| lights::pack_sh(&sh, 1.0)).unwrap_or(([[0.0; 4]; 3], 0.0));
         let fill = arena.sh.map(|sh| lights::cb2_fill_from_amb(&sh));
         let has_cube = arena.env_cube.is_some();
@@ -224,6 +259,7 @@ pub struct BgAssets {
 pub enum BgDraw {
     Bg(Handle<BgMaterial>),
     Shaft(Handle<ShaftMaterial>),
+    Vfog(Handle<VfogMaterial>),
 }
 
 fn image_of(t: &cpu::CpuTexture) -> Image {
@@ -284,6 +320,7 @@ impl BgAssets {
         images: &mut Assets<Image>,
         materials: &mut Assets<BgMaterial>,
         shafts: &mut Assets<ShaftMaterial>,
+        vfogs: &mut Assets<VfogMaterial>,
     ) -> Vec<String> {
         let mut warn = Vec::new();
         for t in &arena.textures {
@@ -321,6 +358,18 @@ impl BgAssets {
                 self.materials.insert(m.path.clone(), Some(BgDraw::Shaft(shafts.add(shaft))));
                 continue;
             }
+            if let Some(v) = &m.vfog {
+                let c = &v.0;
+                let row = |i: usize| Vec4::new(c[4 * i], c[4 * i + 1], c[4 * i + 2], c[4 * i + 3]);
+                let vfog = VfogMaterial {
+                    params: vfog::VfogParams { c: [row(0), row(1), row(2), row(3), row(4)] },
+                    fog: lighting.fog.clone(),
+                    depth: lighting.depth.clone(),
+                    cull_back: m.cull_back,
+                };
+                self.materials.insert(m.path.clone(), Some(BgDraw::Vfog(vfogs.add(vfog))));
+                continue;
+            }
             let diffuse = tex(&m.diffuse);
             let normal = tex(&m.normal);
             if m.diffuse.is_some() && diffuse.is_none() {
@@ -336,6 +385,7 @@ impl BgAssets {
                 normal,
                 spec: tex(&m.spec),
                 lights: lighting.buffer.clone(),
+                fog: lighting.fog.clone(),
                 attenuation: Some(lighting.lut.clone()),
                 env: Some(lighting.env.clone()),
                 cull_back: m.cull_back,
@@ -432,6 +482,7 @@ pub fn spawn_tree(commands: &mut Commands, arena: &CpuArena, assets: &BgAssets, 
                         match mat {
                             BgDraw::Bg(m) => commands.spawn((Mesh3d(mesh.clone()), MeshMaterial3d(m.clone()), Transform::IDENTITY, BgMesh, ChildOf(e))),
                             BgDraw::Shaft(m) => commands.spawn((Mesh3d(mesh.clone()), MeshMaterial3d(m.clone()), Transform::IDENTITY, BgMesh, ChildOf(e))),
+                            BgDraw::Vfog(m) => commands.spawn((Mesh3d(mesh.clone()), MeshMaterial3d(m.clone()), Transform::IDENTITY, BgMesh, ChildOf(e))),
                         };
                     }
                 }

@@ -192,6 +192,17 @@ impl GraphicsQuality {
     }
 }
 
+/// The depth-dependent fog passes of the level (depth copy, fog under the towers, distance fog pass) are off at the lowest
+/// quality preset: that level keeps the cheap behaviour (no depth copy at all).
+fn apply_depth_fog(q: Res<GraphicsQuality>, depth: Option<ResMut<xivsim_render::bg::depth::DepthFogQuality>>) {
+    if let Some(mut d) = depth {
+        let want = xivsim_render::bg::depth::DepthFogQuality(q.level >= 1);
+        if *d != want {
+            *d = want;
+        }
+    }
+}
+
 /// The directional light of the placeholder lighting (the preset's shadows apply to it).
 #[derive(Component)]
 pub struct Sun;
@@ -205,7 +216,7 @@ impl Plugin for VideoPlugin {
     fn build(&self, app: &mut App) {
         app.insert_resource(GraphicsQuality::of(2))
             .add_systems(Startup, spawn_fps)
-            .add_systems(Update, (apply_quality, fps_counter, apply_decor));
+            .add_systems(Update, (apply_quality, apply_depth_fog, fps_counter, apply_decor));
         #[cfg(not(target_arch = "wasm32"))]
         app.add_systems(Update, (read_monitor, apply_window).chain()).add_systems(Last, frame_limit);
     }

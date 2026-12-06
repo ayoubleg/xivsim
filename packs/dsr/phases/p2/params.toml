@@ -7,7 +7,7 @@
 # "BM2" in older comments = [BM] DSW2 (BM = BMR on every P2 value read). Each divergence: docs/tech/dsr-p2.md. Phase time: FF Logs (see timeline.toml).
 
 # --- Zone (decor is not scripted: layouts and map are for the app, see docs/tech/dsr-p2.md) ---
-WEATHER = 45                    # [AS DsrZone.cs:20 Thordan phase weather 45 Oppression, :27]
+WEATHER = 45                    # déduit de l'image (p2_game_king_thordan : voûte vert pâle sombre ; entrée 45 = lumière 1 vert pâle (204,255,153), brouillard (35,41,51)) ; recoupe AS DsrZone.cs:20. docs/tech/dsr-decor.md « Météo par phase »
 ARENA_R = 21.5                  # [AS Co:17 ThordanArenaRadius] UNVERIFIED [to confirm]; the same radius is in pack.toml [[phase]] p2
 
 # --- Casts (AS NativeCast literals; BM2 AID comments are about 0.3 s longer) ---

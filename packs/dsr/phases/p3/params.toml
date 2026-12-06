@@ -6,7 +6,7 @@
 # Phase time = FF Logs phase 3 time. AS runs 6.95 s ahead of FFL from the first Attack to the end (4.64 s at the Final Chorus raidwide): never used as such.
 
 # --- Arena ---
-WEATHER = 3                     # [AS DsrZone.cs Nidhogg phase weather 3 (clouds), docs/tech/dsr-asumech.md]
+WEATHER = 59                    # déduit de l'image (p3_game_nidhogg / _2 : sol rosé (89,68,71), ciel rouge-brun ; p3_end_game_blue_weather : la météo bascule au bleu en fin de phase = entrée 3, pas de script de bascule ici). Entrée 59 = jumelle exacte de 2 (filtre rouge-orange (255,61,0)), seul le volume de ciel diffère ; AS donne 3 (marine, = la fin de phase et P4). docs/tech/dsr-decor.md « Météo par phase »
 ARENA_R = 21.5                  # [AS Sc:Geometry.ThordanArenaRadius, used by AS for the whole of P3] UNVERIFIED [to confirm]; BM2 P3 / P4 bounds are a square of half-width 21
                                 # (DSW2.BoundsSquare): the engine only has circles (note docs/tech/dsr-p3.md, engine function missing: square arena)
 

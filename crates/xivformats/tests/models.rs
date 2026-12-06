@@ -798,3 +798,101 @@ fn coverage_report() {
     std::fs::write(&path, &out).unwrap();
     eprintln!("coverage table -> {} ; tally {tally:?}", path.display());
 }
+
+/// DSR `r1fz_t1_vfog1.mdl` (packs/dsr/game): the model has only the "vertical fog" mesh range of the MDL header.
+/// Skipped when the pack is absent. `--nocapture` prints the extent (the arena is at y ~ 0).
+#[test]
+fn dsr_vfog1_has_only_a_vertical_fog_range() {
+    let root = repo().join("packs/dsr/game");
+    let p = "bg/ffxiv/roc_r1/fld/r1fz/bgparts/r1fz_t1_vfog1.mdl";
+    if !root.join(p).is_file() {
+        eprintln!("SKIPPED: {p} absent");
+        return;
+    }
+    let m = read_mdl(&root, p);
+    let l = &m.lods[0];
+    assert_eq!(l.mesh_count, 0, "no ordinary mesh in LOD 0");
+    let r = m.vertical_fog_meshes(0);
+    assert!(!r.is_empty(), "a vertical fog range");
+    let (mut nv, mut nt) = (0, 0);
+    let (mut lo, mut hi) = ([f32::MAX; 3], [f32::MIN; 3]);
+    for i in r.clone() {
+        let g = m.mesh_geometry(0, i).unwrap();
+        assert!(g.indices.iter().all(|&x| (x as usize) < g.positions.len()));
+        nv += g.positions.len();
+        nt += g.indices.len() / 3;
+        for q in &g.positions {
+            for a in 0..3 {
+                lo[a] = lo[a].min(q[a]);
+                hi[a] = hi[a].max(q[a]);
+            }
+        }
+        eprintln!("vfog mesh {i}: material {} verts {} tris {}", g.material, g.positions.len(), g.indices.len() / 3);
+    }
+    {
+        let g = m.mesh_geometry(0, r.start).unwrap();
+        let mut ys: Vec<(i32, i32)> = g.positions.iter().map(|q| ((q[0].hypot(q[2])).round() as i32, q[1].round() as i32)).collect();
+        ys.sort();
+        ys.dedup();
+        eprintln!("vfog1 (radius, y) pairs: {ys:?}");
+    }
+    eprintln!("vfog1: range {r:?} verts {nv} tris {nt} min {lo:?} max {hi:?} header bbox {:?} fog bbox {:?}", m.bounding_boxes, m.vertical_fog_bounding_boxes);
+    assert!(nv > 0 && nt > 0);
+}
+
+/// Report: DSR `r1fz_u0_nat01.mdl` (terrain with one `verticalfog.shpk` material): ranges, per mesh material and extent.
+#[test]
+fn dsr_nat01_report() {
+    let root = repo().join("packs/dsr/game");
+    let p = "bg/ffxiv/roc_r1/fld/r1fz/bgparts/r1fz_u0_nat01.mdl";
+    if !root.join(p).is_file() {
+        eprintln!("SKIPPED: {p} absent");
+        return;
+    }
+    let m = read_mdl(&root, p);
+    let l = &m.lods[0];
+    eprintln!("nat01: lod0 mesh_index {} count {} ; vfog range {:?}", l.mesh_index, l.mesh_count, m.vertical_fog_meshes(0));
+    for i in 0..m.meshes.len() {
+        let g = m.mesh_geometry(0, i).unwrap();
+        let (mut lo, mut hi) = ([f32::MAX; 3], [f32::MIN; 3]);
+        for q in &g.positions {
+            for a in 0..3 {
+                lo[a] = lo[a].min(q[a]);
+                hi[a] = hi[a].max(q[a]);
+            }
+        }
+        let (mut cl, mut ch) = ([f32::MAX; 4], [f32::MIN; 4]);
+        for c in &g.colors {
+            for a in 0..4 {
+                cl[a] = cl[a].min(c[a]);
+                ch[a] = ch[a].max(c[a]);
+            }
+        }
+        eprintln!("mesh {i}: material {} verts {} tris {} min {lo:?} max {hi:?} colors {} lo {cl:?} hi {ch:?}", g.material, g.positions.len(), g.indices.len() / 3, g.colors.len());
+    }
+    eprintln!("bbox {:?} vfog bbox {:?}", m.bounding_boxes, m.vertical_fog_bounding_boxes);
+}
+
+/// Report: the `verticalfog.shpk` materials of the DSR pack (package, flags, keys, constants, samplers).
+#[test]
+fn dsr_vfog_materials_report() {
+    let root = repo().join("packs/dsr/game");
+    for n in ["_r1fz_t1_vfog1a.mtrl", "_r1fz_t1_vfog2a.mtrl", "_r1fz_u0_g2001a.mtrl"] {
+        let p = format!("bg/ffxiv/roc_r1/fld/r1fz/material/{n}");
+        let Ok(f) = MtrlFile::read(&DirSource::new(&root), &p) else {
+            eprintln!("SKIPPED: {p}");
+            continue;
+        };
+        let consts: Vec<String> = f.constants.iter().map(|c| format!("{:08x}@{}+{}={:?}", c.id, c.byte_offset, c.byte_size, f.constant_values(c).unwrap_or_default())).collect();
+        let samplers: Vec<String> = f.samplers.iter().map(|s| format!("{:08x} flags {:08x} -> {}", s.id, s.flags, f.textures.get(s.texture_index as usize).map(|t| t.path.as_str()).unwrap_or("?"))).collect();
+        eprintln!(
+            "{n}: shpk {} flags {:#x} keys {:?} backfaces_hidden {} transparency {}\n  consts {consts:?}\n  samplers {samplers:?}\n  textures {:?}",
+            f.shader_package_name,
+            f.shader_flags,
+            f.shader_keys.iter().map(|k| format!("{:08x}={:08x}", k.key, k.value)).collect::<Vec<_>>(),
+            f.hide_backfaces(),
+            f.enable_transparency(),
+            f.textures.iter().map(|t| format!("{} fl {:#x}", t.path, t.flags)).collect::<Vec<_>>()
+        );
+    }
+}

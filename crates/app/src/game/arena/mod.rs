@@ -121,11 +121,12 @@ impl ArenaState {
                 let out = inbox.clone();
                 let files = self.files.clone().expect("set by update");
                 let layers = plan.layers.clone();
+                let hide: Vec<String> = plan.hide_models.iter().map(|p| p.to_ascii_lowercase()).collect();
                 let common = self.index.as_ref().zip(self.territory.as_ref()).map(|(i, t)| common_layers(i, t)).unwrap_or_default();
                 bevy::tasks::AsyncComputeTaskPool::get()
                     .spawn(async move {
                         let cpu = bg::cpu::load_arena(files.as_ref(), plan).await;
-                        let plan = anim::build(files.as_ref(), &layers, &common, &cpu).await;
+                        let plan = anim::build(files.as_ref(), &layers, &common, &hide, &cpu).await;
                         *out.lock().unwrap_or_else(|e| e.into_inner()) = Some((cpu, plan));
                     })
                     .detach();
@@ -164,7 +165,9 @@ pub fn reset(world: &mut World) {
 /// `(lgb path, layer name)` of a phase from the index; `None` when the index has no entry for it.
 fn plan_of(index: &toml::Table, territory: &str, phase: &str) -> Option<ArenaPlan> {
     let t = index.get("territory")?.as_table()?.get(territory)?.as_table()?;
-    let keys = t.get("phase")?.as_table()?.get(phase)?.as_table()?.get("layers")?.as_array()?;
+    let phase_table = t.get("phase")?.as_table()?.get(phase)?.as_table()?;
+    let keys = phase_table.get("layers")?.as_array()?;
+    let hide_models: Vec<String> = phase_table.get("hide_models").and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default();
     let lgbs: Vec<&str> = t.get("lgb").and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|x| x.as_str()).collect()).unwrap_or_default();
     let layer_tables = t.get("layer").and_then(|v| v.as_table());
     let mut layers = Vec::new();
@@ -183,6 +186,7 @@ fn plan_of(index: &toml::Table, territory: &str, phase: &str) -> Option<ArenaPla
     Some(ArenaPlan {
         label: phase.to_string(),
         layers,
+        hide_models,
         ambient: strs("ambient"),
         attenuation_lut: Some(t.get("light_attenuation").and_then(|v| v.as_str()).unwrap_or(DEFAULT_ATTENUATION_LUT).to_string()),
         ..Default::default()
@@ -257,7 +261,7 @@ fn update(
     mut lighting: ResMut<LevelLighting>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut images: ResMut<Assets<Image>>,
-    (mut materials, mut shafts): (ResMut<Assets<BgMaterial>>, ResMut<Assets<bg::ShaftMaterial>>),
+    (mut materials, mut shafts, mut vfogs): (ResMut<Assets<BgMaterial>>, ResMut<Assets<bg::ShaftMaterial>>, ResMut<Assets<bg::VfogMaterial>>),
     mut buffers: ResMut<Assets<ShaderBuffer>>,
     support: Option<Res<CompressedImageFormatSupport>>,
     real: Res<Time<Real>>,
@@ -319,15 +323,16 @@ fn update(
         let t1 = bevy::platform::time::Instant::now();
         #[cfg(feature = "memstat")]
         crate::memstat::event(&format!("arena {pid} received"));
-        let warn = bg_assets.add(&cpu, &lighting, &mut meshes, &mut images, &mut materials, &mut shafts);
+        let warn = bg_assets.add(&cpu, &lighting, &mut meshes, &mut images, &mut materials, &mut shafts, &mut vfogs);
         #[cfg(feature = "memstat")]
         crate::memstat::event(&format!("arena {pid} converted"));
         super::bench::mark_last("arena_loaded_last");
         info!(
-            "XIVSIM_ARENA loaded {pid}: {} nodes, {} BG instances ({} with IsVisible = 0), {} new models, {} new materials, {} new textures, {} lights ({} skipped: {:?}), ambient {}, LUT {}; read+parse {:.2} s, assets {:.0} ms",
+            "XIVSIM_ARENA loaded {pid}: {} nodes, {} BG instances ({} with IsVisible = 0, {} left out by hide_models), {} new models, {} new materials, {} new textures, {} lights ({} skipped: {:?}), ambient {}, LUT {}; read+parse {:.2} s, assets {:.0} ms",
             cpu.nodes.len(),
             cpu.bg_instances,
             cpu.invisible_instances,
+            cpu.hidden_by_plan,
             cpu.models.len(),
             cpu.materials.len(),
             cpu.textures.len(),

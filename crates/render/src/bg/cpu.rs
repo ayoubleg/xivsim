@@ -94,6 +94,9 @@ pub struct ArenaPlan {
     pub label: String,
     /// `(lgb game path, layer name)` of the layers shown in this phase
     pub layers: Vec<(String, String)>,
+    /// model paths (any case) of the layers above that this phase does not show: coplanar variants of one floor stacked in the same
+    /// layer (index key `hide_models` of the phase, docs/tech/pack-format.md)
+    pub hide_models: Vec<String>,
     /// `.amb` files of the territory (the first readable one is used)
     pub ambient: Vec<String>,
     /// the light attenuation LUT (`common/graphics/texture/-attenuation.tex`)
@@ -155,6 +158,9 @@ pub struct CpuMaterial {
     /// `lightshaft.shpk` material: its constants and its two textures (`g_Sampler0`, `g_Sampler1`); `diffuse` /
     /// `normal` are not used then
     pub shaft: Option<ShaftMtrl>,
+    /// `verticalfog.shpk` material: its `g_MaterialParameter` (cb0) with the `.shpk` defaults filled in
+    /// ([`super::vfog`]); no texture is read (the default shader variant has none, docs/tech/decor-re/verticalfog.md S2)
+    pub vfog: Option<super::vfog::VfogConsts>,
     /// not drawn, and why (shader package without a port)
     pub skip: Option<String>,
 }
@@ -247,12 +253,16 @@ pub struct CpuArena {
     pub warnings: Vec<String>,
     pub bg_instances: usize,
     pub invisible_instances: usize,
+    /// BG instances left out because their model is in `ArenaPlan::hide_models`
+    pub hidden_by_plan: usize,
 }
 
 struct Walker<'a> {
     files: &'a dyn GameFiles,
     out: CpuArena,
     sgb_cache: BTreeMap<String, Option<SgbFile>>,
+    /// lower-case model paths left out of the tree (`ArenaPlan::hide_models`)
+    hide: BTreeSet<String>,
 }
 
 impl Walker<'_> {
@@ -317,6 +327,10 @@ impl Walker<'_> {
                 let world = mat_mul(&parent_world, &o.transform.matrix());
                 match &o.kind {
                     InstanceKind::Bg(b) if !b.asset_path.is_empty() => {
+                        if self.hide.contains(&b.asset_path.to_ascii_lowercase()) {
+                            self.out.hidden_by_plan += 1;
+                            continue;
+                        }
                         self.out.bg_instances += 1;
                         if b.is_visible == 0 {
                             self.out.invisible_instances += 1;
@@ -351,7 +365,8 @@ impl Walker<'_> {
 
 /// Reads and converts everything a phase shows. Errors on single files become warnings (the file is left out).
 pub async fn load_arena(files: &dyn GameFiles, plan: ArenaPlan) -> CpuArena {
-    let mut w = Walker { files, out: CpuArena { label: plan.label.clone(), ..Default::default() }, sgb_cache: BTreeMap::new() };
+    let hide = plan.hide_models.iter().map(|p| p.to_ascii_lowercase()).collect();
+    let mut w = Walker { files, out: CpuArena { label: plan.label.clone(), ..Default::default() }, sgb_cache: BTreeMap::new(), hide };
     // layers -> instance tree and lights
     let mut lgbs: BTreeMap<String, Option<LgbFile>> = BTreeMap::new();
     for (lgb_path, layer_name) in &plan.layers {
@@ -514,7 +529,9 @@ pub fn model_meshes(m: &MdlFile) -> Result<Vec<CpuMesh>, String> {
     }
     let mut indices: Vec<usize> = m.lod_meshes(0).collect();
     // the light-shaft range is drawn by its own material ([`super::shaft`]); water only in the debug mode
-    let extra = if draw_unsupported() { unsupported_ranges(m) } else { shaft_range(m) };
+    let mut extra = if draw_unsupported() { unsupported_ranges(m) } else { shaft_range(m) };
+    // the vertical-fog range ([`super::vfog`]): its own material, `verticalfog.shpk`
+    extra.extend(m.vertical_fog_meshes(0));
     for i in extra {
         if !indices.contains(&i) {
             indices.push(i);
@@ -565,7 +582,9 @@ pub fn material(path: &str, f: &MtrlFile) -> CpuMaterial {
     };
     let dm = c3(ids::CONST_DIFFUSE, 1.0);
     let is_shaft = f.shader_package_name == super::shaft::ids::PACKAGE;
-    let skip = (!BG_PACKAGES.contains(&f.shader_package_name.as_str()) && !is_shaft && !draw_unsupported())
+    let is_vfog = f.shader_package_name == super::vfog::ids::PACKAGE;
+    let vfog = is_vfog.then(|| super::vfog::VfogConsts::from_mtrl(|id| f.constant(id)));
+    let skip = (!BG_PACKAGES.contains(&f.shader_package_name.as_str()) && !is_shaft && !is_vfog && !draw_unsupported())
         .then(|| format!("shader package {} not ported (XIVSIM_BG_UNSUPPORTED=draw draws it, wrong)", f.shader_package_name));
     let shaft = is_shaft.then(|| {
         use super::shaft::ids;
@@ -579,6 +598,7 @@ pub fn material(path: &str, f: &MtrlFile) -> CpuMaterial {
     });
     CpuMaterial {
         shaft,
+        vfog,
         path: path.to_string(),
         shader_package: f.shader_package_name.clone(),
         diffuse: tex(ids::SAMPLER_COLOR0),

@@ -74,8 +74,15 @@ pub struct VfxScene {
     /// Effect clock step used this frame, seconds (also drives the adaptation).
     pub dt: f32,
     pub env: EnvTone,
+    /// Sky volume of the active weather (set by the app from the pack index), drawn behind the level; `None` = black.
+    pub sky: Option<frame::SkySource>,
+    /// Textures of the clouds of the active weather (the app reads them from the pack by the numbers of `env.cloud`);
+    /// drawn by `bg::cloud` after the level's depth. `None` = nothing to draw.
+    pub cloud: Option<frame::CloudSource>,
     /// > 0: force the adaptation A (0 = measured, the game's behaviour).
     pub force_adapt: f32,
+    /// The active weather asks for the level's distance fog pass (the pack index names it; `bg::screenfog`).
+    pub screen_fog: bool,
     /// Apply the ENVB colour filter of `env` after the tone map (the fight: on; the VFX viewer keeps it off so that its
     /// comparisons with clips filmed in other zones are unchanged).
     pub color_filter: bool,
@@ -96,7 +103,10 @@ impl Default for VfxScene {
             world: VfxWorld::new(),
             dt: 0.0,
             env: EnvTone::of(2).expect("entry 2"),
+            sky: None,
+            cloud: None,
             force_adapt: 0.0,
+            screen_fog: false,
             color_filter: false,
             last_stats: Default::default(),
             step_us: 0,
@@ -174,7 +184,21 @@ fn build_packet(
     scene.world.rt.camera = Some(cam);
     let started = bevy::platform::time::Instant::now();
     let env = if scene.color_filter { scene.env } else { scene.env.without_filter() };
-    let mut p = FramePacket { dt: scene.dt, env: Some(env), force_adapt: scene.force_adapt, ..Default::default() };
+    let sky = scene.sky.clone().map(|src| {
+        let fog = scene.env.fog;
+        // `XIVSIM_SKY_HOUR=<h>`: debug override of the clock the volume is read at (the game's value is the clock `t`, whose
+        // source for an instance is not in the files; the default is the ENVB key time)
+        static HOUR: std::sync::OnceLock<Option<f32>> = std::sync::OnceLock::new();
+        let hour = *HOUR.get_or_init(|| std::env::var("XIVSIM_SKY_HOUR").ok().and_then(|v| v.trim().parse::<f32>().ok()));
+        let pack_hour = src.hour;
+        frame::SkyDraw {
+            src,
+            // priority: bench variable, then the pack's hour of this weather, then the ENVB key
+            time: hour.or(pack_hour).map_or_else(|| fog.map_or(0.0, |f| f.time), |h| h * 3600.0),
+            mix: fog.map_or([0.0; 4], |f| [f.v[0], f.v[1], f.v[2], f.v[8]]),
+        }
+    });
+    let mut p = FramePacket { dt: scene.dt, env: Some(env), force_adapt: scene.force_adapt, sky, ..Default::default() };
     let (tex, models) = scene.world.take_uploads();
     p.texture_uploads = tex;
     p.model_uploads = models;

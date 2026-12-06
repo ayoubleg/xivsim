@@ -6533,15 +6533,11 @@ managed_sg = { 1 = 8126389, 2 = 8097137, 3 = 8143324, 4 = 8151230, 5 = 8126427, 
 [territory."887".weather]
 ids = [2, 71, 72, 105, 108, 132]
 
-# Sky volume textures per weather id (A8R8G8B8 3D, raw). Weather -> sky_NNN is INFERRED from the file name (sky_%03d of the weather id). 71 / 72 / 105 = schedule; 2 / 108 / 132 = the other ENVB entries; 1 = engine default sky.
-[territory."887".weather.sky]
-"1" = "bgcommon/nature/sky/texture/sky_001.tex"
-"2" = "bgcommon/nature/sky/texture/sky_002.tex"
-"71" = "bgcommon/nature/sky/texture/sky_071.tex"
-"72" = "bgcommon/nature/sky/texture/sky_072.tex"
-"105" = "bgcommon/nature/sky/texture/sky_105.tex"
-"108" = "bgcommon/nature/sky/texture/sky_108.tex"
-"132" = "bgcommon/nature/sky/texture/sky_132.tex"
+# No `[territory."887".weather.sky]` table on purpose: P1 and P2 are closed rooms and the game shows no sky volume behind
+# them (docs/tech/decor-re/skybox.md and sky-shader.md: no volume is chosen for TEA, the Clear pass of a plain colour runs).
+# A volume named here (sky_NNN of the weather id) painted blue corners behind the whole room (captures/fog-sky/sheet-tea.png);
+# no table = the black background is unchanged. The sky of P3 / P4 comes from the level effects, not from this table.
+# The sky_NNN textures stay in the pack folder (game/bgcommon/nature/sky/texture) but are not read.
 
 [territory."887".phase.p1]
 layers = ["bg.lgb:boss1", "bg.lgb:boss1_light"]

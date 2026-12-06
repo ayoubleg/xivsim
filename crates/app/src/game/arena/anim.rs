@@ -171,8 +171,9 @@ struct Loaded {
 }
 
 /// Rebuilds the node list the way `cpu::Walker::walk` does and reads each placed `.sgb`'s clips and controllers. Empty plan
-/// when the result does not match `cpu.nodes`.
-pub async fn build(files: &dyn GameFiles, layers: &[(String, String)], common: &[(String, String)], cpu: &CpuArena) -> AnimPlan {
+/// when the result does not match `cpu.nodes`. `hide` = the lower-case model paths of the phase's `hide_models`: the walker of
+/// `cpu` leaves those instances out of the tree, so they are no node here either.
+pub async fn build(files: &dyn GameFiles, layers: &[(String, String)], common: &[(String, String)], hide: &[String], cpu: &CpuArena) -> AnimPlan {
     let mut lgbs: BTreeMap<String, Option<LgbFile>> = BTreeMap::new();
     let mut sgbs: BTreeMap<String, Option<Loaded>> = BTreeMap::new();
     let mut nodes: Vec<AnimNode> = Vec::new();
@@ -195,6 +196,7 @@ pub async fn build(files: &dyn GameFiles, layers: &[(String, String)], common: &
             for o in &layer.instances {
                 let enabled = !off.contains(&o.instance_id);
                 match &o.kind {
+                    InstanceKind::Bg(b) if !b.asset_path.is_empty() && hide.contains(&b.asset_path.to_ascii_lowercase()) => {}
                     InstanceKind::Bg(b) if !b.asset_path.is_empty() => nodes.push(AnimNode { parent, instance_id: o.instance_id, enabled, sg: None }),
                     InstanceKind::SharedGroup(g) if !g.asset_path.is_empty() && depth < MAX_SGB_DEPTH => {
                         let id = nodes.len();

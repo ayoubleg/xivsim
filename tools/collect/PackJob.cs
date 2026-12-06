@@ -63,7 +63,7 @@ sealed partial class PackJob
     string bgDir = "";
     string LayerOf(string path) =>
         path.StartsWith("vfx/monster/") || path.StartsWith("chara/monster/") || path.StartsWith("chara/demihuman/")
-        || path.StartsWith("chara/action/mon_sp/") || path.StartsWith("bg/") || path.StartsWith(SkyDir)
+        || path.StartsWith("chara/action/mon_sp/") || path.StartsWith("bg/") || path.StartsWith(SkyDir) || path.StartsWith(CloudDir)
             ? packId : "common";   // bg/ (not bgcommon/) is the dungeon's own tree (bg/ex1/02_dra_d2/...), vfx/omen|lockon|channeling|common, ui/icon, shader/ are shared
 
     string Target(string path) => Path.Combine(packsRoot, LayerOf(path), "game", path.Replace('/', Path.DirectorySeparatorChar));

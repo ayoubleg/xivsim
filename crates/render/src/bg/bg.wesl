@@ -71,6 +71,69 @@ struct LevelLights {
 @group(constants::MATERIAL_BIND_GROUP) @binding(10) var spec_tex: texture_2d<f32>;
 @group(constants::MATERIAL_BIND_GROUP) @binding(11) var spec_smp: sampler;
 
+// g_FogParameter of bg.shpk PS 138 (fog.rs): a[0] fogColor.rgb + 1 when fog is present, a[1] (startDistance, fogMinOpacity,
+// fogDensity, expFogHeight), a[2] (fogHeightFallOff, fogDensity2, expFogHeight2, fogHeightFallOff2), a[3] (diStartDistance, -,
+// diExponent, useHeightFogUpdate), a[4] (diColor.rgb, diColorIntensity), a[5] (sunDir.xyz, game->Bevy height offset),
+// a[6] (angleAttenStart, invAngleAttenLength, angleAttenIntensity), a[7] (LUT.x, LUT.y).
+// a[8].xyz = unit vector toward the weather's directional light, a[9].xyz = its linear colour (bg/sun.rs; black = none).
+struct Fog {
+    a: array<vec4<f32>, 10>,
+};
+@group(constants::MATERIAL_BIND_GROUP) @binding(12) var<storage, read> fog: Fog;
+
+// Distance fog, term by term from ref/model_port/asm/ps_138.asm l.596-667 (HLSL `exp` is base 2 in the listing: exp2 here).
+// The game works on the stored value sqrt(linear): `lit` is linear here, so the blend is done on sqrt(lit) and squared back.
+fn fog_apply(lit: vec3<f32>, p: vec3<f32>) -> vec3<f32> {
+    if fog.a[0].w < 0.5 {
+        return lit;                                              // no kind 13 block: the entry has no fog
+    }
+    let fog_colour = fog.a[0].xyz;                               // cb6[0].xyz
+    let rel = p - view.world_position;                           // l.605: world position - cameraPos (cb6[7])
+    let d2 = dot(rel, rel);                                      // l.606
+    if d2 <= 0.0 {
+        return lit;
+    }
+    let inv_d = inverseSqrt(d2);                                 // l.608
+    let d = d2 * inv_d;                                          // l.609
+    let dir = rel * inv_d;                                       // l.610: r4.x, r4.z, r4.w
+    let y = p.y - fog.a[5].w;                                    // l.596-597: r4.y, the game-frame height
+    let start = max(fog.a[1].x, 0.0);                            // l.611
+    let k = 1.0 - start * inv_d;                                 // l.612
+    let x = k * d;                                               // l.613: d - startDistance
+    let fall1 = max(fog.a[2].x, 0.0001);                         // l.614
+    let fall2 = max(fog.a[2].w, 0.0001);
+    let dens1 = exp2(-(fall1 * (y - fog.a[1].w)) * 0.545968);    // l.615-618 (0.545968: literal of the listing, meaning not known)
+    let dens2 = exp2(-(fall2 * (y - fog.a[2].z)) * 0.545968) * fog.a[2].y;   // l.619-623
+    let dens = dens1 * fog.a[1].z + dens2;                       // l.624
+    let t = max(min(exp2(-x * dens), 1.0), fog.a[1].y);          // l.625-628: T, floored by fogMinOpacity
+    let di = max(k * d - fog.a[3].x, 0.0);                       // l.629-630
+    let g = 1.0 - min(exp2(-di * dens), 1.0);                    // l.631-634
+    let sun = fog.a[5].xyz;                                      // cb6[8]
+    let dp = clamp(dot(dir, sun), 0.0, 1.0);                     // l.635
+    let lobe = select(0.0, pow(dp, max(fog.a[3].z, 1.0)), dp > 0.0);   // l.636-639
+    let di_lobe = lobe * fog.a[4].w * fog.a[4].w * fog.a[4].xyz;     // l.640-642: diColor x I^2 x lobe
+    // atmosphere term O (l.643-653)
+    let c = dir.y * 1.075 - 0.075;                               // l.643
+    let a = c * 12740000.0;                                      // l.644
+    let b = sqrt(a * a + 407936008192.0);                        // l.645-646
+    let path = -c * 12740000.0 + b;                              // l.647
+    let trans = exp2(path * -0.00001);                           // l.649-650
+    let cos_s = dot(-dir, sun);                                  // l.648
+    let o = (cos_s * cos_s + 1.0) * (1.0 - trans);               // l.651-653
+    let cfog = max(fog_colour + vec3<f32>(o * 0.059683) + di_lobe * g, vec3<f32>(0.0));   // l.654-657
+    let f = clamp((1.0 - t) * fog.a[3].w, 0.0, 1.0);             // l.656: F
+    // sky term (l.598-604, 658-662): the FogWeight LUT (fog.rs `FogLut`) is NOT applied to the level (a[7] stays 0): on TEA its R
+    // channel is not null (cap 1 from 20-60 y) and no proof says the level's own pass reads it (docs/tech/decor-re/fog-lut.md)
+    let sky_fog = max(fog_colour, vec3<f32>(0.0));               // mix(fogColor, t9, LUT.y) with LUT.y = 0
+    let atten = clamp((fog.a[6].x - rel.y * inv_d) * fog.a[6].y, 0.0, 1.0) * fog.a[6].z;   // l.658-661
+    let base = (1.0 - atten) * sky_fog;                          // l.662
+    let mixed = base + f * (cfog - base);                        // l.663-664
+    let alpha = max(f, fog.a[7].x);                              // l.665
+    let lit_s = sqrt(max(lit, vec3<f32>(0.0)));                  // l.590-592 (exposure already inside `lit`)
+    let out_s = lit_s + alpha * (mixed - lit_s);                 // l.666-667
+    return out_s * out_s;
+}
+
 // `s` = the normal map texel (sampled by the caller in uniform control flow)
 fn shading_normal(in: VertexOutput, is_front: bool, s: vec4<f32>) -> vec3<f32> {
     var n = normalize(in.world_normal);
@@ -171,6 +234,12 @@ fn light_diffuse(i: u32, p: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
     }
 }
 
+/// Directional light of the weather (bg/sun.rs), the diffuse term of directionallighting.shpk ps_1: `o0.xyz = fade x occlusion x
+/// sat(N . L) x m_DiffuseColor` (l.274, 565, 587, 592; fade = 1 without depth fade, occlusion = 1 as `GB_AO`).
+fn sun_diffuse(n: vec3<f32>) -> vec3<f32> {
+    return clamp(dot(n, fog.a[8].xyz), 0.0, 1.0) * fog.a[9].xyz;
+}
+
 fn sh_ambient(n: vec3<f32>) -> vec3<f32> {
     let s = level.scene.misc.x;
     let n4 = vec4<f32>(n, 1.0);
@@ -265,7 +334,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> @locatio
     // bg.shpk PS 9 (G-buffer): E' = tex^2 x cb0[13] x t2.w (the _s map alpha); instance power 1, blend 0 assumed (OPEN)
     let mask = textureSample(spec_tex, spec_smp, uv).a;
     let e = d.rgb * d.rgb * params.emissive.rgb * mask;
-    let diff = level_diffuse(in.world_position.xyz, n);
+    let diff = level_diffuse(in.world_position.xyz, n) + sun_diffuse(n);
     var colour: vec3<f32>;
     if level.scene.ctl.x > 0.5 {
         let v = normalize(view.world_position - in.world_position.xyz);
@@ -276,5 +345,5 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> @locatio
         let i_d = diff + level.scene.misc.z * amb * amb;
         colour = (i_d * albedo + e) * level.scene.misc.w;
     }
-    return vec4<f32>(max(colour, vec3<f32>(0.0)), 1.0);
+    return vec4<f32>(fog_apply(max(colour, vec3<f32>(0.0)), in.world_position.xyz), 1.0);
 }

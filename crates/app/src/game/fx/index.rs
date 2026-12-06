@@ -72,6 +72,15 @@ pub struct TerritoryEntry {
     pub common: Vec<(String, String)>,
     /// the environment file of the territory (the `.envb` of `lvb_refs`): tone map and colour filter per weather id
     pub envb: Option<String>,
+    /// sky volume texture (`sky_NNN.tex`) of each weather id (`[territory.<id>.weather.sky]`): the id of the sky of a weather is
+    /// not in the ENVB file (fog-sky.md section 4), the pack index names it
+    pub sky: BTreeMap<u32, String>,
+    /// hour of the day (0..24) the sky volume of a weather is read at (`[territory.<id>.weather.sky_hour]`, weather id -> hour):
+    /// a choice written in the pack. Absent for a weather = the hour of the ENVB key
+    pub sky_hour: BTreeMap<u32, f32>,
+    /// weather ids on which the level's distance fog pass (`Fog_GU`, docs/tech/decor-re/screen-fog.md) is drawn
+    /// (`[territory.<id>.weather.screen_fog]`, weather id -> true): a choice written in the pack, absent = no pass
+    pub screen_fog: std::collections::BTreeSet<u32>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -229,6 +238,25 @@ impl FxIndex {
                 let lgbs = list(tv, "lgb");
                 let layer_tables = tv.get("layer").and_then(|v| v.as_table());
                 let mut entry = TerritoryEntry { envb: list(tv, "lvb_refs").into_iter().find(|p| p.ends_with(".envb")), ..Default::default() };
+                let sky = tv.get("weather").and_then(|w| w.get("sky")).and_then(|s| s.as_table());
+                for (id, path) in sky.into_iter().flatten() {
+                    if let (Ok(id), Some(path)) = (id.parse::<u32>(), path.as_str()) {
+                        entry.sky.insert(id, path.to_string());
+                    }
+                }
+                let hours = tv.get("weather").and_then(|w| w.get("sky_hour")).and_then(|s| s.as_table());
+                for (id, h) in hours.into_iter().flatten() {
+                    let h = h.as_float().or_else(|| h.as_integer().map(|i| i as f64));
+                    if let (Ok(id), Some(h)) = (id.parse::<u32>(), h) {
+                        entry.sky_hour.insert(id, h as f32);
+                    }
+                }
+                let screen = tv.get("weather").and_then(|w| w.get("screen_fog")).and_then(|s| s.as_table());
+                for (id, on) in screen.into_iter().flatten() {
+                    if let (Ok(id), Some(true)) = (id.parse::<u32>(), on.as_bool()) {
+                        entry.screen_fog.insert(id);
+                    }
+                }
                 for (pid, pv) in tv.get("phase").and_then(|v| v.as_table()).into_iter().flatten() {
                     let mut layers = Vec::new();
                     for k in list(pv, "layers") {
@@ -319,9 +347,23 @@ lgb = ["bg/x/level/bg.lgb", "bg/x/level/vfx.lgb"]
 layers = ["bg.lgb:boss1", "vfx.lgb:VFX_002"]
 [territory."887".layer."bg.lgb:boss1"]
 lgb = "bg/y/level/bg.lgb"
+[territory."887".weather.sky]
+"1" = "bgcommon/nature/sky/texture/sky_001.tex"
+"2" = "bgcommon/nature/sky/texture/sky_002.tex"
+[territory."887".weather.sky_hour]
+"1" = 18
+[territory."887".weather.screen_fog]
+"2" = true
+"1" = false
 "#,
         )
         .unwrap();
+        // the distance fog pass: only the weathers set to true
+        assert_eq!(ix.territories["887"].screen_fog.iter().collect::<Vec<_>>(), vec![&2]);
+        // sky hour: present for weather 1 only (the others keep the hour of the ENVB key)
+        assert_eq!(ix.territories["887"].sky_hour.get(&1), Some(&18.0));
+        assert_eq!(ix.territories["887"].sky_hour.get(&2), None);
+        assert_eq!(ix.territories["887"].sky.len(), 2);
         assert_eq!(
             ix.territories["887"].phases["p1"],
             vec![("bg/y/level/bg.lgb".to_string(), "boss1".to_string()), ("bg/x/level/vfx.lgb".to_string(), "VFX_002".to_string())]

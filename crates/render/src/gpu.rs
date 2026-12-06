@@ -22,7 +22,7 @@ use bevy::{
         diagnostic::RecordDiagnostics,
         render_resource::{
             binding_types::{
-                sampler, storage_buffer_read_only_sized, storage_buffer_sized, texture_2d, texture_depth_2d,
+                sampler, storage_buffer_read_only_sized, storage_buffer_sized, texture_2d, texture_3d, texture_depth_2d,
                 uniform_buffer_sized,
             },
             AddressMode, BindGroup, BindGroupEntries, BindGroupLayoutDescriptor, BindGroupLayoutEntries,
@@ -68,6 +68,15 @@ struct PostUniform {
     tint: [f32; 4],
 }
 
+/// `Sky` of post.wgsl (`encode_sky`): world_from_clip, eye, cSkyParam c21..c25 (160 bytes).
+#[derive(Clone, Copy, Pod, Zeroable)]
+#[repr(C)]
+struct SkyUniform {
+    world_from_clip: [f32; 16],
+    eye: [f32; 4],
+    c: [[f32; 4]; 5],
+}
+
 /// The packet of the frame being rendered (taken from the main world in `ExtractSchedule`).
 #[derive(Resource, Default)]
 pub struct CurrentPacket(pub FramePacket);
@@ -89,8 +98,10 @@ pub struct VfxGpu {
     view_layout: BindGroupLayoutDescriptor,
     tex_layout: BindGroupLayoutDescriptor,
     post_layout: BindGroupLayoutDescriptor,
+    sky_layout: BindGroupLayoutDescriptor,
     vfx_pipelines: HashMap<(PipelineKey, TextureFormat), CachedRenderPipelineId>,
     encode_pipeline: HashMap<TextureFormat, CachedRenderPipelineId>,
+    encode_sky_pipeline: HashMap<TextureFormat, CachedRenderPipelineId>,
     tonemap_pipeline: HashMap<TextureFormat, CachedRenderPipelineId>,
     measure_pipeline: Option<CachedComputePipelineId>,
     adapt_pipeline: Option<CachedComputePipelineId>,
@@ -108,6 +119,12 @@ pub struct VfxGpu {
     partial_buffer: Option<(Buffer, u64)>,
     view_bind_group: Option<BindGroup>,
     depth_copy: Option<(bevy::render::render_resource::Texture, TextureView, (u32, u32))>,
+    /// sky volumes by weather id (None: the file did not parse / is not an uploadable volume), with their (w, h, d)
+    sky_textures: HashMap<u32, Option<(bevy::render::render_resource::Texture, TextureView, (u32, u32, u32))>>,
+    sky_buffer: Option<Buffer>,
+    sky_sampler: Option<Sampler>,
+    /// the sky bind group of this frame (None: no sky to draw)
+    sky_bind_group: Option<BindGroup>,
     /// Measure grid of the current frame (groups x, y).
     groups: (u32, u32),
     /// Diagnostics: draws skipped because their pipeline was still compiling.
@@ -167,14 +184,28 @@ pub fn init_gpu(mut commands: Commands, asset_server: Res<AssetServer>) {
             ),
         ),
     );
+    let sky_layout = BindGroupLayoutDescriptor::new(
+        "xivsim_sky_layout",
+        &BindGroupLayoutEntries::sequential(
+            ShaderStages::FRAGMENT,
+            (
+                uniform_buffer_sized(false, NonZeroU64::new(size_of::<SkyUniform>() as u64)),
+                texture_3d(f),
+                sampler(SamplerBindingType::Filtering),
+                texture_depth_2d(),
+            ),
+        ),
+    );
     commands.insert_resource(VfxGpu {
         vfx_shader: load_embedded_asset!(asset_server.as_ref(), "vfx.wgsl"),
         post_shader: load_embedded_asset!(asset_server.as_ref(), "post.wgsl"),
         view_layout,
         tex_layout,
         post_layout,
+        sky_layout,
         vfx_pipelines: HashMap::default(),
         encode_pipeline: HashMap::default(),
+        encode_sky_pipeline: HashMap::default(),
         tonemap_pipeline: HashMap::default(),
         measure_pipeline: None,
         adapt_pipeline: None,
@@ -192,6 +223,10 @@ pub fn init_gpu(mut commands: Commands, asset_server: Res<AssetServer>) {
         partial_buffer: None,
         view_bind_group: None,
         depth_copy: None,
+        sky_textures: HashMap::default(),
+        sky_buffer: None,
+        sky_sampler: None,
+        sky_bind_group: None,
         groups: (0, 0),
         skipped: 0,
         idle_frames: 0,
@@ -277,9 +312,13 @@ fn vfx_descriptor(gpu: &VfxGpu, key: PipelineKey, format: TextureFormat) -> Rend
 }
 
 fn post_descriptor(gpu: &VfxGpu, entry: &'static str, format: TextureFormat) -> RenderPipelineDescriptor {
+    let mut layout = vec![gpu.post_layout.clone()];
+    if entry == "encode_sky" {
+        layout.push(gpu.sky_layout.clone());
+    }
     RenderPipelineDescriptor {
         label: Some(format!("xivsim_post_{entry}").into()),
-        layout: vec![gpu.post_layout.clone()],
+        layout,
         vertex: VertexState { shader: gpu.post_shader.clone(), entry_point: Some("fullscreen".into()), ..default() },
         fragment: Some(FragmentState {
             shader: gpu.post_shader.clone(),
@@ -417,6 +456,10 @@ pub fn prepare_gpu(
             let id = pipeline_cache.queue_render_pipeline(post_descriptor(gpu, "tonemap", format));
             gpu.tonemap_pipeline.insert(format, id);
         }
+        if packet.sky.is_some() && !gpu.encode_sky_pipeline.contains_key(&format) {
+            let id = pipeline_cache.queue_render_pipeline(post_descriptor(gpu, "encode_sky", format));
+            gpu.encode_sky_pipeline.insert(format, id);
+        }
         if gpu.measure_pipeline.is_none() {
             for (entry, slot) in [("measure", 0), ("adapt_step", 1)] {
                 let id = pipeline_cache.queue_compute_pipeline(ComputePipelineDescriptor {
@@ -440,7 +483,8 @@ pub fn prepare_gpu(
         let post_ready = [gpu.encode_pipeline.get(&format), gpu.tonemap_pipeline.get(&format)]
             .iter()
             .all(|id| id.and_then(|id| pipeline_cache.get_render_pipeline(*id)).is_some())
-            && [gpu.measure_pipeline, gpu.adapt_pipeline].iter().all(|id| id.and_then(|id| pipeline_cache.get_compute_pipeline(id)).is_some());
+            && [gpu.measure_pipeline, gpu.adapt_pipeline].iter().all(|id| id.and_then(|id| pipeline_cache.get_compute_pipeline(id)).is_some())
+            && (packet.sky.is_none() || gpu.encode_sky_pipeline.get(&format).and_then(|id| pipeline_cache.get_render_pipeline(*id)).is_some());
         if pipeline_cache.waiting_pipelines().next().is_none() {
             gpu.idle_frames = gpu.idle_frames.saturating_add(1);
         } else {
@@ -550,6 +594,55 @@ pub fn prepare_gpu(
             )),
         ));
 
+        // sky behind the level: volume texture, cSkyParam (sky.rs `sky_params`), bind group for the encode pass
+        gpu.sky_bind_group = None;
+        if let Some(sky) = &packet.sky {
+            if !gpu.sky_textures.contains_key(&sky.src.id) {
+                let up = xivsim_xivformats::tex::TexFile::parse(&sky.src.bytes)
+                    .map_err(|e| e.to_string())
+                    .and_then(|t| crate::sky::sky_volume_texture(&device, &queue, &t).map(|g| (g, (t.width(), t.height(), t.depth()))));
+                if let Err(e) = &up {
+                    warn!("XIVSIM_SKY sky volume of weather {}: {e}", sky.src.id);
+                }
+                let up = up.ok().map(|(t, dims)| {
+                    let v = t.create_view(&TextureViewDescriptor::default());
+                    (t, v, dims)
+                });
+                gpu.sky_textures.insert(sky.src.id, up);
+            }
+            if gpu.sky_sampler.is_none() {
+                // Sky.shcd's sampler state is set by the CPU (not read): linear, clamped to the edge texels (the constants of
+                // cSkyParam put the extreme coordinates on the centres of the extreme texels)
+                gpu.sky_sampler = Some(device.create_sampler(&SamplerDescriptor {
+                    label: Some("xivsim_sky_sampler"),
+                    address_mode_u: AddressMode::ClampToEdge,
+                    address_mode_v: AddressMode::ClampToEdge,
+                    address_mode_w: AddressMode::ClampToEdge,
+                    mag_filter: FilterMode::Linear,
+                    min_filter: FilterMode::Linear,
+                    mipmap_filter: MipmapFilterMode::Linear,
+                    ..default()
+                }));
+                gpu.sky_buffer = Some(device.create_buffer(&BufferDescriptor {
+                    label: Some("xivsim_sky"),
+                    size: size_of::<SkyUniform>() as u64,
+                    usage: BufferUsages::UNIFORM | BufferUsages::COPY_DST,
+                    mapped_at_creation: false,
+                }));
+            }
+            if let (Some(Some((_, tv, dims))), Some(smp), Some(buf)) = (gpu.sky_textures.get(&sky.src.id), gpu.sky_sampler.as_ref(), gpu.sky_buffer.as_ref()) {
+                let c = crate::sky::sky_params(sky.src.id, sky.time, *dims, crate::bg::fog::SUN_DIR, sky.mix);
+                let su = SkyUniform { world_from_clip: clip_from_world.inverse().to_cols_array(), eye: [eye.x, eye.y, eye.z, 1.0], c };
+                queue.write_buffer(buf, 0, bytemuck::bytes_of(&su));
+                let layout = pipeline_cache.get_bind_group_layout(&gpu.sky_layout);
+                gpu.sky_bind_group = Some(device.create_bind_group(
+                    "xivsim_sky_bind_group",
+                    &layout,
+                    &BindGroupEntries::sequential((buf.as_entire_binding(), tv, smp, &gpu.depth_copy.as_ref().unwrap().1)),
+                ));
+            }
+        }
+
         // texture bind groups of this frame
         let tex_layout = pipeline_cache.get_bind_group_layout(&gpu.tex_layout);
         for cmd in &packet.cmds {
@@ -596,7 +689,7 @@ fn post_bind_group(gpu: &VfxGpu, cache: &PipelineCache, device: &RenderDevice, s
     ))
 }
 
-fn fullscreen(ctx: &mut RenderContext, label: &'static str, pipeline: &bevy::render::render_resource::RenderPipeline, bg: &BindGroup, dst: &TextureView) {
+fn fullscreen(ctx: &mut RenderContext, label: &'static str, pipeline: &bevy::render::render_resource::RenderPipeline, groups: &[Option<&BindGroup>], dst: &TextureView) {
     let mut pass = ctx.command_encoder().begin_render_pass(&RenderPassDescriptor {
         label: Some(label),
         color_attachments: &[Some(RenderPassColorAttachment {
@@ -611,7 +704,11 @@ fn fullscreen(ctx: &mut RenderContext, label: &'static str, pipeline: &bevy::ren
         multiview_mask: None,
     });
     pass.set_pipeline(pipeline);
-    pass.set_bind_group(0, bg, &[]);
+    for (i, g) in groups.iter().enumerate() {
+        if let Some(g) = g {
+            pass.set_bind_group(i as u32, *g, &[]);
+        }
+    }
     pass.draw(0..3, 0..1);
 }
 
@@ -630,7 +727,10 @@ pub fn encode_pass(
             ctx.command_encoder().copy_texture_to_texture(depth.texture().as_image_copy(), copy.as_image_copy(), s);
         }
     }
-    let Some(pipeline) = gpu.encode_pipeline.get(&target.main_texture_format()).and_then(|id| pipeline_cache.get_render_pipeline(*id)) else {
+    let format = target.main_texture_format();
+    // with a sky: the encode that also paints the sky where the level wrote no depth (post.wgsl `encode_sky`)
+    let sky = gpu.sky_bind_group.clone().zip(gpu.encode_sky_pipeline.get(&format).and_then(|id| pipeline_cache.get_render_pipeline(*id)));
+    let Some(pipeline) = sky.as_ref().map(|(_, p)| *p).or_else(|| gpu.encode_pipeline.get(&format).and_then(|id| pipeline_cache.get_render_pipeline(*id))) else {
         return;
     };
     let pp = target.post_process_write();
@@ -638,7 +738,7 @@ pub fn encode_pass(
     let diagnostics = ctx.diagnostic_recorder();
     let diagnostics = diagnostics.as_deref();
     let span = diagnostics.time_span(ctx.command_encoder(), "xivsim_encode");
-    fullscreen(&mut ctx, "xivsim_encode", pipeline, &bg, pp.destination);
+    fullscreen(&mut ctx, "xivsim_encode", pipeline, &[Some(&bg), sky.as_ref().map(|(b, _)| b)], pp.destination);
     span.end(ctx.command_encoder());
 }
 
@@ -777,6 +877,6 @@ pub fn tonemap_pass(
     let diagnostics = ctx.diagnostic_recorder();
     let diagnostics = diagnostics.as_deref();
     let span = diagnostics.time_span(ctx.command_encoder(), "xivsim_tonemap");
-    fullscreen(&mut ctx, "xivsim_tonemap", pipeline, &bg, pp.destination);
+    fullscreen(&mut ctx, "xivsim_tonemap", pipeline, &[Some(&bg)], pp.destination);
     span.end(ctx.command_encoder());
 }

@@ -54,6 +54,9 @@ pub struct BgMaterial {
     #[texture(10)]
     #[sampler(11)]
     pub spec: Option<Handle<Image>>,
+    /// distance fog block ([`super::fog`]: `g_FogParameter` of ps_138), shared by every bg material
+    #[storage(12, read_only)]
+    pub fog: Handle<ShaderBuffer>,
     /// mtrl shader flag 0x1 HideBackfaces
     pub cull_back: bool,
     pub alpha_test: bool,

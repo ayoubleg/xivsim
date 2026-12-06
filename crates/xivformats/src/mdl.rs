@@ -681,6 +681,15 @@ impl MdlFile {
         l.mesh_index as usize..l.mesh_index as usize + l.mesh_count as usize
     }
 
+    /// Mesh indices of the "vertical fog" range of a LOD (`LodStruct.vertical_fog_mesh_index / count`, Lumina
+    /// `VerticalFogMeshIndex / Count`), clamped to the meshes that exist. Meshes of this range are not in
+    /// [`Self::lod_meshes`]; they use `verticalfog.shpk` materials.
+    pub fn vertical_fog_meshes(&self, lod: usize) -> std::ops::Range<usize> {
+        let l = &self.lods[lod];
+        let a = (l.vertical_fog_mesh_index as usize).min(self.meshes.len());
+        a..(a + l.vertical_fog_mesh_count as usize).min(self.meshes.len())
+    }
+
     /// Every element of a mesh, decoded like `MdlReader.ReadElement` (one `[f32; 4]` per vertex).
     pub fn mesh_attributes(&self, lod: usize, mesh: usize) -> Result<Vec<VertexAttribute>> {
         let m = self.meshes.get(mesh).ok_or_else(|| FormatError::invalid(F, format!("mesh {mesh} out of range")))?;

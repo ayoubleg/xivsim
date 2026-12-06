@@ -85,6 +85,6 @@ SHOCKWAVE_EVERY = 1.07          # [AS :212] first one at 124.11 (AS clock)
 EXEC_TANK = "t2"                # [FFLOGS 6/6 pulls] Execution lands on the tank who holds Adelphel = OT (t2) with the LPDU sheet (OT = Adelphel). Was t1 (AS :579 MainTank: AS's MT holds Adelphel, ours holds Grinnaux)
 
 # --- Weather (envb entry id) ---
-WEATHER_START = 2               # [AS DsrZone.cs:19, :26] P1 FairSkies
+WEATHER_START = 1               # choix de l'utilisateur (« probablement 1 », captures brutes de la zone : brume orange épaisse). Valeurs du fichier : l'entrée 1 est l'orange à brouillard dense (fog (255,172,76) densité 0,2, flag 1) ; l'entrée 2 d'AS n'a pas de brouillard (flag 0). docs/tech/dsr-decor.md « Météo par phase »
 WEATHER_THORDAN = 45            # [AS DsrZone.cs:20, :27] Oppression, set 42.81 s after the kill (151.51 on the AS clock)
 BLAZE_MIN_TARGETS = 7           # [BM] StackWithCastTargets(radius 4, minStackSize 7) and [BMR] (radius 4, min 7, max 7): the 7 non-Bash players must all share; consistent with 7 impacts per pull [FFLOGS]. Was 4 [AS :65 HeavensblazeMinTargets], lower rank

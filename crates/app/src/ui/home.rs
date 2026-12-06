@@ -1,5 +1,6 @@
 //! Home board (`xivsim` with no fight flag, or `--home`; web: the page without fight parameters). A fight selector
-//! (the packs found under `packs/`; native: the folder is listed; web: the ids of `packs/index.json`, else `packs/tea` alone; default:
+//! (the packs found under `packs/`; native: the folder is listed; web: the archives the hosting site lists in `/api/site`
+//! (the full one of each fight when it has one), else the ids of `packs/index.json`, else `packs/tea` alone; default:
 //! the last fight started, else tea, else the first) over one panel of the picked fight, with selectors for
 //! phase, mechanic (or the whole phase from a start point), strat and seat (or spectate), and Start. Settings: language
 //! EN / FR applied live, UI scale, telegraph colour preset (placeholder, saved, not applied yet), key list.
@@ -471,7 +472,9 @@ fn start_loading(inbox: &Arc<Mutex<Option<Loaded>>>) {
     #[cfg(target_arch = "wasm32")]
     wasm_bindgen_futures::spawn_local(async move {
         let mut out: Loaded = Vec::new();
-        let ids = crate::game::load::web_pack_ids(&root).await;
+        // the archives the hosting site lists (`/api/site`: the full one of each fight when it has one), else the public folders
+        let site = crate::game::load::web_site_archives().await;
+        let ids = if site.is_empty() { crate::game::load::web_pack_ids(&root).await } else { Vec::new() };
         // the fight the page was opened on keeps its archive; the other fights stay the public folders
         let mut page: Option<(String, String)> = None;
         let mut first = None;
@@ -482,7 +485,9 @@ fn start_loading(inbox: &Arc<Mutex<Option<Loaded>>>) {
             }
             first = Some((loc, r));
         }
-        for dir in crate::game::load::web_pack_locations(&root, &ids, page.as_ref().map(|(l, i)| (l.as_str(), i.as_str()))) {
+        let at = page.as_ref().map(|(l, i)| (l.as_str(), i.as_str()));
+        let dirs = if site.is_empty() { crate::game::load::web_pack_locations(&root, &ids, at) } else { crate::game::load::site_locations(&site, at) };
+        for dir in dirs {
             match first.take_if(|(l, _)| *l == dir) {
                 Some((_, r)) => out.push(r.map(|p| (dir, p))),
                 None => out.push(crate::game::load::load_web(dir.clone()).await.map(|p| (dir, p))),

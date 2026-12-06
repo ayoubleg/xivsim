@@ -299,6 +299,12 @@ pub struct FxState {
     started: bool,
     /// the territory's environment file was read (or has none / failed): `EnvTone::of` answers from it (weather.rs)
     envb_done: bool,
+    /// the weather id whose sky volume is in `VfxScene::sky` (or is known to have none)
+    sky_for: Option<u32>,
+    /// the cloud numbers `(alt, main)` whose textures are in `VfxScene::cloud` (or are known to be absent from the pack)
+    cloud_for: Option<(u32, u32)>,
+    /// `XIVSIM_WEATHER=<id>`: shows that entry of the environment file whatever the scripts play (checks of fog and sky)
+    weather_override: Option<u32>,
     disabled: bool,
     /// `XIVSIM_FX_TRACE=1`: one log line per started effect (its file stem is the name the game spawns it by)
     trace: bool,
@@ -481,7 +487,15 @@ impl FxState {
         }
         let te = self.index.territories.get(territory)?;
         let mut layers = te.phases.get(phase)?.clone();
+        // An effects layer (`vfx.lgb`) with no `phase` key plays in every phase, unless the territory's phases list effects layers
+        // themselves (`phase.pN` `layers = [.., "vfx.lgb:VFX_001"]`): then they follow that key like the model layers (a layer
+        // absent from the list of the phase is not played). A pack that lists none (TEA) keeps the common effects in all phases.
+        let is_fx = |l: &(String, String)| l.0.rsplit('/').next() == Some("vfx.lgb");
+        let phased_fx = te.phases.values().any(|p| p.iter().any(is_fx));
         for l in &te.common {
+            if phased_fx && is_fx(l) {
+                continue;
+            }
             if !layers.contains(l) {
                 layers.push(l.clone());
             }
@@ -784,6 +798,9 @@ pub fn sync(
     if !fx.started {
         fx.started = true;
         fx.envb_done = false;
+        fx.sky_for = None;
+        fx.cloud_for = None;
+        fx.weather_override = std::env::var("XIVSIM_WEATHER").ok().and_then(|v| v.trim().parse().ok());
         frame::EnvTone::install(None);
         fx.disabled = std::env::var("XIVSIM_FX").map(|v| v == "0").unwrap_or(false);
         fx.trace = std::env::var("XIVSIM_FX_TRACE").is_ok_and(|v| v == "1");
@@ -924,7 +941,7 @@ pub fn sync(
             Some((_, level::Raw::Loading)) => {}
         }
     }
-    if let Some(env) = v.weather.as_ref().and_then(|w| weather::env_at(w, v.run_tick as f64 + tick.fract())) {
+    if let Some(env) = v.weather.as_ref().filter(|_| fx.weather_override.is_none()).and_then(|w| weather::env_at(w, v.run_tick as f64 + tick.fract())) {
         if scene.env != env || !scene.color_filter {
             if scene.env.id != env.id {
                 info!("XIVSIM_FX weather {} -> {} at phase {now_s:.2} s", scene.env.id, env.id);
@@ -932,6 +949,77 @@ pub fn sync(
             scene.env = env;
             scene.color_filter = true;
         }
+    }
+
+    if let Some(env) = fx.weather_override.filter(|_| fx.envb_done).and_then(frame::EnvTone::of) {
+        if scene.env != env || !scene.color_filter {
+            scene.env = env;
+            scene.color_filter = true;
+        }
+    }
+    // --- sky: the volume the pack index names for the active weather (`[territory.<id>.weather.sky]`), drawn behind the level
+    if fx.envb_done && fx.sky_for != Some(scene.env.id) {
+        let wid = scene.env.id;
+        // `XIVSIM_NOSKY=1`: no sky volume (the black background of before; A/B checks)
+        let path = st.pack.manifest.pack.territory.and_then(|t| fx.index.territories.get(&t.to_string())).and_then(|t| t.sky.get(&wid).cloned()).filter(|_| std::env::var_os("XIVSIM_NOSKY").is_none());
+        match path.map(|p| (p.clone(), fx.raw_state(&p))) {
+            None => {
+                scene.sky = None;
+                fx.sky_for = Some(wid);
+            }
+            Some((_, level::Raw::Ready(bytes))) => {
+                let hour = st.pack.manifest.pack.territory.and_then(|t| fx.index.territories.get(&t.to_string())).and_then(|t| t.sky_hour.get(&wid).copied());
+                scene.sky = Some(frame::SkySource { id: wid, bytes, hour });
+                fx.sky_for = Some(wid);
+            }
+            Some((p, level::Raw::Failed)) => {
+                fx.warn_once(format!("sky volume {p} of weather {wid} is not in the pack: no sky"));
+                scene.sky = None;
+                fx.sky_for = Some(wid);
+            }
+            Some((_, level::Raw::Loading)) => {}
+        }
+    }
+
+    // --- clouds (ENVB kind 2 of the active weather): the textures `cloud_<alt>` / `cloudside_<main>` the pack holds. A zone whose
+    // entry has no kind 2, or whose files are not in the pack (TEA: none collected), draws nothing and says nothing.
+    {
+        let want = scene.env.cloud.filter(|_| fx.envb_done).map(|c| (c.alt, c.main)).filter(|(a, m)| *a != 0 || *m != 0);
+        if want.is_none() {
+            if scene.cloud.is_some() {
+                scene.cloud = None;
+            }
+            fx.cloud_for = None;
+        } else if fx.cloud_for != want {
+            let (alt, main) = want.unwrap_or((0, 0));
+            let mut pending = false;
+            let mut get = |fx: &mut FxState, n: u32, path: String| -> Option<(u32, Arc<Vec<u8>>)> {
+                if n == 0 {
+                    return None;
+                }
+                match fx.raw_state(&path) {
+                    level::Raw::Ready(b) => Some((n, b)),
+                    level::Raw::Loading => {
+                        pending = true;
+                        None
+                    }
+                    level::Raw::Failed => None,
+                }
+            };
+            let top = get(fx, alt, xivsim_render::bg::cloud::top_path(alt));
+            let side = get(fx, main, xivsim_render::bg::cloud::side_path(main));
+            if !pending {
+                info!("XIVSIM_FX clouds of weather {}: sheet {alt} {}, band {main} {}", scene.env.id, if top.is_some() { "in the pack" } else { "not drawn" }, if side.is_some() { "in the pack" } else { "not drawn" });
+                scene.cloud = (top.is_some() || side.is_some()).then_some(frame::CloudSource { top, side });
+                fx.cloud_for = want;
+            }
+        }
+    }
+
+    // --- the level's distance fog pass: only on the weathers the pack index names (`[territory.<id>.weather.screen_fog]`)
+    let screen_fog = st.pack.manifest.pack.territory.and_then(|t| fx.index.territories.get(&t.to_string())).is_some_and(|t| t.screen_fog.contains(&scene.env.id));
+    if scene.screen_fog != screen_fog {
+        scene.screen_fog = screen_fog;
     }
 
     let frames = build_frames(fx, &st, &v, &poses);

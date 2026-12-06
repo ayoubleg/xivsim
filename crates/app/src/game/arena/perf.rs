@@ -121,7 +121,8 @@ fn report(
         let Some(avg) = d.average() else { continue };
         if p.ends_with("elapsed_gpu") {
             gpu_total += avg;
-            if avg > 0.2 {
+            // our own passes are small (screen fog, clouds, depth copy): always listed
+            if avg > 0.2 || p.contains("xivsim_") {
                 gpu += &format!(" {}={avg:.2}", p.trim_start_matches("render/").trim_end_matches("/elapsed_gpu"));
             }
         } else if p.ends_with("elapsed_cpu") {
