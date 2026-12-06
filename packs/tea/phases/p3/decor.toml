@@ -4,6 +4,15 @@
 # `stasis_cast` entry (P3 t = 7.5) is the start of that cast. The two orders of the time stop come 9.07 s and 18.05 s after it.
 # (The replay's resume at 316.91 s therefore falls 25.55 s into the sim's P3, not at its tick 0.)
 
+# Sky of the "arena only" decor mode (`--decor arena`): P3 is the phase the other ones take their sky from
+# (phases/p1/decor.toml). Taken from itself, the group (managed 2, `b0991sky02/03/04`) is not borrowed: it runs as the level's
+# own, in whatever state the orders below leave it, and the effects of that group are the sky, so the removal of the effects
+# that reach beyond the platform does not apply to them (docs/tech/decor.md). `flag` is not read for the phase itself.
+[arena_only_sky]
+phase = "p3"
+index = 2
+flag = 0x0020
+
 # Time stop (replay 307.93 s, cast +9.07 s).
 [[order]]
 at = "stasis_cast"

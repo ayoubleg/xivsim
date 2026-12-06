@@ -10294,7 +10294,7 @@ lgb = [
 ambient = ["bg/ffxiv/roc_r1/fld/r1fz/level/envl/evl8572616.amb"]
 env_map = ["bg/ffxiv/roc_r1/fld/r1fz/level/envl/evl8572616.tex"]
 light_attenuation = "common/graphics/texture/-attenuation.tex"
-# Scene file of the territory (format `bg/%s.lvb` of the exe) and the ENVB / ESSB / SVB / LCB paths it holds. It has no sky id: it only lists the weather ids (u16 at 0x13c..0x14e of d2az.lvb: 2, 105, 108, 132, 71, 72).
+# Scene file of the territory (format `bg/%s.lvb` of the exe) and the ENVB / ESSB / SVB / LCB paths it holds. It has no sky id: it lists the weather ids of the territory, 13 u16 at 0x13c..0x156 of r1fz.lvb read 06/12: 1, 2, 3, 44, 45, 46, 66, 67, 47, 59, 146, 170, 105 (the same 13 ids as the entries of genv_r1fz.envb). The ids 2 / 105 / 108 / 132 / 71 / 72 that stood here were TEA's (d2az), not this territory's.
 lvb = "bg/ffxiv/roc_r1/fld/r1fz/level/r1fz.lvb"
 lvb_refs = [
   "bgcommon/env/global/ffxiv_genv/genv_roc_r1/genv_r1_fld/genv_r1fz.envb",
@@ -10302,7 +10302,36 @@ lvb_refs = [
   "bg/ffxiv/roc_r1/fld/r1fz/level/r1fz.svb",
   "bg/ffxiv/roc_r1/fld/r1fz/level/r1fz.lcb",
 ]
+# Shared groups driven by the server's MapEffect orders: order index -> LayoutId (= instance_id of the shared-group instance).
+# Source: sheet ContentDirectorManagedSG row 76 (InstanceContent 30106 of the DSR ContentFinderCondition), SubrowId 0..8, read with
+# `collect sheet-dump ContentDirectorManagedSG 76` (docs/tech/decor-re/dsr-managed-sg.md): 8 ids = the 8 `sgbg_r1fz_a2_gimk2` groups of the
+# layer `c00_knights_ultimate___gmc02`, the 9th = `sgbg_r1fz_e0_hreas01` of `e00_nidhogg___gmc07` (9 of 9 match SharedGroup instances of bg.lgb).
+# Order index = SubrowId: inferred (same sheet structure as TEA's row 15), not read from the client; the DSR indices are not confirmed on a replay.
+managed_sg = { 0 = 8600159, 1 = 8600160, 2 = 8600161, 3 = 8600162, 4 = 8600163, 5 = 8600164, 6 = 8600165, 7 = 8600166, 8 = 8601603 }
 # Lights: LayLight instances of the layers below (count in each layer's `kinds`); the instances are inside the LGB files.
+
+# Weathers of the territory: the 13 entries of genv_r1fz.envb (tone map kind 9, colour filter kind 10, read by crates/xivformats envb.rs) = the 13 ids of
+# r1fz.lvb. The pack's scripts play 2 (P1), 45 (P2), 3 (P3, P4, P6, P7 in the scripts), and AsuMech DsrZone.cs gives 46 (P5) and 47 (P7)
+# (AS, not verified). Hand-added, not derived from the game by tools/collect (kept when regenerating).
+[territory."968".weather]
+ids = [1, 2, 3, 44, 45, 46, 47, 59, 66, 67, 105, 146, 170]
+
+# Sky volume textures per weather id: bgcommon/nature/sky/texture/sky_NNN.tex of each ENVB id (the 13 exist in the game, copied raw 06/12 with
+# `collect raw`). Weather -> sky_NNN is INFERRED from the file name (docs/tech/decor-re/skybox.md); no reader draws them yet.
+[territory."968".weather.sky]
+"1" = "bgcommon/nature/sky/texture/sky_001.tex"
+"2" = "bgcommon/nature/sky/texture/sky_002.tex"
+"3" = "bgcommon/nature/sky/texture/sky_003.tex"
+"44" = "bgcommon/nature/sky/texture/sky_044.tex"
+"45" = "bgcommon/nature/sky/texture/sky_045.tex"
+"46" = "bgcommon/nature/sky/texture/sky_046.tex"
+"47" = "bgcommon/nature/sky/texture/sky_047.tex"
+"59" = "bgcommon/nature/sky/texture/sky_059.tex"
+"66" = "bgcommon/nature/sky/texture/sky_066.tex"
+"67" = "bgcommon/nature/sky/texture/sky_067.tex"
+"105" = "bgcommon/nature/sky/texture/sky_105.tex"
+"146" = "bgcommon/nature/sky/texture/sky_146.tex"
+"170" = "bgcommon/nature/sky/texture/sky_170.tex"
 
 # Which layers of bg.lgb form the room of each phase. Hand-added, NOT derived by tools/collect (kept when regenerating): territory 968 has no
 # `bossN` layers; `planmap.lgb:LVD_phase01..07` hold no geometry (no BG / SharedGroup / light, no layer set naming a bg layer: `layer_set_ids` of
@@ -10317,6 +10346,17 @@ layers = [
   "bg.lgb:r1fz_b00_a3_light",
   "bg.lgb:r1fz_c00_light02",
   "bg.lgb:r1fz_a00_lig01",
+  # Volcanic land + terrain far below the arena (terrain at y -135): the user's in-game captures of P1 show them (rocky ground, mountains, bridges, spires) under thick orange fog.
+  "bg.lgb:r1fz_f00_BG_t1_land",
+  "bg.lgb:r1fz_f00_BG_t1_parts",
+  "bg.lgb:r1fz_f00_BG_t1_rock",
+  "bg.lgb:r1fz_f00_trrain",
+  # + the layers no file ties to a phase (06/12, see the comment after phase.p7)
+  "bg.lgb:r1fz_f00_BG_c1_all_2",
+  "bg.lgb:r1fz_a00_dst01_01",
+  "bg.lgb:r1fz_b00__a1_gmc01",
+  "bg.lgb:0r1fz_a00_light_shaft01",
+  "bg.lgb:r1fz_a00_light_shaft02",
 ]
 
 # P2 / P5 / P7 (Thordan): round hall `d00_stg_01` + shaft `c00_stg_02_05_shaft` (name: stages 2 and 5) + the eight knights `c00_knights_ultimate___gmc02`.
@@ -10330,6 +10370,11 @@ layers = [
   "bg.lgb:r1fz_c00_stg_02_05_shaft",
   "bg.lgb:c00_knights_ultimate___gmc02",
   "bg.lgb:r1fz_f00_BG_p2_tree",
+  "bg.lgb:r1fz_f00_BG_c1_all_2",
+  "bg.lgb:r1fz_a00_dst01_01",
+  "bg.lgb:r1fz_b00__a1_gmc01",
+  "bg.lgb:0r1fz_a00_light_shaft01",
+  "bg.lgb:r1fz_a00_light_shaft02",
 ]
 
 [territory."968".phase.p3]
@@ -10348,6 +10393,16 @@ layers = [
   "bg.lgb:r1fz_b00_a3_lig03",
   "bg.lgb:r1fz_c00_stg_3456",
   "bg.lgb:e00_nidhogg___gmc07",
+  "bg.lgb:r1fz_f00_BG_t1_land",
+  "bg.lgb:r1fz_f00_BG_t1_parts",
+  "bg.lgb:r1fz_f00_BG_t1_rock",
+  "bg.lgb:r1fz_f00_trrain",
+  "bg.lgb:r1fz_f00_BG_c1_all_2",
+  "bg.lgb:r1fz_a00_dst01_01",
+  "bg.lgb:r1fz_a00_landing",
+  "bg.lgb:r1fz_b00__a1_gmc01",
+  "bg.lgb:0r1fz_a00_light_shaft01",
+  "bg.lgb:r1fz_a00_light_shaft02",
 ]
 
 [territory."968".phase.p4]
@@ -10359,6 +10414,16 @@ layers = [
   "bg.lgb:r1fz_b00_a3_lig03",
   "bg.lgb:r1fz_c00_stg_3456",
   "bg.lgb:e00_nidhogg___gmc07",
+  "bg.lgb:r1fz_f00_BG_t1_land",
+  "bg.lgb:r1fz_f00_BG_t1_parts",
+  "bg.lgb:r1fz_f00_BG_t1_rock",
+  "bg.lgb:r1fz_f00_trrain",
+  "bg.lgb:r1fz_f00_BG_c1_all_2",
+  "bg.lgb:r1fz_a00_dst01_01",
+  "bg.lgb:r1fz_a00_landing",
+  "bg.lgb:r1fz_b00__a1_gmc01",
+  "bg.lgb:0r1fz_a00_light_shaft01",
+  "bg.lgb:r1fz_a00_light_shaft02",
 ]
 
 [territory."968".phase.p5]
@@ -10368,6 +10433,11 @@ layers = [
   "bg.lgb:r1fz_c00_stg_02_05_shaft",
   "bg.lgb:r1fz_c00_stg_3456",
   "bg.lgb:c00_knights_ultimate___gmc02",
+  "bg.lgb:r1fz_f00_BG_c1_all_2",
+  "bg.lgb:r1fz_a00_dst01_01",
+  "bg.lgb:r1fz_b00__a1_gmc01",
+  "bg.lgb:0r1fz_a00_light_shaft01",
+  "bg.lgb:r1fz_a00_light_shaft02",
 ]
 
 [territory."968".phase.p6]
@@ -10379,13 +10449,38 @@ layers = [
   "bg.lgb:r1fz_b00_a3_lig03",
   "bg.lgb:r1fz_c00_stg_3456",
   "bg.lgb:e00_nidhogg___gmc07",
+  "bg.lgb:r1fz_f00_BG_t1_land",
+  "bg.lgb:r1fz_f00_BG_t1_parts",
+  "bg.lgb:r1fz_f00_BG_t1_rock",
+  "bg.lgb:r1fz_f00_trrain",
+  "bg.lgb:r1fz_f00_BG_c1_all_2",
+  "bg.lgb:r1fz_a00_dst01_01",
+  "bg.lgb:r1fz_a00_landing",
+  "bg.lgb:r1fz_b00__a1_gmc01",
+  "bg.lgb:0r1fz_a00_light_shaft01",
+  "bg.lgb:r1fz_a00_light_shaft02",
 ]
 
+# The layers listed after the "own" layers of each phase above are layers of bg.lgb that no phase named before 06/12 (they had no `phase` key, so the arena
+# did not draw them: `plan_of` draws only the listed layers, `common_layers` only registers them for the animation). Nothing in the files hides any layer in any
+# phase: festival 0/0, no layer set, no ObSet disabling (`dsr_survey::dsr_inventory`, docs/tech/dsr-decor.md), so the files' default state is "visible"; which
+# ones the game keeps in each phase (the server's layout orders) is NOT in the files. Choice made here, INFERRED from the model prefixes and the positions:
+# - every phase: `f00_BG_c1_all_2` + `a00_dst01_01` (`c1_*` city buildings far to the north, z = -608 / x = -424), the light shafts, `b00__a1_gmc01`;
+# - p3 / p4 / p6 only: the volcanic land `f00_BG_t1_land / t1_parts / t1_rock`, the terrain `f00_trrain` (`r1fz_f0_ter01`, 594 x 344 x 832 at (318, -135, 785))
+#   and `a00_landing`: same family and same z range (150 to 470) as the `e00_*` layers of P3; a P1 capture with them showed brown volcanic ground
+#   under the platform, which the user says is not what the game shows from the P1 arena (in the sky, at the top of a building).
+# - left out of every phase: `f00_BG_r3_ruins` (it holds `r1fz_f0_rui01`, 217 x 23 x 262 at (100, 0, 100): a floor coplanar with the arena floors, it hides the
+#   P1 teal square), the lights `a00_lig02`, `a00_lig03__105`, `f00_BG_light` (their light pools tint the arena floor with brown discs; not tied to a phase).
 [territory."968".phase.p7]
 layers = [
   "bg.lgb:r1fz_d00_stg_01",
   "bg.lgb:r1fz_d00_light01_2",
   "bg.lgb:c00_knights_ultimate___gmc02",
+  "bg.lgb:r1fz_f00_BG_c1_all_2",
+  "bg.lgb:r1fz_a00_dst01_01",
+  "bg.lgb:r1fz_b00__a1_gmc01",
+  "bg.lgb:0r1fz_a00_light_shaft01",
+  "bg.lgb:r1fz_a00_light_shaft02",
 ]
 
 [territory."968".layer."bg.lgb:navimesh_point"]

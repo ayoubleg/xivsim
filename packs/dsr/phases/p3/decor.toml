@@ -1,0 +1,15 @@
+# Level orders of the phase (format: packs/tea/phases/p2/decor.toml; parsed by crates/app/src/game/arena/orders.rs). Every value below is tagged [AS, non verifie]:
+# AsuMech (ref/asumech_src/AsuMech/Scenarios/Dsr, DsrConstants.cs ArenaDirector / EyeEffect) marks these director orders UNVERIFIED itself ("replayed
+# from the log traffic at each phase change; whether they switch the arena scenery client-side was never observed"). No replay of this fight was read here.
+# MapChange 758 / 765 = rows r1fz/01 and r1fz/02 of the Map sheet, both territory 968 (read from the game): the 2D map shown, no 3D layer. The Layout values have no
+# table in the game files (docs/tech/dsr-decor.md): noted as comments, not executed (the engine has no key for them, only MapEffect `[[order]]`).
+
+# [AS, non verifie] P3 (DsrP3NidhoggScenario.cs): 0.09 s Layout 0x48 (NidhoggLayout), 4.10 s MapChange 758. Weather 3 (clouds).
+# MapEffect slot 8 = `sgbg_r1fz_e0_hreas01` (layer e00_nidhogg___gmc07, managed_sg 8 of game/index.toml), lit as Nidhogg arrives, 5.13 s after the phase starts,
+# raw value 0x00020001 = state 0x0001, flag 0x0002 (same packing as TEA: index 2 state 1 flag 2).
+[[order]]
+at = "start"
+after = 5.13
+index = 8
+state = 0x0001
+flag = 0x0002

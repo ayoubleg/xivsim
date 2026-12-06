@@ -3,7 +3,7 @@
   Still pictures of the lobby scenes for the site (docs/tech/pack-format.md section 8).
 
 .DESCRIPTION
-  For every pack that has a `lobby.toml`, renders the scene with no interface (`xivsim --lobby-shot`) in 1920x1080 in the
+  For every pack that has a `lobby.toml`, renders the scene with no interface (`xivsim --lobby-shot`) in 3840x2160 (`-Size`) in the
   four combinations { full pack, public pack (no game files) } x { whole room, arena only } and writes
   site/data/lobby/<pack>-<full|public>-<room|arena>.jpg. The folder is ignored by git: the full-pack pictures show the
   game's files.
@@ -24,7 +24,8 @@
 param(
     [string]$Exe = "",
     [string[]]$Pack = @(),
-    [int]$TimeoutS = 180
+    [int]$TimeoutS = 180,
+    [string]$Size = "3840x2160"
 )
 
 $ErrorActionPreference = "Stop"
@@ -65,7 +66,7 @@ function Invoke-Shot([string]$packDir, [string]$decor, [string]$file) {
     $env:APPDATA = $tmp
     $env:LOCALAPPDATA = $tmp
     $png = Join-Path $tmp "shot.jpg"
-    $a = @("--lobby-shot", $png, "--size", "1920x1080", "--no-ui-save", "--pack", $packDir, "--decor", $decor)
+    $a = @("--lobby-shot", $png, "--size", $Size, "--no-ui-save", "--pack", $packDir, "--decor", $decor)
     $p = Start-Process -FilePath $Exe -ArgumentList $a -WorkingDirectory $root -PassThru -WindowStyle Minimized `
         -RedirectStandardError (Join-Path $tmp "err.log") -RedirectStandardOutput (Join-Path $tmp "out.log")
     try {

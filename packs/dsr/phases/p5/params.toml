@@ -4,7 +4,7 @@
 # strat sheet + videos. Trust order: LPDU > FFL > BM = BMR = LAY > AS > cactbot.
 
 # --- Arena ---
-WEATHER = 3                       # same as P3 / P4 [to confirm for P5: no source read]
+WEATHER = 46                      # [AS, non verifie] DsrZone.cs DarkThordanWeather 46 (entry 46 of genv_r1fz.envb, present in the file)
 ARENA_R = 21.5                    # same circle as P2 to P4 [to confirm]; BM2 bounds are a square of half-width 21 (engine: circles only)
 
 # --- Thordan ---

@@ -400,7 +400,10 @@ mod tests {
         let want = SkySpec { from: "p3".into(), target: Target::Index(2), flag: 0x20 };
         assert_eq!(sky.get("p1"), Some(&want));
         assert_eq!(sky.get("p2"), Some(&want));
-        assert!(!sky.contains_key("p3") && !sky.contains_key("p4"));
+        // P3 and P4 declare their own group (the sky of the phase itself, kept by `hide_level_fx`): P4's is managed slot 5
+        // (`p4_boss0`, the `b1739blk01_u` effect)
+        assert_eq!(sky.get("p3"), Some(&want));
+        assert_eq!(sky.get("p4"), Some(&SkySpec { from: "p4".into(), target: Target::Index(5), flag: 0x2 }));
         // the data: slot 5 of the group is `p3_stg_move_a` (starts 13, stops 14 and 15)
         let Ok(b) = std::fs::read(repo().join("packs/tea/game/bg/ex1/02_dra_d2/shared/for_bg/sgbg_d2az_p3_bos00.sgb")) else { return };
         let s = xivsim_xivformats::sgb::SgbFile::parse(&b).unwrap();

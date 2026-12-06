@@ -4,7 +4,7 @@
 # (facts only), LPDU = the LPDU strat sheet + video. Trust order: LPDU > FFL > BM = BMR = LAY > AS > cactbot.
 
 # --- Arena / boss ---
-WEATHER = 3                       # same as P3 to P6 [AS DsrZone: weather 3] [to confirm for P7: no source read]
+WEATHER = 47                      # [AS, non verifie] DsrZone.cs DragonKingWeather 47 (entry 47 of genv_r1fz.envb, present in the file)
 ARENA_R = 21.5                    # [AS DsrConstants ThordanArenaRadius 21.5, UNVERIFIED]; BM DSW2 module bounds BoundsCircle(21) is the default of the module: [to confirm]
 BOSS_AT = [100.0, 100.0]          # FFL: every Thordan cast of the phase that is not a helper's comes from (100.0 ; 100.0); BM / AS: he stays in the middle
 BOSS_FACING = 0.0                 # LPDU video: "the tank faces Thordan towards the A marker, north" at the start; FFL 28059 #1 facing north in 5 of 5 kills

@@ -11,8 +11,7 @@
 //! platform is drawn whole, with no cut; what sits under it and shows through its openings stays. A large outer ring
 //! or a dome reaches far beyond that edge (its box covers the centre, its few vertices there do not make it platform),
 //! the ceiling hangs above, the room is farther: they go. Lights are never dropped: the level lights are data of the
-//! level and keep lighting the platform in both modes. [`is_platform`] (origin test) only tells `anim` which nodes to
-//! keep animated.
+//! level and keep lighting the platform in both modes. Under `ArenaOnly` the platform is held still: `anim` moves no node.
 
 use std::collections::HashMap;
 
@@ -43,17 +42,9 @@ impl Decor {
     }
 }
 
-/// Platform radius = this x the arena radius of the sim (20 y in TEA, so 25 y): the floor of P1 ends at 20.25 y and its
-/// rim at 23 y (docs/tech/arena.md section 2), the rim pieces of P2 are placed at 24 y.
-pub const PLATFORM_RADIUS_FACTOR: f32 = 1.25;
 /// Platform instances sit within this many yalms of the ground plane (game y = 0): floors at 0, ring towers at 0,
 /// ceiling pieces from 17 y up, pit and wall pieces at -1 y and below.
 pub const PLATFORM_HEIGHT: f32 = 1.5;
-
-/// Does an instance belong to the platform?
-pub fn is_platform(p: &BgPlace, arena_radius: f32) -> bool {
-    p.radius <= arena_radius * PLATFORM_RADIUS_FACTOR && p.y.abs() <= PLATFORM_HEIGHT
-}
 
 /// Is a world-space box entirely beyond the horizontal disc `(centre x z, radius)`? The box is the `Aabb` of a mesh
 /// moved by its `GlobalTransform` (conservative for a rotated mesh: the box of the box).
@@ -73,6 +64,9 @@ pub struct MeshStat {
     at: (bevy::math::Affine3A, Vec2, f32),
     /// some vertex lies inside the disc
     in_disc: bool,
+    /// the box of the mesh encloses the disc centre: a ring around the arena (the gold outer ring of P3's platform has no
+    /// vertex inside the death wall circle, it lies between it and the platform edge)
+    around: bool,
     /// farthest vertex from the disc centre (horizontal)
     reach: f32,
     bottom: f32,
@@ -83,7 +77,7 @@ fn mesh_stat(aabb: &Aabb, gt: &GlobalTransform, mesh: Option<&Mesh>, centre: Vec
     let c = gt.affine().transform_point3a(aabb.center);
     let m = gt.affine().matrix3;
     let h = m.x_axis.abs() * aabb.half_extents.x + m.y_axis.abs() * aabb.half_extents.y + m.z_axis.abs() * aabb.half_extents.z;
-    let mut s = MeshStat { at: (gt.affine(), centre, r), in_disc: !box_outside(aabb, gt, centre, r), reach: 0.0, bottom: c.y - h.y, top: c.y + h.y };
+    let mut s = MeshStat { at: (gt.affine(), centre, r), in_disc: !box_outside(aabb, gt, centre, r), around: (c.x - centre.x).abs() <= h.x && (c.z - centre.y).abs() <= h.z, reach: 0.0, bottom: c.y - h.y, top: c.y + h.y };
     // the box gives the reach when the vertices are not readable; else the vertices
     s.reach = ((c.x - centre.x).abs() + h.x).hypot((c.z - centre.y).abs() + h.z);
     if !s.in_disc {
@@ -108,13 +102,26 @@ fn mesh_stat(aabb: &Aabb, gt: &GlobalTransform, mesh: Option<&Mesh>, centre: Vec
 #[derive(Resource, Default)]
 pub struct PlatformEdge(Option<f32>);
 
+/// The instance id of the sky group the shown phase declares for itself (`[arena_only_sky]` of its `decor.toml` naming its own
+/// phase): its effects are the sky, not the room. A sky taken from another phase is drawn by `fx` instead.
+fn sky_group_of(arena: &super::ArenaState) -> Option<u32> {
+    let p = arena.shown_phase.as_deref()?;
+    arena.borrowed_sky(p).filter(|(from, _, _)| from == p).map(|(_, g, _)| g)
+}
+
 /// Under `Decor::ArenaOnly`, switches off the level effects that lie beyond the platform (the blue lightning ring of P1:
 /// `levelfx.rs`, same rule as the meshes), on top of what the group timelines started or stopped. Written to
 /// [`super::LevelSwitch`], which the effect sync reads; `Decor::FullRoom` leaves the timelines' state as it is.
 pub fn hide_level_fx(edge: Res<PlatformEdge>, arena: Res<super::ArenaState>, mut switch: ResMut<super::LevelSwitch>) {
     let mut want: std::collections::BTreeMap<_, _> = arena.anim.as_ref().map(|r| r.vfx.clone()).unwrap_or_default();
     if let (Some(e), Some(r), Some(plan)) = (edge.0, arena.decor_radius, arena.shown_phase.as_ref().and_then(|p| arena.plans.get(p))) {
+        // the sky group the phase's `decor.toml` declares (`[arena_only_sky]` of the phase itself): its effects are the sky,
+        // not the room, whatever their extent (a dome of clouds reaches far beyond the platform)
+        let sky_group = sky_group_of(&arena);
         for fx in plan.level_fx.iter() {
+            if sky_group.is_some_and(|g| fx.key.1.last() == Some(&g)) {
+                continue;
+            }
             if fx.on_platform(arena.decor_center, r, e, PLATFORM_HEIGHT) == Some(false) {
                 want.insert(fx.key.clone(), false);
             }
@@ -221,7 +228,7 @@ pub fn apply(
     }
     let keep = |e: Entity, aabb: Option<&Aabb>, cache: &HashMap<Entity, MeshStat>| match (arena_only, aabb.and(cache.get(&e))) {
         (false, _) | (_, None) => true, // box not computed yet: shown until it is
-        (true, Some(s)) => s.in_disc && s.bottom <= PLATFORM_HEIGHT && s.reach <= edge,
+        (true, Some(s)) => (s.in_disc || s.around) && s.bottom <= PLATFORM_HEIGHT && s.reach <= edge,
     };
     let set = |vis: &mut Mut<Visibility>, keep: bool| {
         let want = if keep { Visibility::Inherited } else { Visibility::Hidden };
@@ -252,17 +259,6 @@ pub fn apply(
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn platform_is_floor_level_and_near() {
-        let r = 20.0;
-        assert!(is_platform(&BgPlace { radius: 0.0, y: 0.0 }, r)); // floor model
-        assert!(is_platform(&BgPlace { radius: 13.7, y: 0.0 }, r)); // ring tower
-        assert!(is_platform(&BgPlace { radius: 24.0, y: -0.0 }, r)); // P2 rim
-        assert!(!is_platform(&BgPlace { radius: 0.0, y: 19.0 }, r)); // ceiling pillar
-        assert!(!is_platform(&BgPlace { radius: 42.0, y: -1.0 }, r)); // wall pillar
-        assert!(!is_platform(&BgPlace { radius: 14.0, y: -10.0 }, r)); // pit
-    }
 
     /// The switch is hot: changing the resource hides / shows the instances on the next frame, and instances spawned
     /// later (a phase change) follow the current value.

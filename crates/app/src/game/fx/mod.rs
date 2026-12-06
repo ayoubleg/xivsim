@@ -1136,7 +1136,9 @@ pub fn sync(
             // the sky this phase borrows from another one under `Decor::ArenaOnly` (`[arena_only_sky]` of its decor.toml):
             // the effects of that phase's sky group, in the steady state the pack's order mask gives, none of its models
             let borrowed = match (decor.as_deref(), arena.as_deref()) {
-                (Some(crate::game::arena::Decor::ArenaOnly), Some(a)) => a.borrowed_sky(&pid),
+                // (a sky taken from the phase itself is not borrowed: its group runs as the level's own, `hide_level_fx`
+                // keeps it)
+                (Some(crate::game::arena::Decor::ArenaOnly), Some(a)) => a.borrowed_sky(&pid).filter(|(from, _, _)| *from != pid),
                 _ => None,
             };
             if let Some((from, group, flag)) = borrowed {

@@ -17,8 +17,8 @@ cut = ["weather", "time_stop"]
 
 [camera]
 # the pack's world (x, height, z), like the camera tool's `[camera]` block
-# From the south, low over the arena: the party's line from one edge to the other, the 3 bosses behind it, the cloud sea
-# and the toothed wheels of P3's scenery above. Tried against 5 other poses (closer ones lose the players at the edges).
-pos = [100.0, 14.0, 134.0]
-look_at = [100.0, 5.0, 98.0]
-fov_deg = 56.0
+# Pose chosen by the user with the camera tool (G then C): from the south-east, far and high, the whole platform in the
+# cloud sea.
+pos = [141.90, 38.20, 187.24]
+look_at = [87.88, 0.00, 84.99]
+fov_deg = 45.0

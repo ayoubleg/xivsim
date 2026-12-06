@@ -7,6 +7,17 @@
 # (replay-orders.md, "Ancres"): their ticks are negative and the engine resumes each timeline where its clock says it is
 # (the sky began 4.4 s before tick 0, the others are over).
 
+# Sky of the "arena only" decor mode (`--decor arena`), same declaration as phases/p3/decor.toml: P4 keeps its own sky group
+# (managed 5, `sgbg_d2az_p4_boss0`: it holds the `b1739blk01_u` effect, auto-played at the level origin, which draws the violet
+# cloud sea and stars behind the room and reaches far beyond the platform; no model of the level draws that background: P4 with
+# every `d2az` model left out still shows it; `b1739sky04/05_u` of the same group are not auto-played). Taken from itself, the group is not borrowed: it runs as the
+# level's own and the removal of the effects that reach beyond the platform does not apply to its effects (docs/tech/decor.md).
+# The room models (rings, gears, arches, disks) are not part of it and stay cut. `flag` is not read for the phase itself.
+[arena_only_sky]
+phase = "p4"
+index = 5
+flag = 0x0002
+
 # Change of phase P3 -> P4 (replay 572.28 s = Final Word -67.89 s).
 [[order]]
 at = "fw_cast"

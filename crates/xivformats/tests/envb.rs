@@ -33,3 +33,29 @@ fn tea_entries() {
     let s = f.entries[&2].filter.unwrap();
     assert_eq!((s.lut_p1, s.sat, s.fade, s.contrast), (0.3, 0.0, 0.0, 0.0));
 }
+
+/// The environment set of DSR (`genv_r1fz.envb`, territory 968): 13 entries = the 13 weather ids of `r1fz.lvb` (u16 at 0x13c, read 06/12:
+/// 1, 2, 3, 44, 45, 46, 66, 67, 47, 59, 146, 170, 105). The tone words below were read from the file with an independent walk (scratch script).
+/// Skipped when the pack's game files are not on this machine.
+#[test]
+fn dsr_entries() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../packs/dsr/game");
+    let Ok(d) = std::fs::read(root.join("bgcommon/env/global/ffxiv_genv/genv_roc_r1/genv_r1_fld/genv_r1fz.envb")) else { return };
+    let f = EnvbFile::parse(&d).unwrap();
+    let ids = f.entries.keys().copied().collect::<Vec<_>>();
+    assert_eq!(ids, vec![1, 2, 3, 44, 45, 46, 47, 59, 66, 67, 105, 146, 170]);
+    if let Ok(lvb) = std::fs::read(root.join("bg/ffxiv/roc_r1/fld/r1fz/level/r1fz.lvb")) {
+        let mut lvb_ids: Vec<u32> = (0..13).map(|i| u32::from(u16::from_le_bytes([lvb[0x13c + 2 * i], lvb[0x13d + 2 * i]]))).collect();
+        lvb_ids.sort_unstable();
+        assert_eq!(lvb_ids, ids);
+    }
+    // the ids the pack plays: P1 2, P2 45, P3 3, then 46 and 47 (AsuMech)
+    assert_eq!(f.entries[&2].tone, Some([2.0, 0.45, 0.75, 4.0, 0.95, 0.5]));
+    assert_eq!(f.entries[&45].tone, Some([2.0, 0.3, 0.8, 1.5, 0.95, 0.001]));
+    assert_eq!(f.entries[&3].tone, Some([2.0, 0.4, 0.9, 3.0, 0.95, 0.1]));
+    assert_eq!(f.entries[&46].tone, Some([2.0, 0.25, 0.5, 5.0, 0.95, 1.0]));
+    assert_eq!(f.entries[&47].tone, Some([2.0, 0.2, 0.8, 2.0, 0.95, 0.01]));
+    for id in &ids {
+        assert!(f.entries[id].tone.is_some() && f.entries[id].filter.is_some(), "{id}");
+    }
+}

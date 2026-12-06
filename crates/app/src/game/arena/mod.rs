@@ -377,7 +377,7 @@ fn update(
                 fill_model_lighting(ml, tree, st.defs.phases.get(v.phase as usize).map(|p| p.arena.center));
             }
             info!("XIVSIM_ARENA shown {pid}: {} nodes, {} instances without a drawable mesh, {} lights", tree.nodes.len(), empty, tree.lights.len());
-            a.anim = a.plans.get(pid).map(|p| anim::AnimRun::new(root, tree, p.clone(), [arena_def.center.x as f32, arena_def.center.z as f32], arena_r as f32));
+            a.anim = a.plans.get(pid).map(|p| anim::AnimRun::new(root, tree, p.clone()));
             a.root = Some(root);
         }
     }

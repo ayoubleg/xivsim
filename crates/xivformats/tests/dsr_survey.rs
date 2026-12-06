@@ -168,3 +168,29 @@ fn dsr_survey() {
         }
     }
 }
+
+/// Every layer of every LGB of the territory with its instance types (asset type name x count), the default-state fields of its header
+/// (festival, layer sets, OB sets) and where the BG / SharedGroup instances stand (ground-floor test of coplanar models).
+/// `cargo test -p xivsim-xivformats --test dsr_survey dsr_inventory --target-dir target-t1 -- --ignored --nocapture`.
+#[test]
+#[ignore]
+fn dsr_inventory() {
+    use std::collections::BTreeMap;
+    use xivsim_xivformats::layer::asset_type;
+    let src = DirSource::new(repo().join("packs/dsr/game"));
+    let base = "bg/ffxiv/roc_r1/fld/r1fz/level/";
+    for f in ["bg.lgb", "planmap.lgb", "planevent.lgb", "planlive.lgb", "planner.lgb", "vfx.lgb", "sound.lgb"] {
+        let lgb = LgbFile::parse(&src.read(&format!("{base}{f}")).unwrap()).unwrap();
+        for l in &lgb.layers {
+            let mut kinds = BTreeMap::<&str, usize>::new();
+            for o in &l.instances {
+                *kinds.entry(asset_type::name(o.asset_type)).or_default() += 1;
+            }
+            let en: Vec<String> = l.ob_set_enable_referenced.iter().map(|e| format!("{}:{}/{}", e.instance_id, e.ob_set_enable, e.ob_set_emissive_enable)).collect();
+            println!(
+                "{f}:{} festival={}/{} lsets={:?} ob_set={} ob_enable={:?} kinds={:?}",
+                l.name, l.festival_id, l.festival_phase_id, l.layer_set_referenced_list.layer_set_ids, l.ob_set_referenced.len(), en, kinds
+            );
+        }
+    }
+}

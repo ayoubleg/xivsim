@@ -1,0 +1,10 @@
+# Level orders of the phase (format: packs/tea/phases/p2/decor.toml; parsed by crates/app/src/game/arena/orders.rs). Every value below is tagged [AS, non verifie]:
+# AsuMech (ref/asumech_src/AsuMech/Scenarios/Dsr, DsrConstants.cs ArenaDirector / EyeEffect) marks these director orders UNVERIFIED itself ("replayed
+# from the log traffic at each phase change; whether they switch the arena scenery client-side was never observed"). No replay of this fight was read here.
+# MapChange 758 / 765 = rows r1fz/01 and r1fz/02 of the Map sheet, both territory 968 (read from the game): the 2D map shown, no 3D layer. The Layout values have no
+# table in the game files (docs/tech/dsr-decor.md): noted as comments, not executed (the engine has no key for them, only MapEffect `[[order]]`).
+
+# [AS, non verifie] P2 (DsrP2ThordanScenario.cs): t = 0 Layout 0x1E + MapChange 765; 23.29 s Layout 0x25 (WardLayout); 92.01 s Layout 0x2F (SanctityLayout);
+# 154.11 s Layout 0x39 (UltimateEndLayout). Weather 45 (Oppression) all phase. The eye of the Sanctity of the Ward (104.78 s opens 0x00020001, 114.19 s glares
+# 0x00100001, 115.13 s closes 0x00400020) is a MapEffect on managed slot = bearing / 45 (managed_sg 0..7, the eight `a2_gimk2` groups); the bearing is a runtime
+# choice of the mechanic, so no static `[[order]]` is given here (to wire through the mechanic, not through this file).

@@ -30,11 +30,11 @@ use bevy::prelude::*;
 use xivsim_render::bg::cpu::{CpuArena, GameFiles, MAX_SGB_DEPTH};
 use xivsim_render::bg::{BgNode, BgPlace};
 use xivsim_sim_core::TimeStop;
-use xivsim_xivformats::layer::{mat_mul, mat_point, InstanceKind, Layer, Mat4};
+use xivsim_xivformats::layer::{InstanceKind, Layer};
 use xivsim_xivformats::lgb::LgbFile;
 use xivsim_xivformats::sgb::{disabled_instances, Clip, CtrlState, Rotation, SgbFile, Slide, TlItem};
 
-use super::decor::{is_platform, Decor};
+use super::decor::Decor;
 use super::ArenaState;
 
 /// TMB frames per second [I]: the unit of `TMDH` and of the key times (30 in every FFXIV timeline reader); the rotation
@@ -379,8 +379,6 @@ pub struct AnimRun {
     ents: Vec<Entity>,
     root: Entity,
     base: Vec<Transform>,
-    /// node has a platform model in its subtree (kept animated under `Decor::ArenaOnly`)
-    platform: Vec<bool>,
     plays: Vec<Play>,
     spins: Vec<Spin>,
     /// per node: hidden by `ObSetEnable` at load, then by `C019`
@@ -420,34 +418,14 @@ fn autoplay_env() -> bool {
 }
 
 impl AnimRun {
-    pub fn new(root: Entity, tree: &CpuArena, plan: Arc<AnimPlan>, center: [f32; 2], arena_radius: f32) -> AnimRun {
+    pub fn new(root: Entity, tree: &CpuArena, plan: Arc<AnimPlan>) -> AnimRun {
         let base: Vec<Transform> = tree.nodes.iter().map(|n| transform_of(&n.transform)).collect();
-        let mut worlds: Vec<Mat4> = Vec::with_capacity(tree.nodes.len());
-        let mut platform = vec![false; tree.nodes.len()];
-        for (i, n) in tree.nodes.iter().enumerate() {
-            let w = match n.parent {
-                Some(p) => mat_mul(&worlds[p], &n.transform.matrix()),
-                None => n.transform.matrix(),
-            };
-            if n.model.is_some() {
-                let o = mat_point(&w, [0.0; 3]);
-                let place = xivsim_render::bg::BgPlace { radius: ((o[0] - center[0]).powi(2) + (o[2] - center[1]).powi(2)).sqrt(), y: o[1] };
-                if is_platform(&place, arena_radius) {
-                    let mut k = Some(i);
-                    while let Some(j) = k {
-                        platform[j] = true;
-                        k = tree.nodes[j].parent;
-                    }
-                }
-            }
-            worlds.push(w);
-        }
-        Self::from_parts(root, plan, base, platform, autoplay_env())
+        Self::from_parts(root, plan, base, autoplay_env())
     }
 
     /// The load-time state: `ObSetEnable` 0 hidden, rotation controllers in the state `initial_rotation_state` names, no
     /// timeline unless `autoplay`.
-    fn from_parts(root: Entity, plan: Arc<AnimPlan>, base: Vec<Transform>, platform: Vec<bool>, autoplay: bool) -> AnimRun {
+    fn from_parts(root: Entity, plan: Arc<AnimPlan>, base: Vec<Transform>, autoplay: bool) -> AnimRun {
         let n = plan.nodes.len();
         let plays = plan
             .nodes
@@ -481,7 +459,7 @@ impl AnimRun {
             }
         }
         let hidden: Vec<bool> = plan.nodes.iter().map(|a| !a.enabled).collect();
-        AnimRun { slides, slide_t0: 0.0, plan, ents: Vec::new(), root, base, platform, plays, spins, shown_hidden: vec![false; n], hidden, vfx: BTreeMap::new(), vfx_fired: BTreeMap::new(), vfx_dirty: false, last_now: None, stops: Vec::new(), tried: false, applied: 0, seeded: false }
+        AnimRun { slides, slide_t0: 0.0, plan, ents: Vec::new(), root, base, plays, spins, shown_hidden: vec![false; n], hidden, vfx: BTreeMap::new(), vfx_fired: BTreeMap::new(), vfx_dirty: false, last_now: None, stops: Vec::new(), tried: false, applied: 0, seeded: false }
     }
 
     /// Entities of the nodes in node order: node `i` is the `k`-th `BgNode` child (insertion order) of its parent's
@@ -1076,7 +1054,8 @@ pub fn tick(
     }
     let arena_only = *decor == Decor::ArenaOnly;
     for (node, d) in run.deltas_in(clocks) {
-        if node >= run.ents.len() || (arena_only && !run.platform[node]) {
+        // `ArenaOnly` holds the platform still: no node of the level moves (docs/tech/decor.md)
+        if node >= run.ents.len() || arena_only {
             continue;
         }
         if let Ok(mut t) = moving.get_mut(run.ents[node]) {
@@ -1138,7 +1117,7 @@ mod tests {
 
     fn run_of(nodes: Vec<AnimNode>, autoplay: bool) -> AnimRun {
         let n = nodes.len();
-        AnimRun::from_parts(Entity::PLACEHOLDER, Arc::new(AnimPlan { render: n, nodes, ..Default::default() }), vec![Transform::IDENTITY; n], vec![true; n], autoplay)
+        AnimRun::from_parts(Entity::PLACEHOLDER, Arc::new(AnimPlan { render: n, nodes, ..Default::default() }), vec![Transform::IDENTITY; n], autoplay)
     }
 
     fn rot(period: f32, ramp: f32) -> Rotation {
