@@ -8,6 +8,7 @@
 //! - `POST /sessions` -> `{"code":"K7M2QXPA"}`
 //! - `GET /sessions/{code}/ws?role=host|guest&nick=NAME&v=1` upgrades to WebSocket (refused with an HTTP status
 //!   before the upgrade when the version, role, nickname, session or host state is wrong).
+//! - `GET /sessions/{code}` -> `{"code","v","peers","info"}`: what the session is (the host pushes `{"t":"info","info":{..}}`).
 //! - text frames, server -> peer (JSON): `welcome`, `joined` / `left` (to the host), `closed` (to guests).
 //! - binary frames: guest -> server = payload, delivered to the host as `[peer u32 LE][payload]`;
 //!   host -> server = `[target u32 LE][payload]` (target [`BROADCAST`] = every guest), delivered raw to the guest(s).
@@ -69,6 +70,10 @@ pub struct Limits {
     pub create_per_min: u32,
     /// refused joins (unknown code, host absent) per address per minute
     pub join_fail_per_min: u32,
+    /// `GET /sessions/{code}` (what is this session?) per address per minute; unknown codes also count as failed joins
+    pub info_per_min: u32,
+    /// largest session info (serialised JSON object) a host may publish, bytes
+    pub info_max: usize,
     /// a session nobody hosted within this delay is dropped
     pub unclaimed_ttl: Duration,
     /// take the client address from `X-Forwarded-For` / `CF-Connecting-IP` (relay behind a proxy)
@@ -88,6 +93,8 @@ impl Default for Limits {
             guest_rate: Rate { msgs: 400.0, bytes: 512.0 * 1024.0 },
             create_per_min: 20,
             join_fail_per_min: 30,
+            info_per_min: 60,
+            info_max: 4096,
             unclaimed_ttl: Duration::from_secs(120),
             trust_proxy: false,
         }
@@ -116,6 +123,8 @@ struct Session {
     host_nick: String,
     next_peer: u32,
     banned: HashSet<IpAddr>,
+    /// the last session info the host published (a JSON object, at most `Limits::info_max` bytes), served as is
+    info: Option<String>,
 }
 
 /// Counts events per key in a sliding one-minute window (coarse: reset when the window is over).
@@ -148,6 +157,7 @@ pub struct AppState {
     sessions: Arc<Mutex<HashMap<String, Session>>>,
     creates: Arc<Mutex<Window>>,
     fails: Arc<Mutex<Window>>,
+    infos: Arc<Mutex<Window>>,
     limits: Arc<Limits>,
 }
 
@@ -160,6 +170,7 @@ pub fn app_with(limits: Limits) -> Router {
         sessions: Default::default(),
         creates: Default::default(),
         fails: Default::default(),
+        infos: Default::default(),
         limits: Arc::new(limits),
     };
     let sweeper = st.clone();
@@ -168,10 +179,12 @@ pub fn app_with(limits: Limits) -> Router {
             tokio::time::sleep(Duration::from_secs(30)).await;
             sweeper.creates.lock().unwrap().sweep();
             sweeper.fails.lock().unwrap().sweep();
+            sweeper.infos.lock().unwrap().sweep();
         }
     });
     Router::new()
         .route("/sessions", post(create_session))
+        .route("/sessions/{code}", get(session_info))
         .route("/sessions/{code}/ws", get(ws_route))
         .route("/health", get(|| async { "ok" }))
         .layer(axum::middleware::from_fn(cors))
@@ -253,6 +266,31 @@ async fn create_session(State(st): State<AppState>, headers: HeaderMap, req: axu
         }
     });
     Json(serde_json::json!({ "code": code })).into_response()
+}
+
+/// `GET /sessions/{code}`: what the session is, for somebody who only has its code. `{"code","v","peers","info"}` where
+/// `info` is the last JSON object the host published (null until it did). Same refusals as a join (`session_not_found`
+/// and `host_absent` count as failed joins of the address, over the limit: `429 rate_limited`), plus its own rate.
+async fn session_info(State(st): State<AppState>, Path(code): Path<String>, headers: HeaderMap, req: axum::extract::Request) -> Response {
+    let ip = client_ip(&st, &headers, req.extensions());
+    if st.fails.lock().unwrap().over(ip, st.limits.join_fail_per_min) || !st.infos.lock().unwrap().hit(ip, st.limits.info_per_min) {
+        return refuse(StatusCode::TOO_MANY_REQUESTS, "rate_limited");
+    }
+    let code = code.to_ascii_uppercase();
+    let map = st.sessions.lock().unwrap();
+    let missed = |reason: &'static str, status: StatusCode| {
+        st.fails.lock().unwrap().hit(ip, st.limits.join_fail_per_min);
+        refuse(status, reason)
+    };
+    match map.get(&code) {
+        None => missed("session_not_found", StatusCode::NOT_FOUND),
+        Some(s) if s.host.is_none() => missed("host_absent", StatusCode::CONFLICT),
+        Some(s) => {
+            let info = s.info.as_deref().unwrap_or("null");
+            let body = format!("{{\"code\":\"{code}\",\"v\":{RELAY_PROTOCOL},\"peers\":{},\"info\":{info}}}", 1 + s.guests.len());
+            ([("content-type", "application/json"), ("cache-control", "no-store")], body).into_response()
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -427,6 +465,14 @@ async fn run_socket(st: AppState, code: String, peer: u32, sock: WebSocket, tx: 
                             if v["t"] == "kick" {
                                 if let Some(p) = v["peer"].as_u64() {
                                     kick(&st, &code, p as u32, v["ban"] == true);
+                                }
+                            } else if v["t"] == "info" && v["info"].is_object() {
+                                // kept as serialised text, served as is; anything bigger than the cap is dropped
+                                let text = v["info"].to_string();
+                                if text.len() <= st.limits.info_max {
+                                    if let Some(s) = st.sessions.lock().unwrap().get_mut(&code) {
+                                        s.info = Some(text);
+                                    }
                                 }
                             }
                         }

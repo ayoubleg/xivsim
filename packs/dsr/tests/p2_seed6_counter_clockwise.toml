@@ -1,0 +1,14 @@
+# Seed 6 of P2: counter-clockwise charges (p2_sanctity_dir = 1) with Guerrique west. The charge paths were negated in both axes for the counter-clockwise draw (the
+# knights still ran clockwise, the plunge groups were placed for the mirrored path and stood in the third charge); AS St:245-248 and BM2 BuildChargeInfo
+# mirror the path east / west. Also the Heavy Impact step-in margin (see p2_seed2_heavy_ring).
+[run]
+phase = "p2"
+strat = "lpdu"
+seed = 6
+pilots = "bots"
+
+[expect]
+clean = true
+fail_count = 0
+dead = []
+fails = []

@@ -7,6 +7,7 @@
 pub mod client;
 pub mod delta;
 pub mod host;
+pub mod info;
 pub mod library;
 pub mod msg;
 pub mod nick;
@@ -30,6 +31,7 @@ pub mod ws;
 pub use client::{Client, ClientConfig, ClientHello, ClientStatus, InterpolatedView, LocalMotion};
 pub use delta::ViewDelta;
 pub use host::{solo, Host, HostConfig, HostError, RunSummary};
+pub use info::{FightInfo, PersonInfo, PersonRole, RelayAnswer, SeatKind, SessionInfo, INFO_MAX_BYTES, INFO_SCHEMA};
 pub use library::{BuiltRun, PackLibrary, RunFactory, COMMON_PACK};
 pub use msg::{
     ClientId, ClientInfo, ClientMsg, FightChange, HostCtl, HostMsg, LobbyState, PackVersion, ProtocolError,

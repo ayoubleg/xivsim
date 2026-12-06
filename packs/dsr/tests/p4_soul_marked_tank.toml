@@ -1,0 +1,13 @@
+# Souls: the main tank is the player Haurchefant's Soul of Friendship lands on; the stack at Alphinaud covers both Souls (sources: AS St:SoulMarked, LPDU video).
+[run]
+phase = "p4"
+strat = "lpdu"
+seed = 0
+choices = { p4_soul = 0 }
+pilots = "bots"
+
+[expect]
+clean = true
+fail_count = 0
+dead = []
+fails = []

@@ -48,8 +48,8 @@ for (const theme of themes.length ? themes : ['strike', 'ffxiv']) {
     '--ui-menu-players-at', '9', '--ui-menu-nopause', '--shot', `14:captures/multi/players-${theme}.png`, '--exit-after', '24',
   ]);
   const code = await waitFile(codeFile);
-  start(`guest1-${theme}`, exe, [...common, '--join', code, '--nick', 'Marie', '--seat', 'm1', '--size', '480x270', '--exit-after', '28']);
-  start(`guest2-${theme}`, exe, [...common, '--join', code, '--nick', 'Spectateur Pseudo 20', '--seat', 'spectate', '--size', '480x270', '--exit-after', '28']);
+  start(`guest1-${theme}`, exe, [...common, '--direct', '--join', code, '--nick', 'Marie', '--seat', 'm1', '--size', '480x270', '--exit-after', '28']);
+  start(`guest2-${theme}`, exe, [...common, '--direct', '--join', code, '--nick', 'Spectateur Pseudo 20', '--seat', 'spectate', '--size', '480x270', '--exit-after', '28']);
   await new Promise((r) => host.on('exit', r));
   console.log(`players-${theme}.png written`);
   stopAll();

@@ -1,0 +1,13 @@
+# Seed 2 of P2: Guerrique east (p2_guerrique = 1): a bot stopped 0.13 short of its step-in spot 0.5 inside the ring edge (11.50 from Guerrique) and was hit by the
+# third Heavy Impact ring (12 to 18, player hitbox 0.5). Fixed by the strat margin RING_MARGIN (hitbox + the bot arrival tolerance sqrt(0.1)).
+[run]
+phase = "p2"
+strat = "lpdu"
+seed = 2
+pilots = "bots"
+
+[expect]
+clean = true
+fail_count = 0
+dead = []
+fails = []

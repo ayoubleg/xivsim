@@ -9,6 +9,20 @@
 set -eu
 cd "$(dirname "$0")/.."
 
+# .env at the root (KEY=VALUE lines): read line by line, never sourced; a variable already set wins. Only
+# XIVSIM_DEFAULT_SERVER (the session relay built into the binary, see .env.example) matters to this script.
+if [ -f .env ]; then
+    while IFS= read -r line || [ -n "$line" ]; do
+        case "$line" in
+            XIVSIM_DEFAULT_SERVER=*)
+                v=${line#XIVSIM_DEFAULT_SERVER=}
+                v=$(printf '%s' "$v" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e 's/^"\(.*\)"$/\1/' -e "s/^'\(.*\)'\$/\1/")
+                if [ -n "$v" ] && [ -z "${XIVSIM_DEFAULT_SERVER:-}" ]; then XIVSIM_DEFAULT_SERVER=$v; export XIVSIM_DEFAULT_SERVER; fi
+                ;;
+        esac
+    done < .env
+fi
+
 if ! command -v rustup >/dev/null 2>&1; then
     echo "rustup not found: brew install rustup && rustup default stable (then, if cargo is still missing:" >&2
     echo '  export PATH="$(brew --prefix rustup)/bin:$PATH")' >&2

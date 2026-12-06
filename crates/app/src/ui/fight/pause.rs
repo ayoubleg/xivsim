@@ -55,7 +55,12 @@ pub struct PauseMenu {
     /// what the screen was last built for: (page, has a seat, may restart, number of pack options, installed fights)
     built: Option<(Page, bool, bool, usize, usize)>,
     /// the player list the players page was built for (with the local link's reconnect attempt and the session flag)
-    built_roster: (Vec<Peer>, u32, bool),
+    built_roster: (Vec<Peer>, u32, bool, bool, Option<u32>, bool, bool),
+    /// the nickname editor of the multiplayer page is open for this client id, and the last try was refused
+    rename: Option<u32>,
+    rename_bad: bool,
+    /// the copy button that was just used (link = true) and when its "Copied" ends (real seconds)
+    copied: Option<(bool, f64)>,
 }
 
 impl PauseMenu {
@@ -67,6 +72,7 @@ impl PauseMenu {
                 self.page = Page::Main;
             }
             (true, Page::Keys) => self.page = Page::Settings,
+            (true, Page::Players) if self.rename.is_some() => self.rename = None,
             (true, Page::Settings | Page::Video | Page::Players | Page::Change) => self.page = Page::Main,
             (true, Page::Main) => self.open = false,
         }
@@ -100,8 +106,19 @@ pub enum Btn {
     ChangeApply,
     /// host only: exclude this client from the session
     Kick(u32),
-    /// host only: give this client the seat (None = stand it up, it spectates)
-    Assign(u32, Option<Slot>),
+    /// host or admin: exclude this client and keep it from joining this session again
+    Ban(u32),
+    /// host or admin: move this client to the next role it can take (then spectator)
+    Role(u32),
+    /// open the nickname editor for this client (the own nickname for anybody, another one for the host or an admin)
+    Rename(u32),
+    RenameApply,
+    RenameCancel,
+    /// host only: give (true) or take (false) the admin rights
+    Admin(u32, bool),
+    /// the session code / the invitation link to the clipboard
+    CopyCode,
+    CopyLink,
 }
 
 #[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
@@ -197,6 +214,7 @@ pub fn update(
     (mut s, mut dirty, mut debug, real): (ResMut<UiSettings>, ResMut<Dirty>, ResMut<DebugOverlay>, Res<Time<Real>>),
     (mut exit, mut goto, mut layout): (MessageWriter<AppExit>, ResMut<crate::shell::Goto>, MessageWriter<super::hudlayout::LayoutToggle>),
     (mut owner, choices, mut pick, mut packs, opts): (ResMut<KeyboardOwner>, Res<super::choices::ChoiceUi>, ResMut<Pick>, ResMut<Packs>, Res<crate::game::Opts>),
+    (rename_field, rig): (Query<&super::super::kit::field::TextField, With<RenameField>>, Res<crate::game::control::Rig>),
 ) {
     let _cost = super::super::kit::Cost::start();
     let now = real.elapsed_secs_f64();
@@ -207,7 +225,7 @@ pub fn update(
         owner.menu_screen = owns;
     }
     // the host moves time (a solo fight is its own host); a guest's menu pauses nothing
-    let may_pause = (shown.net.is_none() || shown.is_host) && !menu.no_pause;
+    let may_pause = (shown.net.is_none() || shown.moves_time()) && !menu.no_pause;
     let paused = shown.time.as_ref().is_some_and(|t| t.paused);
 
     // an arrow / Left / Right steps by one; a pick in the list jumps to its choice
@@ -245,16 +263,60 @@ pub fn update(
                 }
             }
             Btn::Change | Btn::ChangeApply => {}
-            // only the host's menu has these buttons; the relay refuses anyone else anyway
-            Btn::Kick(id) if shown.is_host => {
+            // the buttons only exist where the right exists; the host checks it again on every command
+            Btn::Kick(id) if shown.moves_time() => {
                 info!("XIVSIM_INPUT kick client {id}");
                 outbox.ctl.push(HostCtl::Kick { client: *id });
             }
-            Btn::Assign(id, slot) if shown.is_host => {
-                info!("XIVSIM_INPUT assign client {id} -> {slot:?}");
-                outbox.ctl.push(HostCtl::AssignSeat { client: *id, slot: *slot });
+            Btn::Ban(id) if shown.moves_time() => {
+                info!("XIVSIM_INPUT ban client {id}");
+                outbox.ctl.push(HostCtl::Ban { client: *id });
             }
-            Btn::Kick(_) | Btn::Assign(..) => {}
+            Btn::Role(id) if shown.moves_time() => {
+                if let Some(slot) = crate::game::net::next_seat(&shown.roster, *id) {
+                    info!("XIVSIM_INPUT role of client {id} -> {slot:?}");
+                    outbox.ctl.push(HostCtl::AssignSeat { client: *id, slot });
+                }
+            }
+            Btn::Admin(id, on) if shown.is_host => {
+                info!("XIVSIM_INPUT admin rights of client {id} -> {on}");
+                outbox.ctl.push(HostCtl::SetAdmin { client: *id, admin: *on });
+            }
+            Btn::Kick(_) | Btn::Ban(_) | Btn::Role(_) | Btn::Admin(..) => {}
+            Btn::Rename(id) => {
+                menu.rename = Some(*id);
+                menu.rename_bad = false;
+            }
+            Btn::RenameCancel => menu.rename = None,
+            Btn::RenameApply => {
+                let typed = rename_field.iter().next().map(|f| f.value.clone()).unwrap_or_default();
+                match (menu.rename, xivsim_session::validate_nickname(&typed)) {
+                    (Some(id), Ok(nick)) => {
+                        let me = shown.roster.iter().find(|p| p.me).map(|p| p.id);
+                        if Some(id) == me {
+                            outbox.rename = Some(nick);
+                        } else if shown.moves_time() {
+                            info!("XIVSIM_INPUT force nickname of client {id} -> {nick}");
+                            outbox.ctl.push(HostCtl::SetNickname { client: id, nickname: nick });
+                        }
+                        menu.rename = None;
+                        menu.rename_bad = false;
+                    }
+                    (Some(_), Err(_)) => menu.rename_bad = true,
+                    (None, _) => {}
+                }
+            }
+            Btn::CopyCode | Btn::CopyLink => {
+                // the same code, link and clipboard as the Encounter panel's buttons
+                let link = matches!(b, Btn::CopyLink);
+                let text = shown.net.as_ref().and_then(|n| if link { crate::game::net::invite_link(n) } else { Some(n.code.clone()) });
+                if let Some(text) = text {
+                    if super::super::kit::field::set_clipboard_text(&text) {
+                        menu.copied = Some((link, now + 1.5));
+                        info!("XIVSIM_INPUT copied {}", if link { "link" } else { "code" });
+                    }
+                }
+            }
             Btn::Seat => {
                 outbox.toggle_seat = true;
                 menu.open = false;
@@ -340,7 +402,12 @@ pub fn update(
     if menu.built != want {
         info!("XIVSIM_INPUT menu {:?} host_paused={paused}", want.map(|w| w.0));
     }
-    let players_key = (shown.roster.clone(), shown.net.as_ref().map_or(0, |n| n.reconnecting), shown.is_host);
+    // a new ping measure never rebuilds the page (the texts are refreshed in place, `panel_live`)
+    let steady: Vec<Peer> = shown.roster.iter().cloned().map(|mut p| {
+        p.ping_ms = None;
+        p
+    }).collect();
+    let players_key = (steady, shown.net.as_ref().map_or(0, |n| n.reconnecting), shown.is_host, shown.admin, menu.rename, menu.rename_bad, shown.net.as_ref().is_some_and(|n| crate::game::net::invite_link(n).is_some()));
     let roster_changed = menu.open && menu.page == Page::Players && menu.built_roster != players_key;
     if menu.built != want || roster_changed {
         for r in &roots {
@@ -350,13 +417,26 @@ pub fn update(
         menu.built_roster = players_key.clone();
         if let Some((page, has_seat, may, n, fights)) = want {
             let roles: Vec<String> = Slot::ALL.iter().map(|s| st.as_ref().map(|st| super::role_short(st, &kit.tr.lang, *s)).unwrap_or_else(|| s.key().to_string())).collect();
-            let ctx = PlayersCtx { peers: players_key.0, host: players_key.2, reconnecting: players_key.1, in_session: shown.net.is_some(), roles };
+            // lines drawn with the ping the host last published (the key above leaves it out on purpose)
+            let peers = with_bots(&shown.roster);
+            let ctx = PlayersCtx {
+                peers,
+                host: players_key.2,
+                manage: shown.moves_time() && shown.net.is_some(),
+                reconnecting: players_key.1,
+                in_session: shown.net.is_some(),
+                roles,
+                code: shown.net.as_ref().map(|n| (n.code.clone(), shown.peers)),
+                link: players_key.6,
+                rename: menu.rename,
+                rename_bad: menu.rename_bad,
+            };
             build(&mut kit, &mut focus, page, has_seat, may, n, fights, &ctx);
         }
     }
     let wanted_hints = match (menu.open, menu.page) {
         (false, _) if choices.is_open() => vec![Hint::Navigate, Hint::Confirm, Hint::Back],
-        (false, _) => super::hints_for(&shown),
+        (false, _) => super::hints_for(&shown, rig.free),
         (true, Page::Main | Page::Players) => vec![Hint::Navigate, Hint::Confirm, Hint::Back],
         (true, Page::Settings | Page::Video | Page::Change) => vec![Hint::Navigate, Hint::Step, Hint::Confirm, Hint::Back],
         (true, Page::Keys) => vec![Hint::Navigate, Hint::Confirm, Hint::Back],
@@ -445,74 +525,183 @@ pub fn scroll(mut wheel: MessageReader<bevy::input::mouse::MouseWheel>, mut body
 /// Smallest width of the menu's selectors.
 const SEL_WIDTH: f32 = 170.0;
 
-/// What the players page draws (copied out of the session so the page is rebuilt only when it changes).
+/// What the multiplayer page draws (copied out of the session so the page is rebuilt only when it changes).
 struct PlayersCtx {
     peers: Vec<Peer>,
-    /// the local client is the host: it gets the kick / seat buttons
+    /// the local client is the host: it also grants and takes the admin rights
     host: bool,
+    /// the local client may remove, ban, re-seat and rename the others (the host, or an admin)
+    manage: bool,
     /// the local link's reconnect attempt (0 = up)
     reconnecting: u32,
     in_session: bool,
     /// role tag of each seat, Slot order
     roles: Vec<String>,
+    /// session code and member count, for the header (None = no session)
+    code: Option<(String, usize)>,
+    /// the invitation link exists (a page that serves the game, see `net::invite_link`)
+    link: bool,
+    /// the nickname editor is open for this client id
+    rename: Option<u32>,
+    rename_bad: bool,
 }
 
-/// The players page: one line per person (role or spectator, nickname, state) and, for the host, the actions.
+/// The roster with a bot line for every seat no person holds (the lobby only lists the seats it assigned to bots; the
+/// sim plays the others with bots as well), so the eight seats are always on the page: people first, then the bots in
+/// seat order.
+fn with_bots(roster: &[Peer]) -> Vec<Peer> {
+    let mut v = roster.to_vec();
+    for s in Slot::ALL {
+        if !v.iter().any(|p| p.seat == Some(s)) {
+            v.push(Peer { id: 0, nick: String::new(), host: false, admin: false, bot: true, seat: Some(s), me: false, ping_ms: None });
+        }
+    }
+    v.sort_by_key(|p| (p.bot, if p.bot { p.seat.map_or(0, |s| s.index()) } else { 0 }));
+    v
+}
+
+/// Round trip of a line, as drawn: "– " until the host has measured it (bots and the host's own line never are).
+fn ping_text(tr: &Tr, p: &Peer) -> String {
+    match p.ping_ms {
+        Some(ms) => tr.ta("ui-players-ping", vec![("ms", xivsim_sim_core::TextArg::Int(ms as i64))]),
+        None => tr.t("ui-players-ping-none"),
+    }
+}
+
+/// The ping text of the line of this client, refreshed in place (a new measure never rebuilds the page).
+#[derive(Component)]
+pub struct PingText(u32);
+
+/// The field of the nickname editor.
+#[derive(Component)]
+pub struct RenameField;
+
+/// The multiplayer page: the session code with its copy buttons, then one line per participant (role or spectator,
+/// nickname, host / admin / guest / bot, ping) and, for those who may, the actions on that participant.
 fn players_page(kit: &mut Kit, body: Entity, ctx: &PlayersCtx, first: &mut Option<Entity>) {
     let th = kit.theme.clone();
+    if let Some((code, n)) = &ctx.code {
+        let head = kit.node(body, Node { column_gap: px(th.gap), align_items: AlignItems::Center, justify_content: JustifyContent::SpaceBetween, ..default() });
+        let t = kit.tr.ta("ui-hud-session", vec![("code", xivsim_sim_core::TextArg::Raw(code.clone())), ("n", xivsim_sim_core::TextArg::Int(*n as i64))]);
+        kit.text(head, t, Style::Body, th.ink);
+        let copies = kit.node(head, Node { column_gap: px(th.gap), align_items: AlignItems::Center, ..default() });
+        let b = button_small(kit, copies, "ui-hud-copy-code", Btn::CopyCode);
+        first.get_or_insert(b);
+        if ctx.link {
+            button_small(kit, copies, "ui-hud-copy-link", Btn::CopyLink);
+        }
+    }
     if ctx.peers.is_empty() {
         kit.label(body, "ui-players-none", false, Style::Small, th.ink_3);
     }
-    let free = crate::game::net::free_seat(&ctx.peers);
+    // the table: one column per kind of information, the same widths on the header and on every line
+    let table = kit.node(body, Node { flex_direction: FlexDirection::Column, row_gap: px(th.gap * 0.5), ..default() });
+    let line = |kit: &mut Kit| kit.node(table, Node { column_gap: px(th.gap), align_items: AlignItems::Center, min_height: px(th.touch_min * 0.75), ..default() });
+    let cell = |kit: &mut Kit, row: Entity, w: f32, end: bool| {
+        kit.node(row, Node { width: px(w), flex_shrink: 0.0, align_items: AlignItems::Center, column_gap: px(th.gap * 0.5), overflow: Overflow::clip(), justify_content: if end { JustifyContent::FlexEnd } else { JustifyContent::FlexStart }, ..default() })
+    };
+    let rest = |kit: &mut Kit, row: Entity| {
+        kit.node(row, Node { flex_grow: 1.0, flex_basis: px(0), min_width: px(0), align_items: AlignItems::Center, column_gap: px(th.gap * 0.5), row_gap: px(th.gap * 0.5), flex_wrap: FlexWrap::Wrap, justify_content: JustifyContent::FlexEnd, ..default() })
+    };
+    if !ctx.peers.is_empty() {
+        let head = line(kit);
+        for (key, w, end) in [("ui-players-col-seat", th.players_seat_w, false), ("ui-players-col-player", th.players_nick_w, false), ("ui-players-col-status", th.players_badge_w, false), ("ui-players-col-ping", th.players_ping_w, true)] {
+            let c = cell(kit, head, w, end);
+            kit.label(c, key, false, Style::Small, th.ink_3);
+        }
+        let c = rest(kit, head);
+        kit.label(c, "ui-players-col-actions", false, Style::Small, th.ink_3);
+        kit.commands.spawn((Node { height: px(1), ..default() }, BackgroundColor(th.rule), ChildOf(table)));
+    }
     for p in &ctx.peers {
-        let row = kit.node(body, Node { column_gap: px(th.gap), align_items: AlignItems::Center, min_width: px(PLAYERS_WIDTH), ..default() });
+        let row = line(kit);
+        let c = cell(kit, row, th.players_seat_w, false);
         match p.seat {
             Some(s) => {
-                kit.chip(row, &ctx.roles[s.index()], super::super::kit::plate::role_look(s));
+                kit.chip(c, &ctx.roles[s.index()], super::super::kit::plate::role_look(s));
             }
             None => {
                 let t = kit.tr.t("ui-players-spectator");
-                kit.chip(row, &t, Look::Chip);
+                kit.chip(c, &t, Look::Chip);
             }
         }
-        // the nickname is another person's text: drawn as is (already cut and cleaned), never as a message
-        let nick = kit.text(row, p.nick.clone(), Style::Body, if p.me { th.accent_text } else { th.ink });
-        kit.commands.entity(nick).insert(Node { flex_grow: 1.0, flex_basis: px(0), min_width: px(0), overflow: Overflow::clip(), ..default() });
-        if p.host {
-            kit.label(row, "ui-players-host", false, Style::Small, th.ink_3);
+        // the nickname is another person's text: drawn as is (already cut and cleaned), never as a message; a bot has none
+        let c = cell(kit, row, th.players_nick_w, false);
+        if p.bot {
+            kit.label(c, "ui-players-ping-none", false, Style::Body, th.ink_3);
+        } else {
+            kit.text(c, p.nick.clone(), Style::Body, if p.me { th.accent_text } else { th.ink });
+        }
+        let c = cell(kit, row, th.players_badge_w, false);
+        let kind = if p.bot {
+            "ui-players-bot"
+        } else if p.host {
+            "ui-players-host"
+        } else if p.admin {
+            "ui-players-admin"
+        } else {
+            "ui-players-guest"
+        };
+        kit.label(c, kind, false, Style::Small, if p.admin || p.host { th.accent_text } else { th.ink_3 });
+        if p.host && p.admin {
+            kit.label(c, "ui-players-admin", false, Style::Small, th.accent_text);
         }
         if p.me {
-            kit.label(row, "ui-players-you", false, Style::Small, th.ink_3);
+            kit.label(c, "ui-players-you", false, Style::Small, th.ink_2);
         }
-        // state: everyone listed is connected (a client that left is not in the lobby); the local link may be coming back
-        let state = kit.node(row, Node { width: px(STATE_WIDTH), justify_content: JustifyContent::FlexEnd, ..default() });
+        // state: the ping the host measured; the local link may be coming back
+        let state = cell(kit, row, th.players_ping_w, true);
         if p.me && ctx.reconnecting > 0 {
             let t = kit.tr.ta("ui-players-reconnecting", vec![("n", xivsim_sim_core::TextArg::Raw(ctx.reconnecting.to_string()))]);
             kit.text(state, t, Style::Small, th.fail);
-        } else {
-            kit.label(state, "ui-players-connected", false, Style::Small, th.ok);
+        } else if !p.bot {
+            let t = ping_text(&kit.tr, p);
+            let e = kit.text(state, t, Style::Small, th.ok);
+            kit.commands.entity(e).insert(PingText(p.id));
         }
-        // the host's actions (a column of its own so the lines stay aligned)
-        if ctx.host {
-            let acts = kit.node(row, Node { width: px(ACTIONS_WIDTH), column_gap: px(th.gap), justify_content: JustifyContent::FlexEnd, ..default() });
-            if !p.me && !p.host {
-                match (p.seat, free) {
-                    (Some(_), _) => {
-                        let b = button_small(kit, acts, "ui-players-free", Btn::Assign(p.id, None));
-                        first.get_or_insert(b);
-                    }
-                    (None, Some(s)) => {
-                        let b = button_small(kit, acts, "ui-players-seat", Btn::Assign(p.id, Some(s)));
-                        first.get_or_insert(b);
-                    }
-                    (None, None) => {}
-                }
-                let b = button_small(kit, acts, "ui-players-kick", Btn::Kick(p.id));
-                first.get_or_insert(b);
+        // the actions column. The host's rights are checked again by the host on every command: a button here is only
+        // a convenience. Bots have no client to act on.
+        let acts = rest(kit, row);
+        if p.bot {
+            continue;
+        }
+        let others = ctx.manage && !p.me && !p.host;
+        if !(others || p.me) {
+            continue;
+        }
+        if others {
+            let b = button_small(kit, acts, "ui-players-role", Btn::Role(p.id));
+            first.get_or_insert(b);
+        }
+        if others || p.me {
+            let b = button_small(kit, acts, "ui-players-rename", Btn::Rename(p.id));
+            first.get_or_insert(b);
+        }
+        if others {
+            if ctx.host {
+                let key = if p.admin { "ui-players-admin-take" } else { "ui-players-admin-give" };
+                button_small(kit, acts, key, Btn::Admin(p.id, !p.admin));
             }
+            button_small(kit, acts, "ui-players-kick", Btn::Kick(p.id));
+            button_small(kit, acts, "ui-players-ban", Btn::Ban(p.id));
         }
     }
-    if !ctx.host && ctx.in_session {
+    if let Some(id) = ctx.rename.filter(|id| ctx.peers.iter().any(|p| !p.bot && p.id == *id)) {
+        let who = ctx.peers.iter().find(|p| p.id == id).map(|p| p.nick.clone()).unwrap_or_default();
+        let ed = kit.node(body, Node { flex_direction: FlexDirection::Column, row_gap: px(th.gap * 0.5), ..default() });
+        let t = kit.tr.ta("ui-players-rename-for", vec![("nick", xivsim_sim_core::TextArg::Raw(who.clone()))]);
+        kit.text(ed, t, Style::Small, th.ink_2);
+        let line = kit.node(ed, Node { column_gap: px(th.gap), align_items: AlignItems::Center, flex_wrap: FlexWrap::Wrap, ..default() });
+        let f = kit.field(line, "ui-players-nick-hint", &who, 20, super::super::kit::field::accept_nick, false, 260.0, LAYER);
+        kit.commands.entity(f).insert(RenameField);
+        *first = Some(f);
+        button_small(kit, line, "ui-players-rename-apply", Btn::RenameApply);
+        button_small(kit, line, "ui-players-rename-cancel", Btn::RenameCancel);
+        if ctx.rename_bad {
+            kit.label(ed, "ui-net-err-nickname-invalid", false, Style::Small, th.fail);
+        }
+    }
+    if !ctx.manage && ctx.in_session {
         kit.label(body, "ui-players-host-decides", true, Style::Small, th.ink_3);
     }
 }
@@ -524,17 +713,11 @@ fn button_small(kit: &mut Kit, parent: Entity, key: &str, b: Btn) -> Entity {
     e
 }
 
-/// Smallest width of a player line.
-const PLAYERS_WIDTH: f32 = 640.0;
-/// Width of the state column and of the host's action column of the players page.
-const STATE_WIDTH: f32 = 110.0;
-const ACTIONS_WIDTH: f32 = 270.0;
-
 #[allow(clippy::too_many_arguments)]
 fn build(kit: &mut Kit, focus: &mut Focus, page: Page, has_seat: bool, may_pause: bool, n_opts: usize, fights: usize, players: &PlayersCtx) {
     let th = kit.theme.clone();
     let (root, body) = match page {
-        Page::Players => kit.modal_ex(super::super::kit::widgets::Title::Key("ui-players-title"), LAYER, Node { min_width: px(PLAYERS_WIDTH + 40.0), max_width: px(760), ..default() }),
+        Page::Players => kit.modal_ex(super::super::kit::widgets::Title::Key("ui-players-title"), LAYER, Node { min_width: px(th.players_w), max_width: percent(96), ..default() }),
         // never wider than the window, and its body scrolls when the window is short
         Page::Change => kit.modal_ex(super::super::kit::widgets::Title::Key("ui-pause-change"), LAYER, Node { min_width: px(300), max_width: percent(94), max_height: percent(92), ..default() }),
         Page::Keys => kit.modal_ex(super::super::kit::widgets::Title::Key("ui-keys-title"), LAYER, super::super::keys::screen::panel_node()),
@@ -682,5 +865,54 @@ pub fn aid(shown: Res<Shown>, mut menu: ResMut<PauseMenu>, mut done: Local<bool>
         } else {
             Page::Main
         };
+    }
+}
+
+/// The key bound to the multiplayer panel opens it from the fight, and closes it again. Typing in a text field is not
+/// a key press for the panel.
+pub fn panel_hotkey(keys: Res<ButtonInput<KeyCode>>, binds: Res<crate::ui::keys::Bindings>, shown: Res<Shown>, focus: Res<Focus>, fields: Query<(), With<super::super::kit::field::TextField>>, mut menu: ResMut<PauseMenu>) {
+    if shown.net.is_none() || !binds.just_pressed(crate::ui::keys::Act::Multiplayer, &keys) {
+        return;
+    }
+    if focus.entity.is_some_and(|e| fields.contains(e)) {
+        return;
+    }
+    if menu.open && menu.page == Page::Players {
+        menu.open = false;
+    } else {
+        menu.open = true;
+        menu.page = Page::Players;
+    }
+}
+
+/// Live parts of the multiplayer page: the pings (a new measure only changes a text) and the "Copied" labels.
+pub fn panel_live(shown: Res<Shown>, mut menu: ResMut<PauseMenu>, tr: Res<Tr>, real: Res<Time<Real>>, mut pings: Query<(&PingText, &mut Text)>, btns: Query<(&Btn, &super::super::kit::widgets::ControlLabel)>, mut labels: Query<&mut super::super::kit::text::I18n>) {
+    if !menu.open || menu.page != Page::Players {
+        return;
+    }
+    for (p, mut t) in &mut pings {
+        if let Some(peer) = shown.roster.iter().find(|q| !q.bot && q.id == p.0) {
+            let v = ping_text(&tr, peer);
+            if t.0 != v {
+                t.0 = v;
+            }
+        }
+    }
+    let now = real.elapsed_secs_f64();
+    if menu.copied.is_some_and(|(_, until)| now >= until) {
+        menu.copied = None;
+    }
+    for (b, label) in &btns {
+        let (link, key) = match b {
+            Btn::CopyCode => (false, "ui-hud-copy-code"),
+            Btn::CopyLink => (true, "ui-hud-copy-link"),
+            _ => continue,
+        };
+        let key = if menu.copied.is_some_and(|(l, _)| l == link) { "ui-hud-copied" } else { key };
+        if let Ok(mut l) = labels.get_mut(label.0) {
+            if l.key != key {
+                l.key = key.to_string();
+            }
+        }
     }
 }

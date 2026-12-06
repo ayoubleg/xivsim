@@ -91,11 +91,11 @@ t = 98.17                          # [AS :188]
 call = "holiest_hit"
 args = [3]
 [[entry]]
-t = 114.25                         # [CB-4.0] CB 122.2 - 3.96 (AS has no 4th: its knights fall at 108.70)
+t = 114.27                         # [FFLOGS wipe 2vP4:2, AS clock] 4th Holiest begincast (CB-4.0 gave 114.25); AS has no 4th: its knights fall at 108.70
 call = "holiest_cast"
 args = [4]
 [[entry]]
-t = 118.21                         # [CB-4.0] CB 122.2
+t = 118.24                         # [FFLOGS wipe 2vP4:2] 4th Holiest cast end (CB-4.0 gave 118.21)
 call = "holiest_hit"
 args = [4]
 
@@ -257,10 +257,10 @@ args = [2]
 
 # ---- Enrage and kill (R23) ----
 [[entry]]
-t = 120.4                          # [CB-4.0] CB 127.4 - 3.0: Brightblade's Steel (Adelphel) + The Bull's Steel (Grinnaux)
+t = 120.47                         # [FFLOGS wipe 2vP4:2, AS clock] Brightblade's Steel (Adelphel) + The Bull's Steel (Grinnaux) begincast together (CB-4.0 gave 120.4)
 call = "enrage_cast"
 [[entry]]
-t = 123.3                          # R23: the bosses die 0.1 s before the end of the enrage cast; AS Layout 0x14 would change here
+t = 123.36                         # R23: the bosses die 0.1 s before the end of the enrage cast (FFLOGS: cast end 123.46); AS Layout 0x14 would change here
 call = "doors_die"
 
 # ---- Pure of Heart: AS offsets from its kill (108.70), shifted by KILL_T - FALL_T = 14.6 ----

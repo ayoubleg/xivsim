@@ -1,5 +1,5 @@
 //! Home board (`xivsim` with no fight flag, or `--home`; web: the page without fight parameters). A fight selector
-//! (the packs found under `packs/`; native: the folder is listed; web: `packs/tea`, the only pack served; default:
+//! (the packs found under `packs/`; native: the folder is listed; web: the ids of `packs/index.json`, else `packs/tea` alone; default:
 //! the last fight started, else tea, else the first) over one panel of the picked fight, with selectors for
 //! phase, mechanic (or the whole phase from a start point), strat and seat (or spectate), and Start. Settings: language
 //! EN / FR applied live, UI scale, telegraph colour preset (placeholder, saved, not applied yet), key list.
@@ -44,6 +44,67 @@ pub(crate) struct Packs {
     built: bool,
     /// the packs were asked for (once per run of the app: they stay loaded when a fight is left for the board)
     asked: bool,
+    /// the first listing of the packs came in (the list may be empty: nothing installed)
+    listed: bool,
+}
+
+impl Packs {
+    /// The packs of this machine have been listed (so "no copy of pack X" is an answer, not "not yet").
+    pub(crate) fn loaded(&self) -> bool {
+        self.listed
+    }
+
+    /// A pack mounted on request (the lobby reads the announced one in the browser): added to the list once.
+    #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+    pub(crate) fn add_loaded(&mut self, dir: String, p: Pack) {
+        if self.list.iter().any(|(d, _, _)| *d == dir) {
+            return;
+        }
+        match Localizer::new(&p, None) {
+            Ok(l) => self.list.push((dir, Arc::new(p), l)),
+            Err(e) => warn!("XIVSIM_HOME {dir}: {e:?}"),
+        }
+    }
+}
+
+/// What the home board is for: a fight alone, a session the player creates, or a session the player joins.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub(crate) enum Mode {
+    #[default]
+    Solo,
+    Host,
+    Join,
+}
+
+impl Mode {
+    const ALL: [Mode; 3] = [Mode::Solo, Mode::Host, Mode::Join];
+
+    pub(crate) fn key(self) -> &'static str {
+        match self {
+            Mode::Solo => "solo",
+            Mode::Host => "host",
+            Mode::Join => "join",
+        }
+    }
+
+    pub(crate) fn from_key(k: &str) -> Mode {
+        Mode::ALL.into_iter().find(|m| m.key() == k).unwrap_or_default()
+    }
+
+    fn index(self) -> usize {
+        Mode::ALL.iter().position(|m| *m == self).unwrap_or(0)
+    }
+}
+
+/// The mode a launch asks for (`--host`, `--join` / `--code`), else the one the board was left on.
+pub(crate) fn launch_mode(args: &[String], saved: &str) -> Mode {
+    if args.iter().any(|a| a == "--host") {
+        Mode::Host
+    } else if args.iter().any(|a| a == "--join" || a == "--code") {
+        Mode::Join
+    } else {
+        Mode::from_key(saved)
+    }
 }
 
 /// What the selectors point at (the board's, and the pause menu's "change fight" page: same selectors, same code).
@@ -59,11 +120,42 @@ pub(crate) struct Pick {
     pub(crate) seat: usize,
     /// the fight runs on through the next phases after this start point (the whole fight is one session)
     pub(crate) chain: bool,
+    /// solo / create a session / join one (the board shows the cards of its mode)
+    pub(crate) mode: Mode,
     inited: bool,
+}
+
+/// A card or row that exists only in these modes of the board.
+#[derive(Component)]
+struct OnlyIn(&'static [Mode]);
+
+/// The board's title: "choose a fight" to play or create, "join a session" to join.
+#[derive(Component)]
+struct HomeTitle;
+
+fn title_sync(pick: Res<Pick>, mut q: Query<&mut super::kit::text::I18n, With<HomeTitle>>) {
+    let key = if pick.mode == Mode::Join { "ui-home-title-join" } else { "ui-home-title" };
+    for mut t in &mut q {
+        if t.key != key {
+            t.key = key.to_string();
+        }
+    }
+}
+
+/// The row of the board's own mode, one step through the fight selectors' wrap.
+fn apply_mode(pick: Res<Pick>, mut q: Query<(&OnlyIn, &mut Node)>) {
+    for (o, mut n) in &mut q {
+        let d = if o.0.contains(&pick.mode) { Display::Flex } else { Display::None };
+        if n.display != d {
+            n.display = d;
+        }
+    }
 }
 
 #[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Sel {
+    /// solo / create a session / join one
+    Mode,
     /// which installed fight (pack) the panel below is about
     Fight,
     /// the fight runs on through the next phases (default), or stops with this one
@@ -120,13 +212,17 @@ fn opt_value(p: &Pack, s: &UiSettings, i: usize) -> bool {
     })
 }
 
-/// The "Play together" card: what its fields start with, and the last error (a token, `ui-net-err-<token>`).
+/// The session card: what its fields start with, and the last error (a token, `ui-net-err-<token>`).
 #[derive(Resource, Default)]
 struct Mp {
     nick: String,
     server: String,
     code: String,
     error: Option<String>,
+    /// opened with a code and a nickname (`--join`, `?join=`): the lobby opens by itself
+    auto_lobby: bool,
+    /// the seat asked for on the command line, proposed again in the lobby
+    seat: Option<Slot>,
 }
 
 #[derive(Component, Clone, Copy, PartialEq, Eq)]
@@ -156,7 +252,33 @@ struct Card;
 
 /// The whole board (scrolls with the wheel when it does not fit).
 #[derive(Component)]
-struct HomePage;
+pub(crate) struct HomePage;
+
+/// The board's 2D camera: it makes way for the lobby scene's 3D camera (`game::backdrop`) and comes back with no scene.
+#[derive(Component)]
+pub(crate) struct HomeCamera;
+
+/// The pack the lobby scene shows behind the board: on the lobby screen the one the session plays (when this machine has
+/// the right version of it), else the picked fight's. None: nothing to show.
+pub(crate) fn scene_pack(world: &World) -> Option<(String, Arc<Pack>)> {
+    let packs = world.get_resource::<Packs>()?;
+    let lobby = world.get_resource::<super::lobby::Lobby>()?;
+    if lobby.open {
+        if let Some(found) = super::lobby::scene_pack(lobby, packs) {
+            return found;
+        }
+    }
+    let pick = world.get_resource::<Pick>()?;
+    if !pick.inited {
+        return None;
+    }
+    packs.list.get(pick.pack).map(|(d, p, _)| (d.clone(), p.clone()))
+}
+
+/// The board's systems run on the home screen, unless the run only renders the lobby scene (`--lobby-shot`).
+fn board_on(screen: Res<crate::shell::Screen>, bd: Res<crate::game::backdrop::Backdrop>) -> bool {
+    *screen == crate::shell::Screen::Home && bd.shot.is_none()
+}
 
 fn scroll_page(mut wheel: MessageReader<bevy::input::mouse::MouseWheel>, mut page: Query<(&mut ScrollPosition, &mut Node, &ComputedNode, &UiGlobalTransform), With<HomePage>>, mut touch: ResMut<kit::touch::TouchMode>, compact: Res<kit::touch::Compact>, windows: Query<&Window, With<bevy::window::PrimaryWindow>>, scale: Res<UiScale>, mut cards: Query<&mut Node, (With<Card>, Without<HomePage>)>, drop: Res<kit::DropState>, theme: Res<kit::Theme>, focus: Res<Focus>, nodes: Query<(&ComputedNode, &UiGlobalTransform), Without<HomePage>>, mut last: Local<Option<Entity>>) {
     use bevy::input::mouse::MouseScrollUnit;
@@ -237,7 +359,7 @@ fn pick_key(pick: &Pick, p: &Pack) -> Option<String> {
 
 /// The home board's resources and systems (gated by the screen, see `shell`).
 pub fn install(app: &mut App) {
-    use crate::shell::{on_home, HomeEnter};
+    use crate::shell::HomeEnter;
     let args = crate::game::args::raw_args();
     let get = |k: &str| args.iter().position(|a| a == k).and_then(|i| args.get(i + 1)).cloned();
     let s = app.world().resource::<UiSettings>().clone();
@@ -246,17 +368,22 @@ pub fn install(app: &mut App) {
     // "Play together": what the last session left, else the values kept from last time
     let mp = Mp {
         nick: get("--nick").unwrap_or_else(|| s.nick.clone()),
-        server: get("--server").or_else(|| Some(s.server.clone()).filter(|v| !v.is_empty())).unwrap_or_else(crate::game::net::default_server),
+        server: get("--server").or_else(|| Some(s.server.clone()).filter(|v| !v.is_empty() && v != crate::game::net::OLD_DEFAULT_SERVER)).unwrap_or_else(crate::game::net::default_server),
         // `?join=CODE` without a nickname lands here: the code is kept, the nickname asked for
         code: get("--code").or_else(|| get("--join")).map(|c| crate::game::net::clean_code(&c)).unwrap_or_default(),
         error: get("--mp-error").or_else(|| (get("--join").is_some() && get("--nick").is_none_or(|n| n.trim().is_empty() || n.starts_with("--"))).then(|| "nickname-missing".to_string())),
+        // a code and a nickname together: straight to the lobby (without a nickname the board asks for it first)
+        auto_lobby: get("--join").is_some_and(|c| !crate::game::net::clean_code(&c).is_empty()) && get("--nick").is_some_and(|n| !n.trim().is_empty() && !n.starts_with("--")),
+        seat: get("--seat").and_then(|s| crate::game::args::parse_seat(&s)),
     };
+    let mode = launch_mode(&args, &s.home_mode);
     app.init_resource::<Packs>()
-        .init_resource::<Pick>()
+        .insert_resource(Pick { mode, ..default() })
         .insert_resource(mp)
         .insert_resource(Shot { path: shot, exit_after })
         .add_systems(HomeEnter, setup)
-        .add_systems(Update, (receive, build, react, mp_react, paste_react, scroll_page, take_shot, help_sync).run_if(on_home));
+        .add_systems(Update, (receive, build, react, mp_react, paste_react, scroll_page, take_shot, help_sync, apply_mode, title_sync).run_if(board_on));
+    super::lobby::install(app);
     // key bindings: the table of the actions, the screen that changes them (home window and pause page)
     let bindings = super::keys::Bindings::from_saved(&s.keys);
     app.insert_resource(bindings);
@@ -274,12 +401,19 @@ pub fn before_enter(world: &mut World, back: Option<crate::shell::MpBack>) {
             start_loading(&inbox);
         }
     }
+    // the lobby of a session left behind is closed; the board is shown as it was
+    world.resource_mut::<super::lobby::Lobby>().open = false;
     if let Some(b) = back {
+        // a session that ended came from "join" when a code is known, else from "create"
+        if !b.code.is_empty() {
+            world.resource_mut::<Pick>().mode = Mode::Join;
+        }
         let mut mp = world.resource_mut::<Mp>();
         mp.error = Some(b.token);
         mp.nick = b.nick;
         mp.server = b.server;
         mp.code = b.code;
+        mp.auto_lobby = false;
     }
 }
 
@@ -289,8 +423,12 @@ struct Shot {
     exit_after: Option<f64>,
 }
 
-fn setup(mut commands: Commands, mut hints: ResMut<Hints>, mut owner: ResMut<KeyboardOwner>, mut touch: ResMut<kit::touch::TouchMode>) {
-    commands.spawn(Camera2d);
+fn setup(mut commands: Commands, mut hints: ResMut<Hints>, mut owner: ResMut<KeyboardOwner>, mut touch: ResMut<kit::touch::TouchMode>, bd: Res<crate::game::backdrop::Backdrop>) {
+    commands.spawn((Camera2d, HomeCamera));
+    // a run that only renders the lobby scene has no board and no hint bar
+    if bd.shot.is_some() {
+        return;
+    }
     touch.drag_scroll = true;
     owner.menu_screen = true;
     owner.tab_targets = false;
@@ -332,9 +470,29 @@ fn start_loading(inbox: &Arc<Mutex<Option<Loaded>>>) {
     }
     #[cfg(target_arch = "wasm32")]
     wasm_bindgen_futures::spawn_local(async move {
-        let dir = format!("{root}/tea");
-        let r = crate::game::load::load_web(dir.clone()).await.map(|p| (dir, p));
-        *inbox.lock().unwrap() = Some(vec![r]);
+        let mut out: Loaded = Vec::new();
+        let ids = crate::game::load::web_pack_ids(&root).await;
+        // the fight the page was opened on keeps its archive; the other fights stay the public folders
+        let mut page: Option<(String, String)> = None;
+        let mut first = None;
+        if let Some(loc) = crate::game::load::page_archive() {
+            let r = crate::game::load::load_web(loc.clone()).await;
+            if let Ok(p) = &r {
+                page = Some((loc.clone(), p.id().to_string()));
+            }
+            first = Some((loc, r));
+        }
+        for dir in crate::game::load::web_pack_locations(&root, &ids, page.as_ref().map(|(l, i)| (l.as_str(), i.as_str()))) {
+            match first.take_if(|(l, _)| *l == dir) {
+                Some((_, r)) => out.push(r.map(|p| (dir, p))),
+                None => out.push(crate::game::load::load_web(dir.clone()).await.map(|p| (dir, p))),
+            }
+        }
+        // an archive that did not mount is reported like any other pack
+        if let Some((_, Err(e))) = first {
+            out.push(Err(e));
+        }
+        *inbox.lock().unwrap() = Some(out);
     });
 }
 
@@ -416,6 +574,7 @@ pub(crate) fn point_at(pick: &mut Pick, packs: &Packs, pack: &str, mode: &xivsim
 
 fn drain_packs(packs: &mut Packs) {
     let Some(list) = packs.inbox.lock().unwrap().take() else { return };
+    packs.listed = true;
     for r in list {
         match r {
             // a base pack (no phase) is not a fight
@@ -440,6 +599,7 @@ pub(crate) fn choices_of(sel: Sel, pick: &Pick, packs: &Packs, tr: &Tr, s: &UiSe
     let ph = p.phases.get(pick.phase);
     let on_off = |on: bool| (vec![tr.t("ui-set-opt-off"), tr.t("ui-set-opt-on")], on as usize);
     match sel {
+        Sel::Mode => (vec![tr.t("ui-home-mode-solo"), tr.t("ui-home-mode-host"), tr.t("ui-home-mode-join")], pick.mode.index()),
         Sel::Fight => (packs.list.iter().map(|(_, p, l)| p.manifest.pack.name.as_ref().map(|n| l.render(&tr.lang, &Msg::key(n))).unwrap_or_else(|| p.id().to_string())).collect(), pick.pack),
         Sel::Chain => (vec![tr.t("ui-home-chain-on"), tr.t("ui-home-chain-off")], !pick.chain as usize),
         Sel::Phase => (p.phases.iter().map(|ph| t(&ph.label)).collect(), pick.phase),
@@ -503,14 +663,20 @@ fn build(mut kit: Kit, mut packs: ResMut<Packs>, mut focus: ResMut<Focus>, set: 
         .id();
     let head = kit.node(page, Node { flex_direction: FlexDirection::Column, ..default() });
     kit.label(head, "ui-home-kicker", true, Style::Label, th.accent);
-    kit.label(head, "ui-home-title", true, Style::H1, th.ink);
+    let title = kit.label(head, "ui-home-title", true, Style::H1, th.ink);
+    kit.commands.entity(title).insert(HomeTitle);
+    // first of all, what the board is for: a fight alone, a session to create, a session to join
+    let (modec, modeb) = kit.panel(Some(page), None, Look::Hud, Node { max_width: px(th.geo.panel_max), min_width: px(th.geo.panel_min), flex_shrink: 0.0, ..default() });
+    kit.commands.entity(modec).insert(Card);
+    kit.commands.entity(modeb).insert(Node { flex_direction: FlexDirection::Column, padding: UiRect::all(px(12)), row_gap: px(8), ..default() });
+    let mode_sel = row(&mut kit, modeb, "ui-home-mode", Sel::Mode, 280.0);
     let cols = kit.node(page, Node { column_gap: px(24), row_gap: px(18), flex_wrap: FlexWrap::Wrap, align_items: AlignItems::FlexStart, flex_shrink: 0.0, ..default() });
-    // one panel: the fight selector on top, then the settings of the picked fight (the selectors drive `Pick`)
+    // one panel: the fight selector on top, then the settings of the picked fight (the selectors drive `Pick`); solo and create
     let cn = Node { flex_grow: 1.0, flex_basis: px(th.geo.panel_basis), min_width: px(th.geo.panel_min), max_width: px(th.geo.panel_max), ..default() };
     let (card, body) = kit.panel(Some(cols), None, Look::Panel, cn.clone());
-    kit.commands.entity(card).insert(Card);
+    kit.commands.entity(card).insert((Card, OnlyIn(&[Mode::Solo, Mode::Host])));
     kit.commands.entity(body).insert(Node { flex_direction: FlexDirection::Column, padding: UiRect::all(px(16)), row_gap: px(10), ..default() });
-    let first_start = Some(row(&mut kit, body, "ui-home-fight", Sel::Fight, 280.0));
+    row(&mut kit, body, "ui-home-fight", Sel::Fight, 280.0);
     let meta = kit.text(body, "", Style::Small, th.ink_3);
     kit.commands.entity(meta).insert(PackMeta);
     // local progress over the pack: mechanics cleared at least once / all mechanics
@@ -529,30 +695,35 @@ fn build(mut kit: Kit, mut packs: ResMut<Packs>, mut focus: ResMut<Focus>, set: 
     row(&mut kit, body, "ui-home-strat", Sel::Strat, 280.0);
     row(&mut kit, body, "ui-home-seat", Sel::Seat, 280.0);
     let b = kit.button(body, "ui-home-go", true);
-    kit.commands.entity(b).insert(StartBtn);
-    // play together: nickname, relay address, host (the fight picked in the card on the left) or join with a code
-    let (mpc, mpb) = kit.panel(Some(cols), Some("ui-home-mp"), Look::Hud, cn.clone());
-    kit.commands.entity(mpc).insert(Card);
+    kit.commands.entity(b).insert((StartBtn, OnlyIn(&[Mode::Solo])));
+    // the session: nickname, relay address; create (the fight picked in the card on the left) or join with a code or a link
+    let (mpc, mpb) = kit.panel(Some(cols), Some("ui-home-session"), Look::Hud, cn.clone());
+    kit.commands.entity(mpc).insert((Card, OnlyIn(&[Mode::Host, Mode::Join])));
     kit.commands.entity(mpb).insert(Node { flex_direction: FlexDirection::Column, padding: UiRect::all(px(12)), row_gap: px(8), ..default() });
     let wrap = Node { max_width: px(296), ..default() };
-    let l = kit.label(mpb, "ui-home-mp-text", false, Style::Small, th.ink_2);
-    kit.commands.entity(l).insert((wrap.clone(), TextLayout::default()));
+    let l = kit.label(mpb, "ui-home-session-host-text", false, Style::Small, th.ink_2);
+    kit.commands.entity(l).insert((wrap.clone(), TextLayout::default(), OnlyIn(&[Mode::Host])));
+    let l = kit.label(mpb, "ui-home-session-join-text", false, Style::Small, th.ink_2);
+    kit.commands.entity(l).insert((wrap.clone(), TextLayout::default(), OnlyIn(&[Mode::Join])));
     kit.label(mpb, "ui-home-mp-nick", true, Style::Label, th.hud_label);
     let f = kit.field(mpb, "ui-home-mp-nick-hint", &mp.nick, 20, kit::field::accept_nick, false, 296.0, 0);
     kit.commands.entity(f).insert(MpField::Nick);
+    // join: the code, or the invitation link pasted whole
+    let code_box = kit.node(mpb, Node { flex_direction: FlexDirection::Column, row_gap: px(8), ..default() });
+    kit.commands.entity(code_box).insert(OnlyIn(&[Mode::Join]));
+    kit.label(code_box, "ui-home-mp-code", true, Style::Label, th.hud_label);
+    let code_row = kit.node(code_box, Node { column_gap: px(th.gap), align_items: AlignItems::Center, ..default() });
+    let f = kit.field_ex(code_row, "ui-home-mp-code-hint", &mp.code, crate::game::net::CODE_LEN, kit::field::accept_code, true, 190.0, 0, crate::game::net::extract_code);
+    kit.commands.entity(f).insert(MpField::Code);
+    let b = kit.button(code_row, "ui-home-mp-paste", false);
+    kit.commands.entity(b).insert(MpBtn::Paste);
     kit.label(mpb, "ui-home-mp-server", true, Style::Label, th.hud_label);
     let f = kit.field(mpb, "ui-home-mp-server-hint", &mp.server, 60, kit::field::accept_addr, false, 296.0, 0);
     kit.commands.entity(f).insert(MpField::Server);
     let b = kit.button(mpb, "ui-home-mp-host", false);
-    kit.commands.entity(b).insert(MpBtn::Host);
-    kit.label(mpb, "ui-home-mp-code", true, Style::Label, th.hud_label);
-    let code_row = kit.node(mpb, Node { column_gap: px(th.gap), align_items: AlignItems::Center, ..default() });
-    let f = kit.field(code_row, "ui-home-mp-code-hint", &mp.code, crate::game::net::CODE_LEN, kit::field::accept_code, true, 190.0, 0);
-    kit.commands.entity(f).insert(MpField::Code);
-    let b = kit.button(code_row, "ui-home-mp-paste", false);
-    kit.commands.entity(b).insert(MpBtn::Paste);
-    let b = kit.button(mpb, "ui-home-mp-join", false);
-    kit.commands.entity(b).insert(MpBtn::Join);
+    kit.commands.entity(b).insert((MpBtn::Host, OnlyIn(&[Mode::Host])));
+    let b = kit.button(mpb, "ui-home-mp-continue", true);
+    kit.commands.entity(b).insert((MpBtn::Join, OnlyIn(&[Mode::Join])));
     let e = kit.commands.spawn((super::kit::text::para("", Style::Small, th.fail), wrap, ChildOf(mpb), MpError)).id();
     let _ = e;
     // settings
@@ -604,9 +775,7 @@ fn build(mut kit: Kit, mut packs: ResMut<Packs>, mut focus: ResMut<Focus>, set: 
     for v in Vid::graphics() {
         row(&mut kit, gfx, v.label(), Sel::Vid(v), 240.0);
     }
-    // fight and settings side by side first (the settings stay on screen), the session card after them
-    kit.commands.entity(cols).add_child(mpc);
-    focus.request = first_start;
+    focus.request = Some(mode_sel);
 }
 
 /// A help line that names the keys as they are bound (`ui-key-*` with the arguments of `keys::help_args`).
@@ -639,7 +808,7 @@ fn react(
     mut sels: Query<(&Sel, &mut Choices)>,
     starts: Query<(), With<StartBtn>>,
     mut vals: Query<(&SelValue, &mut Text), Without<ProgressLine>>,
-    (time, mut exit, mut goto, mut keys_window): (Res<Time<Real>>, MessageWriter<AppExit>, ResMut<Goto>, ResMut<super::keys::screen::HomeModal>),
+    (time, mut exit, mut goto, mut keys_window, mut lobby): (Res<Time<Real>>, MessageWriter<AppExit>, ResMut<Goto>, ResMut<super::keys::screen::HomeModal>, ResMut<super::lobby::Lobby>),
     mut prog: Query<&mut Text, With<ProgressLine>>,
     mut labels: Query<(&OptLabel, &mut Text), (Without<ProgressLine>, Without<SelValue>)>,
     (mut meta, mut cleared, mut rows): (
@@ -662,7 +831,9 @@ fn react(
     for n in nav.read() {
         // Escape inside the key bindings window only closes it
         if *n == NavMsg::Back {
-            if keys_window.open {
+            if lobby.open {
+                lobby.open = false;
+            } else if keys_window.open {
                 keys_window.open = false;
             } else {
                 exit.write(AppExit::Success);
@@ -674,6 +845,11 @@ fn react(
     let before = (pick.pack, pick.phase, pick.mech, pick.start, pick.strat, pick.seat, pick.chain);
     for (sel, d) in moves {
         match sel {
+            Sel::Mode => {
+                pick.mode = Mode::ALL[wrap(pick.mode.index(), d, Mode::ALL.len())];
+                s.home_mode = pick.mode.key().to_string();
+                dirty.mark(time.elapsed_secs_f64());
+            }
             Sel::Fight | Sel::Chain | Sel::Phase | Sel::Mech | Sel::Start | Sel::Strat | Sel::Seat => {
                 step(sel, d, &mut pick, &packs);
                 if sel == Sel::Fight {
@@ -726,6 +902,9 @@ fn react(
     let Some((dir, p, loc)) = packs.list.get(pick.pack) else { return };
     if changed || vals.iter().any(|(_, t)| t.0.is_empty()) {
         let meta_line = tr.ta("ui-home-pack-meta", vec![("phases", xivsim_sim_core::TextArg::Int(p.phases.len() as i64)), ("strats", xivsim_sim_core::TextArg::Int(p.strats.len() as i64))]);
+        // the declared version, the one a session compares with the host's
+        let version_line = tr.ta("ui-home-pack-version", vec![("pack", xivsim_sim_core::TextArg::Raw(p.id().to_string())), ("version", xivsim_sim_core::TextArg::Raw(p.manifest.pack.version.clone()))]);
+        let meta_line = format!("{meta_line} - {version_line}");
         for mut t in &mut meta {
             if t.0 != meta_line {
                 t.0 = meta_line.clone();
@@ -854,7 +1033,7 @@ pub(crate) fn fight_args(dir: &str, p: &Pack, pick: &Pick, lang: &str, set: &UiS
 }
 
 /// Token (`ui-net-err-<token>`) of a nickname the relay would refuse, checked before leaving the home board.
-fn nick_error(nick: &str) -> Option<&'static str> {
+pub(super) fn nick_error(nick: &str) -> Option<&'static str> {
     match xivsim_session::validate_nickname(nick) {
         Ok(_) => None,
         Err(xivsim_session::RejectReason::NicknameMissing) => Some("nickname-missing"),
@@ -876,8 +1055,18 @@ fn mp_react(
     btns: Query<&MpBtn>,
     fields: Query<(&MpField, &super::kit::field::TextField)>,
     mut err: Query<&mut Text, With<MpError>>,
-    (time, mut goto): (Res<Time<Real>>, ResMut<Goto>),
+    (time, mut goto, mut lobby): (Res<Time<Real>>, ResMut<Goto>, ResMut<super::lobby::Lobby>),
 ) {
+    // opened with a code and a nickname: the lobby opens at once (once)
+    if std::mem::take(&mut mp.auto_lobby) {
+        match nick_error(&mp.nick) {
+            Some(e) => mp.error = Some(e.into()),
+            None => {
+                let server = if mp.server.is_empty() { crate::game::net::default_server() } else { mp.server.clone() };
+                lobby.open(&mp.code, &server, &mp.nick, mp.seat);
+            }
+        }
+    }
     let mut want = None;
     for a in acts.read() {
         if let Some(b) = btns.get(a.0).ok().filter(|b| **b != MpBtn::Paste) {
@@ -893,6 +1082,12 @@ fn mp_react(
             mp.error = Some(e.into());
         } else if b == MpBtn::Join && code.is_empty() {
             mp.error = Some("code-missing".into());
+        } else if b == MpBtn::Join {
+            // the session says which fight it is: the lobby screen asks the relay and shows it before anybody enters
+            s.nick = nick.clone();
+            s.server = server.clone();
+            dirty.mark(time.elapsed_secs_f64());
+            lobby.open(&code, &server, &nick, mp.seat);
         } else if let Some((dir, p, _)) = packs.list.get(pick.pack) {
             let mut args = match b {
                 MpBtn::Host => {
@@ -900,14 +1095,7 @@ fn mp_react(
                     a.push(("host".into(), String::new()));
                     a
                 }
-                MpBtn::Paste => return,
-                MpBtn::Join => {
-                    let mut a = vec![("pack".to_string(), dir.clone()), ("lang".to_string(), tr.lang.clone()), ("join".to_string(), code)];
-                    if let Some(seat) = seat_key(pick.seat) {
-                        a.push(("seat".into(), seat.key().to_string()));
-                    }
-                    a
-                }
+                MpBtn::Paste | MpBtn::Join => return,
             };
             // test scripts: the host writes its session code to this file (handed on as given)
             let raw = crate::game::args::raw_args();
@@ -929,6 +1117,11 @@ fn mp_react(
     }
     // the error line (language changes apply live)
     let line = match &mp.error {
+        Some(t) if t.starts_with("pack-version:") => {
+            let [pack, host, yours] = crate::game::net::split_pack_version_token(t).unwrap_or_default();
+            let raw = |s: String| xivsim_sim_core::TextArg::Raw(s);
+            tr.ta("ui-net-err-pack-version", vec![("pack", raw(pack)), ("host", raw(host)), ("yours", raw(yours))])
+        }
         Some(t) => {
             let key = if crate::game::net::KNOWN.contains(&t.as_str()) || t == "code-missing" { t.as_str() } else { "other" };
             tr.ta(&format!("ui-net-err-{key}"), vec![("server", xivsim_sim_core::TextArg::Raw(field(MpField::Server)))])
@@ -955,7 +1148,7 @@ fn paste_react(mut acts: MessageReader<Activate>, btns: Query<&MpBtn>, mut field
         let _ = &mut focus;
         if let Some(text) = kit::field::clipboard_text() {
             f.value.clear();
-            f.push_text(&crate::game::net::clean_code(text.lines().next().unwrap_or("")));
+            f.push_text(&text);
         }
     }
     #[cfg(target_arch = "wasm32")]

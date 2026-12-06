@@ -162,13 +162,68 @@ impl xivsim_pack::remote::Fetch for WebFetch {
     }
 }
 
-/// Downloads and mounts the pack (web).
+/// The fight packs served under `root` (`packs/index.json`, `{"format":1,"packs":["dsr","tea"]}`, written by
+/// `xivsim-cli pack index`; the browser cannot list a folder). Without the index (missing, unreadable), `tea` alone.
+#[cfg(target_arch = "wasm32")]
+pub async fn web_pack_ids(root: &str) -> Vec<String> {
+    let ids: Vec<String> = match xivsim_pack::remote::Fetch::fetch(&WebFetch, &format!("{root}/index.json")).await {
+        Ok(b) => serde_json::from_slice::<serde_json::Value>(&b)
+            .ok()
+            .and_then(|v| v.get("packs").cloned())
+            .and_then(|p| serde_json::from_value::<Vec<String>>(p).ok())
+            .unwrap_or_default(),
+        Err(_) => Vec::new(),
+    };
+    let ids: Vec<String> = ids.into_iter().filter(|i| i != "common" && !i.is_empty() && i.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')).collect();
+    if ids.is_empty() {
+        vec!["tea".into()]
+    } else {
+        ids
+    }
+}
+
+/// Where each fight of the home board is read from on the web: `root/<id>` (the public folders of `index.json`), except
+/// the fight the page was opened on when that was an archive (`?pack=<url of a .xpk>`, its id `page.1`): that fight
+/// keeps the archive (so keeps its game files) for every launch, the change of fight of a session included. An archive
+/// whose id the index does not list comes first. Pure.
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+pub fn web_pack_locations(root: &str, ids: &[String], page: Option<(&str, &str)>) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    if let Some((loc, id)) = page {
+        if !ids.iter().any(|i| i == id) {
+            out.push(loc.to_string());
+        }
+    }
+    for id in ids {
+        match page {
+            Some((loc, pid)) if pid == id => out.push(loc.to_string()),
+            _ => out.push(format!("{root}/{id}")),
+        }
+    }
+    out
+}
+
+/// The `?pack=` the page was opened with, when it is an archive.
+#[cfg(target_arch = "wasm32")]
+pub fn page_archive() -> Option<String> {
+    let raw = super::args::raw_args();
+    let i = raw.iter().position(|a| a == "--pack")?;
+    raw.get(i + 1).filter(|p| xivsim_pack::xpk::is_xpk_location(p)).cloned()
+}
+
+/// Downloads and mounts the pack (web). An archive already opened by this page is not read again.
 #[cfg(target_arch = "wasm32")]
 pub async fn load_web(dir: String) -> Result<Pack, String> {
     if xivsim_pack::xpk::is_xpk_location(&dir) {
         // `?pack=<url of a .xpk>`: the directory, then the logic files in merged ranges; game files come later, on demand
-        let a = xivsim_pack::xpk_remote::RemoteArchive::open(std::rc::Rc::new(WebRange), &dir).await?;
-        xivsim_pack::xpk_remote::register(a.clone());
+        let a = match xivsim_pack::xpk_remote::registered(&dir) {
+            Some(a) => a,
+            None => {
+                let a = xivsim_pack::xpk_remote::RemoteArchive::open(std::rc::Rc::new(WebRange), &dir).await?;
+                xivsim_pack::xpk_remote::register(a.clone());
+                a
+            }
+        };
         let pack = a.mount().await?;
         web_sys::console::log_1(&format!("XIVSIM_XPK {dir}: id {} {} entries, {} requests, {} bytes for the directory and the logic files", a.meta.id, a.dir.entries.len(), a.requests.get(), a.bytes.get()).into());
         return Ok(pack);
@@ -319,6 +374,15 @@ pub fn waymark_rgb(label: &str) -> [f32; 3] {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_archive_the_page_was_opened_on_stays_the_location_of_its_fight() {
+        let ids: Vec<String> = ["dsr", "tea"].iter().map(|s| s.to_string()).collect();
+        assert_eq!(web_pack_locations("../packs", &ids, None), ["../packs/dsr", "../packs/tea"]);
+        assert_eq!(web_pack_locations("../packs", &ids, Some(("/files/tea.xpk", "tea"))), ["../packs/dsr", "/files/tea.xpk"]);
+        // an archive of a fight the index does not list is offered too, first
+        assert_eq!(web_pack_locations("../packs", &ids, Some(("/files/x.xpk", "x"))), ["/files/x.xpk", "../packs/dsr", "../packs/tea"]);
+    }
 
     #[test]
     fn placeholder_options_only_without_the_game_files() {

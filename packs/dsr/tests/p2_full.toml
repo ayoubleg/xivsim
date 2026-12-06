@@ -1,0 +1,13 @@
+# Whole P2 (Thordan) on the FF Logs clock, 8 LPDU bots, every choice at the one drawn by seed 0 (seeds 0 to 15 are clean; 2, 6 and 8 have their own test).
+# Clean: no Heavy Impact ring, cone, puddle (radius 7), charge or tower failure from the first Attack to the Aetheric Burst.
+[run]
+phase = "p2"
+strat = "lpdu"
+seed = 0
+pilots = "bots"
+
+[expect]
+clean = true
+fail_count = 0
+dead = []
+fails = []

@@ -79,6 +79,59 @@ pub struct Rig {
     pub fly_speed: f32,
     /// where the camera was last placed (the free camera starts from there so G does not jump)
     pub eye: Vec3,
+    /// vertical FOV (deg) the camera must take on the next frame (`--cam-pose`)
+    pub pending_fov: Option<f32>,
+}
+
+/// Camera tool: how fast the FOV keys change the vertical FOV (deg per second; a handling choice, not a limit).
+const FOV_RATE: f32 = 20.0;
+/// Camera tool: the FOV keys keep the vertical FOV strictly inside (0, 180) deg, what a perspective projection needs
+/// to be valid. The engine has no other FOV limit (args.rs only sets the 45 deg default), so none is added.
+const FOV_GUARD: (f32, f32) = (0.5, 179.0);
+/// Camera tool: distance of the "aimed point" shown when the view does not meet the ground (looking at or above the
+/// horizon), yalms.
+pub const AIM_AHEAD: f32 = 20.0;
+
+/// Bevy world -> the pack's world (the ground position the sim uses; height unchanged).
+pub fn to_pack(v: Vec3) -> Vec3 {
+    let g = super::shapes::to_game(v);
+    Vec3::new(g.x as f32, v.y, g.z as f32)
+}
+
+/// The pack's world -> Bevy world.
+pub fn from_pack(v: Vec3) -> Vec3 {
+    to_world(GVec2::new(f64::from(v.x), f64::from(v.z)), f64::from(v.y))
+}
+
+/// Point the free camera aims at (Bevy world): where the view axis meets the ground, else `AIM_AHEAD` in front.
+pub fn aim_point(eye: Vec3, bearing: f32, pitch: f32) -> Vec3 {
+    let d = look_dir(bearing, pitch);
+    if d.y < -1e-3 && eye.y > 0.0 {
+        eye + d * (eye.y / -d.y)
+    } else {
+        eye + d * AIM_AHEAD
+    }
+}
+
+/// (bearing, pitch) of the view from `eye` to `look_at`, in degrees as `Rig` keeps them.
+pub fn bearing_pitch(eye: Vec3, look_at: Vec3) -> (f32, f32) {
+    let d = look_at - eye;
+    let bearing = d.x.atan2(-d.z).to_degrees().rem_euclid(360.0);
+    let pitch = (-d.y).atan2(Vec2::new(d.x, d.z).length()).to_degrees().clamp(-89.0, 89.0);
+    (bearing, pitch)
+}
+
+/// `--cam-pose "x,y,z;x,y,z;fov"`: eye, aimed point (pack world) and vertical FOV in degrees.
+pub fn parse_cam_pose(s: &str) -> Option<(Vec3, Vec3, f32)> {
+    let mut parts = s.split(';');
+    let v3 = |t: &str| {
+        let n: Vec<f32> = t.split(',').map(|x| x.trim().parse::<f32>().ok()).collect::<Option<_>>()?;
+        (n.len() == 3).then(|| Vec3::new(n[0], n[1], n[2]))
+    };
+    let pos = v3(parts.next()?)?;
+    let look = v3(parts.next()?)?;
+    let fov = parts.next()?.trim().parse::<f32>().ok()?;
+    (parts.next().is_none() && fov > 0.0 && fov < 180.0).then_some((pos, look, fov))
 }
 
 /// Free-flight cruise speed, yalms per second.
@@ -189,6 +242,7 @@ impl Default for Rig {
             free_pos: Vec3::new(0.0, 20.0, 20.0),
             fly_speed: FLY_SPEED,
             eye: Vec3::new(0.0, 20.0, 20.0),
+            pending_fov: None,
         }
     }
 }
@@ -296,6 +350,23 @@ pub fn read_input(
         rig.follow = opts.0.cam_on;
         if opts.0.cam_free {
             rig.toggle_free();
+        }
+        // `--cam-pose "x,y,z;x,y,z;fov"` (`?cam-pose=` on the web): the free camera on a pose the camera tool gave
+        let raw = super::args::raw_args();
+        if let Some(v) = raw.iter().position(|a| a == "--cam-pose").and_then(|i| raw.get(i + 1)) {
+            match parse_cam_pose(v) {
+                Some((pos, look, fov)) => {
+                    let (eye, at) = (from_pack(pos), from_pack(look));
+                    (rig.bearing, rig.pitch) = bearing_pitch(eye, at);
+                    rig.follow = None;
+                    rig.top = false;
+                    rig.free = true;
+                    rig.free_pos = eye;
+                    rig.eye = eye;
+                    rig.pending_fov = Some(fov);
+                }
+                None => warn!("--cam-pose {v:?}: expected \"x,y,z;x,y,z;fov\" (eye; aimed point; vertical FOV in degrees)"),
+            }
         }
         rig.init = true;
     }
@@ -504,8 +575,29 @@ pub fn read_input(
 }
 
 /// Orbit around the local seat (pivot height of the Godot rig), or the arena centre when spectating.
-pub fn place_camera(shown: Res<Shown>, mut rig: ResMut<Rig>, opts: Res<Opts>, mut cam: Query<&mut Transform, With<GameCamera>>) {
-    let Ok(mut tf) = cam.single_mut() else { return };
+pub fn place_camera(
+    shown: Res<Shown>,
+    mut rig: ResMut<Rig>,
+    opts: Res<Opts>,
+    mut cam: Query<(&mut Transform, &mut Projection), With<GameCamera>>,
+    keys: Res<ButtonInput<KeyCode>>,
+    binds: Res<Bindings>,
+    time: Res<Time<Real>>,
+) {
+    let Ok((mut tf, mut proj)) = cam.single_mut() else { return };
+    // camera tool: the FOV keys (free camera only) and a FOV asked by `--cam-pose`
+    if let Projection::Perspective(p) = &mut *proj {
+        if let Some(f) = rig.pending_fov.take() {
+            p.fov = f.to_radians();
+        }
+        if rig.free {
+            let dir = f32::from(binds.pressed(Act::CamFovUp, &keys)) - f32::from(binds.pressed(Act::CamFovDown, &keys));
+            if dir != 0.0 {
+                let deg = (p.fov.to_degrees() + dir * FOV_RATE * time.delta_secs().min(0.1)).clamp(FOV_GUARD.0, FOV_GUARD.1);
+                p.fov = deg.to_radians();
+            }
+        }
+    }
     if rig.free {
         let (eye, look) = (rig.free_pos, look_dir(rig.bearing, rig.pitch));
         *tf = Transform::from_translation(eye).looking_to(look, Vec3::Y);

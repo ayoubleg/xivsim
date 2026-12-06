@@ -119,7 +119,7 @@ async function webHostExeGuest() {
   const hostDone = webPlayer('web-host', webUrl({ pack: '../packs/tea', phase: '1', start: 'pull', host: true, nick: 'WebHost', server, seat: 'r1', lang: 'en' }), 140, 't=30:shot:web-host-with-exe-guest.png', ['--code-file', codeFile, '--stay']);
   const code = await waitFile(codeFile, 150);
   say(`   web host up, session ${code}`);
-  const guest = start('exe-guest', exe, ['--pack', 'packs/tea', '--join', code, '--nick', 'ExeGuest', '--seat', 'm1', '--server', server, '--size', '1280x720', '--auto-run', '8:11', '--exit-after', '40']);
+  const guest = start('exe-guest', exe, ['--pack', 'packs/tea', '--direct', '--join', code, '--nick', 'ExeGuest', '--seat', 'm1', '--server', server, '--size', '1280x720', '--auto-run', '8:11', '--exit-after', '40']);
   await sleep(45000);
   kill(guest);
   const g = readLog('exe-guest');
@@ -145,7 +145,7 @@ async function reconnectReal() {
   const code = await waitFile(codeFile);
   say(`   exe host up, session ${code}; two guests will join through the link proxy`);
   const viaProxy = `ws://127.0.0.1:${PROXY}`;
-  const exeGuest = start('reconnect-exe-guest', exe, ['--pack', 'packs/tea', '--join', code, '--nick', 'ExeGuest', '--seat', 'm1', '--server', viaProxy, '--size', '960x540', '--exit-after', '150', '--shot', '70:captures/multi/exe-guest-after-cut.png']);
+  const exeGuest = start('reconnect-exe-guest', exe, ['--pack', 'packs/tea', '--direct', '--join', code, '--nick', 'ExeGuest', '--seat', 'm1', '--server', viaProxy, '--size', '960x540', '--exit-after', '150', '--shot', '70:captures/multi/exe-guest-after-cut.png']);
   const noWeb = argv.includes('--no-web');
   const webDone = noWeb ? Promise.resolve() : webPlayer('reconnect-web-guest', webUrl({ pack: '../packs/tea', join: code, nick: 'WebJoe', server: viaProxy, seat: 'h1', lang: 'en' }), 110, 't=40:shot:web-guest-before-cut.png;t=62:shot:web-guest-after-cut.png', ['--stay']);
   await sleep(50000);

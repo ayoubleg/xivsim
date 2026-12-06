@@ -33,13 +33,22 @@ impl RunFactory for PackFactory {
     }
 }
 
-/// The version a host announces for a mounted pack (03 §6).
+/// The version a host announces for a mounted pack (03 §6): its id and declared version, nothing of its content.
 pub fn pack_version(pack: &Pack) -> PackVersion {
-    PackVersion { id: pack.id().to_string(), version: pack.manifest.pack.version.clone(), logic_hash: pack.logic_hash }
+    PackVersion { id: pack.id().to_string(), version: pack.manifest.pack.version.clone() }
+}
+
+/// What a window announces of a mounted pack: the pack, then its base layer (`common`), both compared by version.
+pub fn pack_versions(pack: &Pack) -> Vec<PackVersion> {
+    let mut v = vec![pack_version(pack)];
+    if let (Some(id), Some(version)) = (&pack.base_id, &pack.base_version) {
+        v.push(PackVersion { id: id.clone(), version: version.clone() });
+    }
+    v
 }
 
 /// A library offering one mounted pack.
 pub fn library_of(pack: Arc<Pack>) -> PackLibrary {
-    let version = pack_version(&pack);
-    PackLibrary::new(vec![version], Arc::new(PackFactory { pack }))
+    let versions = pack_versions(&pack);
+    PackLibrary::new(versions, Arc::new(PackFactory { pack }))
 }

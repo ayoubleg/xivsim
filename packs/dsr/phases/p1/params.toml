@@ -1,7 +1,7 @@
 # Constants of the P1 scripts, exposed as p::NAME. Sizes in yalms, times in seconds, angles in degrees (total cone angle).
 # BM1 = BossMod DSW1 (shapes in the component files), CB = cactbot timeline, AS = AsuMech (docs/tech/dsr-asumech.md, calibrated on
 # game logs; "[AS file:line]" = AGPL source, FACTS only). "[inferred]" = not in any source. "[to confirm]" = AS marks it UNVERIFIED
-# or BM1 marks it TODO. Rule: AS (not UNVERIFIED) > CB > BM1.
+# or BM1 marks it TODO. Rule (06/12): LPDU sheet > FFLOGS > BM = BMR = LAY (two against one decides) > AS > CB. [BM] = BossMod, [BMR] = BossMod Reborn, [LAY] = overlay presets.
 # Phase time = AsuMech scenario time (t = 0 is the Layout 0x01 director update, the first Holiest of Holy cast starts at 2.14).
 
 # --- Casts (AS NativeCast literals = Action sheet; BM1 AID comments are rounded up by 0.3) ---
@@ -13,9 +13,9 @@ SLASH_CAST_S = 4.7              # [AS :155]
 FAITH_CAST_S = 3.7              # [AS :165]
 HALLOWING_CAST_S = 3.7          # [AS :64 HallowingCastSeconds]
 FLAME_CAST_S = 6.7              # [AS :177]
-ENRAGE_CAST_S = 3.0             # CB 127.4 / BM1 (AS has no enrage: it scripts the knights' fall)
+ENRAGE_CAST_S = 3.0             # [FFLOGS wipe 2vP4:2] Steel casts begin 120.47 and complete 123.46 (3.0 s), both knights together; CB 127.4 / BM1 agree (AS has no enrage)
 PURE_CAST_S = 35.2              # [AS :202]
-SPEAR_CAST_S = 9.7              # [AS :788]
+SPEAR_CAST_S = 9.97             # [FFLOGS 6 pulls: begincast at the prison, cast end +9.97 (+9.97 .. +9.97)] was 9.7 [AS :788]
 SKYBLIND_CAST_S = 2.5           # [AS :837]
 
 # --- Shapes ---
@@ -25,13 +25,13 @@ BLADEDANCE_R = 16.0             # BM1 HolyBladedance AOEShapeCone(16, 45 deg hal
 BLADEDANCE_ANGLE = 90.0         # total
 DONUT_INNER = 6.0               # BM1 EmptyDimension AOEShapeDonut(6, 70); AS EmptyDimensionInnerRadius 6 [AS :67] is UNVERIFIED
 DONUT_OUTER = 70.0
-CIRCLE_R = 6.0                  # BM1 FullDimension AOEShapeCircle(6) [to confirm: AS takes it from the Action sheet]
+CIRCLE_R = 6.0                  # [BM] [BMR] FullDimension circle 6 (both identical); [LAY] ring = 2 + Grinnaux hitbox (hitbox not in the sources, consistent with 6, not decisive)
 BLAZE_R = 4.0                   # BM1 Heavensblaze StackWithCastTargets(.., 4, 7): radius 4
 LASER_LENGTH = 70.0             # BM1 HyperdimensionalSlash _aoeLaser AOEShapeRect(70, 4)
 LASER_WIDTH = 8.0
 SLASH_CONE_R = 40.0             # [AS :36 SlashConeLength 40] = BM1
-SLASH_CONE_ANGLE = 90.0         # [AS :35 SlashConeHalfAngle PI/4] (BM1: 120). Divergence, AS wins
-TEAR_R = 9.0                    # BM1 _linkRadius 9 / _tearRadius 9 ("TODO verify") [to confirm]; AS PortalTetherRange 5 [AS :68] is UNVERIFIED
+SLASH_CONE_ANGLE = 120.0        # [BM] [BMR] HyperdimensionalSlash AOEShapeCone(40, 60 deg half angle) = 120 total, identical in both. Was 90 [AS :35 SlashConeHalfAngle PI/4], lower rank than BM / BMR; no log reads it
+TEAR_R = 9.0                    # [BM] [BMR] _linkRadius 9 / _tearRadius 9 ("TODO verify" in both) + [LAY] Aetherial Tear circle radius 9: three sources agree. AS PortalTetherRange 5 [AS :68] is UNVERIFIED, lower rank
 TEAR_EDGE = 22.0                # [AS :15 ArenaHalfWidth 22, :466-476 EdgePoint] = BM1 ArenaBoundsSquare(22): square clamp
 TEAR_OPEN_DELAY = 0.6           # [AS :455] a tear appears 0.6 s after its slash resolves
 FAITH_KB = 16.0                 # BM1 FaithUnmoving knockback 16 (AS KnockbackId 169 from the sheet)
@@ -39,9 +39,9 @@ FLARE_R = 9.0                   # [AS :55 BrightFlareRadius 9] = BM1
 FLARE_FRAC = 0.3409091          # BM1 AddLongFlares frac = 7.5 / 22 (matches AS orb fractions 0.33 / 0.67 of the long dashes [AS :531])
 EXEC_R = 5.0                    # [AS :52 ExecutionRadius 5] = BM1
 BLADE_HALF_WIDTH = 3.0          # [AS :53 ShiningBladeHalfWidth 3] (width 6, = BM1)
-FLAME_AOE_R = 10.0              # BM1 HeavensflameAOE range 10 around everyone (_aoeRadius) [AS takes it from the Action sheet]
-CHAIN_BREAK = 32.0              # BM1 _tetherBreakDistance 32 [to confirm]; AS ChainBreakDistance 30 [AS :71] is UNVERIFIED
-BRIGHTWING_R = 18.0             # BM1 PureOfHeartBrightwing AOEShapeCone(18, 15 deg half angle)
+FLAME_AOE_R = 10.0              # [BM] [BMR] HeavensflameAOE _aoeRadius 10 (both identical); [LAY] has no Heavensflame circle; AS takes it from the Action sheet (value not stated)
+CHAIN_BREAK = 32.0              # [BM] [BMR] _tetherBreakDistance 32 ("TODO verify" in both, identical); AS ChainBreakDistance 30 [AS :71] is UNVERIFIED, lower rank; no log reads it
+BRIGHTWING_R = 18.0             # [BM] [BMR] PureOfHeartBrightwing cone(18, 15 deg half angle), identical; [LAY] draws a cone of radius 10 (disagrees, 2 against 1: 18 kept)
 BRIGHTWING_ANGLE = 30.0         # total: [AS :48 BrightwingHalfAngle PI/12] = 15 deg half angle, confirms BM1 (angle no longer "to confirm")
 SKYBLIND_R = 3.0                # [AS :51 SkyblindRadius 3] = BM1
 
@@ -64,7 +64,7 @@ ADELPHEL_START = [99.4, 100.3]  # [AS :301 (-0.6, 0, 0.3)] facing north (AS rota
 GRINNAUX_START = [100.0, 100.0] # [AS :300 (0,0,0)] facing north
 CHARIBERT_DOOR = [100.0, 84.0]  # [inferred] where we SHOW Charibert for Heavensblaze / Heavensflame. AS: the caster is an invisible helper
                                 # (BNpcBase 9020 "Dummy") at (0, 0, -30) = (100, 70), outside the 44 x 44 arena [AS :302]: not a boss place, kept as is
-BASH_TANK = "t2"                # LPDU sheet: OT takes Adelphel and the tether (AS: the tether starts on a random non-tank and a tank passes it on)
+BASH_TANK = "t1"                # [FFLOGS 6/6 pulls, docs/tech/dsr-fflogs.md] Holy Shield Bash + Holy Bladedance land on the tank who holds Grinnaux = MT (t1) with the LPDU sheet (MT = Grinnaux). Was t2 (AS: tether on a random non-tank, passed to a tank)
 PRISON_CENTER = [89.0, 100.0]   # [AS DsrP1KnightsState.cs:16 (-11, 0, 0)] = BM1 "(89, 100)": confirmed
 PRISON_R = 9.0                  # [AS :72 PrisonRadius 9] UNVERIFIED [to confirm] (was 12, inferred)
 CHARIBERT_PRISON = [89.0, 105.0]# [AS DsrP1KnightsState.cs:17 (-11, 0, 5)] facing south
@@ -76,15 +76,15 @@ PRISON_PULL_MARGIN = 2.0        # [AS :754] only players farther than PRISON_R -
 # --- After the kill (phase time = KILL_T + AS offset; AS kill = Layout 0x14 at 108.70) ---
 # The sim has no HP: the knights die at the enrage (CB 127.4 shifted by about -4.0 s onto the AS clock; the AS log kills 14.6 s
 # earlier, its own HP push). Everything after the kill keeps the AS offsets from its 108.70.
-KILL_T = 123.3                  # R23: 0.1 s before the end of the enrage cast
+KILL_T = 123.36                 # R23: 0.1 s before the end of the enrage cast (FFLOGS: cast end 123.46)
 FALL_T = 108.70                 # [AS :193/:194] knights fall (Layout 0x14)
 SHOCKWAVE_COUNT = 7             # [AS :211]
 SHOCKWAVE_EVERY = 1.07          # [AS :212] first one at 124.11 (AS clock)
 
 # --- Targets ---
-EXEC_TANK = "t1"                # [AS :579 PartyRole.MainTank] Execution target (LPDU: MT = Grinnaux's tank; the OT keeps the Shield Bash tether)
+EXEC_TANK = "t2"                # [FFLOGS 6/6 pulls] Execution lands on the tank who holds Adelphel = OT (t2) with the LPDU sheet (OT = Adelphel). Was t1 (AS :579 MainTank: AS's MT holds Adelphel, ours holds Grinnaux)
 
 # --- Weather (envb entry id) ---
 WEATHER_START = 2               # [AS DsrZone.cs:19, :26] P1 FairSkies
 WEATHER_THORDAN = 45            # [AS DsrZone.cs:20, :27] Oppression, set 42.81 s after the kill (151.51 on the AS clock)
-BLAZE_MIN_TARGETS = 4           # [AS :65 HeavensblazeMinTargets 4] (BM1 StackWithCastTargets(.., 4, 7): radius 4 and 7 = ? see dsr-asumech.md)
+BLAZE_MIN_TARGETS = 7           # [BM] StackWithCastTargets(radius 4, minStackSize 7) and [BMR] (radius 4, min 7, max 7): the 7 non-Bash players must all share; consistent with 7 impacts per pull [FFLOGS]. Was 4 [AS :65 HeavensblazeMinTargets], lower rank

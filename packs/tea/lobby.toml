@@ -1,0 +1,24 @@
+# The scene behind the home board and the lobby (docs/tech/pack-format.md "lobby.toml"): Temporal Stasis of P3, held once
+# everyone stands where the strat puts them and the debuff tethers are drawn, before the time stop of the rules (the
+# game's own stop of the level starts at the cast + 9.07 s, phases/p3/boss.rhai `stasis_cast`).
+
+[scene]
+phase = "p3"
+mechanic = "temporal_stasis"
+strat = "lpdu"
+# Phase seconds, phases/p3/timeline.toml: `stasis_debuffs` at 7.4 s (debuffs and the two tethers: Restraining Order, House
+# Arrest), `stasis_freeze` at 16.6 s (the party is frozen, the strat's bots turn their back to Cruise Chaser), the
+# tethers go at `stasis_resolve` 18.5 s. 16.6 s is the instant of the freeze, with the 3 bosses in place (spawned by
+# `p3_start` at 0.05 s and `stasis_cast` at 7.5 s).
+at = 16.6
+# At 16.6 s the weather change to 72 (the tint of the stasis, phases/p3/boss.rhai `weather_stasis_on`) has begun: the
+# weather before it stays. The rules' time stop (level, effects and tethers hold) is not applied: the scene lives.
+cut = ["weather", "time_stop"]
+
+[camera]
+# the pack's world (x, height, z), like the camera tool's `[camera]` block
+# From the south, low over the arena: the party's line from one edge to the other, the 3 bosses behind it, the cloud sea
+# and the toothed wheels of P3's scenery above. Tried against 5 other poses (closer ones lose the players at the edges).
+pos = [100.0, 14.0, 134.0]
+look_at = [100.0, 5.0, 98.0]
+fov_deg = 56.0

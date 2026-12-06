@@ -46,10 +46,10 @@ fn angle_between(a, b) {
     d
 }
 
-// The fire puddles (intercardinals, 12 out) are active 134.70 to 148.64 [AS Sc:345, :358]; BossMod's radius is 7 where AsuMech has 6 (AS spots such as the
-// outer diagonal at 18 stand exactly on the edge of a radius 6). A player sees the puddle and stands outside it: pushed outward along its own bearing.
+// The fire puddles (intercardinals, 12 out) are active 133.96 to the knockback 146.06 (BM2 removes them on the knockback); the radius is 7 (BM2; the FF Logs
+// kills never come closer than 7.48, params.toml). A player sees the puddle and stands outside it: pushed outward along its own bearing.
 fn fire_safe(at) {
-    if now() < 134.6 || now() > 148.7 {
+    if now() < 133.86 || now() > 146.1 {
         return at;
     }
     let rel = at - center();
@@ -188,7 +188,7 @@ fn ring_of(at, g) {
 }
 
 fn step_in_spot(r, wave, safe, g) {
-    let safe_d = wave * 6.0 - 0.5;
+    let safe_d = wave * 6.0 - sp::RING_MARGIN;
     let bearing = spread_side(r, safe) + spread_deg(r) / 2.0;
     let rad = 10.0;
     while rad >= 2.0 {
@@ -199,7 +199,7 @@ fn step_in_spot(r, wave, safe, g) {
         rad -= 0.5;
     }
     let sp_ = spread_spot(r, safe, g);
-    g + (sp_ - g).normalized() * (safe_d - 0.5)
+    g + (sp_ - g).normalized() * (safe_d - sp::RING_MARGIN)
 }
 
 // [AS Ai:58-65] 37.4: the light parties spread on the safe line (LPDU), each step into the already fired Heavy Impact ring just after the previous
@@ -228,6 +228,7 @@ fn bot_spread() {
 fn bot_step_in(r, w) {
     let m = mech_state();
     let g = ab(m.g_b, p::GUERRIQUE_R);
+    if debug_enabled("p2") { debug(`[P2 ${now()}] step_in ${r} wave ${w} from ${pos(r)} to ${step_in_spot(r, w, m.safe_line, g)}`); }
     hustle(r, step_in_spot(r, w, m.safe_line, g), true);
 }
 
@@ -243,6 +244,9 @@ fn bot_healers_up() {
     for h in ["t1", "t2"] {
         if still_outside(h) {
             hustle(h, ab(spread_side(h, m.safe_line), sp::FAR_HEALER_R), false);
+            // FF Logs: the 2nd Mercy snapshot is only 0.29 s before the 4th ring (AS: 0.87 s), too late to get out of that ring's band: a player sees the rings
+            // go off and steps inside the one that just fired (the 3rd, 12 to 18), exactly like the bots of the light parties above
+            after(sp::HEAVY_TIMES[2] + 0.05 - now(), "bot_step_in", [h, 3]);
         }
     }
 }
@@ -261,7 +265,7 @@ fn bot_dodge_mercy() {
         } else {
             let scale = 0.64;
             let dodge = ab(bearing + sp::MERCY_DODGE_DEG, if rad * scale > 3.0 { rad * scale } else { 3.0 });
-            while dodge.distance(g) >= 3.0 * 6.0 - 0.5 && scale > 0.2 {
+            while dodge.distance(g) >= 3.0 * 6.0 - sp::RING_MARGIN && scale > 0.2 {
                 scale -= 0.08;
                 dodge = ab(bearing + sp::MERCY_DODGE_DEG, if rad * scale > 3.0 { rad * scale } else { 3.0 });
             }
@@ -610,7 +614,8 @@ fn bot_first_towers() {
     let rs = roles();
     for i in 0..8 {
         let s = soaks[rs[i]];
-        out[i] = ab(s[0], if s[1] >= p::OUTER_TOWER_R { s[1] } else { sp::INNER_STAND_R });
+        // a wall tower (r 18, soak radius 3) is soaked from the wall (r 20: FFL positions 19.4-20.3), 8 from a fire (the tower centre is only 7.1 from it)
+        out[i] = ab(s[0], if s[1] >= p::OUTER_TOWER_R { sp::OUTER_SECOND_R } else { sp::INNER_STAND_R });
     }
     go_all(out, false);
 }
@@ -627,10 +632,10 @@ fn bot_wait_second() {
         if m.meteors.contains(r) {
             continue;
         }
-        if is_meteor_role(r, m.meteors) {
-            out[i] = ab(second_bearing(r, m.meteors, cards), p::OUTER_TOWER_R);
-        } else if soaks[r][1] >= p::OUTER_TOWER_R {
-            out[i] = ab(cards[r], p::OUTER_TOWER_R);
+        if is_meteor_role(r, m.meteors) || soaks[r][1] >= p::OUTER_TOWER_R {
+            // FFL (5 kills): the wall players go straight out to the wall (r 19.4-20.3) and wait there until the knockback; the second tower (r 18,
+            // intercardinal) is 6 from a fire (BM2 radius 7). bot_ride then walks them round the wall.
+            out[i] = ab(bearing_of(pos(r) - center()), sp::OUTER_SECOND_R);
         } else {
             out[i] = ab(second_bearing(r, m.meteors, cards), sp::RIDE_R);
         }
@@ -639,6 +644,20 @@ fn bot_wait_second() {
 }
 
 // [AS Ai:83, :175-184] 138.7 (past the faded ice): the players of the non-meteor role walk to where the knockback will land them
+// one leg of at most 30 degrees along the wall toward a bearing: a 30 degree chord at r 20 stays 19.3 out, so it never cuts a fire (12 out, radius 7)
+fn wall_step(r, goal) {
+    let cur = bearing_of(pos(r) - center());
+    let d = norm(goal - cur + 180.0) - 180.0;
+    if d > 30.0 {
+        d = 30.0;
+    }
+    if d < -30.0 {
+        d = -30.0;
+    }
+    ab(cur + d, sp::OUTER_SECOND_R)
+}
+
+// called every 1.1 s from 138.0 (timeline): the wall players go round the wall in legs of 30 degrees
 fn bot_ride() {
     let m = mech_state();
     let cards = meteor_cards(m.meteors);
@@ -647,9 +666,13 @@ fn bot_ride() {
     let rs = roles();
     for i in 0..8 {
         let r = rs[i];
-        if !is_meteor_role(r, m.meteors) {
-            out[i] = if soaks[r][1] >= p::OUTER_TOWER_R { ab(second_bearing(r, m.meteors, cards), sp::OUTER_SECOND_R) }
-                     else { ab(second_bearing(r, m.meteors, cards), sp::RIDE_R) };
+        if m.meteors.contains(r) {
+            continue;
+        }
+        if is_meteor_role(r, m.meteors) || soaks[r][1] >= p::OUTER_TOWER_R {
+            out[i] = wall_step(r, second_bearing(r, m.meteors, cards));
+        } else {
+            out[i] = ab(second_bearing(r, m.meteors, cards), sp::RIDE_R);
         }
     }
     go_all(out, false);
@@ -671,12 +694,18 @@ fn bot_sweep(step) {
     go_all(out, true);
 }
 
-fn bot_follow_wall() {
+// leg 0: half way along the wall, leg 1: the second bearing: a straight chord across 50 degrees would cut through a fire (radius 7, 12 from the centre)
+fn bot_follow_wall(leg) {
     let m = mech_state();
     let cards = meteor_cards(m.meteors);
     let out = blank();
     for r in m.meteors {
-        out[idx(r)] = ab(second_bearing(r, m.meteors, cards), p::METEOR_SWEEP_R);
+        let b = second_bearing(r, m.meteors, cards);
+        if leg == 0 {
+            let e = cards[r] + sp::SWEEP_DEG;
+            b = e + (norm(b - e + 180.0) - 180.0) / 2.0;
+        }
+        out[idx(r)] = ab(b, p::METEOR_SWEEP_R);
     }
     go_all(out, true);
 }

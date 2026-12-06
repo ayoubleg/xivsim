@@ -548,3 +548,154 @@ targetable = false
 # ---- P2 statuses [AS DsrConstants.cs StatusId] ----
 [status.slashing_down]
 id = 3130                            # [AS Co: SlashingResistanceDown 0xC3A], 15 s from Heavenly Heel [AS Sc:115]
+
+# ------------------------------------------------------------------------------------------------------------------
+# NPC definitions used by the P3 scripts (Nidhogg). oid = BNpcBase (BM2 DSW2Enums.cs OID), name_id = BNpcName [AS DsrConstants.cs:118 Nidhogg 3458].
+[npc.nidhogg]
+oid = 0x313D                         # BM2 BossP3 R8.019; [AS DsrConstants.cs:75 BNpcBase 12605]
+name_id = 3458                       # [AS DsrConstants.cs:118 BNpcName "Nidhogg"]
+name = "dsr-npc-nidhogg"
+hitbox = 8.019                       # BM2 R8.019; LPDU P3 video: the Gnashing / Lashing Wheel is "the size of his hitbox" (BM2 circle / donut 8). AS used 5 (UNVERIFIED)
+height = 8.0                         # [inferred] display only
+color = "boss_nidhogg"
+
+[npc.drake]
+oid = 0x313E                         # BM2 NidhoggDrake R8.019 (x8 in P3); [AS DsrConstants.cs:76 BNpcBase 12606 NidhoggDiver]
+name_id = 3458                       # [AS DsrConstants.cs:118] same BNpcName as the boss
+name = "dsr-npc-nidhogg"
+hitbox = 8.019                       # BM2 R8.019
+height = 8.0
+color = "boss_nidhogg"
+targetable = false
+
+# ---- P3 statuses [AS DsrConstants.cs StatusId; BM2 has no id for them] ----
+[status.fire_resistance_down]
+id = 2902                            # [AS Co:358 FireResistanceDownII 0xB56], 11.96 s after a Dive or a tower [AS Sc:FireResistanceDownSeconds]: a second tower soaked with it is lethal [AS Sc:SoakTower]
+[status.physical_vulnerability_up]
+id = 2940                            # [AS Co:361 PhysicalVulnerabilityUp 0xB7C], 2.96 s after a Dive, 7 s after a tower [AS Sc]
+
+# ---- P4 (Eyes) NPC definitions. oid = BNpcBase (BM2 DSW2Enums.cs OID), name_id = BNpcName [AS DsrConstants.cs:114-125 BNpcName]. Colours: placeholders (theme.toml has no P4 colour yet). ----
+[npc.left_eye]
+oid = 0x3141                         # BM2 LeftEye R4.000 (the east eye, red tether Clawbound; LPDU video "left eye = east eye")
+name_id = 11317                      # [AS DsrConstants.cs:124 BNpcName LeftEye]
+name = "dsr-npc-left-eye"
+hitbox = 4.0                         # BM2 R4.000
+height = 4.0                         # [inferred] display only
+color = "boss_nidhogg"
+
+[npc.right_eye]
+oid = 0x3142                         # BM2 RightEye R4.000 (the west eye, blue tether Fangbound)
+name_id = 11318                      # [AS DsrConstants.cs:125 BNpcName RightEye]
+name = "dsr-npc-right-eye"
+hitbox = 4.0
+height = 4.0
+color = "boss_nidhogg"
+
+[npc.estinien]
+oid = 0x333F                         # BM2 Estinien (13119 = AS DsrConstants.cs:82 BNpcBase)
+name_id = 11312                      # [AS DsrConstants.cs:120 BNpcName]
+name = "dsr-npc-estinien"
+hitbox = 0.5                         # [inferred] display only
+height = 1.8
+color = "boss_nidhogg"
+targetable = false
+
+[npc.alphinaud]
+oid = 0x35C9                         # BM2 OID_ALPHINAUD (13769 = AS DsrConstants.cs:83 BNpcBase)
+name_id = 4130                       # [AS DsrConstants.cs:119 BNpcName]
+name = "dsr-npc-alphinaud"
+hitbox = 0.5                         # [inferred] display only
+height = 1.7
+color = "boss_nidhogg"
+targetable = false
+
+# ---- P5 (King Thordan II) NPC definitions. oid = BM2 DSW2Enums.cs OID.BossP5 (R5.001, "king thordan, x1 - p5"). ----
+[npc.thordan_p5]
+oid = 0x3143                         # BM2 BossP5 R5.001 (= OID_BOSS_P5 above)
+name_id = 3632                       # same BNpcName as the P2 Thordan ("King Thordan", BM2 comment "king thordan") [to confirm: no P5 BNpcName read in a source]
+name = "dsr-npc-thordan"
+hitbox = 5.001                       # BM2 R5.001
+height = 6.0
+color = "boss_thordan"
+
+# the orbs grow with age [AS Orbs: Seed 0.5, gilded 1.025 at 2.7 s, 1.5 at 4.7 s, 1.525 at 5.8 s, 2.0 at 7.2 s; azure 1.025 at 5.8 s, 1.5 at 7.9 s, 1.525 at 11.8 s, 2.0 at 13.2 s]; BM2 P4Hatebound.OrbReady = hitbox radius above 1.501.
+# Three definitions per colour (seed, ripe 1.525, full 2.0): the script respawns the orb at the two steps a player can read (the touch radius of the in-between steps is in params.toml).
+[npc.gilded_young]
+oid = 0x3140                         # BM2 GildedPrice (yellow orb, Flare Nova)
+name_id = 11316                      # [AS DsrConstants.cs:123 BNpcName GildedPrice]
+name = "dsr-npc-gilded-price"
+hitbox = 0.5                         # [AS Orbs.Seed]
+height = 2.0
+color = "boss_nidhogg"
+targetable = false
+
+[npc.gilded_ripe]
+oid = 0x3140
+name_id = 11316
+name = "dsr-npc-gilded-price"
+hitbox = 1.525                       # [AS Orbs.Gilded 5.8 s step; BM2 ready above 1.501]
+height = 2.0
+color = "boss_nidhogg"
+targetable = false
+
+[npc.gilded_full]
+oid = 0x3140
+name_id = 11316
+name = "dsr-npc-gilded-price"
+hitbox = 2.0                         # [AS Orbs.Gilded 7.2 s step]
+height = 2.0
+color = "boss_nidhogg"
+targetable = false
+
+[npc.azure_young]
+oid = 0x313F                         # BM2 AzurePrice (blue orb, Flare Star)
+name_id = 11315                      # [AS DsrConstants.cs:122 BNpcName AzurePrice]
+name = "dsr-npc-azure-price"
+hitbox = 0.5                         # [AS Orbs.Seed]
+height = 2.0
+color = "boss_nidhogg"
+targetable = false
+
+[npc.azure_ripe]
+oid = 0x313F
+name_id = 11315
+name = "dsr-npc-azure-price"
+hitbox = 1.525                       # [AS Orbs.Azure 11.8 s step; BM2 ready above 1.501]
+height = 2.0
+color = "boss_nidhogg"
+targetable = false
+
+[npc.azure_full]
+oid = 0x313F
+name_id = 11315
+name = "dsr-npc-azure-price"
+hitbox = 2.0                         # [AS Orbs.Azure 13.2 s step]
+height = 2.0
+color = "boss_nidhogg"
+targetable = false
+
+[npc.haurchefant]
+oid = 0x333D                         # BM2 OID_HAURCHEFANT (13117 = AS DsrConstants.cs:71 BNpcBase)
+name_id = 1455                       # [AS DsrConstants.cs:114 BNpcName]
+name = "dsr-npc-haurchefant"
+hitbox = 0.5                         # [inferred] display only
+height = 1.8
+color = "boss_nidhogg"
+targetable = false
+
+[npc.ysayle]
+oid = 0x333E                         # BM2 OID_YSAYLE (13118 = AS DsrConstants.cs:81 BNpcBase)
+name_id = 11313                      # [AS DsrConstants.cs:121 BNpcName]
+name = "dsr-npc-ysayle"
+hitbox = 0.5                         # [inferred] display only
+height = 1.7
+color = "boss_nidhogg"
+targetable = false
+
+# ---- P4 statuses [AS DsrConstants.cs StatusId]; Clawbound / Fangbound / Bound and Determined / Piercing Resistance Down above are BM2 (the same ids as AS) ----
+[status.soul_of_friendship]
+id = 2748                            # [AS Co:379 SoulOfFriendship 0xABC], Haurchefant, given within 5 of the marked player [AS Sc:GrantSouls]
+[status.soul_of_devotion]
+id = 2749                            # [AS Co:380 SoulOfDevotion 0xABD], Ysayle, given within 5 of Alphinaud
+[status.bleeding]
+id = 2951                            # [AS Co:381 Bleeding 0xB87], after the Resentment; FFL: damage ticks of ability 1002951 on the 8 players after 26810 (5 of 5 kills)

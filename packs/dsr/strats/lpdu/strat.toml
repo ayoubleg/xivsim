@@ -8,7 +8,7 @@
 [strat]
 key = "lpdu"
 label = "dsr-strat-lpdu"
-phases = ["p1", "p2"]
+phases = ["p1", "p2", "p3", "p4", "p5"]
 source = "LPDU sheet dsr_lpdu_strat.md (P1 text + waymarks), LPDU P1 video transcript; coordinates and timing where the sheet is silent: AsuMech Toolbox PF bots"
 
 [p1]
@@ -17,13 +17,13 @@ frame = "xiv"
 [p1.params]
 SAFE_R = 14.1            # [AS Ai:19 SafeQuadrantRadius] distance from the centre of the Shining Blade safe quadrant (was 17, inferred)
 SAFE_SPACING = 0.3        # [inferred] spacing of the 7 players in the safe quadrant (AS: all on one point)
-EXEC_BAIT_R = 21.9       # [AS Ai:20 ExecutionBaitRadius] where the Execution tank (MT, t1) goes, on the same bearing
+EXEC_BAIT_R = 21.9       # [AS Ai:20 ExecutionBaitRadius] where the Execution tank (OT, t2 since the FF Logs check) goes, on the same bearing
 FU_R = 5.0               # [AS Ai:115] the raid waits 5 from the centre opposite Adelphel (was 5.8, inferred); spacing below is ours
 FU_SPACING = 0.9         # [inferred] spacing of the 8 players on that line
 KB_CARD = 1.5            # [AS Ai:17 CardinalChainStart] distance from Grinnaux of the cardinal knockback spots (was 5.0, inferred)
 KB_DIAG = 2.5            # [AS Ai:18 DiagonalChainStart] same for the intercardinal spots
-INVULN_AT = 4.0          # [inferred] OT (t2) uses Superbolide this long after the first Empty Dimension cast starts (covers the bash and the Bladedance)
-EXEC_INVULN_AFTER = 1.5  # [AS Ai:51] t1 (MT) gets its invulnerability 1.5 s after the 4th Shining Blade charge (63.8), before the Execution (64.83)
+INVULN_AT = 4.0          # [inferred] the tether tank (MT, t1: Holmgang) uses its invulnerability this long after the first Empty Dimension cast starts (covers the bash and the Bladedance)
+EXEC_INVULN_AFTER = 1.5  # [AS Ai:51] t2 (OT, Superbolide) gets its invulnerability 1.5 s after the 4th Shining Blade charge (63.8), before the Execution (64.83)
 BASH_GROUP_AFTER = 2.1   # [AS Ai:43] 16.4 = 2.1 s after the Empty Dimension cast starts: the party stacks south, the tank holding the tether north
 BASH_BACK_AFTER = 10.7   # [AS Ai:44] 25.0 = 10.7 s after that cast: everybody back to the idle spots
 FIRST_DASH_RUN = 0.1     # [AS Ai:50] 59.2 = just after the first charge (59.09): group to the safe quadrant
@@ -64,8 +64,8 @@ r2 = [101.0, 105.0]
 
 # While the tank holds the Shield Bash tether: the party stacks 3.5 south, MT 3 west of the OT [AS Ai:97-103 OffTankNorthPartyStacksSouth]
 [p1.tables.POS_BASH]
-t1 = [95.0, 100.5]
-t2 = [100.0, 96.0]
+t1 = [100.0, 96.0]       # the tether tank is the MT (t1) [FFLOGS], takes AsuMech's tether-tank spot (north)
+t2 = [100.0, 103.5]      # the other tank is in the stack too: Heavensblaze needs all 7 non-Bash players inside ([BM] [BMR] min stack 7; [FFLOGS] 7 impacts per pull, 6/6). South of Adelphel, behind the Bash rect. Was (95 ; 100.5) [AS 3 west], valid only with AS min 4
 h1 = [100.0, 103.5]
 h2 = [100.0, 103.5]
 m1 = [100.0, 103.5]
@@ -108,9 +108,10 @@ SPREAD_DEG = 16.0                # [AS Ai:22] melee +16 / ranged -16 degrees fro
 TANK_SPREAD_R = 11.8             # [AS Ai:19] tanks on the line (LPDU video: "in the middle"; the video puts the tank on the marker, 19 out: to confirm)
 DPS_SPREAD_R = 19.5              # [AS Ai:21] healers and DPS (the waymark is at 19.07)
 MIN_FROM_GUERRIQUE = 6.5         # [AS Ai:18]
-HEAVY_TIMES = [45.36, 47.28, 49.14, 51.02, 52.89]   # [AS Ai:28] the five Heavy Impact rings (same as the timeline)
-AFTER_STORM = 45.6               # [AS Ai:27] first step-in after the Lightning Storm resolved (45.55)
-FAR_HEALER_R = 14.4              # [AS Ai:20]
+HEAVY_TIMES = [43.06, 44.97, 46.83, 48.7, 50.57]   # FFL 25558..25562 cast (n = 4), the five Heavy Impact rings (same as the timeline; AS 45.36 ... 52.89 less 2.3 s)
+AFTER_STORM = 43.53               # [AS Ai:27 = 45.6] first step-in after the Lightning Storm resolved (FFL 43.48)
+RING_MARGIN = 0.85               # distance kept inside a fired Heavy Impact ring edge: player hitbox 0.5 (AS) + the move stops up to sqrt(0.1) = 0.316 short (sim-core bot arrival); AS had 0.5 alone
+FAR_HEALER_R = 14.4             # [AS Ai:20]
 OUTER_DODGE_DEG = 32.0           # [AS Ai:16]
 MERCY_DODGE_DEG = 55.0           # [AS Ai:15]
 TANK_TETHER_START_R = 11.5       # [AS Ai:25]
@@ -129,8 +130,56 @@ DODGE_DEG = 32.0                 # [AS Ai:32]
 PAIR_OFFSET = 0.7                # [AS Ai:33]
 INNER_STAND_R = 4.5              # [AS Ai:37]
 RIDE_R = 2.3                     # [AS Ai:36]
-OUTER_SECOND_R = 19.5            # [AS Ai:38]
+OUTER_SECOND_R = 20.0            # AS 19.5 [AS Ai:38]; FFL: players wait on the wall at r 19.4-20.3 until the knockback (fire radius 7 from r 12: 8 away at r 20)
 SWEEP_DEG = 130.0                # [AS Ai:35]
 BEHIND_D = 2.5                   # [AS Ai:42]
 DODGE_D = 4.0                    # [AS Ai:41]
 TANK_MARKER_R = 19.07            # LPDU P2 video: the tank stands on the waymark (A (99.97, 80.91): 19.09 from the centre); AsuMech TankSpreadRadius 11.8 is taken by the healer
+
+# ---- P3 (Nidhogg): LPDU sheet "Easthogg" + P3 video; offsets from the centre (100, 100), AS Ai = DsrP3NidhoggAi.cs ("LPDU (Easthogg)", facts only) ----
+[p3]
+frame = "xiv"
+
+[p3.params]
+ODD_R = 6.7              # [AS Ai:OddDiveRadius] the flank and south dive spots (BM _spotOffset 7)
+THIRD_R = 10.0           # [AS Ai:ThirdsClaimRadius] the 3s wait behind the 1s
+EVEN_R = 10.0            # [AS Ai:EvenDiveRadius] the 2s on the north diagonals ("Northwest and Northeast along the bridge line", video)
+INSIDE_R = 3.5           # [AS Ai:InsideWheelRadius] inside Nidhogg's hitbox (8.019) for a Lashing Wheel
+OUTSIDE_R = 10.0         # [AS Ai:OutsideWheelRadius] outside it for a Gnashing Wheel
+TOWER_EDGE = 3.5         # [AS Ai:TowerEdge] where in a tower to stand for the second wheel
+BAIT_BEYOND = 4.0        # [AS Ai:BaitBeyondTower] a Geirskogul baiter stands this far beyond his tower
+BAIT4_R = 16.0           # [AS Ai:FourTowerBaitRadius]
+CARDINAL_R = 10.0        # [inferred] LPDU video: "move to a cardinal immediately"; AS has no such move
+STACK_N = [100.0, 92.0]  # [AS Ai:NorthStack (0, -8)]; BM P3DiveFromGrace DirectionForStack (0, -7)
+NW_HOLD = [94.0, 94.0]   # [AS Ai:NorthWestHold (-6, -6)]
+PARTY_S = [100.0, 106.0] # [AS Ai:SouthStack (0, 6)]
+
+# ---- P4 (Eyes): LPDU sheet + P4 video; absolute XIV coordinates (centre (100, 100)); AS Ai = DsrP4EyesAi.cs ("NA PF (snake swaps)", facts only); FFL = FF Logs positions (tools/fflogs/p4_positions.py) ----
+[p4]
+frame = "xiv"
+
+[p4.params]
+STACK = [100.0, 108.8]            # [AS Ai:AlphinaudStack (0, 8.8)]; LPDU video: the group stacks south, on Alphinaud
+AZURE_WAIT_D = 3.1               # [AS Ai:AzureWaitDistance] where a healer / ranged waits before his blue orb: just outside its touch radius at the 1.525 step (2.525) and at the 2.0 step (3.0)
+AZURE_POP_D = 2.6                # [AS Ai:AzurePopDistance] where he stands to pop it: inside the touch radius of the 2.0 step (3.0), outside that of the 1.525 step (2.525): the orb pops when it reaches 2.0
+PASS_OFF = 1.0                   # [AS Ai:PassOffset] the tank / melee hands the chain over 1.0 behind the waiting healer / ranged (within the 1.5 of a trade)
+BLUE_EYE = [90.0, 100.0]         # the west eye = Right Eye = blue [LPDU video]; FFL: tanks stand at (89.5 ; 100.0) from 38.5 s on
+AZURE_ORB = [[110.0, 93.0], [110.0, 107.0], [90.0, 93.0], [90.0, 107.0]]   # orbs of h1, h2, r1, r2 [FFL 26815 positions; LPDU video: R1 and H1 north, H2 and R2 south]
+# t1 t2 h1 h2 m1 m2 r1 r2: spots at the eyes after the Souls. Tanks [FFL tank positions at the Attacks 7.2 to 13.3 in 5 kills: the main tank at the west eye x 93.4 to 96.5, the off tank at the east eye x 103.9 to 106.9,
+# y 96.9 to 103.0, median (95.2 ; 101.0) and (105.2 ; 101.0)]; the others [AS Ai:EyeSpread (+-5..6.5 ; -5.6..6.6)]: LPDU healers east, DPS west
+EYE_SPREAD = [[95.2, 101.0], [105.2, 101.0], [105.0, 94.4], [105.0, 106.6], [94.1, 98.2], [94.1, 102.3], [96.7, 94.4], [95.8, 106.6]]
+# the waiting spot of the tank / melee at the yellow orbs, t1 t2 h1 h2 m1 m2 r1 r2 (only the tanks and melee are used) [AS Ai:GildedOrbSpot (+-14.4 ; -1 / 1)]; FFL: the orbs are at x 83 and 117 and the
+# players pop them from x 84.2 to 86.4 and 113.6 to 116.3
+GILDED_WAIT = [[114.4, 99.0], [114.4, 101.0], [100.0, 100.0], [100.0, 100.0], [85.6, 99.0], [85.6, 101.0], [100.0, 100.0], [100.0, 100.0]]
+# the four dive spots, north to south: r1, h1, h2, r2 [FFL 26820 hits of 5 kills, medians of the four clusters: (89.4 ; 93.3) (95.7 ; 95.8) (95.8 ; 104.0) (88.6 ; 106.2); BM / LAY (85 ; 95) (95 ; 95)
+# (95 ; 105) (85 ; 105) differ on the west side: the logs win]
+CORNERS = [[89.4, 93.3], [95.7, 95.8], [95.8, 104.0], [88.6, 106.2]]
+
+# ---- P5 (King Thordan II): LPDU sheet + videos win where they speak (stage 1 of P5: nothing from them yet); positions: FFL = FF Logs (tools/fflogs/p5_positions.py, 5 kills) ----
+[p5]
+frame = "xiv"
+
+[p5.params]
+TANK_AT = [100.0, 94.5]           # [FFL 25541 / 25543 hits on the Warrior: (99.8 ; 94.5), (99.5 ; 95.4)] the main tank stands north of Thordan
+OT_AT = [97.5, 95.2]              # [FFL 25541 hits on the Paladin: (97.1 ; 95.2), (97.6 ; 95.2)] the off tank next to him, on the north side
+STACK = [100.0, 104.8]            # [FFL 25542 hits at 62.2: Monk, Dragoon, Scholar at (100.0 ; 104.7 to 105.3)] the party south of Thordan

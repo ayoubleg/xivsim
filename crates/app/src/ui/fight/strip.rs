@@ -217,7 +217,7 @@ pub fn update(
     let _cost = super::super::kit::Cost::start();
     let (Some(st), Some(r)) = (st, refs) else { return };
     let Some(v) = &shown.view else { return };
-    let host = shown.is_host;
+    let host = shown.moves_time();
     let (segs, total) = axis(&st, &shown, v.phase as usize);
     let full = segs.len() > 1;
     let now = v.phase_tick as f64 / 60.0;

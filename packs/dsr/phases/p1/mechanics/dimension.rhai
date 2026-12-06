@@ -97,7 +97,7 @@ fn heavensblaze_hit() {
         }
     }
     effect("charibert", ids::AID_HEAVENSBLAZE, sharing);
-    // [AS :65, :352] the shared hit needs at least 4 players inside (min targets 4); players outside take nothing. Before: all 7 had to be in.
+    // [BM] [BMR] the shared hit needs at least 7 players inside (min stack 7 = all non-Bash players); [AS :65] said 4 (lower rank). Fewer inside: those outside fail.
     let outside = [];
     for r in sharing {
         if !in_circle(pos(r), c, p::BLAZE_R) {

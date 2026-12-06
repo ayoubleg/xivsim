@@ -1,0 +1,13 @@
+# Seed 8 of P2: counter-clockwise charges (p2_sanctity_dir = 1) with the Dark Knight on another intercardinal (p2_dk_bearing = 3); same cause as
+# p2_seed6_counter_clockwise (mirrored charge path).
+[run]
+phase = "p2"
+strat = "lpdu"
+seed = 8
+pilots = "bots"
+
+[expect]
+clean = true
+fail_count = 0
+dead = []
+fails = []

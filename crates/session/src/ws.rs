@@ -266,6 +266,18 @@ pub fn create_session(server: &str) -> Result<String, WsError> {
     Ok(body[i..i + j].to_string())
 }
 
+/// `GET /sessions/{code}`: what the session is, asked with the code alone (nobody is registered). Refusals come back as
+/// `WsError::Refused` with the relay's token (`session_not_found`, `host_absent`, `rate_limited`...).
+pub fn fetch_session_info(server: &str, code: &str) -> Result<crate::info::RelayAnswer, WsError> {
+    let t = Target::parse(server)?;
+    let code: String = code.chars().filter(|c| c.is_ascii_alphanumeric()).collect();
+    let (status, body) = http(&t, "GET", &format!("/sessions/{code}"))?;
+    if status != 200 {
+        return Err(refusal(status, body));
+    }
+    crate::info::RelayAnswer::parse(&body).ok_or_else(|| WsError::Protocol("bad session info".into()))
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Role {
     Host,
@@ -489,6 +501,12 @@ impl Transport for WsTransport {
 
     fn ban(&mut self, peer: PeerId) {
         self.drop_peer(peer, true);
+    }
+
+    fn publish_info(&mut self, json: &str) {
+        if self.role == Role::Host {
+            self.write(Message::Text(format!("{{\"t\":\"info\",\"info\":{json}}}").into()));
+        }
     }
 }
 

@@ -1,0 +1,13 @@
+# Hatebound with the worst colours: healers and ranged hold red, tanks and melee hold blue; all eight trade in the middle (LPDU video: wrong colours go to the centre) and the orbs are popped with the right tethers.
+[run]
+phase = "p4"
+strat = "lpdu"
+seed = 0
+choices = { p4_red = 60 }
+pilots = "bots"
+
+[expect]
+clean = true
+fail_count = 0
+dead = []
+fails = []

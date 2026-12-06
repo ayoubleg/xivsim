@@ -77,7 +77,7 @@ macro_rules! acts {
             /// label key of the interface's texts
             pub label: &'static str,
             pub cat: Cat,
-            pub default: Bind,
+            pub default: Option<Bind>,
             /// the screen lets the player rebind it
             pub rebind: bool,
         }
@@ -87,12 +87,12 @@ macro_rules! acts {
     };
 }
 
-const fn k(code: KeyCode) -> Bind {
-    Bind::Key { code, mods: 0 }
+const fn k(code: KeyCode) -> Option<Bind> {
+    Some(Bind::Key { code, mods: 0 })
 }
 
-const fn km(code: KeyCode, mods: u8) -> Bind {
-    Bind::Key { code, mods }
+const fn km(code: KeyCode, mods: u8) -> Option<Bind> {
+    Some(Bind::Key { code, mods })
 }
 
 acts! {
@@ -110,6 +110,10 @@ acts! {
     FlyDown, "fly_down", "ui-ka-fly-down", Camera, k(KeyCode::KeyQ), true;
     FlyFast, "fly_fast", "ui-ka-fly-fast", Camera, k(KeyCode::ShiftLeft), true;
     FlyCtrl, "fly_ctrl", "ui-ka-fly-ctrl", Camera, k(KeyCode::ControlLeft), true;
+    // camera tool (free camera): copy the pose as a TOML block; narrow / widen the vertical FOV
+    CamCopy, "cam_copy", "ui-ka-cam-copy", Camera, k(KeyCode::KeyC), true;
+    CamFovDown, "cam_fov_down", "ui-ka-cam-fov-down", Camera, k(KeyCode::Minus), true;
+    CamFovUp, "cam_fov_up", "ui-ka-cam-fov-up", Camera, k(KeyCode::Equal), true;
     TargetNext, "target_next", "ui-ka-target-next", Target, k(KeyCode::Tab), true;
     TargetPrev, "target_prev", "ui-ka-target-prev", Target, km(KeyCode::Tab, SHIFT), true;
     Focus, "focus", "ui-ka-focus", Target, k(KeyCode::KeyF), true;
@@ -130,9 +134,11 @@ acts! {
     TimelineSkin, "timeline_skin", "ui-ka-timeline-skin", Interface, km(KeyCode::KeyT, SHIFT), true;
     HideUi, "hide_ui", "ui-ka-hide-ui", Interface, k(KeyCode::F6), true;
     HudLayout, "hud_layout", "ui-ka-hud-layout", Interface, k(KeyCode::F9), true;
-    OrbitA, "orbit_a", "ui-ka-orbit-a", Mouse, Bind::Mouse(MouseButton::Left), false;
-    OrbitB, "orbit_b", "ui-ka-orbit-b", Mouse, Bind::Mouse(MouseButton::Right), false;
-    Select, "select", "ui-ka-select", Mouse, Bind::Mouse(MouseButton::Left), false;
+    // no key by default: the player picks one (opens the multiplayer panel of the fight)
+    Multiplayer, "multiplayer", "ui-ka-multiplayer", Interface, None, true;
+    OrbitA, "orbit_a", "ui-ka-orbit-a", Mouse, Some(Bind::Mouse(MouseButton::Left)), false;
+    OrbitB, "orbit_b", "ui-ka-orbit-b", Mouse, Some(Bind::Mouse(MouseButton::Right)), false;
+    Select, "select", "ui-ka-select", Mouse, Some(Bind::Mouse(MouseButton::Left)), false;
 }
 
 impl Act {
@@ -488,7 +494,7 @@ pub struct Bindings {
 
 impl Default for Bindings {
     fn default() -> Bindings {
-        Bindings { slots: DEFS.iter().map(|d| Some(d.default)).collect() }
+        Bindings { slots: DEFS.iter().map(|d| d.default).collect() }
     }
 }
 
@@ -515,7 +521,7 @@ impl Bindings {
         let mut s = KeysSaved { v: KEYS_VERSION, bind: BTreeMap::new() };
         for d in DEFS.iter().filter(|d| d.rebind) {
             let cur = self.get(d.act);
-            if cur != Some(d.default) {
+            if cur != d.default {
                 s.bind.insert(d.id.to_string(), cur.map(|b| b.encode()).unwrap_or_default());
             }
         }
@@ -531,7 +537,7 @@ impl Bindings {
     }
 
     pub fn reset(&mut self, a: Act) {
-        self.slots[a as usize] = Some(a.def().default);
+        self.slots[a as usize] = a.def().default;
     }
 
     pub fn reset_all(&mut self) {
@@ -583,7 +589,7 @@ impl Bindings {
     pub fn button(&self, a: Act) -> MouseButton {
         match self.get(a) {
             Some(Bind::Mouse(b)) => b,
-            _ => match a.def().default {
+            _ => match a.def().default.unwrap_or(Bind::Mouse(MouseButton::Left)) {
                 Bind::Mouse(b) => b,
                 _ => MouseButton::Left,
             },
@@ -672,6 +678,7 @@ mod tests {
         assert_eq!(b.get(Act::TargetPrev), Some(Bind::Key { code: KeyCode::Tab, mods: SHIFT }));
         assert_eq!(b.get(Act::ClearFocus), Some(Bind::Key { code: KeyCode::KeyF, mods: SHIFT }));
         assert_eq!(b.get(Act::TimelineSkin), Some(Bind::Key { code: KeyCode::KeyT, mods: SHIFT }));
+        assert_eq!(b.get(Act::Multiplayer), None, "no key by default");
         assert_eq!((b.button(Act::OrbitA), b.button(Act::OrbitB), b.button(Act::Select)), (MouseButton::Left, MouseButton::Right, MouseButton::Left));
         // a fresh table has nothing to save
         assert_eq!(b.to_saved().bind.len(), 0);
@@ -683,7 +690,7 @@ mod tests {
             assert_eq!(d.act as usize, i, "{} is out of order", d.id);
             assert_eq!(Act::from_id(d.id), Some(d.act));
             assert_eq!(DEFS.iter().filter(|o| o.id == d.id).count(), 1);
-            if let Bind::Key { code, .. } = d.default {
+            if let Some(Bind::Key { code, .. }) = d.default {
                 assert!(bindable(code), "{} default is not a bindable key", d.id);
             }
         }

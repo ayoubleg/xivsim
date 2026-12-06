@@ -9,7 +9,8 @@ use super::super::icons::Icons;
 use super::super::kit::input::{rect_of, Draggable, Focusable, Hit, Interact, UiBlock};
 use super::super::kit::plate::{role_look, Look};
 use super::super::kit::text::Style;
-use super::super::kit::widgets::{cut, BarFill, Selected, Tooltip};
+use super::super::kit::text::I18n;
+use super::super::kit::widgets::{cut, BarFill, ControlLabel, Selected, Tooltip};
 use super::super::kit::{Activate, DragMsg, DragPhase, Kit};
 use super::super::settings::{Dirty, UiSettings};
 use super::{cast_listed, cast_of, find_npc, game_name, npc_name, phase_label_keys, role_short, seat_job, set_text, Memo, Targeting};
@@ -50,6 +51,39 @@ pub struct Frame {
     pub hp_fill: Entity,
     pub hp_text: Entity,
 }
+
+/// The buttons under the session line: copy the code, copy the invitation link.
+#[derive(Component, Clone, Copy, PartialEq, Eq)]
+pub enum CopyBtn {
+    Code,
+    Link,
+}
+
+/// Holder of the copy buttons (hidden outside a session).
+#[derive(Component)]
+pub struct CopyRow;
+
+/// The nodes of the copy row and of its buttons, and only those: an unfiltered query here matched every node of the
+/// interface and forced them all to `Display::Flex` each frame (the layout mode's frame included).
+type CopyNodes<'w, 's> = Query<'w, 's, (Option<&'static CopyRow>, Option<&'static CopyBtn>, &'static mut Node), Or<(With<CopyRow>, With<CopyBtn>)>>;
+
+/// Shows the copy row in a session, the link button when there is a link.
+fn copy_visibility(nodes: &mut CopyNodes, in_session: bool, has_link: bool) {
+    for (row, btn, mut node) in nodes {
+        let show = match (row, btn) {
+            (Some(_), _) => in_session,
+            (None, Some(CopyBtn::Link)) => has_link,
+            _ => true,
+        };
+        let d = if show { Display::Flex } else { Display::None };
+        if node.display != d {
+            node.display = d;
+        }
+    }
+}
+
+/// How long a copy button says "Copied".
+const COPIED_S: f64 = 1.5;
 
 /// A movable HUD panel (drag its header); `id` keys the saved layout.
 #[derive(Component)]
@@ -274,12 +308,21 @@ pub fn build(mut kit: Kit, st: Option<Res<Static>>, s: Res<UiSettings>, refs: Op
     if refs.is_some() || st.is_none() {
         return;
     }
+    // (the enmity and timeline panels start at a first slot; `hudlayout::apply` stacks them under the real height of the
+    // panels above while the user has not moved them)
     let t = kit.theme.clone();
     // encounter info
     let (_, body, _) = hud_panel_ex(&mut kit, &s, "info", "ui-hud-info", Anchor::TopRight(14.0, 12.0), 260.0, Some(t.geo.panel_max));
     let info_phase = kit.text(body, "", Style::H2, t.ink);
     let info_mech = kit.text(body, "", Style::Body, t.accent_text);
     let info_net = kit.text(body, "", Style::Num, t.time);
+    // copy the session code / its invitation link (shown only in a session)
+    let copy_row = kit.node(body, Node { flex_direction: FlexDirection::Column, row_gap: px(4), display: Display::None, ..default() });
+    kit.commands.entity(copy_row).insert(CopyRow);
+    let b = kit.button(copy_row, "ui-hud-copy-code", false);
+    kit.commands.entity(b).insert(CopyBtn::Code);
+    let b = kit.button(copy_row, "ui-hud-copy-link", false);
+    kit.commands.entity(b).insert(CopyBtn::Link);
     let row =kit.node(body, Node { column_gap: px(10), align_items: AlignItems::Baseline, ..default() });
     let info_time = kit.text(row, "", Style::NumBig, t.time);
     let info_state = kit.text(row, "", Style::Small, t.ink_2);
@@ -288,7 +331,6 @@ pub fn build(mut kit: Kit, st: Option<Res<Static>>, s: Res<UiSettings>, refs: Op
     kit.commands.entity(party_body).insert(Node { flex_direction: FlexDirection::Column, padding: UiRect::all(px(4)), row_gap: px(1), ..default() });
     // enmity
     let (_, enmity_body, _) = hud_panel(&mut kit, &s, "enmity", "ui-hud-enmity", Anchor::TopRight(14.0, 146.0), 260.0);
-    // (the encounter panel grows by one line in a session, the "Session CODE" line: the slot below it leaves room)
     // the enmity list can hold many rows (chakrams that cast): it keeps to its slot, the timeline sits below it
     kit.commands.entity(enmity_body).insert(Node { flex_direction: FlexDirection::Column, padding: UiRect::all(px(8)), row_gap: px(4), max_height: px(268), overflow: Overflow::clip_y(), ..default() });
     kit.label(enmity_body, "ui-hud-no-hostile", false, Style::Small, t.ink_3);
@@ -337,11 +379,52 @@ pub fn info(
     mut memo: ResMut<Memo>,
     mut texts: Query<&mut Text>,
     mut last: Local<Option<(Option<String>, Option<String>, String, Option<(bool, u16, u16)>, Option<Slot>)>>,
+    (mut acts, copy_btns, mut copy_nodes, mut labels, time, mut flash): (
+        MessageReader<Activate>,
+        Query<(Entity, &CopyBtn, &ControlLabel)>,
+        CopyNodes,
+        Query<&mut I18n>,
+        Res<Time<Real>>,
+        Local<Option<(CopyBtn, f64)>>,
+    ),
 ) {
     let _cost = super::super::kit::Cost::start();
     let (Some(st), Some(r)) = (st, refs) else { return };
     let lang = kit.tr.lang.clone();
     let Some(v) = &shown.view else { return };
+    // copy buttons: the code, and the invitation link when one exists (the page in the browser; natively only a
+    // session on a named relay, whose site serves the page)
+    let link = shown.net.as_ref().and_then(crate::game::net::invite_link);
+    let now = time.elapsed_secs_f64();
+    for a in acts.read() {
+        let (Ok((_, kind, _)), Some(n)) = (copy_btns.get(a.0), &shown.net) else { continue };
+        let text = match kind {
+            CopyBtn::Code => Some(n.code.clone()),
+            CopyBtn::Link => link.clone(),
+        };
+        if let Some(text) = text {
+            if super::super::kit::field::set_clipboard_text(&text) {
+                *flash = Some((*kind, now + COPIED_S));
+                info!("XIVSIM_INPUT copied {}", if *kind == CopyBtn::Code { "code" } else { "link" });
+            }
+        }
+    }
+    for (e, kind, label) in &copy_btns {
+        let copied = flash.is_some_and(|(k, until)| k == *kind && now < until);
+        let key = match (kind, copied) {
+            (CopyBtn::Code, false) => "ui-hud-copy-code",
+            (CopyBtn::Link, false) => "ui-hud-copy-link",
+            (_, true) => "ui-hud-copied",
+        };
+        if let Ok(mut l) = labels.get_mut(label.0) {
+            if l.key != key {
+                l.key = key.to_string();
+            }
+        }
+        let _ = e;
+    }
+    let in_session = shown.net.as_ref().is_some_and(|n| n.reconnecting == 0);
+    copy_visibility(&mut copy_nodes, in_session, link.is_some());
     let tsec = v.phase_tick as f64 / 60.0;
     set_text(&mut texts, r.info_time, &memo.num(&kit.tr, "ui-hud-time", "t", tsec, 1));
     // the session code stays visible for the whole session (the others join with it)
@@ -911,5 +994,35 @@ pub fn actions(
                 *g = clock_gradient(scrim, q as f32 / CLOCK_STEPS);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use bevy::ecs::system::RunSystemOnce;
+
+    /// The copy row's visibility must never touch another node: the layout mode's frame and overlays stay out of layout.
+    #[test]
+    fn copy_visibility_leaves_other_nodes_alone() {
+        let mut world = World::new();
+        let hidden = || Node { display: Display::None, ..default() };
+        let frame = world.spawn(hidden()).id();
+        let overlay = world.spawn(hidden()).id();
+        let row = world.spawn((hidden(), CopyRow)).id();
+        let code = world.spawn((hidden(), CopyBtn::Code)).id();
+        let link = world.spawn((hidden(), CopyBtn::Link)).id();
+        for _ in 0..3 {
+            world.run_system_once(|mut q: CopyNodes| copy_visibility(&mut q, true, false)).unwrap();
+        }
+        let d = |w: &World, e: Entity| w.get::<Node>(e).unwrap().display;
+        assert_eq!(d(&world, frame), Display::None);
+        assert_eq!(d(&world, overlay), Display::None);
+        assert_eq!(d(&world, row), Display::Flex);
+        assert_eq!(d(&world, code), Display::Flex);
+        assert_eq!(d(&world, link), Display::None);
+        world.run_system_once(|mut q: CopyNodes| copy_visibility(&mut q, false, true)).unwrap();
+        assert_eq!(d(&world, row), Display::None);
+        assert_eq!(d(&world, frame), Display::None);
     }
 }

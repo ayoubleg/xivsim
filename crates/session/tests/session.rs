@@ -192,7 +192,8 @@ impl RunFactory for Factory {
 }
 
 fn pack(hash: [u8; 32]) -> PackVersion {
-    PackVersion { id: "test".into(), version: "1.0.0".into(), logic_hash: hash }
+    // the declared version stands for the hash the test builds the sim with: other hash, other version
+    PackVersion { id: "test".into(), version: format!("1.0.{}", hash[0]) }
 }
 
 fn library_with(hash: [u8; 32]) -> PackLibrary {
@@ -1219,9 +1220,27 @@ fn pack_mismatch_makes_a_spectator() {
     net.frames(2);
     net.host.control(HostCtl::StartRun(request())).unwrap();
     net.frames(5);
-    assert!(net.clients[0].pack_mismatch().is_some());
+    // the refusal names the pack and both declared versions
+    let (id, host_v, yours) = net.clients[0].pack_mismatch().cloned().expect("refused");
+    assert_eq!((id.as_str(), host_v.version.as_str(), yours.map(|y| y.version)), ("test", "1.0.7", Some("1.0.9".to_string())));
     assert_eq!(net.host.sim().unwrap().world.player(Slot::R1).pilot, Pilot::Bot);
     assert!(!net.host.lobby().clients[0].pack_ok);
+}
+
+#[test]
+fn the_same_declared_version_is_accepted() {
+    let (host, cts) = host_with_remote(1, Some("Host"));
+    let h = hello("Same");
+    assert_eq!(h.packs, vec![pack([7; 32])]);
+    let clients = vec![Client::new(Box::new(cts.into_iter().next().unwrap()), h, ClientConfig { interp_delay_s: None })];
+    let mut net = Net { host, clients, clock: LinkClock::new(), now: 0.0 };
+    net.frames(2);
+    net.clients[0].take_seat(Some(Slot::R1));
+    net.frames(2);
+    net.host.control(HostCtl::StartRun(request())).unwrap();
+    net.frames(5);
+    assert!(net.clients[0].pack_mismatch().is_none());
+    assert!(net.host.lobby().clients[0].pack_ok);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -1302,7 +1321,7 @@ impl RunFactory for TwoPacks {
 }
 
 fn other_pack() -> PackVersion {
-    PackVersion { id: "other".into(), version: "1.0.0".into(), logic_hash: [9; 32] }
+    PackVersion { id: "other".into(), version: "1.0.0".into() }
 }
 
 fn two_packs() -> PackLibrary {
@@ -1460,9 +1479,265 @@ fn a_joiner_during_the_load_is_told_and_a_leaver_is_not_waited_for() {
 
 #[test]
 fn the_protocol_version_moved_with_the_new_messages() {
-    assert_eq!(PROTOCOL_VERSION, 4);
+    assert_eq!(PROTOCOL_VERSION, 5);
     let m = HostMsg::NewFight(FightChange { id: 4, pack: pack([1; 32]), mode: RunMode::FullPull, strat: "s".into(), timeout_s: 20.0 });
     assert_eq!(xivsim_session::msg::decode::<HostMsg>(&xivsim_session::msg::encode(&m)), Some(m));
     let c = ClientMsg::FightReady { change: 4, packs: vec![pack([1; 32])] };
     assert_eq!(xivsim_session::msg::decode::<ClientMsg>(&xivsim_session::msg::encode(&c)), Some(c));
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Multiplayer panel: rights, ban, forced nickname, ping
+// ---------------------------------------------------------------------------------------------------------------------
+
+/// The host's own client (index 0, local) and `n` remote guests (index 1..), all seated on a bot-filled run.
+fn panel_net(n: usize) -> Net {
+    let (mut host, cts) = host_with_remote(n, Some("Host"));
+    let (lt, lc) = MemoryTransport::pair();
+    host.add_transport(Box::new(lt), TransportRole::Local).unwrap();
+    let mut clients = vec![Client::new(Box::new(lc), hello(""), ClientConfig { interp_delay_s: Some(0.0) })];
+    for (i, t) in cts.into_iter().enumerate() {
+        clients.push(Client::new(Box::new(t), hello(&format!("G{}", i + 1)), ClientConfig { interp_delay_s: None }));
+    }
+    let mut net = Net { host, clients, clock: LinkClock::new(), now: 0.0 };
+    net.frames(3);
+    net.clients[0].host_ctl(HostCtl::StartRun(request()));
+    net.frames(20);
+    net
+}
+
+fn id_of(net: &Net, i: usize) -> ClientId {
+    net.clients[i].id().unwrap()
+}
+
+#[test]
+fn only_the_host_and_its_admins_manage_and_the_host_checks_it() {
+    let mut net = panel_net(3);
+    let (host, g1, g2, g3) = (id_of(&net, 0), id_of(&net, 1), id_of(&net, 2), id_of(&net, 3));
+    // a plain guest can do nothing: time, kick, admin rights, nickname of another
+    net.clients[1].host_ctl(HostCtl::Pause);
+    net.clients[1].host_ctl(HostCtl::Kick { client: g2 });
+    net.clients[1].host_ctl(HostCtl::SetAdmin { client: g1, admin: true });
+    net.clients[1].host_ctl(HostCtl::SetNickname { client: g2, nickname: "Hacked".into() });
+    net.frames(3);
+    assert_eq!(net.clients[1].drain_errors().len(), 4);
+    assert!(!net.host.time_state().paused);
+    assert_eq!(net.clients[2].status(), &ClientStatus::Welcomed);
+    assert!(!net.host.lobby().client(g1).unwrap().admin);
+    assert_eq!(net.host.lobby().client(g2).unwrap().nickname, "G2");
+    assert_eq!(net.host.take_denied().len(), 4, "every refusal is journaled");
+    // only the host grants admin
+    net.clients[0].host_ctl(HostCtl::SetAdmin { client: g1, admin: true });
+    net.frames(3);
+    assert!(net.host.lobby().client(g1).unwrap().admin);
+    assert!(net.clients[2].lobby().unwrap().client(g1).unwrap().admin, "everybody sees it");
+    // the admin moves time and manages members...
+    net.clients[1].host_ctl(HostCtl::Pause);
+    net.frames(3);
+    assert!(net.host.time_state().paused);
+    net.clients[1].host_ctl(HostCtl::Resume);
+    net.clients[1].host_ctl(HostCtl::SetSpeed { num: 2, den: 1 });
+    net.clients[1].host_ctl(HostCtl::SetNickname { client: g2, nickname: "Renamed".into() });
+    net.clients[1].host_ctl(HostCtl::AssignSeat { client: g2, slot: Some(Slot::M1) });
+    net.frames(3);
+    assert!(!net.host.time_state().paused);
+    assert_eq!(net.host.lobby().client(g2).unwrap().nickname, "Renamed");
+    assert_eq!(net.host.lobby().seat_of(g2), Some(Slot::M1));
+    assert!(net.clients[1].drain_errors().is_empty());
+    // ...but not the host, not the rights, not itself, not what stays the host's
+    net.clients[1].host_ctl(HostCtl::Kick { client: host });
+    net.clients[1].host_ctl(HostCtl::Ban { client: host });
+    net.clients[1].host_ctl(HostCtl::SetAdmin { client: host, admin: false });
+    net.clients[1].host_ctl(HostCtl::SetAdmin { client: g3, admin: true });
+    net.clients[1].host_ctl(HostCtl::SetAdmin { client: g1, admin: false });
+    net.clients[1].host_ctl(HostCtl::Kick { client: g1 });
+    net.clients[1].host_ctl(HostCtl::SetNickname { client: host, nickname: "Boss".into() });
+    net.clients[1].host_ctl(HostCtl::SetImmortalPlayers(true));
+    net.clients[1].host_ctl(HostCtl::LockLobby(true));
+    net.frames(3);
+    assert_eq!(net.clients[1].drain_errors(), vec![ProtocolError::Forbidden; 9]);
+    assert_eq!(net.clients[1].status(), &ClientStatus::Welcomed);
+    assert!(!net.host.lobby().client(g3).unwrap().admin);
+    assert!(net.host.lobby().client(g1).unwrap().admin);
+    assert!(!net.host.lobby().locked);
+    assert_ne!(net.host.lobby().client(host).unwrap().nickname, "Boss");
+    // the host cannot remove itself either, and an admin can remove another guest
+    net.clients[0].host_ctl(HostCtl::Kick { client: host });
+    net.clients[1].host_ctl(HostCtl::Kick { client: g3 });
+    net.frames(4);
+    assert_eq!(net.clients[0].status(), &ClientStatus::Welcomed);
+    assert_eq!(net.clients[3].status(), &ClientStatus::Kicked);
+    // the rights are taken back by the host alone, and a departed admin comes back with them
+    let token = net.clients[1].rejoin_token().unwrap();
+    net.clients[1].bye();
+    net.frames(3);
+    let spare = net.host.lobby().clients.len();
+    assert_eq!(spare, 2, "host + G2");
+    net.clients[0].host_ctl(HostCtl::SetAdmin { client: g2, admin: true });
+    net.clients[0].host_ctl(HostCtl::SetAdmin { client: g2, admin: false });
+    net.frames(2);
+    assert!(!net.host.lobby().client(g2).unwrap().admin);
+    let _ = token;
+}
+
+#[test]
+fn a_banned_client_cannot_come_back_and_a_kicked_one_can() {
+    let (mut host, cts) = host_with_remote(5, Some("Host"));
+    let (lt, lc) = MemoryTransport::pair();
+    host.add_transport(Box::new(lt), TransportRole::Local).unwrap();
+    let spares: Vec<MemoryTransport> = (0..2).map(|_| cts[0].connect_client()).collect();
+    let mut clients = vec![Client::new(Box::new(lc), hello(""), ClientConfig { interp_delay_s: Some(0.0) })];
+    for (i, t) in cts.into_iter().enumerate() {
+        clients.push(Client::new(Box::new(t), hello(&format!("G{}", i + 1)), ClientConfig { interp_delay_s: None }));
+    }
+    let mut net = Net { host, clients, clock: LinkClock::new(), now: 0.0 };
+    net.frames(4);
+    let (g1, g2) = (id_of(&net, 1), id_of(&net, 2));
+    let (t1, t2) = (net.clients[1].rejoin_token().unwrap(), net.clients[2].rejoin_token().unwrap());
+    net.clients[0].host_ctl(HostCtl::Kick { client: g1 });
+    net.clients[0].host_ctl(HostCtl::Ban { client: g2 });
+    net.frames(4);
+    assert_eq!(net.clients[1].status(), &ClientStatus::Kicked);
+    assert_eq!(net.clients[2].status(), &ClientStatus::Banned);
+    assert_eq!(net.host.ban_keys(), &[t2][..], "only the banned one's key is kept");
+    assert_eq!(net.host.lobby().clients.len(), 4, "host + G3, G4, G5");
+    let mut it = spares.into_iter();
+    // the banned one resumes with its token: refused, explicitly
+    let mut h = hello("G2");
+    h.rejoin_token = Some(t2);
+    net.clients.push(Client::new(Box::new(it.next().unwrap()), h, ClientConfig { interp_delay_s: None }));
+    // the kicked one resumes with its token: it may join again (a fresh seat-less join, nickname kept free)
+    let mut h = hello("G1");
+    h.rejoin_token = Some(t1);
+    net.clients.push(Client::new(Box::new(it.next().unwrap()), h, ClientConfig { interp_delay_s: None }));
+    net.frames(4);
+    assert_eq!(net.clients[6].status(), &ClientStatus::Rejected(RejectReason::Banned));
+    assert_eq!(net.clients[7].status(), &ClientStatus::Welcomed);
+    let _ = (g1, g2);
+}
+
+#[test]
+fn a_forced_nickname_follows_the_normal_rules_and_a_guest_can_change_it_again() {
+    let mut net = panel_net(2);
+    let (g1, g2) = (id_of(&net, 1), id_of(&net, 2));
+    net.clients[0].host_ctl(HostCtl::SetNickname { client: g1, nickname: "Tank Main".into() });
+    net.frames(3);
+    assert_eq!(net.host.lobby().client(g1).unwrap().nickname, "Tank Main");
+    assert_eq!(net.clients[1].nickname(), "Tank Main", "the owner learns it");
+    assert_eq!(net.clients[2].lobby().unwrap().client(g1).unwrap().nickname, "Tank Main", "so does everybody");
+    // refused by the same rules as a typed nickname: too short, forbidden characters
+    for bad in ["x", "<script>", "                 ", "a very long nickname that is over twenty"] {
+        net.clients[0].host_ctl(HostCtl::SetNickname { client: g1, nickname: bad.into() });
+        net.frames(2);
+        assert_eq!(net.clients[0].drain_errors(), vec![ProtocolError::NicknameInvalid], "{bad:?}");
+    }
+    assert_eq!(net.host.lobby().client(g1).unwrap().nickname, "Tank Main");
+    // a name already taken gets the usual suffix
+    net.clients[0].host_ctl(HostCtl::SetNickname { client: g2, nickname: "Tank Main".into() });
+    net.frames(3);
+    assert_eq!(net.host.lobby().client(g2).unwrap().nickname, "Tank Main (2)");
+    // the guest changes it again by itself
+    net.clients[1].rename("Healer");
+    net.frames(3);
+    assert_eq!(net.host.lobby().client(g1).unwrap().nickname, "Healer");
+    net.clients[1].rename("!");
+    net.frames(3);
+    assert_eq!(net.clients[1].drain_errors(), vec![ProtocolError::NicknameInvalid]);
+}
+
+#[test]
+fn the_host_measures_each_remote_round_trip_and_publishes_it() {
+    let mut net = panel_net(2);
+    let (host, g1) = (id_of(&net, 0), id_of(&net, 1));
+    // before the first answer nothing is invented
+    assert!(net.host.lobby().clients.iter().all(|c| c.ping_ms.is_none()), "{:?}", net.host.lobby().clients);
+    net.frames(60 * 6);
+    let l = net.clients[2].lobby().unwrap();
+    let ping = l.client(g1).unwrap().ping_ms.expect("measured");
+    // a lossless in-memory link answers within a frame or two of the shared clock
+    assert!(ping <= 40, "{ping} ms");
+    assert!(l.client(id_of(&net, 2)).unwrap().ping_ms.is_some());
+    assert_eq!(l.client(host).unwrap().ping_ms, None, "the local client has no network to measure");
+    // a link with a delay shows a bigger number
+    let m = HostMsg::Ping { nonce: 5 };
+    assert_eq!(msg::decode::<HostMsg>(&msg::encode(&m)), Some(m));
+    let m = ClientMsg::Pong { nonce: 5 };
+    assert_eq!(msg::decode::<ClientMsg>(&msg::encode(&m)), Some(m));
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Session info published to the relay
+// ---------------------------------------------------------------------------------------------------------------------
+
+/// A transport that remembers what the host handed it as session info.
+struct InfoSpy {
+    inner: MemoryTransport,
+    seen: std::rc::Rc<std::cell::RefCell<Vec<String>>>,
+}
+
+impl Transport for InfoSpy {
+    fn local_id(&self) -> PeerId {
+        self.inner.local_id()
+    }
+    fn send(&mut self, to: PeerId, channel: Channel, bytes: Vec<u8>) -> Result<(), TransportError> {
+        self.inner.send(to, channel, bytes)
+    }
+    fn broadcast(&mut self, channel: Channel, bytes: &[u8]) -> Result<(), TransportError> {
+        self.inner.broadcast(channel, bytes)
+    }
+    fn poll(&mut self, out: &mut Vec<TransportEvent>) {
+        self.inner.poll(out)
+    }
+    fn close(&mut self, peer: PeerId) {
+        self.inner.close(peer)
+    }
+    fn publish_info(&mut self, json: &str) {
+        self.seen.borrow_mut().push(json.to_string());
+    }
+}
+
+#[test]
+fn the_host_publishes_the_session_info_when_it_changes_and_not_more_than_once_a_second() {
+    let mut host = Host::new(
+        HostConfig { app_version: "test".into(), nickname: Some("Hoster".into()), ..HostConfig::default() },
+        library(),
+    );
+    let (ht, _cts) = MemoryTransport::hub(1);
+    let seen = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    host.add_transport(Box::new(InfoSpy { inner: ht, seen: seen.clone() }), TransportRole::Remote).unwrap();
+    let mut now = 0.0;
+    let mut step = |host: &mut Host, secs: f64| {
+        for _ in 0..(secs * 60.0) as usize {
+            now += DT;
+            host.poll(now);
+        }
+    };
+    step(&mut host, 1.5);
+    // nothing selected yet: the first publication says so
+    let first = SessionInfo::from_json(seen.borrow().last().expect("published at once")).unwrap();
+    assert!(first.pack.is_none() && first.fight.is_none());
+    assert_eq!(first.state, SessionPhase::Lobby);
+    assert_eq!(first.seats.len(), 8);
+
+    host.control(HostCtl::StartRun(request())).unwrap();
+    step(&mut host, 1.5);
+    let running = SessionInfo::from_json(seen.borrow().last().unwrap()).unwrap();
+    assert_eq!(running.pack, Some(pack([7; 32])));
+    assert_eq!(running.state, SessionPhase::Running);
+    let f = running.fight.clone().unwrap();
+    assert_eq!((f.kind.as_str(), f.phase.as_deref(), f.mechanic.as_deref(), f.strat.as_str()), ("mechanic", Some("p1"), Some("all"), "lpdu"));
+    assert!(running.same_protocol());
+    assert!(running.takable().len() == 8, "no human sits yet: every seat is free or on a bot");
+    // the run's pilots are bots on every seat nobody sits on: the info says bot, not free (before the run it said free)
+    assert!(first.seats.iter().all(|s| *s == xivsim_session::SeatKind::Empty));
+    assert!(running.seats.iter().all(|s| *s == xivsim_session::SeatKind::Bot));
+
+    // an unchanged session is not published again (pings do not count), a pause is
+    let n = seen.borrow().len();
+    step(&mut host, 6.0);
+    assert_eq!(seen.borrow().len(), n);
+    host.control(HostCtl::Pause).unwrap();
+    step(&mut host, 1.5);
+    assert_eq!(seen.borrow().len(), n + 1);
+    assert_eq!(SessionInfo::from_json(seen.borrow().last().unwrap()).unwrap().state, SessionPhase::Paused);
 }

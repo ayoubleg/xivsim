@@ -76,31 +76,99 @@ pub struct FightUpdate;
 #[derive(ScheduleLabel, Clone, Debug, PartialEq, Eq, Hash)]
 pub struct FightPost;
 
+/// Run when the lobby scene is built (the fight's world behind the home board, `game::backdrop`).
+#[derive(ScheduleLabel, Clone, Debug, PartialEq, Eq, Hash)]
+pub struct SceneEnter;
+
+/// The lobby scene's systems of `Update`: the fight's world without its interface and its input (rebuilt for every scene).
+#[derive(ScheduleLabel, Clone, Debug, PartialEq, Eq, Hash)]
+pub struct SceneUpdate;
+
 type Configs = ScheduleConfigs<ScheduleSystem>;
 type Builder = Box<dyn Fn() -> Configs + Send + Sync>;
 
+/// Where a registered system runs: in the fight and in the lobby scene (the world of the fight), in the fight only (its
+/// interface, input and report), or in the lobby scene only.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    Both,
+    Fight,
+    Scene,
+}
+
 #[derive(Resource, Default)]
 struct Builders {
-    update: Vec<Builder>,
-    post: Vec<Builder>,
+    update: Vec<(Kind, Builder)>,
+    post: Vec<(Kind, Builder)>,
+    /// systems registered now belong to the fight's interface: they run in the fight only
+    ui: bool,
 }
 
 /// Registration of the fight's systems: `f` builds the systems again for every fight.
 pub trait FightApp {
     fn fight_update(&mut self, f: impl Fn() -> Configs + Send + Sync + 'static) -> &mut Self;
     fn fight_post(&mut self, f: impl Fn() -> Configs + Send + Sync + 'static) -> &mut Self;
+    /// A system of the fight that the lobby scene does not run (input, report).
+    fn fight_only_update(&mut self, f: impl Fn() -> Configs + Send + Sync + 'static) -> &mut Self;
+    /// A system of the lobby scene that the fight does not run.
+    fn scene_update(&mut self, f: impl Fn() -> Configs + Send + Sync + 'static) -> &mut Self;
+    /// Until the next call with `false`, what `fight_update` / `fight_post` register is the fight's interface: the lobby
+    /// scene does not run it.
+    fn interface_scope(&mut self, on: bool) -> &mut Self;
 }
 
 impl FightApp for App {
     fn fight_update(&mut self, f: impl Fn() -> Configs + Send + Sync + 'static) -> &mut Self {
-        self.world_mut().get_resource_or_insert_with(Builders::default).update.push(Box::new(f));
+        let mut b = self.world_mut().get_resource_or_insert_with(Builders::default);
+        let kind = if b.ui { Kind::Fight } else { Kind::Both };
+        b.update.push((kind, Box::new(f)));
         self
     }
 
     fn fight_post(&mut self, f: impl Fn() -> Configs + Send + Sync + 'static) -> &mut Self {
-        self.world_mut().get_resource_or_insert_with(Builders::default).post.push(Box::new(f));
+        let mut b = self.world_mut().get_resource_or_insert_with(Builders::default);
+        let kind = if b.ui { Kind::Fight } else { Kind::Both };
+        b.post.push((kind, Box::new(f)));
         self
     }
+
+    fn fight_only_update(&mut self, f: impl Fn() -> Configs + Send + Sync + 'static) -> &mut Self {
+        self.world_mut().get_resource_or_insert_with(Builders::default).update.push((Kind::Fight, Box::new(f)));
+        self
+    }
+
+    fn scene_update(&mut self, f: impl Fn() -> Configs + Send + Sync + 'static) -> &mut Self {
+        self.world_mut().get_resource_or_insert_with(Builders::default).update.push((Kind::Scene, Box::new(f)));
+        self
+    }
+
+    fn interface_scope(&mut self, on: bool) -> &mut Self {
+        self.world_mut().get_resource_or_insert_with(Builders::default).ui = on;
+        self
+    }
+}
+
+/// The lobby scene's `Update` systems, as new instances (nothing is left of the last scene in their `Local`s).
+pub fn build_scene_schedule(world: &mut World) {
+    world.resource_scope(|world: &mut World, builders: Mut<Builders>| {
+        let mut update = Schedule::new(SceneUpdate);
+        for (kind, b) in &builders.update {
+            if *kind != Kind::Fight {
+                update.add_systems(b());
+            }
+        }
+        world.resource_mut::<Schedules>().insert(update);
+    });
+}
+
+/// The lobby scene is gone: its schedule goes.
+pub fn drop_scene_schedule(world: &mut World) {
+    world.resource_mut::<Schedules>().remove(SceneUpdate);
+}
+
+/// The entities that outlive the screens (the window, the kit's tooltip, hint bar and focus frame...).
+pub fn persistent(world: &World) -> HashSet<Entity> {
+    world.resource::<Persistent>().0.clone()
 }
 
 /// Run condition of the home board's systems.
@@ -280,12 +348,14 @@ fn enter_fight(world: &mut World, a: GameArgs) {
     world.resource_scope(|world: &mut World, builders: Mut<Builders>| {
         let mut schedules = world.resource_mut::<Schedules>();
         let mut update = Schedule::new(FightUpdate);
-        for b in &builders.update {
-            update.add_systems(b());
+        for (kind, b) in &builders.update {
+            if *kind != Kind::Scene {
+                update.add_systems(b());
+            }
         }
         schedules.insert(update);
         let mut post = Schedule::new(FightPost);
-        for b in &builders.post {
+        for (_, b) in &builders.post {
             post.add_systems(b());
         }
         schedules.insert(post);
@@ -306,6 +376,9 @@ fn exit_screen(world: &mut World) {
     despawn_scene(world);
     if *world.resource::<Screen>() == Screen::Fight {
         crate::game::reset(world);
+    } else if crate::game::backdrop::end(world) {
+        // the home board leaves with the lobby scene's world still built: it goes too, the fight starts from a clean one
+        info!("XIVSIM_SCREEN lobby scene ended");
     }
     // what pointed at the entities that are gone
     let mut pointer = world.resource_mut::<kit::input::Pointer>();

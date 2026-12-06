@@ -65,6 +65,7 @@ pub fn input(
     mut aided: Local<bool>,
     choices: Res<super::choices::ChoiceUi>,
     binds: Res<Bindings>,
+    mut layout: ResMut<super::hudlayout::LayoutUi>,
 ) {
     let _cost = super::super::kit::Cost::start();
     let Some(v) = &shown.view else { return };
@@ -166,7 +167,10 @@ pub fn input(
         // the choices window closes itself on Escape (`choices::update`)
         if *n == NavMsg::Back && !choices.is_open() {
             info!("XIVSIM_INPUT back (menu {}, target {})", menu.open, t.target.is_some());
-            if menu.open {
+            if layout.edit {
+                // the HUD layout mode ends first (the same as "Done" and the layout key)
+                layout.edit = false;
+            } else if menu.open {
                 // the menu's own back (settings page -> main -> closed)
                 menu.back();
             } else if t.target.is_some() {

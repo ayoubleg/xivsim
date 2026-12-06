@@ -59,7 +59,7 @@ bevy = { workspace = true, features = [
 
 # Native only: PNG encoding for `--screenshot` (Screenshot + save_to_disk).
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-bevy = { workspace = true, features = ["png"] }
+bevy = { workspace = true, features = ["png", "jpeg"] }
 # Native only: the relay WebSocket transport of the multiplayer screens (src/game/net.rs, docs/tech/multiplayer.md).
 xivsim-session = { path = "../session", features = ["packs", "ws"] }
 

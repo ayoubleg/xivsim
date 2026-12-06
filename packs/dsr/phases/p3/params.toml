@@ -1,0 +1,54 @@
+# Constants of the P3 scripts (Nidhogg), exposed as p::NAME. Sizes in yalms, times in seconds, angles in degrees (total cone angle).
+# FFL = median of the 5 kills of docs/tech/dsr-fflogs.md (tools/fflogs/analyse_phases.py; cache ref/dsr_fflogs/pulls/full_*.json), relative to the FF Logs
+# phase 3 start = the Final Chorus (26376) at t = 0. BM2 = BossMod DSW2 (DSW2.cs, DSW2Enums.cs, DSW2States.cs, P3*.cs). AS = AsuMech P3Nidhogg
+# (DsrP3NidhoggScenario.cs "[AS Sc:N]", DsrP3NidhoggState.cs "[AS St:N]", DsrConstants.cs "[AS Co:N]"; AGPL: facts only, docs/tech/dsr-asumech.md).
+# LPDU = ref/dsr_lpdu_strat.md + the P3 video transcript. Order of trust: LPDU > FFL > BM2 > AS > cactbot. "[to confirm]" = in no source or an UNVERIFIED one.
+# Phase time = FF Logs phase 3 time. AS runs 6.95 s ahead of FFL from the first Attack to the end (4.64 s at the Final Chorus raidwide): never used as such.
+
+# --- Arena ---
+WEATHER = 3                     # [AS DsrZone.cs Nidhogg phase weather 3 (clouds), docs/tech/dsr-asumech.md]
+ARENA_R = 21.5                  # [AS Sc:Geometry.ThordanArenaRadius, used by AS for the whole of P3] UNVERIFIED [to confirm]; BM2 P3 / P4 bounds are a square of half-width 21
+                                # (DSW2.BoundsSquare): the engine only has circles (note docs/tech/dsr-p3.md, engine function missing: square arena)
+
+# --- Casts (FFL cast - begincast, median of the 5 kills) ---
+DIVE_CAST_S = 4.98              # FFL 26381 begincast 15.52 -> cast 20.50 (AS 4.7; BM2 5.0)
+WHEEL_CAST_S = 7.58             # FFL 26386 / 26387 begincast 22.65 -> cast 30.23 (AS 7.3; BM2 7.6)
+TOWER_CAST_S = 2.49             # FFL 26385 begincast 34.42 -> 36.91 (BM2 2.5)
+TOWER2_CAST_S = 2.49            # FFL 26385 #2 44.46 -> 46.95 ; #3 55.43 -> 57.93 (2.50)
+TOWER4_CAST_S = 4.99            # FFL 26391 / 26392 (and 26393 / 26394) 72.07 -> 77.06 (BM2 comment 2.5 s: the logs say 5.0; AS 4.7)
+GEIR_CAST_S = 4.48              # FFL 26378 begincast 39.53 -> 44.01 (BM2 4.5; AS 4.2)
+LANCE_WINDUP_S = 2.85           # FFL 26379 begincast 67.05 -> 69.90 (BM2 2.9)
+LANCE_CAST_S = 3.48             # FFL 26380 begincast 67.09 -> 70.57 (BM2 3.5): the cone helper
+REVENGE_CAST_S = 11.0           # BM2 DSW2States.cs ActorCast(RevengeOfTheHordeP3, 1.5, 11): begincast FFL 109.97 (n = 4); the end of the cast is in no log (the phase ends on HP)
+
+# --- Shapes ---
+AUTO_HALF_W = 1.5               # [AS Sc:AutoAttackHalfWidth] BM2 "range 60 half-width width 3 rect": ambiguous, the Action sheet width is the full width [to confirm]
+AUTO_LEN = 60.0                 # BM2 AutoAttackP3 range 60 = AS AutoAttackRange
+WHEEL_R = 8.0                   # BM2 P3GnashAndLash AOEShapeCircle(8) / AOEShapeDonut(8, 40); LPDU video: "the size of his hitbox" (R8.019)
+LASH_OUTER = 40.0               # BM2 AOEShapeDonut(8, 40)
+EYE_R = 6.0                     # BM2 EyeOfTheTyrant "range 6 shared aoe" (DSW2Enums.cs)
+EYE_MIN = 4                     # [AS Sc:EyeOfTheTyrantMinTargets 4]; BM2 gives no minimum; LPDU: "five man stack" [to confirm]
+DIVE_R = 5.0                    # BM2 Dark High Jump / Spineshatter Dive / Elusive Jump "range 5 aoe"; AS DiveTowerRadius 5
+TOWER_R = 5.0                   # BM2 P3DiveFromGrace = CastTowers(DarkdragonDive, 5) and DarkdragonDive1-4 Towers(.., 5)
+DIVE_OFFSET = 14.0              # BM2 P3DiveFromGrace _towerOffset 14 = AS ArrowDiveDistance 14 (the tower of an arrow lands 14 ahead / behind the diver); LPDU video says "10 y", an
+                                # automatic caption: 14 is the distance between the flank spots (+-7) the strat stands on [to confirm]
+GEIR_LEN = 62.0                 # BM2 P3Geirskogul AOEShapeRect(62, 4)
+GEIR_WIDTH = 8.0                # BM2 (full width = 2 x 4)
+LANCE_R = 13.0                  # BM2 P3Drachenlance AOEShapeCone(13, 45 deg half)
+LANCE_ANGLE = 90.0              # BM2 total angle
+SOUL_R = 5.0                    # BM2 P3SoulTether = TankbusterTether(.., 5)
+
+# --- Statuses and marks ---
+ARROW_S = [9.0, 19.0, 30.0]     # [AS Sc:ArrowSeconds]; FFL: the three jumps (30.33 / 40.36 / 51.33) less these = 21.33 / 21.36 / 21.32, one single application instant
+FIRE_DOWN_S = 11.96             # [AS Sc:FireResistanceDownSeconds]
+DIVE_VULN_S = 2.96              # [AS Sc:DiveVulnerabilitySeconds]
+TOWER_VULN_S = 7.0              # [AS Sc:TowerVulnerabilitySeconds]
+# [LAY] cross-check (docs/tech/dsr-p3.md): status ids 3004-3006 / 2755-2757 and the three Dive casts 26382-26384 confirmed; the layouts and script of that source put the
+# flank / south spots at 8 from the centre ((92,100), (108,100), (100,108)), the north stack at (100,92), the two north spots at (+-6.5, -14), and show the dive circle as 4: they
+# differ from AS (6.7 / 10 / 5) and BM2 (7); not used for any value here, listed under "to confirm".
+LINE_SIZES =[3, 2, 3]          # [AS St:LineSizes]; LPDU video: "three people get 1, two people get 2, three people get 3"
+
+# --- Positions of the mechanics (compass bearings from the centre, 0 = north) ---
+TOWER4_R = 11.31                # [AS St:FourTowerRadius] the four intercardinal towers
+TOWER4_BEARINGS = [45.0, 135.0, 225.0, 315.0]   # NE, SE, SW, NW [AS St:TowerBearings; BM2 P3DarkdragonDiveCounter: NW = 0 then clockwise, same four spots]
+TOWER4_SETS = [[1, 1, 3, 3], [1, 2, 2, 3], [1, 1, 2, 4], [2, 2, 2, 2]]   # [AS St:TowerSoakerSets]; FFL: the 5 kills show {1,2,2,3}, {2,2,2,2}, {1,1,3,3}, {1,1,2,4} x2

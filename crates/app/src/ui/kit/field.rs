@@ -27,6 +27,13 @@ pub struct TextField {
     /// typed letters are turned to upper case (codes)
     pub upper: bool,
     pub text: Entity,
+    /// what a paste becomes before the filter (the first line, or the code inside an invitation link)
+    pub paste: fn(&str) -> String,
+}
+
+/// The default paste: the first line, trimmed.
+pub fn first_line(t: &str) -> String {
+    t.lines().next().unwrap_or("").trim().to_string()
 }
 
 /// Nickname characters (session relay rules: letters, digits, space, `-` `_` `.`).
@@ -48,6 +55,12 @@ impl Kit<'_, '_> {
     /// A text field of `width` px holding `value`, on focus layer `layer`; returns the field entity.
     #[allow(clippy::too_many_arguments)]
     pub fn field(&mut self, parent: Entity, hint_key: &str, value: &str, max: usize, accept: fn(char) -> bool, upper: bool, width: f32, layer: u8) -> Entity {
+        self.field_ex(parent, hint_key, value, max, accept, upper, width, layer, first_line)
+    }
+
+    /// [`Kit::field`] with its own paste rule.
+    #[allow(clippy::too_many_arguments)]
+    pub fn field_ex(&mut self, parent: Entity, hint_key: &str, value: &str, max: usize, accept: fn(char) -> bool, upper: bool, width: f32, layer: u8, paste: fn(&str) -> String) -> Entity {
         let f = self.plate(
             Some(parent),
             Look::Cell,
@@ -62,17 +75,16 @@ impl Kit<'_, '_> {
             Interact::default(),
             Selected(false),
             LookSet { normal: Look::Cell, hover: Look::CellHover, down: Look::CellCurrent, on: Look::CellCurrent },
-            TextField { value: value.to_string(), max, hint: hint_key.to_string(), accept, upper, text: t },
+            TextField { value: value.to_string(), max, hint: hint_key.to_string(), accept, upper, text: t, paste },
         ));
         f
     }
 }
 
 impl TextField {
-    /// Appends the first line of `text` (pasted), through the field's filter, up to its length limit.
-    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    /// Appends the pasted `text` (through the field's paste rule), through the field's filter, up to its length limit.
     pub fn push_text(&mut self, text: &str) {
-        for c in text.lines().next().unwrap_or("").trim().chars() {
+        for c in (self.paste)(text).chars() {
             let c = if self.upper { c.to_ascii_uppercase() } else { c };
             if (self.accept)(c) && self.value.chars().count() < self.max {
                 self.value.push(c);
@@ -92,12 +104,7 @@ pub fn edit(mut keys: MessageReader<KeyboardInput>, focus: Res<Focus>, held: Res
     {
         web_paste::hook();
         if let Some(text) = web_paste::take() {
-            for c in text.lines().next().unwrap_or("").trim().chars() {
-                let c = if f.upper { c.to_ascii_uppercase() } else { c };
-                if (f.accept)(c) && f.value.chars().count() < f.max {
-                    f.value.push(c);
-                }
-            }
+            f.push_text(&text);
         }
     }
     let ctrl = held.pressed(KeyCode::ControlLeft) || held.pressed(KeyCode::ControlRight) || held.pressed(KeyCode::AltLeft);
@@ -106,12 +113,7 @@ pub fn edit(mut keys: MessageReader<KeyboardInput>, focus: Res<Focus>, held: Res
         // Ctrl+V (Cmd+V): the clipboard's first line goes through the same filter as typed text
         if k.state == ButtonState::Pressed && k.key_code == KeyCode::KeyV && command {
             if let Some(text) = clipboard_text() {
-                for c in text.lines().next().unwrap_or("").trim().chars() {
-                    let c = if f.upper { c.to_ascii_uppercase() } else { c };
-                    if (f.accept)(c) && f.value.chars().count() < f.max {
-                        f.value.push(c);
-                    }
-                }
+                f.push_text(&text);
             }
             continue;
         }
@@ -155,6 +157,48 @@ pub fn clipboard_text() -> Option<String> {
         let o = out.filter(|o| o.status.success())?;
         let s = String::from_utf8_lossy(&o.stdout).to_string();
         (!s.trim().is_empty()).then_some(s)
+    }
+}
+
+/// Writes `text` to the system clipboard, through the platform's own tool (no clipboard crate in the build); in the
+/// browser through the Clipboard API (call it from a click). True when the text was handed over; a missing tool gives
+/// false and nothing else happens. Blocks for the tool's start-up natively.
+pub fn set_clipboard_text(text: &str) -> bool {
+    #[cfg(target_arch = "wasm32")]
+    {
+        let Some(win) = web_sys::window() else { return false };
+        let p = win.navigator().clipboard().write_text(text);
+        wasm_bindgen_futures::spawn_local(async move {
+            let _ = wasm_bindgen_futures::JsFuture::from(p).await;
+        });
+        true
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        use std::io::Write;
+        use std::process::{Command, Stdio};
+        let tools: Vec<(&str, Vec<&str>)> = if cfg!(windows) {
+            vec![("clip", vec![])]
+        } else if cfg!(target_os = "macos") {
+            vec![("pbcopy", vec![])]
+        } else {
+            vec![("wl-copy", vec![]), ("xclip", vec!["-selection", "clipboard"])]
+        };
+        for (tool, args) in tools {
+            let mut cmd = Command::new(tool);
+            cmd.args(&args).stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null());
+            #[cfg(windows)]
+            {
+                use std::os::windows::process::CommandExt;
+                cmd.creation_flags(0x0800_0000);
+            }
+            let Ok(mut child) = cmd.spawn() else { continue };
+            let wrote = child.stdin.take().is_some_and(|mut i| i.write_all(text.as_bytes()).is_ok());
+            if child.wait().is_ok_and(|s| s.success()) && wrote {
+                return true;
+            }
+        }
+        false
     }
 }
 
@@ -215,16 +259,35 @@ pub fn focus_look(focus: Res<Focus>, mut q: Query<(Entity, &mut Selected), With<
 }
 
 /// The text a field shows: its value and a caret while focused, else the hint (dim) when empty.
-pub fn show(focus: Res<Focus>, tr: Res<Tr>, theme: Res<Theme>, fields: Query<(Entity, &TextField)>, mut texts: Query<(&mut Text, &mut TextColor)>) {
+pub fn show(mut gfx: ResMut<super::gfx::GameGfx>, focus: Res<Focus>, tr: Res<Tr>, theme: Res<Theme>, fields: Query<(Entity, &TextField)>, mut texts: Query<(&mut Text, &mut TextColor)>) {
+    // the caret is a thin bar the kit's fonts carry; a game theme's fonts may not: its own vertical bar then
+    let caret = if gfx.draws(&theme, Style::Body, '\u{258F}') { '\u{258F}' } else { '|' };
     for (e, f) in &fields {
         let Ok((mut t, mut c)) = texts.get_mut(f.text) else { continue };
         let focused = focus.entity == Some(e);
-        let (s, ink) = if f.value.is_empty() && !focused { (tr.t(&f.hint), theme.ink_3) } else if focused { (format!("{}\u{258F}", f.value), theme.ink) } else { (f.value.clone(), theme.ink) };
+        let (s, ink) = if f.value.is_empty() && !focused { (tr.t(&f.hint), theme.ink_3) } else if focused { (format!("{}{caret}", f.value), theme.ink) } else { (f.value.clone(), theme.ink) };
         if t.0 != s {
             t.0 = s;
         }
         if c.0 != ink {
             c.0 = ink;
+        }
+    }
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod tests {
+    use super::*;
+
+    /// Touches the system clipboard (kept and put back): run by hand, `cargo test -p xivsim-app clipboard -- --ignored`.
+    #[test]
+    #[ignore]
+    fn clipboard_round_trip() {
+        let before = clipboard_text();
+        assert!(set_clipboard_text("K7M2QX9A"));
+        assert_eq!(clipboard_text().as_deref().map(str::trim), Some("K7M2QX9A"));
+        if let Some(b) = before {
+            set_clipboard_text(&b);
         }
     }
 }

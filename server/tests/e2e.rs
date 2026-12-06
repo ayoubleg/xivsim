@@ -304,3 +304,95 @@ fn a_banned_address_cannot_come_back() {
         other => panic!("{:?}", other.err()),
     }
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Session info: "what is this session?" with the code alone
+// ---------------------------------------------------------------------------------------------------------------------
+
+fn body_of(full: &str) -> &str {
+    full.split_once("\r\n\r\n").map(|x| x.1).unwrap_or("")
+}
+
+/// The raw (not lowercased) answer of a GET.
+fn get_raw(addr: &str, path: &str) -> (String, String) {
+    let mut s = TcpStream::connect(addr).unwrap();
+    s.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+    write!(s, "GET {path} HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n").unwrap();
+    let mut out = String::new();
+    s.read_to_string(&mut out).unwrap();
+    (out.lines().next().unwrap_or("").to_string(), body_of(&out).trim().to_string())
+}
+
+/// Sends a raw text frame as the host (what `WsTransport::publish_info` does).
+fn publish(host: &mut WsTransport, json: &str) {
+    Transport::publish_info(host, json);
+    polled(host, 0.3, |_| false);
+}
+
+#[test]
+fn the_code_alone_tells_what_the_session_is() {
+    let addr = start_server();
+    let (st, body) = get_raw(&addr, "/sessions/ZZZZZZZZ");
+    assert!(st.contains("404") && body == "session_not_found", "{st} {body}");
+    let code = create_session(&addr).unwrap();
+    // created, nobody hosts: the visitor is told the host is absent
+    let (st, body) = get_raw(&addr, &format!("/sessions/{code}"));
+    assert!(st.contains("409") && body == "host_absent", "{st} {body}");
+    let mut host = WsTransport::connect_host(&addr, &code, "Hoster").unwrap();
+    // hosted, nothing published yet: info is null and the peer count is the host
+    let a = xivsim_session::ws::fetch_session_info(&addr, &code).unwrap();
+    assert_eq!((a.peers, a.info.is_none()), (1, true));
+    let info = xivsim_session::SessionInfo {
+        schema: xivsim_session::INFO_SCHEMA,
+        protocol: xivsim_session::PROTOCOL_VERSION,
+        app_version: "t".into(),
+        max_clients: 8,
+        pack: Some(PackVersion { id: "tea".into(), version: "1".into() }),
+        base: None,
+        fight: None,
+        state: xivsim_session::SessionPhase::Lobby,
+        locked: false,
+        people: vec![xivsim_session::PersonInfo { nick: "Hoster".into(), role: xivsim_session::PersonRole::Host, seat: Some(Slot::R1) }],
+        seats: vec![xivsim_session::SeatKind::Bot; 8],
+    };
+    publish(&mut host, &info.to_json().unwrap());
+    let a = xivsim_session::ws::fetch_session_info(&addr, &code.to_ascii_lowercase()).unwrap();
+    assert_eq!(a.peers, 1);
+    assert_eq!(a.info, Some(info.clone()));
+    // a guest comes in: the count follows, the info stays the host's
+    let _g = WsTransport::connect_guest(&addr, &code, "Guest").unwrap();
+    assert_eq!(xivsim_session::ws::fetch_session_info(&addr, &code).unwrap().peers, 2);
+    // not a JSON object, or over the cap: ignored, the last good one stays
+    publish(&mut host, "[1,2]");
+    let big = format!("{{\"pad\":\"{}\"}}", "x".repeat(5000));
+    Transport::publish_info(&mut host, &big);
+    polled(&mut host, 0.3, |_| false);
+    assert_eq!(xivsim_session::ws::fetch_session_info(&addr, &code).unwrap().info, Some(info));
+    // the host leaves: the session is gone
+    drop(host);
+    std::thread::sleep(Duration::from_millis(300));
+    assert!(matches!(xivsim_session::ws::fetch_session_info(&addr, &code), Err(WsError::Refused { status: 404, .. })));
+}
+
+#[test]
+fn session_info_reads_are_rate_limited_and_guessing_is_cut_off() {
+    let addr = start_server_with(xivsim_server::Limits { info_per_min: 5, join_fail_per_min: 4, ..Default::default() });
+    let code = create_session(&addr).unwrap();
+    let _host = WsTransport::connect_host(&addr, &code, "Hoster").unwrap();
+    let mut last = 0;
+    for _ in 0..8 {
+        if let Err(WsError::Refused { status, .. }) = xivsim_session::ws::fetch_session_info(&addr, &code) {
+            last = status;
+        }
+    }
+    assert_eq!(last, 429, "over the per-minute reads");
+    // a second address would be fine; here the same one: guessing codes is cut off by the failed-join limit too
+    let addr2 = start_server_with(xivsim_server::Limits { info_per_min: 100, join_fail_per_min: 4, ..Default::default() });
+    let mut last = 0;
+    for _ in 0..8 {
+        if let Err(WsError::Refused { status, .. }) = xivsim_session::ws::fetch_session_info(&addr2, "AAAAAAAA") {
+            last = status;
+        }
+    }
+    assert_eq!(last, 429);
+}

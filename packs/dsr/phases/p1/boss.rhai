@@ -3,7 +3,7 @@
 
 fn setup() {
     // ---- choices (random elements of the game, exposed in choices.toml) ----
-    this.bash_tank = p::BASH_TANK;                                                  // LPDU video: the OT takes the tether
+    this.bash_tank = p::BASH_TANK;                                                  // FF Logs (6/6 pulls): the tank who holds Grinnaux (MT, LPDU) takes the tether
     this.blaze_target = ["h1", "h2", "m1", "m2", "r1", "r2"][choice("p1_blaze_target")];
     this.slash_first = choice_items("p1_slash_first");                              // the 4 roles marked first
     let rest = [];

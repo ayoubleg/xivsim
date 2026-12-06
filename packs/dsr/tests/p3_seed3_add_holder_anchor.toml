@@ -1,0 +1,12 @@
+# Seed 3 of P3 (R1 / R2 tethered, quiet tower north-west): the anchor of a firing tower held the add tether, no bot baited there and the Geirskogul went through a player at a cardinal. Fixed: a non-tank bait, the add's holder only as the last resort [LPDU sheet].
+[run]
+phase = "p3"
+strat = "lpdu"
+seed = 3
+pilots = "bots"
+
+[expect]
+clean = true
+fail_count = 0
+dead = []
+fails = []

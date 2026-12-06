@@ -15,7 +15,7 @@ default = []
 # `pack_run`: the run factory over a mounted pack + the Rhai script host, shared by the cli and the app.
 packs = ["dep:xivsim-pack", "dep:xivsim-sim-script"]
 # `ws`: WebSocket transport through the session relay: `tungstenite` natively, the browser's own WebSocket on wasm32.
-ws = ["dep:tungstenite", "dep:rustls", "dep:webpki-roots","dep:serde_json", "dep:web-sys", "dep:js-sys", "dep:wasm-bindgen", "dep:wasm-bindgen-futures"]
+ws = ["dep:tungstenite", "dep:rustls", "dep:webpki-roots", "dep:web-sys", "dep:js-sys", "dep:wasm-bindgen", "dep:wasm-bindgen-futures"]
 
 [dependencies]
 xivsim-sim-core = { path = "../sim-core" }
@@ -23,7 +23,7 @@ xivsim-pack = { path = "../pack", optional = true }
 xivsim-sim-script = { path = "../sim-script", optional = true }
 serde = { workspace = true }
 postcard = { workspace = true }
-serde_json = { workspace = true, optional = true }
+serde_json = { workspace = true }
 thiserror = { workspace = true }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]

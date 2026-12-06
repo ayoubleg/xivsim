@@ -113,7 +113,7 @@ pub fn requested() -> bool {
     let args = raw_args();
     // `--join CODE` goes straight to the session only with a nickname; without one the home board asks for it
     let nick = args.iter().position(|a| a == "--nick").and_then(|i| args.get(i + 1)).is_some_and(|v| !v.trim().is_empty() && !v.starts_with("--"));
-    args.iter().any(|a| a == "--phase" || a == "--full-pull" || (a == "--join" && nick))
+    args.iter().any(|a| a == "--phase" || a == "--full-pull" || (a == "--join" && nick && args.iter().any(|d| d == "--direct")))
 }
 
 /// `mt`/`ot` (game names) or the role keys t1..r2.
@@ -400,7 +400,7 @@ mod tests {
         let h = GameArgs::from_list(&list("--phase 1 --host --nick Hoster --server ws://10.0.0.2:9")).unwrap();
         assert_eq!(h.net, Some(NetArgs { role: NetRole::Host, nick: "Hoster".into(), server: "ws://10.0.0.2:9".into() }));
         let j = GameArgs::from_list(&list("--join k7m2qx --nick Waju --seat r1")).unwrap();
-        assert_eq!(j.net, Some(NetArgs { role: NetRole::Guest { code: "K7M2QX".into() }, nick: "Waju".into(), server: "ws://127.0.0.1:8787".into() }));
+        assert_eq!(j.net, Some(NetArgs { role: NetRole::Guest { code: "K7M2QX".into() }, nick: "Waju".into(), server: crate::game::net::default_server() }));
         assert_eq!(j.seat, Some(Slot::R1));
         assert!(GameArgs::from_list(&list("--phase 1 --host")).is_err());
     }

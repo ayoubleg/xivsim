@@ -51,6 +51,7 @@ pub fn run() {
         .insert_resource(ClearColor(theme.bg))
         .insert_resource(theme)
         .insert_resource(opts)
+        .init_resource::<super::keys::Bindings>()
         .add_systems(Startup, (crate::game::fonts::setup, setup, build).chain())
         .add_systems(Update, (react, shot, cycle_theme))
         .run();
@@ -66,6 +67,10 @@ fn cycle_theme(keys: Res<ButtonInput<KeyCode>>, mut theme: ResMut<kit::Theme>) {
 
 #[derive(Component)]
 struct FocusMe;
+
+/// The text field that has the focus at start (its caret and the others' hint show side by side).
+#[derive(Component)]
+struct FocusField;
 
 #[derive(Component)]
 struct OpenModal;
@@ -167,6 +172,12 @@ fn build(mut kit: Kit, mut focus: ResMut<Focus>, opts: Res<GalleryOpts>) {
     let _ = on;
     let hv = kit.tab(tabs, "ui-tab-settings", false);
     pin(&mut kit, hv, Interact { hover: true, ..default() });
+    // text fields: empty and focused (caret), empty (hint), filled
+    let s = section(&mut kit, left, "ui-home-mp-nick-hint");
+    let empty = kit.field(s, "ui-home-mp-nick-hint", "", 20, kit::field::accept_nick, false, 200.0, 0);
+    kit.commands.entity(empty).insert(FocusField);
+    kit.field(s, "ui-home-mp-nick-hint", "", 20, kit::field::accept_nick, false, 200.0, 0);
+    kit.field(s, "ui-home-mp-nick-hint", "Waju", 20, kit::field::accept_nick, false, 200.0, 0);
 
     // list rows with role chips
     let s = section(&mut kit, left, "ui-gal-rows");
@@ -290,12 +301,13 @@ fn react(
     q: Query<(Has<OpenModal>, Has<ToastButton>, Has<ModalClose>)>,
     modal: Query<Entity, With<GalleryModal>>,
     focus_me: Query<Entity, With<FocusMe>>,
+    focus_field: Query<Entity, With<FocusField>>,
     mut focus: ResMut<Focus>,
     mut toast: MessageWriter<ToastMsg>,
     mut started: Local<bool>,
 ) {
     if !*started {
-        if let Ok(e) = focus_me.single() {
+        if let Some(e) = focus_field.iter().next().or_else(|| focus_me.single().ok()) {
             focus.request = Some(e);
             *started = true;
         }

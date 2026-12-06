@@ -91,6 +91,7 @@ fn heavy_hit(k) {
     effect("guerrique", ids_[k], []);
     for r in roles_where(|q| in_donut(q, g, inner, outer)) {
         if alive(r) {
+            if debug_enabled("p2") { debug(`[P2 ${now()}] heavy ring ${k} hits ${r} at ${pos(r)} (${pos(r).distance(g)} from Guerrique ${g})`); }
             fail(t("dsr-p2-fail-heavy", #{ who: role_ref(r) }));
         }
     }
@@ -312,8 +313,25 @@ fn bash_hit() {
     }
 }
 
-// [AS Sc:270, :787-801] six Holy Bladedance hits on the holder, cone 60 degrees / 16 from the paladin: lethal to anybody else inside;
-// lethal to the holder too when his tether was shorter than 20 [AS Sc:76 UNVERIFIED]
+// FFL 25298 (visual, 61.90, no damage: [BM] = [BMR] "HolyBladedanceVisual ... visual"): the paladin turns to the holder and the cone (16 / 90 degrees,
+// [BM] = [BMR] HolyBladedanceAOE 25299) is shown for the hits that follow.
+fn bladedance_visual() {
+    let knights = ["adelphel", "janlenoux"];
+    for i in 0..2 {
+        let holder = this.bash_h[i];
+        if !alive(holder) {
+            continue;
+        }
+        let a = pos(knights[i]);
+        let b = bearing_of(pos(holder) - a);
+        face_point(knights[i], pos(holder));
+        effect(knights[i], ids::AID_HOLY_BLADEDANCE_VISUAL, [holder]);
+        show_cone(a, b, p::BLADE_R, p::BLADE_ANGLE, 3.0);
+    }
+}
+
+// FFL 25299 x 4 (62.84 / 63.33 / 63.77 / 64.22, every kill: the 5th of AS Sc:270 / the 6 of [AS Sc:787-801] are not in the logs): Holy Bladedance hits on the
+// holder, cone 90 degrees / 16 from the paladin: lethal to anybody else inside; lethal to the holder too when his tether was shorter than 20 [AS Sc:76 UNVERIFIED]
 fn bladedance_hit(k) {
     let knights = ["adelphel", "janlenoux"];
     for i in 0..2 {
@@ -326,7 +344,6 @@ fn bladedance_hit(k) {
         face_point(knights[i], pos(holder));
         effect(knights[i], ids::AID_HOLY_BLADEDANCE_AOE, [holder]);
         if k == 0 {
-            show_cone(a, b, p::BLADE_R, p::BLADE_ANGLE, 3.0);
             if this.bash_len[i] < p::BASH_MIN_TETHER {
                 fail(t("dsr-p2-fail-bash-short", #{ who: role_ref(holder) }));
             }

@@ -43,6 +43,8 @@ pub enum ClientStatus {
     Welcomed,
     Rejected(RejectReason),
     Kicked,
+    /// removed for good by the host (`HostMsg::Banned`)
+    Banned,
     Disconnected,
 }
 
@@ -221,7 +223,13 @@ impl Client {
                 self.lobby = Some(lobby);
             }
             HostMsg::Reject(r) => self.status = ClientStatus::Rejected(r),
-            HostMsg::Lobby(l) => self.lobby = Some(l),
+            HostMsg::Lobby(l) => {
+                // a nickname the host changed (or de-duplicated) is the one this client is known by now
+                if let Some(c) = self.id.and_then(|id| l.client(id)) {
+                    self.nickname = c.nickname.clone();
+                }
+                self.lobby = Some(l)
+            }
             HostMsg::PackMismatch { pack, host, yours } => self.pack_mismatch = Some((pack, host, yours)),
             HostMsg::RunStarted { run_id, config, pack, state } => {
                 self.run_id = Some(run_id);
@@ -262,6 +270,8 @@ impl Client {
                 self.time = Some(t);
             }
             HostMsg::Kicked => self.status = ClientStatus::Kicked,
+            HostMsg::Banned => self.status = ClientStatus::Banned,
+            HostMsg::Ping { nonce } => self.send(&ClientMsg::Pong { nonce }),
             HostMsg::Pong { nonce } => {
                 if let Some(sent) = self.pings.remove(&nonce) {
                     let rtt = now_s - sent;
@@ -395,6 +405,13 @@ impl Client {
     pub fn host_ctl(&mut self, ctl: HostCtl) {
         if self.status == ClientStatus::Welcomed {
             self.send(&ClientMsg::HostCtl(ctl));
+        }
+    }
+
+    /// Asks the host for another nickname for this client (same rules as the typed one; the host de-duplicates).
+    pub fn rename(&mut self, nickname: &str) {
+        if self.status == ClientStatus::Welcomed {
+            self.send(&ClientMsg::Rename { nickname: nickname.to_string() });
         }
     }
 

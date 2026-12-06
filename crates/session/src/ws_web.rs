@@ -70,6 +70,23 @@ pub async fn create_session(server: &str) -> Result<String, WsError> {
     v["code"].as_str().map(str::to_string).ok_or_else(|| WsError::Protocol("no code in answer".into()))
 }
 
+/// `GET /sessions/{code}`: what the session is, asked with the code alone (nobody is registered). Refusals come back as
+/// `WsError::Refused` with the relay's token (`session_not_found`, `host_absent`, `rate_limited`...).
+pub async fn fetch_session_info(server: &str, code: &str) -> Result<crate::info::RelayAnswer, WsError> {
+    let (_, http) = bases(server);
+    let code: String = code.chars().filter(|c| c.is_ascii_alphanumeric()).collect();
+    let (status, body) = fetch(&format!("{http}/sessions/{code}"), false).await?;
+    if status != 200 {
+        let body = body.trim().to_string();
+        return Err(if !body.is_empty() && !body.contains('<') && body.len() < 64 {
+            WsError::Refused { status, reason: body }
+        } else {
+            WsError::Protocol(format!("unexpected answer: {status}"))
+        });
+    }
+    crate::info::RelayAnswer::parse(&body).ok_or_else(|| WsError::Protocol("bad session info".into()))
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Role {
     Host,
@@ -325,6 +342,12 @@ impl Transport for WsTransport {
 
     fn ban(&mut self, peer: PeerId) {
         self.drop_peer(peer, true);
+    }
+
+    fn publish_info(&mut self, json: &str) {
+        if self.role == Role::Host && !self.closed {
+            let _ = self.sock.send_with_str(&format!("{{\"t\":\"info\",\"info\":{json}}}"));
+        }
     }
 }
 

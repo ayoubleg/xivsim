@@ -11,8 +11,8 @@ use crate::delta::ViewDelta;
 /// `PROTOCOL_VERSION` (04 §3.2). 2: `CommandKind::UseAction` carries the player's target (R26; postcard has no field
 /// defaults, so the frame layout changed). 3: the host can change the fight inside a live session (`HostCtl::ChangeFight`,
 /// `HostMsg::NewFight`, `ClientMsg::FightReady`, `SessionPhase::Loading`). 4: `RunRequest::begin`, the start point chosen at
-/// launch that a retry goes back to (R38; the frame layout changed).
-pub const PROTOCOL_VERSION: u16 = 4;
+/// launch that a retry goes back to (R38; the frame layout changed). 5: multiplayer panel: `HostCtl::{Ban, SetNickname, SetAdmin}`, `HostMsg::{Banned, Ping}`, `ClientMsg::Pong`, `RejectReason::Banned`, `ClientInfo::{admin, ping_ms: Option}`; `PackVersion` is the pack id and its declared version only (no content hash), still 5 as 5 was not published.
+pub const PROTOCOL_VERSION: u16 = 5;
 
 /// How long the host waits for the seated guests to load a new fight before it starts it anyway, s. 20 s covers a
 /// pack read from a slow disk or downloaded by the browser; a guest that is not ready then watches (its seat goes to a
@@ -22,12 +22,14 @@ pub const FIGHT_LOAD_TIMEOUT_S: f64 = 20.0;
 /// Session-wide id of a connected client, independent of the per-transport `PeerId` (04 §2).
 pub type ClientId = u32;
 
-/// 03 §6: pack id, content version (semver, shown), logic hash (SHA-256 of the files that influence the sim).
+/// 03 §6: pack id and its declared version (`[pack].version` of `pack.toml`). Two copies of a pack are compatible when
+/// both are equal, whatever the form they come in (folder, public archive, full archive; with or without the game
+/// files). The version is raised by us with every change of the simulation result or of the message decoding
+/// (docs/tech/pack-format.md).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PackVersion {
     pub id: String,
     pub version: String,
-    pub logic_hash: [u8; 32],
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -51,6 +53,10 @@ pub enum ClientMsg {
     /// Host-only messages are rejected (`Error(NotHost)`) when sent by a non-host client.
     HostCtl(HostCtl),
     Ack { last_tick: u64 },
+    /// Answer to `HostMsg::Ping` (the host measures the round trip of every client).
+    Pong { nonce: u32 },
+    /// The client changes its own nickname (checked like a typed one, de-duplicated against the others).
+    Rename { nickname: String },
     Ping { nonce: u32 },
     Bye,
     /// Answer to `HostMsg::NewFight`: this client has done what it can for fight change `change` (mounted the pack when
@@ -65,7 +71,14 @@ pub enum HostCtl {
     AssignSeat { client: ClientId, slot: Option<Slot> },
     /// every empty seat -> Bot
     FillBots,
+    /// the client is removed; it may come back
     Kick { client: ClientId },
+    /// the client is removed and cannot join this session again (see `Host::ban_keys`)
+    Ban { client: ClientId },
+    /// the host (or an admin) gives the client another nickname, checked like a typed one; the client may change it later
+    SetNickname { client: ClientId, nickname: String },
+    /// only the host: gives or takes the admin rights (time control and member management)
+    SetAdmin { client: ClientId, admin: bool },
     /// fight / mechanic / start point / strat / choice tokens
     StartRun(RunRequest),
     /// back to the lobby
@@ -126,6 +139,10 @@ pub enum HostMsg {
     FullState { run_id: u32, seek_epoch: u32, tick: u64, state: WorldView },
     Time(TimeState),
     Kicked,
+    /// removed for good: `Banned` is what the client shows (and what a new `Hello` gets as `Reject(Banned)`)
+    Banned,
+    /// round trip probe: the client answers `ClientMsg::Pong` with the same nonce
+    Ping { nonce: u32 },
     Pong { nonce: u32 },
     Error(ProtocolError),
     /// The host changes the fight (protocol 3): load it, then answer `FightReady`. Until the next `RunStarted` the old
@@ -155,6 +172,8 @@ pub enum RejectReason {
     SessionFull,
     Kicked,
     LobbyLocked,
+    /// the host banned this client (or the connection it resumes) from the session
+    Banned,
 }
 
 /// Errors answered to one client. Not detailed in 04 (only `NotHost` is named, §4.1): the list is ours.
@@ -176,6 +195,10 @@ pub enum ProtocolError {
     /// the run could not start (unknown pack / selection, script error at start). `detail` = technical message for
     /// the log; the interface shows its own i18n text.
     RunFailed { detail: String },
+    /// a management command from a client without the right (or aimed at someone it may not touch); nothing was done
+    Forbidden,
+    /// `SetNickname` with a nickname the normal rules refuse
+    NicknameInvalid,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -258,7 +281,10 @@ pub struct ClientInfo {
     pub nickname: String,
     pub is_host: bool,
     pub seat: Option<Slot>,
-    pub ping_ms: u32,
+    /// round trip measured by the host (ms); None until the first answer
+    pub ping_ms: Option<u32>,
+    /// holds the admin rights given by the host
+    pub admin: bool,
     pub pack_ok: bool,
 }
 

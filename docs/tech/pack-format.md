@@ -97,10 +97,17 @@ entries = 6657
 - `id`, `version` : ceux de `pack.toml` du combat.
 - `logic_hash` : **la même valeur que le pack-dossier équivalent**, c'est le `Pack::logic_hash` (03 §6 : `pack.toml` de chaque couche, puis
   `ids`, `choices`, `rules`, `hp`, `party`, `phases/**`, `strats/**` après fusion). Il est calculé au build en montant le dossier, et recalculé
-  par chaque lecteur après montage de l'archive : c'est ce dernier (pas le champ) que la vérification de version du multijoueur compare
-  (`session::pack_version` = id + version + `logic_hash`), donc une archive et un dossier de même contenu logique se joignent, et une
-  archive `--public` et une privée aussi (le hash ne dépend pas de `game/` ni de `players/`). Vérifié : `dist/tea.xpk` et `packs/tea`
-  donnent le même hash (§6).
+  par chaque lecteur après montage de l'archive. Il sert aux journaux, aux instantanés du rechargement à chaud et au diagnostic
+  (`pack info`) ; **la vérification de version du multijoueur ne l'utilise plus** (voir ci-dessous).
+- **Version déclarée et compatibilité multijoueur.** À la connexion (et à chaque changement de combat) l'hôte compare, pour le pack du combat
+  puis pour sa base `common`, l'id et la version déclarée (`[pack].version` de `pack.toml`) : `session::pack_run::pack_versions`. Rien
+  d'autre côté pack : ni empreinte de contenu, ni manifeste, ni liste de fichiers. Le dossier, `<id>-public.xpk` et `<id>.xpk` d'une même
+  version (même `pack.toml`) sont donc compatibles : un joueur sans les fichiers du jeu (placeholders) joue avec un hôte qui les a, et
+  inversement. Le refus nomme le pack et les deux versions (« pack tea : l'hôte a la version 12, tu as la 11 »).
+  **Règle : la version est incrémentée par nous à chaque mise à jour qui modifie le résultat de la simulation ou le décodage des
+  messages (logique, scripts, stratégies, tables, ids ; aussi `common`). Elle est la même dans le pack privé et dans le public** (on ne
+  publie jamais un public d'une autre version que le privé du même état). Sans incrément, deux copies de contenus différents se
+  croient compatibles et se désynchronisent : l'incrément est la seule garde.
 - `content_hash` : SHA-256 sur les fichiers virtuels (entrées sauf `xpk.toml` et `xpk-alias.toml`, plus les alias avec taille et CRC de leur cible) triés par nom : longueur du nom (u64 LE), nom, taille (u64 LE), CRC-32 (u32 LE).
   Il change au moindre octet de n'importe quel fichier, et se vérifie avec le seul répertoire (rien à décompresser) : `pack info`.
   Son rôle : savoir si deux archives sont identiques (par exemple après un retéléversement).
@@ -203,3 +210,50 @@ Plus 16 `.gltf` / `.bin` de joueurs non archivés.
   avec `std::fs::read` : ils doivent prendre `xivsim_pack::xpk::layer_roots(&pack, base)` et `xivsim_pack::xpk::read_file(..)` (même résultat pour un
   dossier) et, sur le web, `load::WebFetch` (qui lit déjà les chemins virtuels d'une archive).
 - Le Cache API de la page (`web/index.html`) ne couvre pas les plages d'une archive : chaque visite relit les plages.
+
+## 8. `lobby.toml` : la scène derrière l'accueil et le salon
+
+Fichier optionnel à la racine de la couche du combat (`packs/<id>/lobby.toml`, comme `fx.toml`) : il dit quelle scène 3D l'accueil et le salon
+(avant de rejoindre) montrent derrière leurs panneaux quand ce combat est choisi. Un pack sans ce fichier (DSR) n'a pas de scène : le fond
+uni de l'accueil reste. Le fichier n'entre pas dans le hash logique (`logic_hash`), changer la scène ne change pas la version du pack. Les clés
+inconnues sont refusées (erreur au lancement de la scène, journal `XIVSIM_LOBBY_SCENE`, fond uni).
+
+```toml
+[scene]
+phase = "p3"                    # id de phase (ou numéro de phase du jeu)
+mechanic = "temporal_stasis"    # une mécanique ... ou `start = "<clé>"` (la phase depuis ce point) ; ni l'un ni l'autre = premier point de départ
+strat = "lpdu"                  # optionnel : la strat par défaut du pack
+seed = 0                        # optionnel : graine du run (choix tirés au hasard)
+at = 16.6                       # instant figé, en secondes de l'horloge de la phase (le `t` d'une entrée de timeline.toml)
+cut = ["weather", "time_stop"]  # effets d'écran à couper (voir ci-dessous)
+
+[camera]                        # même bloc que l'outil caméra (touche de copie) : monde du pack (x, hauteur, z)
+pos = [100.0, 10.0, 126.0]
+look_at = [100.0, 4.0, 97.0]
+fov_deg = 56.0                  # FOV vertical, en degrés
+```
+
+**Ce que fait l'application** (`crates/app/src/game/backdrop.rs`, natif seulement). Elle monte le monde du combat derrière l'accueil : la même
+session (hôte et client local, les 8 places tenues par des bots, donc les mêmes commandes qu'un joueur), les mêmes systèmes du décor, des modèles
+et des effets, mais sans l'interface du combat (ni HUD, ni noms, ni waymarks, ni barre d'aide) et sans entrée du joueur. L'hôte est envoyé à
+l'instant `at` (un seek) puis mis en pause : seule l'horloge des règles s'arrête. L'horloge d'affichage continue (décor, effets, animations des
+modèles), la scène vit. La caméra est celle du bloc `[camera]`.
+
+- `cut = ["weather"]` : le filtre de couleur d'un changement de météo n'est pas montré, la météo d'avant reste (TEA : le virage 71 -> 72 de la stase
+  commence à 16,57 s, `phases/p3/boss.rhai` `stasis_cast`).
+- `cut = ["time_stop"]` : l'arrêt du temps des règles (décor, effets et liens figés dans une fenêtre, `time_stop`) n'est pas appliqué.
+
+La scène suit le combat choisi sur l'accueil (ou, sur le salon, le combat annoncé par la session, si cette machine a la bonne version du pack),
+le réglage « Décor » (salle entière / arène seule) et la qualité graphique en direct, et un pack sans fichiers du jeu (gélules de remplacement).
+Lancer un combat défait d'abord la scène : le combat repart d'un monde propre. Dans le navigateur la scène n'est pas montée : elle ferait
+télécharger les fichiers du jeu sur l'accueil ; le site montre à la place une image fixe (ci-dessous).
+
+**TEA** : instant 16,6 s de P3, `phases/p3/timeline.toml` entrée `stasis_freeze` (`t = 16.6`) : les 8 bots sont à leur place (`stasis_debuffs`, 7,4 s),
+les deux liens de la stase existent (Restraining Order, House Arrest, jusqu'à `stasis_resolve` à 18,5 s), Brute Justice et Cruise Chaser sont là
+(`stasis_cast`, 7,5 s) et Alexander Prime aussi (`p3_start`, 0,05 s).
+
+**Images fixes pour le site.** `xivsim --lobby-shot <fichier.jpg> [--pack <dossier>] [--decor arena|full] [--size 1920x1080] [--cam-pose "x,y,z;x,y,z;fov"]`
+rend cette scène sans aucune interface, écrit l'image (JPEG si l'extension est `.jpg`) quand tout est chargé, puis quitte. `tools/lobby-shots.ps1`
+produit, pour chaque pack qui a un `lobby.toml`, les quatre images { pack complet, pack public (sans fichiers du jeu) } x { salle entière, arène
+seule } dans `site/data/lobby/<pack>-<full|public>-<room|arena>.jpg` (dossier ignoré par git, comme `captures/` : ces images montrent les fichiers du jeu
+pour les packs complets).

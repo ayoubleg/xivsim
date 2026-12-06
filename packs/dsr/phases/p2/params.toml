@@ -2,43 +2,46 @@
 # AS = AsuMech (docs/tech/dsr-asumech.md, calibrated on game logs; "[AS Sc:N]" = Scenarios/Dsr/P2Thordan/DsrP2ThordanScenario.cs line N,
 # "[AS St:N]" = DsrP2ThordanState.cs, "[AS Co:N]" = DsrConstants.cs; AGPL: FACTS only). BM2 = BossMod DSW2 (DSW2.cs and P2*.cs, class names in the
 # comments). "[AS UNVERIFIED]" = marked so by AsuMech (BossMod value used when it has one). "[to confirm]" = in no source or only an UNVERIFIED one.
-# Rule (user, 04/12 evening): LPDU sheet / video (player placement) > BM2 (shapes, radii, angles, targets, rules) > AS (only where BM2 is silent or TODO:
-# fine instants, start positions, weather, uncovered bot behaviour) > cactbot. Each divergence: docs/tech/dsr-p2.md. Phase time = AsuMech scenario time: t = 0 is the Layout 0x1E director update, Thordan is already there.
+# Rule (user, 06/12): LPDU sheet / video (player placement) > FF Logs > [BM] = [BMR] = [LAY] (two of three agree: decided, the third is noted) > AS > cactbot.
+# [BM] = BossMod (02/12 copy, identical to the zip this pack was first written from), [BMR] = BossMod Reborn, [LAY] = the overlay presets / scripts (facts only);
+# "BM2" in older comments = [BM] DSW2 (BM = BMR on every P2 value read). Each divergence: docs/tech/dsr-p2.md. Phase time: FF Logs (see timeline.toml).
 
 # --- Zone (decor is not scripted: layouts and map are for the app, see docs/tech/dsr-p2.md) ---
 WEATHER = 45                    # [AS DsrZone.cs:20 Thordan phase weather 45 Oppression, :27]
 ARENA_R = 21.5                  # [AS Co:17 ThordanArenaRadius] UNVERIFIED [to confirm]; the same radius is in pack.toml [[phase]] p2
 
 # --- Casts (AS NativeCast literals; BM2 AID comments are about 0.3 s longer) ---
-MERCY_CAST_S = 2.7              # [AS Sc:61 MercyCastSeconds]
-MERCY_CONE_CAST_S = 1.2         # [AS Sc:62 MercyConeCastSeconds]
-STRENGTH_CAST_S = 3.7           # [AS Sc:215]
-STORM_CAST_S = 5.4              # [AS Sc:227]
-HEAVY_WINDUP_S = 4.0            # [AS Sc:225 Guerrique windup]
-HEAVY_CAST_S = 5.7              # [AS Sc:226]
-SPIRAL_CAST_S = 5.7             # [AS Sc:607]
-COLLAPSE_WINDUP_S = 7.7         # [AS Sc:687 Grinnaux]
-COLLAPSE_CAST_S = 8.7           # [AS Sc:689 portals]
-CONVICTION_WINDUP_S = 7.9       # [AS Sc:716 Hermenost]
-CONVICTION_CAST_S = 10.7        # [AS Sc:721 towers]
-RAGE_CAST_S = 4.4               # [AS Sc:256]
-QUAGA_CAST_S = 5.7              # [AS Sc:275]
-HEEL_CAST_S = 3.7               # [AS Sc:854]
-SANCTITY_CAST_S = 3.7           # [AS Sc:294]
-GAZE_CAST_S = 3.7               # [AS Sc:305]
-STAKE_CAST_S = 6.7              # [AS Sc:1075 Charibert]
-STAKE_AOE_CAST_S = 7.2          # [AS Sc:1081 circles and donut]
-HIEMAL_CAST_S = 6.7             # [AS Sc:333 Haumeric]
-COMET_CAST_S = 11.7             # [AS Sc:331 Noudenet]
-TOWERS1_WINDUP_S = 8.9          # [AS Sc:329 Hermenost windup]
-TOWERS1_CAST_S = 11.7           # [AS Sc:330 first towers]
-TOWERS2_WINDUP_S = 7.9          # [AS Sc:353]
-TOWERS2_CAST_S = 10.7           # [AS Sc:354 second towers]
-FAITH_CAST_S = 3.7              # [AS Sc:355] same as P1 (BM2 4.0)
-BROAD_CAST_S = 2.7              # [AS Sc:1288] (BM2 3.0)
+# Recalibrated 06/12/2026 on FF Logs: duration = (cast - begincast) median of the 5 kills (docs/tech/dsr-fflogs.md); the AS literals were 0.25 to 0.3 s short
+# (= BM2's rounded game values minus the log latency). A windup / cast with no FFL begincast keeps its AS literal [to confirm].
+MERCY_CAST_S = 2.98             # FFL 25544 begincast 9.55 -> cast 12.53 (AS 2.7)
+MERCY_CONE_CAST_S = 1.47        # FFL 25545 12.62 -> 14.09 (AS 1.2)
+STRENGTH_CAST_S = 3.97          # FFL 25555 26.64 -> 30.61 (AS 3.7)
+STORM_CAST_S = 5.68             # FFL 25548 37.31 -> 42.99 (AS 5.4)
+HEAVY_WINDUP_S = 4.3            # [BM] = [BMR] DSW2Enums HeavyImpact 25557 "4.3s cast" (Guerrique visual); AS 4.0 [Sc:225] is 0.3 s short like every AS cast; no FFL begincast
+HEAVY_CAST_S = 5.75             # FFL 25558 37.31 -> 43.06 (AS 5.7)
+SPIRAL_CAST_S = 5.99            # FFL 25556 37.31 -> 43.30 (AS 5.7)
+COLLAPSE_WINDUP_S = 7.98        # FFL 25563 (Grinnaux) 50.45 -> 58.43 (AS 7.7)
+COLLAPSE_CAST_S = 8.97          # FFL 25564 (portals) 50.19 -> 59.16 (n = 4; AS 8.7)
+CONVICTION_WINDUP_S = 8.2       # [BM] = [BMR] Conviction1 25566 "8.2s cast" (Hermenost visual); AS 7.9 [Sc:716]; no FFL begincast
+CONVICTION_CAST_S = 10.97       # FFL 25567 52.22 -> 63.19 (AS 10.7)
+RAGE_CAST_S = 4.65              # FFL 25550 53.78 -> 58.43 (AS 4.4)
+QUAGA_CAST_S = 5.99             # FFL 25542 64.93 -> 70.92 (AS 5.7)
+HEEL_CAST_S = 3.96              # FFL 25543 77.13 -> 81.09 (AS 3.7)
+SANCTITY_CAST_S = 3.96          # FFL 25569 95.79 -> 99.75 (AS 3.7)
+GAZE_CAST_S = 3.96              # FFL 25552 108.39 -> 112.35 (AS 3.7)
+STAKE_CAST_S = 6.98             # FFL 28590 123.80 -> 130.78 (AS 6.7)
+STAKE_AOE_CAST_S = 7.47         # FFL 28591 / 28592 123.80 -> 131.27 (AS 7.2)
+HIEMAL_CAST_S = 7.0             # [BM] = [BMR] HiemalStorm 25574 "7.0s cast" (Haumeric visual); AS 6.7 [Sc:333]; FFL 25575 has no begincast, its effect is at 131.45 (0.5 s after the bar, as Lightning Storm: 42.99 -> 43.48)
+COMET_CAST_S = 12.0             # [BM] = [BMR] HolyComet 25576 "12.0s cast" (Noudenet visual); AS 11.7 [Sc:331]; FFL 25577 has no begincast, first explosion 137.09
+TOWERS1_WINDUP_S = 9.2          # [BM] = [BMR] Conviction2 29563 "9.2s cast" (Hermenost visual); AS 8.9 [Sc:329]; no FFL begincast
+TOWERS1_CAST_S = 11.97          # FFL 29564 123.71 -> 135.68 (AS 11.7)
+TOWERS2_WINDUP_S = 8.2          # [BM] = [BMR] Conviction3 28650 "8.2s cast" (Hermenost visual); AS 7.9 [Sc:353]; no FFL begincast
+TOWERS2_CAST_S = 10.97          # FFL 28651 138.03 -> 149.00 (AS 10.7)
+FAITH_CAST_S = 3.97             # FFL 25308 142.09 -> 146.06 (AS 3.7; BM2 4.0)
+BROAD_CAST_S = 2.98             # FFL 25536 174.27 -> 177.25 (n = 2; AS 2.7; BM2 3.0)
 BURST_CAST_S = 6.0              # [AS Sc:385 Aetheric Burst]; BM2 DSW2States.cs: Cast(AethericBurstP2, 2.4, 6) "Enrage"
-FLARE_CAST_S = 0.7              # [AS Sc:84 BrightFlareCastSeconds]
-FLARE_CAST_LEAD = 0.98          # [AS Sc:85 BrightFlareCastLead]: the cast starts this long before the explosion
+FLARE_CAST_S = 1.0              # [BM] = [BMR] BrightFlare 25295 "1.0s cast"; AS 0.7 [Sc:84 BrightFlareCastSeconds]
+FLARE_CAST_LEAD = 1.0           # the cast starts this long before the explosion, which falls at the end of the cast: = FLARE_CAST_S (AS lead 0.98 [Sc:85], within 0.02 of the BM cast)
 
 # --- Shapes ---
 AUTO_R = 10.0                   # [AS Sc:59 AutoAttackRange]
@@ -60,8 +63,8 @@ BASH_HALF_W = 4.0               # [AS Sc:118 ShieldBashHalfWidth] = BM2 charge h
 BASH_MIN_TETHER = 20.0          # [AS Sc:76 MinShieldBashTetherLength] UNVERIFIED [to confirm]: a shorter tether = lethal Bladedance
 BASH_LAND_SHORT = 5.0           # [AS Sc:119 ShieldBashLandShort]: the knight stops this short of the holder
 BASH_PASS_RADIUS = 1.5          # [inferred] distance to the beam at which a player takes the tether over (AS: End.Passable, crossing the beam)
-BLADE_R = 16.0                  # [AS Sc:121 BladedanceRange]
-BLADE_ANGLE = 60.0              # [AS Sc:120 BladedanceHalfAngle PI/6] total
+BLADE_R = 16.0                  # [BM] = [BMR] DSW2Enums HolyBladedanceAOE 25299 "range 16 90-degree cone" = AS [Sc:121 BladedanceRange]
+BLADE_ANGLE = 90.0              # [BM] = [BMR] 90-degree cone (same as P1); AS 60 [Sc:120 BladedanceHalfAngle PI/6] is lower in the trust order
 SEVER_R = 6.0                   # BM2 P2SanctityOfTheWard1Sever UniformStackSpread radius 6 (AS: Action sheet)
 SEVER_MIN = 4                   # BM2 P2SanctityOfTheWard1Sever UniformStackSpread(module, 6, 0, 4): min 4 (BossMod wins; AS SacredSeverMinTargets 3 [Sc:86])
 CHARGE_HALF_W = 3.0             # [AS Sc:81 ShiningBladeHalfWidth] = BM2 _chargeHalfWidth 3
@@ -72,14 +75,16 @@ STAKE_R = 7.0                   # [AS Sc:91 HeavensStakeCircleRadius] = BM2 circ
 STAKE_DONUT_IN = 15.0           # BM2 HeavensStakeDonut AOEShapeDonut(15, 30); AS inner 20 is UNVERIFIED [Sc:93]: BM2 wins
 STAKE_DONUT_OUT = 30.0          # BM2 / [AS Sc:1098 30]
 HIEMAL_R = 7.0                  # [AS Sc:89 HiemalStormRadius]; two circles = lethal [AS Sc:1178-1182]
-PUDDLE_BLEED_R = 7.0            # BM2 P2SanctityOfTheWard2VoidzoneFire / VoidzoneIce Components.Voidzone(module, 7, ...) (BossMod wins; AS BleedPuddleRadius 6 [Sc:96])
+PUDDLE_BLEED_R = 7.0            # BM2 Voidzone(module, 7) (AS BleedPuddleRadius 6 is lower in the trust order). FFL (tools/fflogs/p2_positions.py, 5 kills): no player is ever closer than
+                                # 7.48 to a fire centre (12 out, intercardinals) before the knockback, no Burns / Frostbite: 7 is not refuted. The fire stops at the knockback (BM2
+                                # deactivates it there); see docs/tech/dsr-p2.md. [to confirm] the true radius (the logs only bound it: <= 7.48 with no Burns)
 PUDDLE_BLEED_STEP = 0.5         # [AS Sc:98 BleedCheckStep]
 COMET_R = 20.0                  # [AS Sc:101 HolyCometRadius] = BM2 range 20
 COMET_MIN_SPACING = 5.0         # [AS Sc:102] = BM2 _cometLinkRange 5
 COMET_EXPLODE_S = 1.04          # [AS Sc:105 HolyCometExplodeDelay]
 IMPACT_DELAY_S = 3.1            # [AS Sc:104 HolyImpactDelay]
 KB_DIST = 16.0                  # [AS Sc:1225 KnockbackId.FaithUnmoving, Co:500] = BM2 KnockbackFromCastTarget 16 = P1 FAITH_KB
-KB_SKIP_R = 10.0                # [AS Sc:107 BotAntiKnockbackRadius]: beyond it the knockback is resisted (the game stops a player at the wall)
+KB_SKIP_R = 12.0                # [BMR] P2SanctityOfTheWard2Knockback (anti-knockback pushed for anybody outside a 12 circle of the centre) = [LAY] (second Sanctity script: same 12 test); [BM] has no such test; AS 10 [Sc:107]. Beyond it the knockback is resisted (the game stops a player at the wall)
 UE_KNIGHT_R = 19.0              # [AS Sc:109 UltimateEndKnightRadius]; Thordan stands (0,-19) from the centre [AS Sc:1239]
 BROAD_R = 40.0                  # [AS Sc:111 BroadSwingRange] = BM2 P2BroadSwing AOEShapeCone(40, 60 deg half)
 BROAD_ANGLE = 120.0             # [AS Sc:110 BroadSwingHalfAngle PI/3] total = BM2
@@ -112,9 +117,9 @@ ORB_FLARE_AFTER = [[1.98, 1.85, 2.20], [1.99, 1.85, 2.20], [1.91, 2.22, 2.20]]
 
 # --- Sanctity of the Ward: meteors ---
 # [AS Ai:34-39] clockwise sweep of the meteors: 130 degrees at radius 19; comets dropped at these times (also in the timeline)
-METEOR_SWEEP_R = 19.0
+METEOR_SWEEP_R = 20.0           # AS 19; FFL (5 kills, p2_positions.py): players take the comets at radius 19.7-20.3, never closer than 7.48 to a fire (BM2 voidzone 7), so 20
 PREY_S = 23.0                   # [AS Sc:94 PreySeconds]
 # (the puddles) fire at the four intercardinals, radius TOWER_R from the centre [AS Sc:1109]; ice under each support's feet
 ICE_SPAWN_DELAY = 0.36          # [AS Sc:1172]
-ICE_ACTIVE_UNTIL = 138.6        # [AS Sc:99 IcePuddleBleedEnds] UNVERIFIED [to confirm]
-FIRE_ACTIVE_UNTIL = 148.64      # [AS Sc:345]
+ICE_ACTIVE_UNTIL = 137.9        # AS 138.6 less the 0.7 s segment shift [AS Sc:99 IcePuddleBleedEnds] UNVERIFIED [to confirm]
+FIRE_ACTIVE_UNTIL = 147.94      # AS 148.64 less the 0.7 s segment shift [AS Sc:345]

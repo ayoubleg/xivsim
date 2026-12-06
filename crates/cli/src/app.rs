@@ -307,6 +307,11 @@ enum PackCmd {
         #[arg(long)]
         base: Option<PathBuf>,
     },
+    /// Write <PACKS>/index.json: the ids of the fight packs served there (the browser has no folder listing)
+    Index {
+        /// the packs folder (packs/)
+        dir: PathBuf,
+    },
     /// Build <PACK>.xpk: the pack and its base layer in one ZIP file (zstd per entry), docs/tech/pack-format.md
     Build {
         /// pack folder (packs/tea); its base folder (packs/common) is taken from pack.toml
@@ -702,6 +707,30 @@ fn cmd_manifest(pack: &Path, base: Option<PathBuf>) -> i32 {
     }
 }
 
+/// `pack index`: `<dir>/index.json` = `{"format":1,"packs":["dsr","tea"]}`, the sorted folders of `dir` that hold a
+/// `pack.toml` and a `manifest.json` (the base layer `common` is not a fight and is left out).
+fn cmd_index(dir: &Path) -> i32 {
+    let rd = match std::fs::read_dir(dir) {
+        Ok(r) => r,
+        Err(e) => return usage_err(format!("{}: {e}", dir.display())),
+    };
+    let mut ids: Vec<String> = rd
+        .flatten()
+        .filter(|e| e.file_name() != "common" && e.path().join("pack.toml").is_file() && e.path().join("manifest.json").is_file())
+        .map(|e| e.file_name().to_string_lossy().to_string())
+        .collect();
+    ids.sort();
+    let path = dir.join("index.json");
+    let v = serde_json::json!({ "format": 1, "packs": ids });
+    match std::fs::write(&path, serde_json::to_string_pretty(&v).unwrap_or_default() + "\n") {
+        Ok(()) => {
+            println!("wrote {} ({} packs)", path.display(), ids.len());
+            EXIT_OK
+        }
+        Err(e) => usage_err(format!("{}: {e}", path.display())),
+    }
+}
+
 fn mib(b: u64) -> String {
     format!("{:.1} MiB", b as f64 / 1_048_576.0)
 }
@@ -876,6 +905,7 @@ where
             },
         },
         Cmd::Pack(PackCmd::Manifest { pack, base }) => cmd_manifest(&pack, base),
+        Cmd::Pack(PackCmd::Index { dir }) => cmd_index(&dir),
         Cmd::Pack(PackCmd::Build { pack, out, public, level, threads, game }) => cmd_pack_build(&pack, &out, public, level, threads, game.as_deref()),
         Cmd::Pack(PackCmd::Extract { .. }) => usage_err("this program does not extract game files any more: run the separate `xivsim-extract` program (same options)"),
         Cmd::Pack(PackCmd::Info { file }) => cmd_pack_info(&file),

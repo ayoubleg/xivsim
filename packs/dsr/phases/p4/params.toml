@@ -1,0 +1,50 @@
+# Constants of the P4 scripts (Eyes), exposed as p::NAME. Sizes in yalms, times in seconds. Coordinates are absolute XIV (x east, y south), arena centre (100, 100).
+# FFL = median of the 5 kills of docs/tech/dsr-fflogs.md and tools/fflogs/p4_positions.py (cache ref/dsr_fflogs/p4pos/), relative to the FF Logs phase 4 start
+# (TeleportEye 29050 = 0.00; cactbot "Soul of Friendship" 1503.0 and the AS clock are on the same clock, AS = FFL + 14.45 s). BM = BossMod DSW2 (P4Hatebound.cs, DSW2States.cs),
+# BMR = BossMod Reborn (same file, same facts), LAY = the cross-check source, preset "Phase 4 - Eyes" and script "P4 Dives" (facts only, docs/tech/dsr-p4.md), AS = AsuMech P4Eyes (DsrP4EyesScenario.cs
+# "[AS Sc:N]", DsrP4EyesAi.cs; AGPL: facts only), LPDU = ref/dsr_lpdu_strat.md + the P4 video transcript. Trust order: LPDU > FFL > BM = BMR = LAY > AS > cactbot.
+
+# --- Arena ---
+WEATHER = 3                       # [AS DsrZone.cs] same as P3 [to confirm for P4]
+ARENA_R = 21.5                    # [AS Sc:Geometry.ThordanArenaRadius, enforced in the P4 scenario] UNVERIFIED [to confirm]; BM2 bounds are a square of half-width 21 (engine: circles only)
+
+# --- Actors ---
+EYE_W = [90.0, 100.0]             # FFL 26811 / 26814 / 26819 / 26820 casts: eye at (89.98 ; 99.99) in 5 of 5 kills; AS RightEyeSpot (-10, 0). West eye = RightEye, blue tether (LPDU video)
+EYE_E = [110.0, 100.0]            # FFL (109.97 ; 99.99); AS LeftEyeSpot (10, 0). East eye = LeftEye, red tether (LPDU video: "left eye meaning east eye")
+EYE_START_W = [98.0, 100.0]       # FFL 29050 TeleportEye at 0.00: (97.98 ; 99.99), the eyes drift apart [AS Sc:EyesDriftApart 14.46 = FFL 0.01]
+EYE_START_E = [102.0, 100.0]      # FFL (102.00 ; 100.00)
+EYE_DRIFT_S = 3.33                # 8 y at 2.4 y/s [AS EyeDriftSpeed 2.4]; FFL: the eyes stand on their spots at 7.22
+ESTINIEN = [100.0, 100.0]         # FFL 26810 Resentment source position (100.00 ; 100.00)
+ALPHINAUD = [100.0, 110.0]        # [AS DsrP4EyesScenario.AlphinaudSpot (0, 10)]; LPDU video "the group will stack towards the south on top of Alphinaud"
+SOUL_R = 5.0                      # [AS SoulRadius]: both Souls need the player within 5 of Alphinaud and of the marked player
+SOUL_S = 89.96                    # [AS Sc:GrantSouls]; LPDU video: "it lasts for 1 minute" (spoken, rounded) [to confirm: no effect in the sim, the eyes' HP is not simulated]
+BLEED_S = 6.0                     # [AS BleedingSeconds] [to confirm]
+
+# --- Casts (FFL cast - begincast, median of the 5 kills) ---
+HATEBOUND_CAST_S = 2.98           # FFL 26814 begincast 15.64 -> cast 18.62 (BM 3.0; AS 2.7)
+DIVE_CAST_S = 2.98                # FFL 26819 begincast 41.70 -> cast 44.68 (BM 3.0)
+STEEP_CAST_S = 6.0                # BM 26813 "6.0s cast" (AS 5.7); FFL begincast 64.70 only (the phase ends on HP before the cast ends in 3 of 5 kills)
+
+# --- Orbs (Flare Nova = yellow / gilded, Flare Star = blue / azure) ---
+GILDED_SPOTS = [[83.0, 100.0], [117.0, 100.0]]                          # FFL 26817 cast positions (exact in 5 of 5); LAY (83.12 ; 100) (116.91 ; 100); AS (+-17 ; 0)
+AZURE_SPOTS = [[90.0, 93.0], [110.0, 93.0], [90.0, 107.0], [110.0, 107.0]]   # FFL 26815 cast positions (exact in 5 of 5); LAY (90 ; 107) (90 ; 93.08) (110.09 ; 93.08) (110.08 ; 107); AS (+-10 ; +-7)
+ORB_SPAWN_T = 19.25               # [AS OrbSpawnTime 33.70 - 14.45]: 0.63 s after the Hatebound cast ends (FFL 18.62)
+TETHER_T = 19.42                  # [BM P4Hatebound "Colors" 0.8 s after the Hatebound cast]; AS 19.30
+GILDED_RIPE_S = 5.8               # [AS Orbs.Gilded: radius 1.525 from age 5.8; BM2 OrbReady = hitbox above 1.501]: FFL first Flare Nova at 26.11 (age 6.86)
+AZURE_RIPE_S = 11.8               # [AS Orbs.Azure: radius 1.525 from age 11.8]: FFL first Flare Star at 30.92 (age 11.67), 0.13 s before this value [to confirm]
+GILDED_BURST_S = 9.39             # [AS Orbs.GildedBursts]: an unpopped orb bursts over the arena (BM FlareNovaFail range 65); FFL: pops at 26.1 to 27.5, always before 28.6
+AZURE_BURST_S = 15.36             # [AS Orbs.AzureBursts]; FFL: pops at 30.9 to 33.7, always before 34.6
+ORB_SEED_R = 0.5                  # [AS Orbs.Seed] radius before the first step
+ORB_STEPS_GILDED = [[2.7, 1.025], [4.7, 1.5], [5.8, 1.525], [7.2, 2.0]]   # [AS Orbs.Gilded {age, radius}]; the orb pops on touch at the largest step reached. FFL: first Flare Nova 26.11 = age 6.9, median 26.63 = age 7.4 (the 7.2 step)
+ORB_STEPS_AZURE = [[5.8, 1.025], [7.9, 1.5], [11.8, 1.525], [13.2, 2.0]]  # [AS Orbs.Azure]; FFL: first Flare Star 30.92 = age 11.7, median 32.56 = age 13.3 (the 13.2 step)
+ORB_TOUCH = 1.0                  # [AS OrbTouchMargin]: an orb pops when a player is within its hitbox radius plus this
+ORB_BLAST_R = 6.0                 # BM FlareStar / FlareNova "range 6 circle" (AS OrbBlastRadius 6); LAY: the safe circle is drawn at the orb
+FIRE_DOWN_S = 11.96               # [AS FireResistanceDownSeconds]: a second orb while holding it is lethal [AS Sc:Scorch]
+
+# --- Tethers ---
+PASS_RANGE = 1.5                  # [AS PassRange]: a red and a blue holder within 1.5 trade tethers (LPDU video: "if you are in contact with another person who has a different colored tether")
+BOUND_S = 2.0                     # LPDU video: "you cannot swap to another tether for 2 seconds"; BM comment "prevents swap for next 3s" and AS BoundAndDeterminedSeconds 3: LPDU wins [to confirm]
+
+# --- Mirage Dive ---
+DIVE_R = 4.0                      # BM MirageDiveAOE "range 4 circle" = AS MirageDiveRadius 4 = LAY circle 4
+PIERCING_S = 12.96                # [AS PiercingResistanceDownSeconds]: a second dive on a player holding it is lethal [AS Sc:MirageDive]; dive 4 comes 15.4 s after dive 1

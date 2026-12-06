@@ -74,6 +74,8 @@ pub struct UiSettings {
     pub theme: String,
     /// id of the last fight (pack) started from the home board (empty = none yet)
     pub last_pack: String,
+    /// the mode the home board was left on: `solo`, `host` or `join` (empty = solo)
+    pub home_mode: String,
     /// HUD layout mode (`fight::hudlayout`): "<theme>/<element id>" -> where the user put it and whether it is hidden
     pub hud: BTreeMap<String, HudSlot>,
     /// key bindings the player changed (`ui::keys`): versioned, only what differs from the defaults; never lost to a bad entry
@@ -150,6 +152,7 @@ impl Default for UiSettings {
             plate_role: false,
             theme: String::new(),
             last_pack: String::new(),
+            home_mode: String::new(),
             hud: BTreeMap::new(),
             keys: Default::default(),
             kb_layout: String::new(),

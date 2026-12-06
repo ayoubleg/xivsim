@@ -1,0 +1,39 @@
+# Moves of the LPDU bots in P4. Behaviours: LPDU sheet / video, then the AsuMech "NA PF (snake swaps)" bot (DsrP4EyesAi.cs, ai.Move calls, AGPL: facts only), then FF Logs positions.
+# Instants: each move keeps its AS gap to the event it reacts to, that event being at its FF Logs instant (phases/p4/timeline.toml; AS clock = FFL + 14.45 s). Functions: bots/p4.rhai.
+
+[[entry]]
+t = 3.55                           # [AS Ai:18.0] 0.51 s after the Souls (FFL 3.04, AS 17.49): tanks one per eye, healers east, DPS west
+call = "bot_eyes"
+
+[[entry]]
+id = "trade"
+repeat = { k = [0, 10], t0 = 21.17, every = 0.5 }    # [AS Ai:Every(35.5, 40.5)] 1.75 s after the tethers (AS 33.75 = FFL 19.30) to 5 s later: wrong colours trade in the middle, the others to their orb
+call = "bot_trade"
+
+[[entry]]
+id = "hand"
+repeat = { k = [0, 10], t0 = 26.75, every = 0.5 }    # [AS Ai:Every(41.2, 46.5)] = FFL 26.75 to 32.05: the tank / melee who popped hand the red chain to their partner, who steps up to the blue orb
+call = "bot_hand"
+
+[[entry]]
+id = "corners"
+repeat = { k = [0, 23], t0 = 32.55, every = 0.5 }    # [AS Ai:Every(47.0, 58.5)] = FFL 32.55 to 44.05: tank / melee into the blue eye, healers / ranged to their corners after their orb
+call = "bot_corners"
+
+[[entry]]
+id = "swap1"
+repeat = { k = [0, 9], t0 = 45.79, every = 0.5 }     # [AS Ai:DiveTimes[0] + 0.3 .. + 4.8] after the first Mirage Dive (FFL 45.49): the tanks take the red chain
+call = "bot_swap"
+args = [0]
+
+[[entry]]
+id = "swap2"
+repeat = { k = [0, 9], t0 = 50.91, every = 0.5 }     # after the second (FFL 50.61): the melee
+call = "bot_swap"
+args = [1]
+
+[[entry]]
+id = "swap3"
+repeat = { k = [0, 9], t0 = 56.05, every = 0.5 }     # after the third (FFL 55.75): the players of the first dive. The fourth dive (60.87) is taken by nobody (LPDU video)
+call = "bot_swap"
+args = [2]

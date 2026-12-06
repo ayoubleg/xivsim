@@ -1,0 +1,295 @@
+# P3 timeline: Nidhogg (cactbot "Phase 3" / BossMod DSW2 Phase3Nidhogg), from the Final Chorus to the Revenge of the Horde enrage.
+# CLOCK: phase time = FF Logs phase 3 time (docs/tech/dsr-fflogs.md, median of the 5 kills, cache ref/dsr_fflogs/pulls/full_*.json; Final Chorus cast = 0.00).
+# AsuMech runs 6.95 s ahead of the logs from the first Attack on (4.64 s at the raidwide): its instants are only used as gaps to a log anchor.
+# FFL = log median; "AS gap" = gap in AsuMech's DsrP3NidhoggScenario.cs. Each entry names its source. Trust order: LPDU > FFL > BM = BMR = [LAY] > AS > cactbot.
+# Not in the logs: the end of the Revenge of the Horde cast (the phase ends on HP in every kill, 119.5 to 127.5 s) [to confirm].
+
+[[start]]
+key = "pull"
+label = "dsr-p3-start-pull"
+t = 0.0
+
+[[start]]
+key = "dive"
+label = "dsr-p3-start-dive"
+t = 15.5                           # FFL 26381 begincast 15.52
+
+[[start]]
+key = "lance"
+label = "dsr-p3-start-lance"
+t = 66.0                           # FFL 26379 begincast 67.05 less 1.05 s
+
+[[start]]
+key = "towers4"
+label = "dsr-p3-start-towers4"
+t = 71.0                           # FFL 26391 / 26392 begincast 72.07 less 1.07 s
+
+[[start]]
+key = "end"
+label = "dsr-p3-start-end"
+t = 103.0                          # FFL 26379 begincast #2 104.94 less 1.94 s
+
+[[mechanic]]
+key = "dive"
+label = "dsr-p3-mech-dive"
+start = "dive"
+end = 66.0
+choices = ["p3_line1", "p3_line3", "p3_arrow_lines", "p3_arrows_1", "p3_arrows_2", "p3_arrows_3", "p3_wheels", "p3_eye_1", "p3_eye_2"]
+
+[[mechanic]]
+key = "lance"
+label = "dsr-p3-mech-lance"
+start = "lance"
+end = 71.0
+
+[[mechanic]]
+key = "towers4"
+label = "dsr-p3-mech-towers4"
+start = "towers4"
+end = 88.0
+choices = ["p3_tower_set", "p3_tower_perm", "p3_quiet_tower", "p3_tethers"]
+
+[[mechanic]]
+key = "end"
+label = "dsr-p3-mech-end"
+start = "end"
+
+[[entry]]
+t = 2.32                         # FFL 26377 cast: raidwide, Nidhogg reappears (BM)
+call = "final_chorus_hit"
+
+[[entry]]
+t = 3.03                         # AS gap: engages 4.10 s before the 1st Attack (FFL 7.13)
+call = "nidhogg_engage"
+
+[[entry]]
+t = 7.13                         # FFL 26416 #1
+call = "auto_attack"
+
+[[entry]]
+t = 10.25                         # FFL 26416 #2
+call = "auto_attack"
+
+[[entry]]
+t = 13.38                         # FFL 26416 #3
+call = "auto_attack"
+
+[[entry]]
+t = 15.52                         # FFL 26381 begincast (cast 4.98 s)
+call = "dive_cast"
+
+[[entry]]
+t = 15.52                         # AS: the numbers appear with the cast
+call = "lines_mark"
+
+[[entry]]
+t = 20.5                         # FFL 26381 cast: raidwide
+call = "dive_hit"
+
+[[entry]]
+t = 21.33                         # FFL jump 30.33 / 40.36 / 51.33 less 9 / 19 / 30 s (AS): one instant 21.33 / 21.36 / 21.32
+call = "arrows_give"
+
+[[entry]]
+t = 22.65                         # FFL 26386 / 26387 begincast #1 (7.58 s)
+call = "wheel_cast"
+args = [0]
+
+[[entry]]
+t = 30.33                         # FFL 26382-26384 cast #1: number 1 dives
+call = "dive_jump"
+args = [1]
+
+[[entry]]
+t = 30.47                         # FFL 26388 cast #1
+call = "eye_hit"
+args = [0]
+
+[[entry]]
+t = 33.9                         # FFL 26389 / 26390 first wheel of cast 1 (median of 5)
+call = "wheel_hit"
+args = [0, 0]
+
+[[entry]]
+t = 34.42                         # FFL 26385 begincast #1
+call = "tower_cast"
+args = [1]
+
+[[entry]]
+t = 36.91                         # FFL 26385 cast #1 (towers go off 0.1 s before the second wheel: BM)
+call = "tower_hit"
+args = [1]
+
+[[entry]]
+t = 37.02                         # FFL second wheel of cast 1
+call = "wheel_hit"
+args = [0, 1]
+
+[[entry]]
+t = 39.53                         # FFL 26378 begincast #1 (4.48 s)
+call = "geir_cast"
+args = [1]
+
+[[entry]]
+t = 40.36                         # FFL 26382-26384 cast #2: number 2 dives
+call = "dive_jump"
+args = [2]
+
+[[entry]]
+t = 44.01                         # FFL 26378 cast #1
+call = "geir_hit"
+
+[[entry]]
+t = 44.15                         # FFL 26386 / 26387 begincast #2
+call = "wheel_cast"
+args = [1]
+
+[[entry]]
+t = 44.46                         # FFL 26385 begincast #2
+call = "tower_cast"
+args = [2]
+
+[[entry]]
+t = 46.95                         # FFL 26385 cast #2
+call = "tower_hit"
+args = [2]
+
+[[entry]]
+t = 49.58                         # FFL 26378 begincast #2
+call = "geir_cast"
+args = [2]
+
+[[entry]]
+t = 51.33                         # FFL 26382-26384 cast #3: number 3 dives
+call = "dive_jump"
+args = [3]
+
+[[entry]]
+t = 51.99                         # FFL 26388 cast #2
+call = "eye_hit"
+args = [1]
+
+[[entry]]
+t = 54.06                         # FFL 26378 cast #2
+call = "geir_hit"
+
+[[entry]]
+t = 55.41                         # FFL first wheel of cast 2
+call = "wheel_hit"
+args = [1, 0]
+
+[[entry]]
+t = 55.43                         # FFL 26385 begincast #3
+call = "tower_cast"
+args = [3]
+
+[[entry]]
+t = 57.93                         # FFL 26385 cast #3
+call = "tower_hit"
+args = [3]
+
+[[entry]]
+t = 58.53                         # FFL second wheel of cast 2
+call = "wheel_hit"
+args = [1, 1]
+
+[[entry]]
+t = 60.56                         # FFL 26378 begincast #3
+call = "geir_cast"
+args = [3]
+
+[[entry]]
+t = 62.61                         # AS gap: 0.07 s before the 4th Attack (62.68): Nidhogg turns back on his tank
+call = "nidhogg_engage"
+
+[[entry]]
+t = 62.61                         # AS Sc:ClearLines, same instant
+call = "lines_clear"
+
+[[entry]]
+t = 62.68                         # FFL 26416 #4
+call = "auto_attack"
+
+[[entry]]
+t = 65.04                         # FFL 26378 cast #3
+call = "geir_hit"
+
+[[entry]]
+t = 65.79                         # FFL 26416 #5
+call = "auto_attack"
+
+[[entry]]
+t = 67.05                         # FFL 26379 begincast #1 (windup 2.85 s; cone helper 26380 from 67.09, 3.48 s)
+call = "lance_cast"
+args = [0]
+
+[[entry]]
+t = 70.57                         # FFL 26380 cast #1
+call = "lance_hit"
+
+[[entry]]
+t = 72.07                         # FFL 26391 / 26392 begincast (4.99 s)
+call = "tower4_cast"
+
+[[entry]]
+t = 76.98                         # AS gap: tethers 0.09 s before the towers go off (77.06)
+call = "soul_tethers"
+
+[[entry]]
+t = 77.06                         # FFL 26391 / 26392 cast
+call = "tower4_hit"
+
+[[entry]]
+t = 79.71                         # FFL 26378 begincast #4 (three dragons: the quiet tower fires none)
+call = "geir_cast"
+args = [4]
+
+[[entry]]
+id = "soul_pass"
+repeat = { k = [0, 4], t0 = 82.0, every = 0.5 }    # [AS Sc:Tick PassSoulTether, every tick]: the engine has no tether passing, so it is checked every 0.5 s in the last 2 s before the buster (84.09); a tank crossing a beam earlier (on his way) does not take it [inferred, to confirm]
+call = "soul_pass"
+
+[[entry]]
+t = 84.09                         # FFL 26396 cast (x2)
+call = "soul_hit"
+
+[[entry]]
+t = 84.18                         # FFL 26378 cast #4
+call = "geir_hit"
+
+[[entry]]
+t = 89.22                         # FFL 26416 #6
+call = "auto_attack"
+
+[[entry]]
+t = 92.33                         # FFL 26416 #7
+call = "auto_attack"
+
+[[entry]]
+t = 95.46                         # FFL 26416 #8
+call = "auto_attack"
+
+[[entry]]
+t = 98.57                         # FFL 26416 #9
+call = "auto_attack"
+
+[[entry]]
+t = 101.7                         # FFL 26416 #10 (n = 4: the 5th kill has 4 autos only)
+call = "auto_attack"
+
+[[entry]]
+t = 104.94                         # FFL 26379 begincast #2 (median of 5; one kill 99.88 after only 4 autos): the last one points south
+call = "lance_cast"
+args = [1]
+
+[[entry]]
+t = 108.46                         # FFL 26380 cast #2
+call = "lance_hit"
+
+[[entry]]
+t = 109.97                         # FFL 29750 begincast (n = 4), 11 s cast (BM)
+call = "enrage_cast"
+
+[[entry]]
+t = 120.87                         # R23: 109.97 + 11.0 - 0.1
+call = "nidhogg_dies"

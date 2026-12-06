@@ -112,7 +112,7 @@ pub fn update(
         let _ = tx;
     }
     // a guest of a session cannot move the host's time: no retry buttons for it (the host's retry restarts everyone)
-    if shown.net.is_some() && !shown.is_host {
+    if shown.net.is_some() && !shown.moves_time() {
         kit.text(body, kit.tr.t("ui-debrief-host-retries"), Style::Small, th.ink_3);
         return;
     }

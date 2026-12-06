@@ -21,6 +21,8 @@ extracted/
 
 # Written by site/build.py from the packs (docs/tech/site.md), regenerated before serving.
 /site/data/
+# Lobby scene pictures (tools/lobby-shots.ps1): the full-pack ones show the game's files, never committed.
+/site/data/lobby/
 
 # Python bytecode of tools/
 __pycache__/

@@ -7,6 +7,7 @@
 param([string]$Profile = 'wasm-release', [switch]$Manifests)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
+. "$PSScriptRoot\env.ps1"   # .env -> process environment (XIVSIM_DEFAULT_SERVER is read by rustc, see .env.example)
 $env:CARGO_TARGET_DIR = Join-Path $root 'target-web'
 cargo build --manifest-path "$root\crates\app\Cargo.toml" --profile $Profile --target wasm32-unknown-unknown
 if ($LASTEXITCODE) { throw 'cargo build failed' }
@@ -30,6 +31,8 @@ if ($Manifests) {
     python "$root\tools\game-files.py"
     cargo run --manifest-path "$root\Cargo.toml" -p xivsim-cli -- pack manifest "$root\packs\common"
     cargo run --manifest-path "$root\Cargo.toml" -p xivsim-cli -- pack manifest "$root\packs\tea"
+    cargo run --manifest-path "$root\Cargo.toml" -p xivsim-cli -- pack manifest "$root\packs\dsr"
+    cargo run --manifest-path "$root\Cargo.toml" -p xivsim-cli -- pack index "$root\packs"
 }
 $f = Get-Item "$root\web\pkg\xivsim_bg.wasm"
 "{0}: {1:N0} bytes" -f $f.Name, $f.Length

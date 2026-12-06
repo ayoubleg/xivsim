@@ -5,6 +5,7 @@
 //! Reads only the session client's view (`game::Shown`) and the pack's static data (`game::Static`); writes only
 //! `PlayerCommand`s / host controls into `game::Outbox` (sent by the session step through the client).
 
+mod camtool;
 mod changing;
 pub mod choices;
 mod debrief;
@@ -47,16 +48,18 @@ impl Plugin for FightUiPlugin {
             .add_plugins(gamehud::GameHudPlugin)
             .init_resource::<crate::game::control::TouchAxes>()
             .init_resource::<pause::PauseMenu>()
+            .init_resource::<HudHidden>()
             .init_resource::<choices::ChoiceUi>()
             .init_resource::<crate::game::overlay::DebugOverlay>()
             .add_systems(FightEnter, (setup, loading::spawn))
             .fight_update(|| loading::update.into_configs())
             .add_plugins(hudlayout::HudLayoutPlugin)
+            .fight_post(|| (pause::panel_hotkey, pause::panel_live).chain())
             .fight_post(|| hudlayout::apply.after(gamehud::update).into_configs())
             .fight_post(|| (touch::build, touch::update, touch::compact_layout).chain().after(hud::build))
             .fight_post(|| {
                 (
-                    (cost_begin, icons::boot, icons::drain, hud::build, strip::build, targeting::input, choices::aid, choices::update, choices::scroll, hudlayout::adopt, hudlayout::mode, hudlayout::drag, hudlayout::tighten, hudlayout::aid, hud_toggle, seat_notice).chain(),
+                    (cost_begin, icons::boot, icons::drain, hud::build, strip::build, targeting::input, choices::aid, choices::update, choices::scroll, hudlayout::adopt, hudlayout::mode, hudlayout::drag, hudlayout::tighten, hudlayout::aid, hud_toggle, camtool::update, seat_notice).chain(),
                     (
                         hud::info,
                         hud::party,
@@ -96,25 +99,37 @@ pub fn reset(world: &mut World) {
     hudlayout::reset(world);
     crate::game::reset_resource::<crate::game::control::TouchAxes>(world);
     crate::game::reset_resource::<pause::PauseMenu>(world);
+    crate::game::reset_resource::<HudHidden>(world);
     crate::game::reset_resource::<choices::ChoiceUi>(world);
     crate::game::reset_resource::<crate::game::overlay::DebugOverlay>(world);
     world.remove_resource::<hud::HudRefs>();
     world.remove_resource::<strip::StripRefs>();
 }
 
+/// The interface is hidden (F6, the `HideUi` action).
+#[derive(Resource, Default)]
+pub struct HudHidden(pub bool);
+
 /// F6 hides / shows the whole interface (captures, a clear view of the arena): every top-level interface node but the
 /// pause menu is taken out of the layout; the fight keeps running and the keys keep working. The interface focus
 /// moved to F7 for this (`kit/input.rs`).
-fn hud_toggle(keys: Res<ButtonInput<KeyCode>>, binds: Res<crate::ui::keys::Bindings>, mut hidden: Local<bool>, mut roots: Query<(&mut Node, Has<pause::PauseRoot>), Without<ChildOf>>) {
+fn hud_toggle(keys: Res<ButtonInput<KeyCode>>, binds: Res<crate::ui::keys::Bindings>, mut hidden: ResMut<HudHidden>, mut roots: Query<(&mut Node, Has<pause::PauseRoot>), Without<ChildOf>>, mut panels: Query<&mut Visibility, Or<(With<hud::HudPanel>, With<hudlayout::Elem>)>>) {
     let toggled = binds.just_pressed(crate::ui::keys::Act::HideUi, &keys);
     if toggled {
-        *hidden = !*hidden;
-        info!("XIVSIM_INPUT hud {}", if *hidden { "hidden" } else { "shown" });
+        hidden.0 = !hidden.0;
+        info!("XIVSIM_INPUT hud {}", if hidden.0 { "hidden" } else { "shown" });
+    }
+    let hidden = hidden.0;
+    // the movable panels also go through their visibility: their owners keep rewriting their own display
+    if toggled {
+        for mut v in &mut panels {
+            *v = if hidden { Visibility::Hidden } else { Visibility::Inherited };
+        }
     }
     for (mut n, menu) in &mut roots {
-        if *hidden && !menu && n.display != Display::None {
+        if hidden && !menu && n.display != Display::None {
             n.display = Display::None;
-        } else if toggled && !*hidden && n.display == Display::None {
+        } else if toggled && !hidden && n.display == Display::None {
             n.display = Display::Flex;
         }
     }
@@ -166,17 +181,21 @@ fn setup(mut owner: ResMut<KeyboardOwner>) {
 
 /// The hint bar of the fight, the keys of the current mode first: the menu key, then movement and abilities when a
 /// seat is piloted, the time controls when this window moves time (not a guest), then the camera and interface keys.
-pub fn hints_for(shown: &Shown) -> Vec<kit::Hint> {
+pub fn hints_for(shown: &Shown, free_cam: bool) -> Vec<kit::Hint> {
     use kit::Hint::*;
     let mut h = vec![Home];
     if shown.seat.is_some() {
         h.extend([Move, Sprint, AntiKb]);
     }
     h.push(Target);
-    if shown.net.is_none() || shown.is_host {
+    if shown.net.is_none() || shown.moves_time() {
         h.extend([Pause, Seek, Retry]);
     }
-    h.extend([Timeline, Follow, FreeCam, TopView, Seat, Interface]);
+    h.extend([Timeline, Follow, FreeCam]);
+    if free_cam {
+        h.extend([CamCopy, CamFov]);
+    }
+    h.extend([TopView, Seat, Interface]);
     h
 }
 

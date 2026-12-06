@@ -1,0 +1,152 @@
+# P5 timeline: King Thordan II (cactbot "Phase 5" / BossMod DSW2 Phase5KingThordan), from Incarnation to the end of the phase. STAGE 1: Thordan's own casts only
+# (the mechanics of Wrath of the Heavens and Death of the Heavens are not scripted yet, see docs/tech/dsr-p5.md).
+# CLOCK: phase time = FF Logs phase 6 time (docs/tech/dsr-fflogs.md section P5, median of the 5 kills; Incarnation cast 27526 = 3.92). "FFL" = that median.
+# BM2 DSW2States.cs Phase5KingThordan gives the gaps (Wrath +0.1 s after the start of the phase, Heel / Might +6.4, Death +7.1, Quaga +2.1, Heel / Might +6.2, Aetheric Burst +4.8 then 6 s cast):
+# they agree with FF Logs to about 0.5 s on the first half. NOT in the logs: the second Heel / Might and the enrage (the phase ends on Thordan's HP, Surrender 26215 at 150.44) [to confirm].
+# Trust order: LPDU > FFL > BM = BMR = LAY > AS > cactbot.
+
+[[start]]
+key = "pull"
+label = "dsr-p5-start-pull"
+t = 0.0
+
+[[start]]
+key = "wrath"
+label = "dsr-p5-start-wrath"
+t = 24.6                           # FFL 27529 begincast 24.84 less 0.24 s (start times are multiples of 1/60 s)
+
+[[start]]
+key = "quaga"
+label = "dsr-p5-start-quaga"
+t = 54.9                           # FFL 25542 begincast 55.18 less 0.28 s
+
+[[start]]
+key = "death"
+label = "dsr-p5-start-death"
+t = 85.9                           # FFL 27538 begincast 86.15 less 0.25 s
+
+[[start]]
+key = "quaga2"
+label = "dsr-p5-start-quaga2"
+t = 138.0                          # FFL 25542 begincast #2 138.26 less 0.26 s
+
+[[mechanic]]
+key = "opening"
+label = "dsr-p5-mech-opening"
+start = "pull"
+end = 24.6
+
+[[mechanic]]
+key = "wrath"
+label = "dsr-p5-mech-wrath"
+start = "wrath"
+end = 54.9
+
+[[mechanic]]
+key = "quaga_heel"
+label = "dsr-p5-mech-quaga-heel"
+start = "quaga"
+end = 85.9
+
+[[mechanic]]
+key = "death"
+label = "dsr-p5-mech-death"
+start = "death"
+end = 138.0
+
+[[mechanic]]
+key = "quaga2"
+label = "dsr-p5-mech-quaga2"
+start = "quaga2"
+
+[[entry]]
+t = 0.0                            # FFL 27526 cast 3.92 (the bar starts with the phase clock)
+call = "thordan_engage"
+
+[[entry]]
+t = 0.0                            # FFL 27526 Incarnation cast 3.92
+call = "incarnation_cast"
+
+[[entry]]
+t = 7.08                           # FFL 27527 begincast
+call = "eye_cast"
+
+[[entry]]
+t = 14.31                          # FFL 25531 #1
+call = "auto_attack"
+
+[[entry]]
+t = 17.5                           # FFL 25531 #2
+call = "auto_attack"
+
+[[entry]]
+t = 20.6                           # FFL 25540 cast #1: Thordan leaps to the centre
+call = "thordan_to_center"
+
+[[entry]]
+t = 21.72                          # FFL 25581 cast #1: Knights of the Round
+call = "knights_of_the_round"
+
+[[entry]]
+t = 24.84                          # FFL 27529 begincast
+call = "wrath_cast"
+
+[[entry]]
+t = 55.18                          # FFL 25542 begincast #1
+call = "quaga_cast"
+
+[[entry]]
+t = 61.15                          # FFL 25542 cast #1: raidwide
+call = "quaga_hit"
+
+[[entry]]
+t = 65.56                          # FFL 25531 #3
+call = "auto_attack"
+
+[[entry]]
+t = 67.61                          # FFL 25543 begincast
+call = "heel_cast"
+
+[[entry]]
+t = 71.58                          # FFL 25543 cast: tank buster + Slashing Resistance Down, the tanks swap
+call = "heel_hit"
+
+[[entry]]
+t = 74.74                          # FFL 25541 #1
+call = "ascalons_might"
+
+[[entry]]
+t = 76.39                          # FFL 25541 #2
+call = "ascalons_might"
+
+[[entry]]
+t = 78.07                          # FFL 25541 #3
+call = "ascalons_might"
+
+[[entry]]
+t = 81.92                          # FFL 25540 cast #2: Thordan leaps to the centre
+call = "thordan_to_center"
+
+[[entry]]
+t = 83.03                          # FFL 25581 cast #2: Knights of the Round
+call = "knights_of_the_round"
+
+[[entry]]
+t = 86.15                          # FFL 27538 begincast
+call = "death_cast"
+
+[[entry]]
+t = 138.26                         # FFL 25542 begincast #2
+call = "quaga_cast"
+
+[[entry]]
+t = 144.23                         # FFL 25542 cast #2: raidwide
+call = "quaga_hit"
+
+[[entry]]
+t = 148.39                         # FFL 25531 #4
+call = "auto_attack"
+
+[[entry]]
+t = 150.44                         # FFL 26215 Surrender: the phase ends on Thordan's HP (median of 5 kills)
+call = "surrender"

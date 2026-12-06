@@ -1,0 +1,13 @@
+# The tanks that took the red tether after dive 1 are the targets of dive 2: the melee take it from them (swap order tank > melee, LPDU sheet).
+[run]
+phase = "p4"
+strat = "lpdu"
+seed = 0
+choices = { p4_dive1 = 0, p4_dive2 = 0, p4_dive3 = 3, p4_dive4 = 4 }
+pilots = "bots"
+
+[expect]
+clean = true
+fail_count = 0
+dead = []
+fails = []

@@ -186,6 +186,16 @@ pub struct Theme {
     pub cell_min: f32,
     pub grid_cell_w: f32,
     pub sel_w: f32,
+    /// multiplayer table: smallest width of the panel and widths of the seat, nickname, badge and ping columns (the
+    /// actions take the rest); width of the camera tool's panel
+    pub players_w: f32,
+    pub players_seat_w: f32,
+    pub players_nick_w: f32,
+    pub players_badge_w: f32,
+    pub players_ping_w: f32,
+    pub cam_panel_w: f32,
+    /// camera tool's panel: distance from the top of the window, percent of its height
+    pub cam_panel_top: f32,
     /// touch controls: ring and knob of the virtual stick (fill, frame), smallest touchable size, stick radius (UI units)
     pub stick_fill: Color,
     pub stick_edge: Color,
@@ -434,6 +444,13 @@ impl Theme {
             cell_min: 44.0,
             grid_cell_w: 112.0,
             sel_w: 300.0,
+            players_w: 1100.0,
+            players_seat_w: 64.0,
+            players_nick_w: 190.0,
+            players_badge_w: 140.0,
+            players_ping_w: 76.0,
+            cam_panel_w: 280.0,
+            cam_panel_top: 40.0,
             stick_fill: hexa(0x131418, 0.45),
             stick_edge: hexa(0xfff0d0, 0.5),
             knob_fill: hexa(0xf0c45a, 0.55),

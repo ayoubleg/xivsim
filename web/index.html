@@ -98,6 +98,11 @@
         const [u, i] = door(new URL(`${dir}/game/files.json`, location.href), undefined);
         const r = await origFetch(u, i);
         if (r.status === 401 || r.status === 503) { locked = true; status.textContent = 'game files locked (token?)'; }
+        if (r.status === 404) {
+          // no list = the layer is served without its game files (public site): nothing of it is ever asked for
+          layers.set(new URL(dir, location.href).pathname, { files: new Set(), cache: null });
+          return;
+        }
         if (!r.ok) return;
         const doc = await r.json();
         let cache = null;

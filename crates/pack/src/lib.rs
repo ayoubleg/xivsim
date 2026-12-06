@@ -151,6 +151,8 @@ pub struct Pack {
     pub manifest: PackManifest,
     /// id of the base layer ("common"), if any
     pub base_id: Option<String>,
+    /// declared version (`[pack].version`) of the base layer
+    pub base_version: Option<String>,
     /// logic files after layering
     pub files: BTreeMap<PackPath, ResolvedFile>,
     /// every file of each layer, base first (game files included), for `resolve_game_path` and A001/A003
@@ -414,6 +416,7 @@ fn check_placeholders(file: &str, ph: &schema::PlaceholdersToml, ids: &IdsDef, d
 fn assemble(base: Option<Layer>, fight: Layer, diags: &mut Vec<Diagnostic>) -> Pack {
     let fight_id = fight.id.clone();
     let base_id = base.as_ref().map(|b| b.id.clone());
+    let base_version = base.as_ref().map(|b| b.manifest.pack.version.clone());
     let mut layers: Vec<&Layer> = Vec::new();
     if let Some(b) = &base {
         layers.push(b);
@@ -654,6 +657,7 @@ fn assemble(base: Option<Layer>, fight: Layer, diags: &mut Vec<Diagnostic>) -> P
     Pack {
         manifest,
         base_id,
+        base_version,
         files,
         layer_paths,
         layer_files,

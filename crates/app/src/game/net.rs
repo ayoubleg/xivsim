@@ -8,7 +8,18 @@ use std::sync::{Arc, Mutex};
 
 
 /// Relay address when none is given.
-pub const DEFAULT_SERVER: &str = "ws://127.0.0.1:8787";
+/// The local relay: the default when no other is built in or set, and the value a saved setting must differ from to count
+/// as a choice (a saved setting equal to it, or empty, is "no choice": the default applies).
+pub const OLD_DEFAULT_SERVER: &str = "ws://127.0.0.1:8787";
+
+/// The relay of the build: `XIVSIM_DEFAULT_SERVER` read at compile time (build.rs reruns when it changes), else the
+/// local relay.
+fn built_in_server() -> &'static str {
+    match option_env!("XIVSIM_DEFAULT_SERVER") {
+        Some(s) if !s.trim().is_empty() => s.trim(),
+        _ => OLD_DEFAULT_SERVER,
+    }
+}
 /// Length of a session code (the relay draws 8 symbols).
 pub const CODE_LEN: usize = 8;
 
@@ -35,12 +46,105 @@ pub struct NetInfo {
     pub host: bool,
     /// 0 = the link is up; n = the n-th attempt to come back (a guest whose link dropped, `Reconnect`)
     pub reconnecting: u32,
+    /// the relay address the session was made on (as given: `wss://host`, `ws://host:port`, `host:port`)
+    pub server: String,
 }
 
 impl NetInfo {
-    pub fn new(code: String, host: bool) -> NetInfo {
-        NetInfo { code, host, reconnecting: 0 }
+    pub fn new(code: String, host: bool, server: String) -> NetInfo {
+        NetInfo { code, host, reconnecting: 0, server }
     }
+}
+
+/// The page of a session in the browser build, for a native player: the relay `wss://<host>` is served by the hosted
+/// site, whose `/play/` page is on the same origin (`https://<host>/play/?join=<CODE>`; `ws://` gives `http://`). None
+/// when the relay is not a named host with a scheme (bare `host:port`, an IP address, `localhost`, a LAN name): no
+/// page is known to be served there, so no link is made.
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+pub fn web_invite_link(server: &str, code: &str) -> Option<String> {
+    let s = server.trim();
+    let (scheme, rest) = if let Some(r) = s.strip_prefix("wss://") {
+        ("https", r)
+    } else if let Some(r) = s.strip_prefix("ws://") {
+        ("http", r)
+    } else {
+        return None;
+    };
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+    let host = authority.rsplit_once(':').map_or(authority, |(h, p)| if p.chars().all(|c| c.is_ascii_digit()) { h } else { authority });
+    let named = host.contains('.')
+        && host.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-'))
+        && host.chars().any(|c| c.is_ascii_alphabetic())
+        && !host.ends_with(".local")
+        && !host.ends_with(".localhost")
+        && !host.ends_with(".lan")
+        && !host.ends_with(".home");
+    let code = clean_code(code);
+    (named && !code.is_empty()).then(|| format!("{scheme}://{authority}/play/?join={code}"))
+}
+
+/// The `pack=` of an invitation link: the archive the host's page was opened on, when it is on the page's own origin
+/// (a path from the root, or an address of that origin), percent-encoded. Any other location (a folder, a relative
+/// path, another site) is not handed on: the guest opens the public folders of the site.
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+fn invite_pack_param(pack: &str, origin: &str) -> Option<String> {
+    let same_origin = (pack.starts_with('/') && !pack.starts_with("//")) || pack.strip_prefix(origin).is_some_and(|r| r.starts_with('/'));
+    if !same_origin || !xivsim_pack::xpk::is_xpk_location(pack) {
+        return None;
+    }
+    let mut s = String::new();
+    for b in pack.bytes() {
+        if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'.' | b'_' | b'~') {
+            s.push(b as char);
+        } else {
+            s.push_str(&format!("%{b:02X}"));
+        }
+    }
+    Some(s)
+}
+
+/// The invitation link of the session shown: in the browser the page's own address (origin and path) with the host's
+/// `pack=` when it is an archive of the same origin ([`invite_pack_param`]), then `join=<CODE>`, plus `&server=` when the
+/// session is not on this page's default relay; natively [`web_invite_link`] of the session's relay.
+pub fn invite_link(n: &NetInfo) -> Option<String> {
+    #[cfg(target_arch = "wasm32")]
+    {
+        let l = web_sys::window()?.location();
+        let origin = l.origin().ok()?;
+        let pack = super::load::page_archive().and_then(|p| invite_pack_param(&p, &origin)).map(|p| format!("pack={p}&")).unwrap_or_default();
+        let mut u = format!("{origin}{}?{pack}join={}", l.pathname().ok()?, clean_code(&n.code));
+        if !n.server.is_empty() && n.server != default_server() {
+            u.push_str("&server=");
+            for b in n.server.bytes() {
+                if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'.' | b'_' | b'~') {
+                    u.push(b as char);
+                } else {
+                    u.push_str(&format!("%{b:02X}"));
+                }
+            }
+        }
+        Some(u)
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        web_invite_link(&n.server, &n.code)
+    }
+}
+
+/// The session code in what was pasted: a bare code, or an invitation link (its `join=` parameter, whatever the other
+/// parameters). Anything else that looks like an address, or has no letters or digits, gives an empty code.
+pub fn extract_code(text: &str) -> String {
+    let t = text.trim();
+    if let Some(i) = t.find("join=") {
+        let v = &t[i + 5..];
+        let end = v.find(|c: char| matches!(c, '&' | '#') || c.is_whitespace()).unwrap_or(v.len());
+        return clean_code(&v[..end]);
+    }
+    let line = t.lines().next().unwrap_or("").trim();
+    if line.contains("://") || line.contains('/') || line.contains('?') {
+        return String::new();
+    }
+    clean_code(line)
 }
 
 /// Longest nickname shown in a list (the relay accepts 20; a host that does not obey gets cut here).
@@ -64,39 +168,76 @@ pub fn display_nick(raw: &str) -> String {
     }
 }
 
-/// One line of the session's player list.
+/// One line of the session's participant list.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Peer {
+    /// the session's client id; 0 for a bot (bots are no clients)
     pub id: u32,
-    /// already through [`display_nick`]
+    /// already through [`display_nick`]; empty for a bot
     pub nick: String,
     pub host: bool,
+    /// holds the admin rights the host gave
+    pub admin: bool,
+    /// a bot seat: no person, nothing to manage
+    pub bot: bool,
     /// the seat (role); None = spectator
     pub seat: Option<xivsim_sim_core::Slot>,
     /// the local client
     pub me: bool,
+    /// round trip measured by the host, ms; None = not measured yet (the host's own line, bots)
+    pub ping_ms: Option<u32>,
 }
 
-/// The player list of a lobby: the host first, then the others in join order. A client that left is no longer in the
-/// lobby (the host gives its seat to a bot and keeps it for its return), so every line here is connected.
+/// The participant list of a lobby: the host first, then the other people in join order, then the bot seats in seat
+/// order. A client that left is no longer in the lobby (the host gives its seat to a bot and keeps it for its return),
+/// so every person here is connected.
 pub fn roster(lobby: &xivsim_session::LobbyState, me: Option<u32>) -> Vec<Peer> {
     let mut v: Vec<Peer> = lobby
         .clients
         .iter()
-        .map(|c| Peer { id: c.id, nick: display_nick(&c.nickname), host: c.is_host, seat: lobby.seat_of(c.id), me: Some(c.id) == me })
+        .map(|c| Peer {
+            id: c.id,
+            nick: display_nick(&c.nickname),
+            host: c.is_host,
+            admin: c.admin,
+            bot: false,
+            seat: lobby.seat_of(c.id),
+            me: Some(c.id) == me,
+            ping_ms: c.ping_ms,
+        })
         .collect();
     v.sort_by_key(|p| !p.host);
+    for s in xivsim_sim_core::Slot::ALL {
+        if lobby.seats[s.index()] == xivsim_session::Seat::Bot {
+            v.push(Peer { id: 0, nick: String::new(), host: false, admin: false, bot: true, seat: Some(s), me: false, ping_ms: None });
+        }
+    }
     v
 }
 
-/// The first seat no person holds (a bot or nobody), for the host to give to a spectator.
-pub fn free_seat(peers: &[Peer]) -> Option<xivsim_sim_core::Slot> {
-    xivsim_sim_core::Slot::ALL.into_iter().find(|s| !peers.iter().any(|p| p.seat == Some(*s)))
+
+/// The seat after the one `id` holds, for the "change role" button: seats no other person holds in seat order, then
+/// "spectator" (None), then round again. None when nothing else is possible.
+pub fn next_seat(peers: &[Peer], id: u32) -> Option<Option<xivsim_sim_core::Slot>> {
+    let cur = peers.iter().find(|p| !p.bot && p.id == id)?.seat;
+    let order: Vec<Option<xivsim_sim_core::Slot>> = xivsim_sim_core::Slot::ALL.into_iter().map(Some).chain([None]).collect();
+    let at = order.iter().position(|s| *s == cur)?;
+    (1..order.len())
+        .map(|k| order[(at + k) % order.len()])
+        .find(|s| s.is_none_or(|s| !peers.iter().any(|p| !p.bot && p.id != id && p.seat == Some(s))))
 }
 
-/// Relay address to propose when nothing was typed or kept: natively the local relay; in the browser the page's own
-/// host on the relay's port (`ws://<host>:8787`, or `wss://<host>` when the page is secure).
+/// Relay address to propose when nothing was typed or kept: natively the environment variable `XIVSIM_DEFAULT_SERVER`
+/// if set, else the one built into the binary (same variable at compile time), else the local relay; in the browser the
+/// page's own host on the relay's port (`ws://<host>:8787`, or `wss://<host>` when the page is secure), with the same
+/// fallback. `--server` wins over all.
 pub fn default_server() -> String {
+    #[cfg(not(target_arch = "wasm32"))]
+    if let Ok(s) = std::env::var("XIVSIM_DEFAULT_SERVER") {
+        if !s.trim().is_empty() {
+            return s.trim().to_string();
+        }
+    }
     #[cfg(target_arch = "wasm32")]
     {
         if let Some(l) = web_sys::window().map(|w| w.location()) {
@@ -108,7 +249,7 @@ pub fn default_server() -> String {
             }
         }
     }
-    DEFAULT_SERVER.to_string()
+    built_in_server().to_string()
 }
 
 /// A session code as typed: upper case, no spaces.
@@ -127,6 +268,19 @@ impl NetError {
     pub fn new(token: &str, detail: impl Into<String>) -> NetError {
         NetError { token: token.to_string(), detail: detail.into() }
     }
+}
+
+/// The home-board token of a pack the host has in another version: `pack-version:<pack>:<host>:<yours>` (`yours` empty
+/// when this copy has no such pack), for the sentence `ui-net-err-pack-version`.
+pub fn pack_version_token(pack: &str, host: &str, yours: Option<&str>) -> String {
+    format!("pack-version:{pack}:{host}:{}", yours.unwrap_or(""))
+}
+
+/// The pack, the host's version and this copy's of a [`pack_version_token`] (`"?"` for a missing version).
+pub fn split_pack_version_token(token: &str) -> Option<[String; 3]> {
+    let mut it = token.strip_prefix("pack-version:")?.splitn(3, ':');
+    let mut next = || it.next().filter(|s| !s.is_empty()).unwrap_or("?").to_string();
+    Some([next(), next(), next()])
 }
 
 /// The tokens that have a sentence of their own; anything else shows as `other`.
@@ -154,7 +308,9 @@ pub const KNOWN: [&str; 18] = [ // `code-missing` is the home board's own
 /// The home-board token of a session that ended for this reason (`Stage::Failed` detail of the session layer).
 pub fn failure_token(detail: &str, link_lost: bool) -> &'static str {
     let has = |s: &str| detail.contains(s);
-    if has("Kicked") {
+    if has("Banned") {
+        "banned"
+    } else if has("Kicked") {
         "kicked"
     } else if has("NicknameInvalid") {
         "nickname-invalid"
@@ -253,6 +409,111 @@ impl Reconnect {
             }
         }
     }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// "What is this session?": the lobby screen asks the relay with the code alone
+// ---------------------------------------------------------------------------------------------------------------------
+
+/// What the relay says of a session (`GET /sessions/{code}`): the peer count and the host's published `SessionInfo`.
+pub type InfoResult = Result<xivsim_session::RelayAnswer, NetError>;
+
+/// The home-board token of a relay refusal or failure (`ui-net-err-<token>`).
+fn map_ws(e: xivsim_session::ws::WsError) -> NetError {
+    use xivsim_session::ws::WsError;
+    match e {
+        WsError::Refused { reason, .. } => NetError::new(&reason.trim().replace('_', "-"), reason),
+        WsError::Io(d) => NetError::new("unreachable", d),
+        WsError::Protocol(d) => NetError::new("other", d),
+    }
+}
+
+/// Asks the relay what session `code` is (one request in flight is enough: the lobby screen asks again only when the
+/// answer is in and a few seconds went by). The answer is picked up by [`take_info`]; it carries the code it was for.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn request_info(server: &str, code: &str) {
+    let (server, code) = (server.trim().to_string(), clean_code(code));
+    std::thread::spawn(move || {
+        let r = xivsim_session::ws::fetch_session_info(&server, &code).map_err(map_ws);
+        *INFO_INBOX.lock().unwrap_or_else(|e| e.into_inner()) = Some((code, r));
+    });
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+static INFO_INBOX: std::sync::Mutex<Option<(String, InfoResult)>> = std::sync::Mutex::new(None);
+
+#[cfg(not(target_arch = "wasm32"))]
+pub fn take_info() -> Option<(String, InfoResult)> {
+    INFO_INBOX.lock().unwrap_or_else(|e| e.into_inner()).take()
+}
+
+#[cfg(target_arch = "wasm32")]
+pub fn request_info(server: &str, code: &str) {
+    let (server, code) = (server.trim().to_string(), clean_code(code));
+    wasm_bindgen_futures::spawn_local(async move {
+        let r = xivsim_session::ws::fetch_session_info(&server, &code).await.map_err(map_ws);
+        INFO_WEB.with(|c| *c.borrow_mut() = Some((code, r)));
+    });
+}
+
+#[cfg(target_arch = "wasm32")]
+thread_local! {
+    static INFO_WEB: std::cell::RefCell<Option<(String, InfoResult)>> = const { std::cell::RefCell::new(None) };
+}
+
+#[cfg(target_arch = "wasm32")]
+pub fn take_info() -> Option<(String, InfoResult)> {
+    INFO_WEB.with(|c| c.borrow_mut().take())
+}
+
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+/// Which copy of the packs the browser reads next to the page (`packs=full|public`): `Full` = the archive
+/// `/files/<id>.xpk` of the page's own origin (game files included), `Public` = the folder `../packs/<id>`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PackVariant {
+    Full,
+    Public,
+}
+
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+/// The variant of this page: `--packs full|public` (the page's `?packs=`), else the one the page was opened with (an
+/// archive in `?pack=` = full), else public. Natively there is no variant (packs are looked up on the disk).
+pub fn pack_variant() -> PackVariant {
+    let raw = super::args::raw_args();
+    match raw.iter().position(|a| a == "--packs").and_then(|i| raw.get(i + 1)).map(|v| v.to_ascii_lowercase()).as_deref() {
+        Some("full") => PackVariant::Full,
+        Some("public") => PackVariant::Public,
+        _ => {
+            #[cfg(target_arch = "wasm32")]
+            if super::load::page_archive().is_some() {
+                return PackVariant::Full;
+            }
+            PackVariant::Public
+        }
+    }
+}
+
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+/// Where the browser reads pack `id` from for `variant`: always the page's own origin, never another host. None for an
+/// id that is not a plain pack name.
+pub fn web_pack_location(variant: PackVariant, id: &str) -> Option<String> {
+    let plain = !id.is_empty() && id.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-'));
+    plain.then(|| match variant {
+        PackVariant::Full => format!("/files/{id}.xpk"),
+        PackVariant::Public => format!("../packs/{id}"),
+    })
+}
+
+/// Where this window reads the pack of the fight the host moved the session to: in the browser from the page's own
+/// origin by variant ([`web_pack_location`]), natively the pack of that id next to the current one (the folder of
+/// `packs/`, or the archive beside the current archive). A pack that is not there (or in another version) leaves the
+/// guest connected on the "you need this pack" window.
+pub fn announced_pack_location(current: &str, id: &str) -> String {
+    #[cfg(target_arch = "wasm32")]
+    if let Some(l) = web_pack_location(pack_variant(), id) {
+        return l;
+    }
+    super::sibling_pack_dir(current, id)
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -371,6 +632,58 @@ mod tests {
     }
 
     #[test]
+    fn pasted_code_or_invitation_link() {
+        assert_eq!(extract_code("k7m2qx"), "K7M2QX");
+        assert_eq!(extract_code("  K7M2QX\n"), "K7M2QX");
+        assert_eq!(extract_code("https://example.org/play/?join=K7M2QX"), "K7M2QX");
+        assert_eq!(extract_code("https://example.org/play/?pack=../packs/dsr&join=k7m2qx&nick=Waju#x"), "K7M2QX");
+        assert_eq!(extract_code("http://localhost:8080/play/?join=ABCD2345&server=ws%3A%2F%2Fa"), "ABCD2345");
+        assert_eq!(extract_code("https://example.org/play/"), "");
+        assert_eq!(extract_code("!!! ???"), "");
+        assert_eq!(extract_code(""), "");
+    }
+
+    #[test]
+    fn the_pack_version_token_names_the_pack_and_both_versions() {
+        let t = pack_version_token("tea", "12", Some("11"));
+        assert_eq!(t, "pack-version:tea:12:11");
+        assert_eq!(split_pack_version_token(&t), Some(["tea".into(), "12".into(), "11".into()]));
+        assert_eq!(split_pack_version_token(&pack_version_token("tea", "12", None)), Some(["tea".into(), "12".into(), "?".into()]));
+        assert_eq!(split_pack_version_token("pack-mismatch"), None);
+    }
+
+    #[test]
+    fn the_invitation_carries_the_archive_of_the_same_origin_only() {
+        let o = "https://sim.example.org";
+        assert_eq!(invite_pack_param("/files/tea.xpk", o).as_deref(), Some("%2Ffiles%2Ftea.xpk"));
+        assert_eq!(invite_pack_param("https://sim.example.org/files/tea.xpk", o).as_deref(), Some("https%3A%2F%2Fsim.example.org%2Ffiles%2Ftea.xpk"));
+        assert_eq!(invite_pack_param("https://other.example.org/files/tea.xpk", o), None);
+        assert_eq!(invite_pack_param("//other.example.org/tea.xpk", o), None);
+        assert_eq!(invite_pack_param("../packs/tea", o), None);
+        assert_eq!(invite_pack_param("/packs/tea", o), None);
+    }
+
+    #[test]
+    fn native_invitation_link_needs_a_named_relay() {
+        assert_eq!(web_invite_link("wss://sim.example.org", "k7m2qx").as_deref(), Some("https://sim.example.org/play/?join=K7M2QX"));
+        assert_eq!(web_invite_link("ws://sim.example.org:8080/", "K7M2QX").as_deref(), Some("http://sim.example.org:8080/play/?join=K7M2QX"));
+        for no in ["ws://127.0.0.1:8787", "wss://192.168.1.4", "ws://localhost:8787", "sim.example.org:8787", "", "wss://pc.local", "wss://[::1]"] {
+            assert_eq!(web_invite_link(no, "K7M2QX"), None, "{no}");
+        }
+        assert_eq!(web_invite_link("wss://sim.example.org", ""), None);
+    }
+
+    #[test]
+    fn the_browser_reads_packs_from_its_own_origin_only() {
+        assert_eq!(web_pack_location(PackVariant::Full, "tea").as_deref(), Some("/files/tea.xpk"));
+        assert_eq!(web_pack_location(PackVariant::Public, "dsr").as_deref(), Some("../packs/dsr"));
+        for bad in ["", "../x", "a/b", "http://evil.test/x", "a b", "x.xpk"] {
+            assert_eq!(web_pack_location(PackVariant::Full, bad), None, "{bad}");
+            assert_eq!(web_pack_location(PackVariant::Public, bad), None, "{bad}");
+        }
+    }
+
+    #[test]
     fn untrusted_nicknames_are_cut_and_cleaned() {
         assert_eq!(display_nick("  Ayo\u{202E}un\n"), "Ayoun");
         let long = "x".repeat(60);
@@ -381,19 +694,41 @@ mod tests {
     }
 
     #[test]
-    fn roster_lists_the_host_first_and_the_free_seat() {
+    fn roster_lists_the_host_first_then_the_people_then_the_bots() {
         use xivsim_session::{ClientInfo, LobbyState};
         use xivsim_sim_core::Slot;
         let mut l = LobbyState::default();
-        let info = |id, nick: &str, host, seat| ClientInfo { id, nickname: nick.into(), is_host: host, seat, ping_ms: 0, pack_ok: true };
-        l.clients = vec![info(2, "Bea", false, Some(Slot::H1)), info(1, "Hote", true, Some(Slot::T1)), info(3, "Spec", false, None)];
-        l.seats[Slot::T1.index()] = xivsim_session::msg::Seat::Human(1);
-        l.seats[Slot::H1.index()] = xivsim_session::msg::Seat::Human(2);
+        let info = |id, nick: &str, host, seat, ping| ClientInfo { id, nickname: nick.into(), is_host: host, seat, ping_ms: ping, admin: id == 2, pack_ok: true };
+        l.clients = vec![info(2, "Bea", false, Some(Slot::H1), Some(31)), info(1, "Hote", true, Some(Slot::T1), None), info(3, "Spec", false, None, None)];
+        l.seats = [xivsim_session::Seat::Bot; 8];
+        l.seats[Slot::T1.index()] = xivsim_session::Seat::Human(1);
+        l.seats[Slot::H1.index()] = xivsim_session::Seat::Human(2);
         let r = roster(&l, Some(2));
-        assert_eq!(r.iter().map(|p| p.id).collect::<Vec<_>>(), vec![1, 2, 3]);
-        assert!(r[1].me && !r[0].me);
+        assert_eq!(r.iter().take(3).map(|p| p.id).collect::<Vec<_>>(), vec![1, 2, 3]);
+        assert!(r[1].me && !r[0].me && r[1].admin && r[1].ping_ms == Some(31) && r[0].ping_ms.is_none());
         assert_eq!(r[2].seat, None);
-        assert_ne!(free_seat(&r), Some(Slot::T1));
-        assert_ne!(free_seat(&r), Some(Slot::H1));
+        assert_eq!(r.len(), 3 + 6, "six bot seats");
+        assert!(r[3..].iter().all(|p| p.bot && p.seat.is_some() && p.id == 0));
+        // the role button walks the free seats, then spectator, then round again; never onto another person's seat
+        assert_eq!(next_seat(&r, 3), Some(Some(Slot::T2)));
+        assert_eq!(next_seat(&r, 2), Some(Some(Slot::H2)));
+        let mut last = r.clone();
+        last.iter_mut().find(|p| p.id == 3).unwrap().seat = Some(Slot::R2);
+        assert_eq!(next_seat(&last, 3), Some(None));
+        last.iter_mut().find(|p| p.id == 2).unwrap().seat = Some(Slot::R2);
+        assert_eq!(next_seat(&last, 2), Some(None));
+    }
+
+    #[test]
+    fn a_session_that_ends_says_why() {
+        // the host closes: the relay says so, the guest is not "disconnected by accident"
+        assert_eq!(failure_token("Disconnected", false), "host-left");
+        assert_eq!(failure_token("Disconnected", true), "connection-lost");
+        assert_eq!(failure_token("Kicked", false), "kicked");
+        assert_eq!(failure_token("Banned", false), "banned");
+        assert_eq!(failure_token("Rejected(Banned)", false), "banned");
+        for t in ["host-left", "kicked", "banned", "connection-lost"] {
+            assert!(KNOWN.contains(&t));
+        }
     }
 }

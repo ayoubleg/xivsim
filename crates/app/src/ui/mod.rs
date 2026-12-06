@@ -15,6 +15,7 @@ pub mod gallery;
 pub mod home;
 pub mod icons;
 pub mod keys;
+pub mod lobby;
 pub mod kit;
 pub mod settings;
 pub mod video;

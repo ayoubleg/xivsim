@@ -630,6 +630,9 @@ pub enum Hint {
     FreeCam,
     TopView,
     Seat,
+    /// camera tool (free camera): copy the pose, change the FOV
+    CamCopy,
+    CamFov,
 }
 
 impl Hint {
@@ -638,7 +641,7 @@ impl Hint {
     pub fn glyphs(self, binds: &Bindings, tr: &Tr) -> (Vec<String>, Vec<String>, &'static str) {
         let cap = |id: &str| tr.t(id);
         // key caps are upper case; a key left at its default and having a dedicated short cap word shows that word
-        let bound = |a: Act, cap_id: Option<&str>| match (cap_id, binds.get(a) == Some(a.def().default)) {
+        let bound = |a: Act, cap_id: Option<&str>| match (cap_id, binds.get(a) == a.def().default) {
             (Some(id), true) => tr.t(id),
             _ => binds.text(a, tr).to_uppercase(),
         };
@@ -652,7 +655,7 @@ impl Hint {
             Hint::Interface => (v(&["F7"]), vec![dpad], "ui-hint-interface"),
             Hint::Move => {
                 let moves = [Act::MoveForward, Act::MoveLeft, Act::MoveBack, Act::MoveRight];
-                let key = if moves.iter().all(|a| binds.get(*a) == Some(a.def().default)) { cap("ui-cap-wasd") } else { binds.text_of(&moves, tr).to_uppercase() };
+                let key = if moves.iter().all(|a| binds.get(*a) == a.def().default) { cap("ui-cap-wasd") } else { binds.text_of(&moves, tr).to_uppercase() };
                 (vec![key], v(&["L"]), "ui-hint-move")
             }
             Hint::Sprint => (vec![bound(Act::Slot1, None)], v(&["X"]), "ui-hint-sprint"),
@@ -668,6 +671,8 @@ impl Hint {
             Hint::FreeCam => (vec![bound(Act::CamFree, None)], vec![], "ui-hint-freecam"),
             Hint::TopView => (vec![bound(Act::CamTop, None)], vec![], "ui-hint-topview"),
             Hint::Seat => (vec![bound(Act::TakeSeat, None)], vec![], "ui-hint-seat"),
+            Hint::CamCopy => (vec![bound(Act::CamCopy, None)], vec![], "ui-hint-camcopy"),
+            Hint::CamFov => (vec![bound(Act::CamFovDown, None), bound(Act::CamFovUp, None)], vec![], "ui-hint-camfov"),
         }
     }
 }

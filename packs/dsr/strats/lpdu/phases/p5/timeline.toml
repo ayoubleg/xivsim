@@ -1,0 +1,5 @@
+# Moves of the LPDU bots in P5. Stage 1: the bots only stand at their FF Logs places (bots/p5.rhai setup) and swap tanks after Heavenly Heel (reaction hook heel_hit); no timed move yet.
+# The instants of the mechanics are on the clock of phases/p5/timeline.toml (FF Logs phase 6 medians).
+[[entry]]
+t = 83.2                           # [ours] after the second leap (FFL 25581 #2 83.03) the main tank is back on the north side
+call = "bot_north"

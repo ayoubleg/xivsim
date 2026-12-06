@@ -1,7 +1,7 @@
 // A simulated player in the browser: opens the web build of xivsim in Chromium (WebGPU), reads its console, plays a
 // small script of key presses and screenshots, and reports what the session looked like from the page.
 //
-//   node tools/multi/web-player.mjs --url "http://127.0.0.1:8765/web/?join=CODE&nick=WebJoe&server=ws://127.0.0.1:18787&pack=../packs/tea&seat=m1"
+//   node tools/multi/web-player.mjs --url "http://127.0.0.1:8765/web/?direct&join=CODE&nick=WebJoe&server=ws://127.0.0.1:18787&pack=../packs/tea&seat=m1"
 //        [--secs 60] [--act "t=20:down:KeyW;t=23:up:KeyW;t=25:shot:web-guest.png"] [--out captures/multi]
 //        [--size 1280x720] [--headed] [--code-file path]   (write the session code the page logs: a hosting page)
 //

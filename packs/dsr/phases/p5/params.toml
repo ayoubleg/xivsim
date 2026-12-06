@@ -1,0 +1,24 @@
+# Constants of the P5 scripts (King Thordan II), exposed as p::NAME. Sizes in yalms, times in seconds. Absolute XIV coordinates (x east, y south), arena centre (100, 100).
+# FFL = median of the 5 kills of docs/tech/dsr-fflogs.md and tools/fflogs/p5_positions.py (cache ref/dsr_fflogs/p5pos/), relative to the FF Logs phase 6 start (= P5; Incarnation cast 27526 at 3.92).
+# BM = BossMod DSW2 (DSW2States.cs Phase5KingThordan, DSW2Enums.cs), BMR = BossMod Reborn (same facts), LAY = the cross-check source (facts only, docs/tech/dsr-p5.md), LPDU = the LPDU
+# strat sheet + videos. Trust order: LPDU > FFL > BM = BMR = LAY > AS > cactbot.
+
+# --- Arena ---
+WEATHER = 3                       # same as P3 / P4 [to confirm for P5: no source read]
+ARENA_R = 21.5                    # same circle as P2 to P4 [to confirm]; BM2 bounds are a square of half-width 21 (engine: circles only)
+
+# --- Thordan ---
+BOSS_AT = [100.0, 100.0]          # FFL: every Thordan cast of the phase (27526, 27527, 25531, 25540, 25581, 27529, 25542, 25543, 25541, 27538, 25542) is cast from (100.00 ; 100.00) in 5 of 5 kills
+TANK_AT = [100.0, 94.5]           # FFL 25541 / 25543 hits: the Warrior takes them at (99.8 ; 94.5) and (99.5 ; 95.4) [two kills show the tank on the north side]
+PARTY_AT = [100.0, 104.8]         # FFL 25542 hits at 62.2: Monk, Dragoon, Scholar at (100.0 ; 105) = the stack south of Thordan
+
+# --- Casts (FFL cast - begincast, median of the 5 kills) ---
+INCARNATION_CAST_S = 3.92         # FFL 27526 cast 3.92; the begincast is before the phase clock (BM 4.0 s): the bar is shown from 0.00 for the measured length
+EYE_CAST_S = 2.99                 # FFL 27527 begincast 7.08 -> cast 10.07 (BM 3.0)
+WRATH_CAST_S = 3.97               # FFL 27529 begincast 24.84 -> cast 28.81 (BM 4.0)
+QUAGA_CAST_S = 5.97               # FFL 25542 begincast 55.18 -> cast 61.15 (BM2 6.0)
+HEEL_CAST_S = 3.97                # FFL 25543 begincast 67.61 -> cast 71.58 (BM2 4.0)
+DEATH_CAST_S = 3.97               # FFL 27538 begincast 86.15 -> cast 90.12 (BM 4.0)
+MIGHT_R = 50.0                    # BM2 P2AscalonMight AOEShapeCone(50, 30 deg half); same action 25541 in P2
+MIGHT_ANGLE = 60.0                # BM2 total angle
+SLASH_DOWN_S = 15.0               # same status 3130 and duration as P2 (AS Sc:115) [to confirm for P5]

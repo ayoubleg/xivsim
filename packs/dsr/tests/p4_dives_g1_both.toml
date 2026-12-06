@@ -1,0 +1,13 @@
+# Mirage Dive 1 on H1 and R1 (both group 1): the third swap sends the northern one of the two to the northern dive (LPDU sheet G1 north, G2 south).
+[run]
+phase = "p4"
+strat = "lpdu"
+seed = 0
+choices = { p4_dive1 = 1, p4_dive2 = 3, p4_dive3 = 0, p4_dive4 = 5 }
+pilots = "bots"
+
+[expect]
+clean = true
+fail_count = 0
+dead = []
+fails = []

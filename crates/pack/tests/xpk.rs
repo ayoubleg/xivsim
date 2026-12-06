@@ -91,6 +91,21 @@ fn mounts_exactly_like_the_folder() {
     assert_eq!(from_xpk.id(), from_dir.id());
 }
 
+/// What a session compares is the declared version of the pack and of its base, nothing of the content: the folder, the
+/// public archive and the full archive of one pack announce the same.
+#[test]
+fn the_declared_versions_are_the_same_in_a_folder_and_in_both_archives() {
+    let dir = scratch("versions");
+    let (full, public) = (dir.join("full.xpk"), dir.join("public.xpk"));
+    build_fixture(&full, &opts());
+    build_fixture(&public, &BuildOptions { public: true, ..opts() });
+    let versions = |p: &xivsim_pack::Pack| (p.id().to_string(), p.manifest.pack.version.clone(), p.base_id.clone(), p.base_version.clone());
+    let d = versions(&mount_dir(fixtures().join("fight")).unwrap());
+    assert!(d.3.is_some(), "the base layer's declared version is known");
+    assert_eq!(versions(&xpk::mount_xpk(&full).unwrap()), d);
+    assert_eq!(versions(&xpk::mount_xpk(&public).unwrap()), d);
+}
+
 #[test]
 fn fight_file_wins_and_tables_merge_in_a_synthetic_archive() {
     let dir = scratch("syn");

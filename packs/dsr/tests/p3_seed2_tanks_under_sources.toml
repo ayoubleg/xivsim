@@ -1,0 +1,12 @@
+# Seed 2 of P3 (M1 / H1 tethered, quiet tower north-east): the tanks stood 3.5 from their sources on beams that put both within hitbox + 5 of each other (both hit by both Soul Tether busters). Fixed: the tanks stand under the boss and under the add [LPDU sheet], the relay no longer needs more than 2 from the source.
+[run]
+phase = "p3"
+strat = "lpdu"
+seed = 2
+pilots = "bots"
+
+[expect]
+clean = true
+fail_count = 0
+dead = []
+fails = []

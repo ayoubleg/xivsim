@@ -154,6 +154,14 @@ impl Solo {
         self.stage = Stage::Connecting;
     }
 
+    /// The host gave this client the admin rights (read from the lobby the host publishes).
+    pub fn is_admin(&self) -> bool {
+        match (self.client.lobby(), self.client.id()) {
+            (Some(l), Some(id)) => l.client(id).is_some_and(|c| c.admin),
+            _ => false,
+        }
+    }
+
     pub fn is_guest(&self) -> bool {
         self.host.is_none()
     }
@@ -171,6 +179,9 @@ impl Solo {
         self.client.poll(self.now);
         if let Some(h) = &mut self.host {
             h.poll(self.now);
+            for d in h.take_denied() {
+                bevy::log::warn!("XIVSIM_NET management command refused: {d}");
+            }
             self.client.poll(self.now);
         }
         self.advance_stage();
@@ -180,7 +191,7 @@ impl Solo {
         for e in self.client.drain_errors() {
             if let ProtocolError::RunFailed { detail } = e {
                 // a refused change leaves the fight that is running alone
-                if self.change.take().is_some() {
+                if self.change.take().is_some() || self.host.is_none() {
                     self.change_error = Some(detail);
                 } else {
                     self.stage = Stage::Failed(detail);
@@ -191,7 +202,7 @@ impl Solo {
             ClientStatus::Rejected(r) => self.stage = Stage::Failed(format!("{r:?}")),
             // a guest whose link dropped keeps its screen while it tries to come back (`Solo::reattach`)
             ClientStatus::Disconnected if self.link_lost() => {}
-            ClientStatus::Disconnected | ClientStatus::Kicked => {
+            ClientStatus::Disconnected | ClientStatus::Kicked | ClientStatus::Banned => {
                 // a guest whose host is gone has nothing left to show
                 if self.stage != Stage::Running || self.host.is_none() {
                     self.stage = Stage::Failed(format!("{:?}", self.client.status()));
@@ -421,7 +432,7 @@ mod change_tests {
         assert_eq!(s.client.fight().map(|f| f.mode.clone()), Some(RunMode::Mechanic { phase: "p3".into(), mechanic: "temporal_stasis".into() }));
         assert_eq!(s.client.run_id(), Some(old_run));
         assert_eq!(crate::game::fight_key(&s.client).map(|k| k.pack), Some("tea".to_string()));
-        s.client.fight_ready(vec![xivsim_session::pack_run::pack_version(&pack)]);
+        s.client.fight_ready(xivsim_session::pack_run::pack_versions(&pack));
         step(&mut s, 5);
         assert!(!s.client.loading());
         assert_ne!(s.client.run_id(), Some(old_run));

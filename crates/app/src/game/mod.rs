@@ -9,6 +9,7 @@
 pub mod actors;
 pub mod arena;
 pub mod args;
+pub mod backdrop;
 pub mod bench;
 pub(crate) mod control;
 pub mod fonts;
@@ -35,7 +36,7 @@ use net::NetError;
 use xivsim_sim_core::view::WorldView;
 use xivsim_sim_core::{CommandKind, RunConfig, RunDefs, SimEvent, Slot, Text, TextArg};
 
-use crate::shell::{FightApp, FightEnter, Goto, MpBack, Next};
+use crate::shell::{FightApp, FightEnter, Goto, MpBack, Next, SceneEnter};
 use args::GameArgs;
 use solo::{Solo, Stage};
 
@@ -218,6 +219,8 @@ pub struct Shown {
     pub seek_epoch: u32,
     /// the local client is the session's host (it may move time: pause, speed, seek), from the lobby
     pub is_host: bool,
+    /// the local client holds the admin rights the host gave it (time control and member management, never the host's own)
+    pub admin: bool,
     /// the relay session this window is in (None = solo fight)
     pub net: Option<NetInfo>,
     /// clients in the session (this one included), from the lobby
@@ -233,6 +236,11 @@ pub struct Shown {
 }
 
 impl Shown {
+    /// This window may pause, rewind, speed up and retry for the whole session: the host (or a solo fight) and its admins.
+    pub fn moves_time(&self) -> bool {
+        self.is_host || self.admin
+    }
+
     pub fn ended(&self) -> bool {
         self.view.as_ref().is_some_and(|v| !matches!(v.run_state, xivsim_sim_core::RunState::Running))
     }
@@ -251,6 +259,8 @@ pub struct Outbox {
     pub follow_first: bool,
     /// host: the pause menu asks to move the whole session to another fight / phase / start point
     pub change: Option<ChangeAsk>,
+    /// the multiplayer panel: the own nickname asked for (any client; the host checks it like a typed one)
+    pub rename: Option<String>,
 }
 
 /// CPU time of the session step and of the scene sync, for the frame report.
@@ -275,8 +285,11 @@ pub fn install(app: &mut App) {
         .init_resource::<placeholders::PhData>()
         .init_resource::<placeholders::PhDrawn>()
         .init_resource::<FrameStats>()
+        .insert_resource(backdrop::Backdrop::from_args(&args::raw_args()))
         .add_systems(FightEnter, (start_loading, control::setup_camera, overlay::setup))
-        .fight_update(|| {
+        .add_systems(SceneEnter, control::setup_camera)
+        .add_systems(Update, backdrop::drive.run_if(crate::shell::on_home))
+        .fight_only_update(|| {
             (
                 boot,
                 control::read_input,
@@ -289,6 +302,23 @@ pub fn install(app: &mut App) {
                 overlay::update,
                 shots,
                 frame_stats,
+            )
+                .chain()
+        })
+        // the lobby scene (behind the home board, game/backdrop.rs): the same world, no input of the player, no interface
+        .scene_update(|| {
+            (
+                boot,
+                session_step,
+                backdrop::time,
+                scene::sync,
+                placeholders::sync,
+                control::place_camera,
+                backdrop::camera,
+                scene::place_tags,
+                backdrop::hide,
+                backdrop::shot,
+                scene::report_fallbacks,
             )
                 .chain()
         });
@@ -306,7 +336,7 @@ pub fn install(app: &mut App) {
     // game VFX driven by the view and its events (docs/tech/vfx-in-fight.md)
     fx::install(app);
     // the interface (docs/tech/ui.md): HUD, targeting, nameplates, timeline, debrief
-    app.add_plugins(crate::ui::fight::FightUiPlugin);
+    app.interface_scope(true).add_plugins(crate::ui::fight::FightUiPlugin).interface_scope(false);
     // optional extension layer (feature `ext`)
     #[cfg(feature = "ext")]
     crate::ext::install(app);
@@ -524,7 +554,7 @@ fn boot(world: &mut World) {
         info!("XIVSIM_NET guest {} in session {}", l.nick, l.code);
         // the delay of the others' motion: from the measured round trip unless `--net-delay MS` fixes it
         let mut solo = Solo::guest(pack, l.transport, &l.nick, a.seat, a.net_delay_s);
-        solo.net = Some(NetInfo::new(l.code, false));
+        solo.net = Some(NetInfo::new(l.code, false, a.net.as_ref().map(|n| n.server.clone()).unwrap_or_default()));
         world.insert_non_send(solo);
         return;
     }
@@ -539,7 +569,7 @@ fn boot(world: &mut World) {
                     error!("XIVSIM_NET cannot write {f}: {e}");
                 }
             }
-            (Some(l.nick), Some(l.transport), Some(NetInfo::new(l.code, true)))
+            (Some(l.nick), Some(l.transport), Some(NetInfo::new(l.code, true, a.net.as_ref().map(|n| n.server.clone()).unwrap_or_default())))
         }
         None => (a.solo_nick.clone(), None, None),
     };
@@ -571,24 +601,26 @@ fn boot_guest_static(world: &mut World, a: &GameArgs) {
     }
     let (mismatch, req) = {
         let solo = world.non_send::<Solo>();
-        let mismatch = solo.client.pack_mismatch().map(|m| format!("pack {:?}: the host has another version ({:?})", m.0, m.1));
+        let mismatch = solo.client.pack_mismatch().map(|(p, host, yours)| (p.clone(), host.version.clone(), yours.as_ref().map(|y| y.version.clone())));
         (mismatch, guest_req(&solo.client, &pack))
     };
-    if let Some(msg) = mismatch {
+    if let Some((id, host, yours)) = mismatch {
+        let msg = format!("pack {id:?}: the host has version {host}, this copy has {}", yours.as_deref().unwrap_or("none"));
         error!("XIVSIM_NET_ERROR pack-mismatch ({msg})");
         world.resource_mut::<Boot>().error = Some(msg);
-        // back to the home board with a plain sentence (`ui-net-err-pack-mismatch`)
-        world.resource_mut::<Goto>().0 = Some(back_home(a, "pack-mismatch"));
+        // back to the home board with a plain sentence that names the pack and both versions (`ui-net-err-pack-version`)
+        let token = net::pack_version_token(&id, &host, yours.as_deref());
+        world.resource_mut::<Goto>().0 = Some(back_home(a, &token));
         return;
     }
     let Some(req) = req else { return };
-    let version = xivsim_session::pack_run::pack_version(&pack);
+    let version = xivsim_session::pack_run::pack_versions(&pack);
     match Static::new(pack, req, &a.lang) {
         Ok(st) => {
             world.insert_resource(Have(Some(st.key())));
             let mut solo = world.non_send_mut::<Solo>();
             if solo.client.loading() {
-                solo.client.fight_ready(vec![version]);
+                solo.client.fight_ready(version);
             }
             world.insert_resource(st);
         }
@@ -615,7 +647,7 @@ fn guest_req(c: &xivsim_session::Client, pack: &Pack) -> Option<RunRequest> {
 fn other_fight_than(c: &xivsim_session::Client, pack: &Pack) -> Option<WaitInfo> {
     let host = if c.loading() { c.fight().map(|f| f.pack.clone()) } else { None }?;
     let mine = xivsim_session::pack_run::pack_version(pack);
-    let differs = mine.id != host.id || mine.logic_hash != host.logic_hash;
+    let differs = mine.id != host.id || mine.version != host.version;
     let yours = (mine.id == host.id).then_some(mine);
     differs.then_some(WaitInfo { host, yours })
 }
@@ -644,7 +676,7 @@ fn boot_carried(world: &mut World, a: &GameArgs) {
     let mine = loaded.as_ref().map(|p| xivsim_session::pack_run::pack_version(p));
     let usable = args.is_some()
         || match (&mine, &announced) {
-            (Some(m), Some(h)) => m.id == h.id && m.logic_hash == h.logic_hash,
+            (Some(m), Some(h)) => m.id == h.id && m.version == h.version,
             _ => false,
         };
     let built = match (usable, loaded.clone()) {
@@ -660,7 +692,7 @@ fn boot_carried(world: &mut World, a: &GameArgs) {
     match built {
         Some(Ok(st)) => {
             info!("XIVSIM_CHANGE window built for pack {} mode {:?} strat {}", st.pack.id(), st.req.mode, st.req.strat);
-            let version: Vec<_> = mine.into_iter().collect();
+            let version = xivsim_session::pack_run::pack_versions(&st.pack);
             solo.set_packs(version.clone());
             solo.client.fight_ready(version);
             world.insert_resource(Have(Some(st.key())));
@@ -712,28 +744,38 @@ fn session_step(
         if !cmds.is_empty() {
             solo.client.send_input(cmds);
         }
+        let admin = solo.is_admin();
         for c in outbox.ctl.drain(..) {
-            // time (pause, speed, seek, retry) belongs to the session's host alone
-            if !solo.is_guest() {
+            // time (pause, speed, seek, retry) and the members belong to the host, and to the admins it named; the host
+            // checks the right again on every command
+            if !solo.is_guest() || admin {
                 solo.client.host_ctl(c);
             } else {
-                info!("XIVSIM_NET guest: {c:?} not sent (only the host moves time)");
+                info!("XIVSIM_NET guest: {c:?} not sent (only the host and its admins manage the session)");
             }
+        }
+        if let Some(n) = outbox.rename.take() {
+            info!("XIVSIM_INPUT rename self -> {n}");
+            solo.client.rename(&n);
         }
         if let Some(s) = outbox.seat.take() {
             solo.client.take_seat(s);
         }
-        // another fight for the whole session: the host's alone to ask
+        // another fight for the whole session: the host's (or an admin's, inside the pack being played) to ask
         if let Some(ch) = outbox.change.take() {
             if !solo.is_guest() {
                 info!("XIVSIM_CHANGE asked: pack {} mode {:?} strat {}", ch.req.pack, ch.req.mode, ch.req.strat);
                 solo.begin_change(ch.args, ch.pack, ch.req);
+            } else if admin && solo.client.run_pack().is_some_and(|p| p.id == ch.req.pack) {
+                info!("XIVSIM_CHANGE asked by an admin: mode {:?} strat {}", ch.req.mode, ch.req.strat);
+                solo.client.host_ctl(HostCtl::ChangeFight(ch.req));
             }
         }
     } else {
         outbox.seat = None;
         outbox.cmds.clear();
         outbox.ctl.clear();
+        outbox.rename = None;
         outbox.change = None;
     }
     let epoch = solo.client.seek_epoch();
@@ -792,7 +834,7 @@ fn session_step(
                 _ => {
                     let mut a = opts.0.clone();
                     if let Some(k) = &want {
-                        a.pack = sibling_pack_dir(&a.pack, &k.pack);
+                        a.pack = net::announced_pack_location(&a.pack, &k.pack);
                         a.strat = Some(k.strat.clone());
                         a.at = None;
                     }
@@ -853,6 +895,7 @@ fn session_step(
         (Some(l), Some(id)) => l.clients.iter().any(|c| c.id == id && c.is_host),
         _ => false,
     };
+    shown.admin = solo.is_admin();
     shown.net = solo.net.clone();
     shown.next = solo.client.lobby().and_then(|l| l.run.clone());
     // session trace, once a second: what this window sees of the humans (position, pause) and of the lobby

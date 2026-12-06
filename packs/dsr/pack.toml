@@ -105,3 +105,30 @@ dir = "phases/p2"
 label = "dsr-p2-name"
 pull_offset = 166.11
 arena = { shape = "circle", radius = 21.5, deathwall = "kill" }
+
+# P3 arena: circle of radius 21.5 around (100, 100) [AS DsrP3NidhoggScenario: ThordanArenaRadius, UNVERIFIED]; BM P3 bounds are a square of half-width 21 (DSW2.BoundsSquare): the engine
+# only has circles. Phase clock = FF Logs phase 3 (Final Chorus = 0). pull_offset: P1 ends at 166.11, P2 lasts to its enrage kill at 197.22 (phases/p2/timeline.toml) [to confirm: the real P2 ends on HP].
+[[phase]]
+id = "p3"
+dir = "phases/p3"
+label = "dsr-p3-name"
+pull_offset = 363.33
+arena = { shape = "circle", radius = 21.5, deathwall = "kill" }
+
+# P4 arena: circle of radius 21.5 around (100, 100) [AS DsrP4EyesScenario: world.EnforceArenaBoundary(Geometry.ThordanArenaRadius), UNVERIFIED]; BM bounds are a square of half-width 21. Phase clock = FF Logs phase 4
+# (the eyes' TeleportEye = 0). pull_offset: P3 starts at 363.33 and its sim ends at 120.87 (phases/p3/timeline.toml), so P4 starts at 484.20 on the pack clock [to confirm: the real P3 ends on HP, 119.5 to 127.5 s].
+[[phase]]
+id = "p4"
+dir = "phases/p4"
+label = "dsr-p4-name"
+pull_offset = 484.20
+arena = { shape = "circle", radius = 21.5, deathwall = "kill" }
+
+# P5 arena: same circle as P2 to P4 [to confirm: no P5 source read for the bounds]. Phase clock = FF Logs phase 6 (Incarnation cast = 3.92). pull_offset: P4 starts at 484.20 and its sim ends at 69.31
+# (phases/p4/timeline.toml), so P5 starts at 553.51 on the pack clock; the intermission (FF Logs phase 5, Rewind) is not played by the pack [to confirm: the real P4 ends on HP, 68.5 to 72.0 s].
+[[phase]]
+id = "p5"
+dir = "phases/p5"
+label = "dsr-p5-name"
+pull_offset = 553.51
+arena = { shape = "circle", radius = 21.5, deathwall = "kill" }

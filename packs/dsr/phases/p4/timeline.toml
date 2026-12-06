@@ -1,0 +1,214 @@
+# P4 timeline: the Eyes (cactbot "Phase 4" / BossMod DSW2 Phase4Eyes), from the arrival of the eyes to the end of the phase.
+# CLOCK: phase time = FF Logs phase 4 time (docs/tech/dsr-fflogs.md and tools/fflogs/p4_positions.py, median of the 5 kills, cache ref/dsr_fflogs/pulls/full_*.json; the eyes' TeleportEye 29050 = 0.00).
+# cactbot's own clock (Soul of Friendship 1503.0, Resentment 1510.2, Hatebound 1518.6, Mirage Dives 1545.5 ...) is this clock + 1500. AsuMech runs 14.45 s ahead of the logs (Resentment 24.70 against 10.25):
+# its instants are only used as gaps to a log anchor. FFL = log median; "AS" = AsuMech DsrP4EyesScenario.cs. Each entry names its source. Trust order: LPDU > FFL > BM = BMR = [LAY] > AS > cactbot.
+# Not in the logs: the enrage (Steep in Rage then Revenge of the Horde 26402, BM): the phase ends on the eyes' HP before the Steep in Rage cast ends in 3 of 5 kills (68.5 to 72.0 s) [to confirm].
+
+[[start]]
+key = "pull"
+label = "dsr-p4-start-pull"
+t = 0.0
+
+[[start]]
+key = "orbs"
+label = "dsr-p4-start-orbs"
+t = 15.5                           # FFL 26814 begincast 15.64 less 0.14 s (start times are multiples of 1/60 s)
+
+[[start]]
+key = "dives"
+label = "dsr-p4-start-dives"
+t = 41.5                           # FFL 26819 begincast 41.70 less 0.2 s
+
+[[start]]
+key = "steep"
+label = "dsr-p4-start-steep"
+t = 64.5                           # FFL 26813 begincast 64.70 less 0.2 s
+
+[[mechanic]]
+key = "souls"
+label = "dsr-p4-mech-souls"
+start = "pull"
+end = 15.5
+choices = ["p4_soul"]
+
+[[mechanic]]
+key = "orbs"
+label = "dsr-p4-mech-orbs"
+start = "orbs"
+end = 41.5
+choices = ["p4_red"]
+
+[[mechanic]]
+key = "dives"
+label = "dsr-p4-mech-dives"
+start = "dives"
+end = 64.5
+choices = ["p4_dive1", "p4_dive2", "p4_dive3", "p4_dive4"]
+
+[[mechanic]]
+key = "steep"
+label = "dsr-p4-mech-steep"
+start = "steep"
+
+[[entry]]
+t = 0.0                         # FFL 29050 TeleportEye (both eyes); AS Sc:EyesDriftApart 14.46 = FFL 0.01
+call = "eyes_appear"
+
+[[entry]]
+t = 2.85                         # AS Sc:EyesEngage 17.30 less 14.45
+call = "eyes_engage"
+
+[[entry]]
+t = 3.04                         # AS Sc:GrantSouls 17.49 less 14.45; cactbot Soul of Friendship 3.0
+call = "souls_grant"
+
+[[entry]]
+t = 4.85                         # AS Sc:fade out of Ysayle and Haurchefant 19.30 less 14.45
+call = "souls_leave"
+
+[[entry]]
+t = 7.21                         # FFL 26811 #1 (both eyes, median of 5)
+call = "eye_auto"
+
+[[entry]]
+t = 10.33                         # FFL 26811 #2 (both eyes, median of 5)
+call = "eye_auto"
+
+[[entry]]
+t = 12.48                         # FFL 26811 #3 (both eyes, median of 5)
+call = "eye_auto"
+
+[[entry]]
+t = 22.81                         # FFL 26811 #4 (both eyes, median of 5)
+call = "eye_auto"
+
+[[entry]]
+t = 25.98                         # FFL 26811 #5 (both eyes, median of 5)
+call = "eye_auto"
+
+[[entry]]
+t = 29.14                         # FFL 26811 #6 (both eyes, median of 5)
+call = "eye_auto"
+
+[[entry]]
+t = 32.25                         # FFL 26811 #7 (both eyes, median of 5)
+call = "eye_auto"
+
+[[entry]]
+t = 35.42                         # FFL 26811 #8 (both eyes, median of 5)
+call = "eye_auto"
+
+[[entry]]
+t = 38.53                         # FFL 26811 #9 (both eyes, median of 5)
+call = "eye_auto"
+
+[[entry]]
+t = 48.96                         # FFL 26811 #10 (both eyes, median of 5)
+call = "eye_auto"
+
+[[entry]]
+t = 52.08                         # FFL 26811 #11 (both eyes, median of 5)
+call = "eye_auto"
+
+[[entry]]
+t = 55.25                         # FFL 26811 #12 (both eyes, median of 5)
+call = "eye_auto"
+
+[[entry]]
+t = 58.41                         # FFL 26811 #13 (both eyes, median of 5)
+call = "eye_auto"
+
+[[entry]]
+t = 61.53                         # FFL 26811 #14 (both eyes, median of 5)
+call = "eye_auto"
+
+[[entry]]
+t = 10.25                         # FFL 26810 cast (Estinien); BM "Raidwide"
+call = "resentment"
+
+[[entry]]
+t = 15.64                         # FFL 26814 begincast (BM: both eyes at the same time)
+call = "hatebound_cast"
+
+[[entry]]
+t = 18.62                         # FFL 26814 cast
+call = "hatebound_hit"
+
+[[entry]]
+t = 19.25                         # AS OrbSpawnTime 33.70 less 14.45
+call = "orbs_spawn"
+
+[[entry]]
+t = 19.42                         # BM "Colors": 0.8 s after the Hatebound cast (AS 19.30)
+call = "colors"
+
+[[entry]]
+id = "tick"
+repeat = { k = [0, 217], t0 = 19.6, every = 0.2 }    # [AS Sc:Tick PassTethers + TouchOrbs, every frame]: the sim checks the trades and the orbs every 0.2 s from the tethers to the last Mirage Dive
+call = "tick"
+
+[[entry]]
+t = 25.05                         # AS Orbs.Gilded: radius 1.525 from age 5.8 (BM: ripe above 1.501)
+call = "orb_grow"
+args = [true, 1]
+
+[[entry]]
+t = 26.45                         # AS Orbs.Gilded: radius 2.0 from age 7.2 (FFL: first Flare Nova 26.11, median 26.63)
+call = "orb_grow"
+args = [true, 2]
+
+[[entry]]
+t = 28.64                         # AS Orbs.GildedBursts 9.39 after the spawn (FFL: the last Flare Nova is at 27.5)
+call = "orbs_burst"
+args = [true]
+
+[[entry]]
+t = 31.05                         # AS Orbs.Azure: radius 1.525 from age 11.8
+call = "orb_grow"
+args = [false, 1]
+
+[[entry]]
+t = 32.45                         # AS Orbs.Azure: radius 2.0 from age 13.2 (FFL: Flare Star median 32.56)
+call = "orb_grow"
+args = [false, 2]
+
+[[entry]]
+t = 34.61                         # AS Orbs.AzureBursts 15.36 after the spawn (FFL: the last Flare Star is at 33.7)
+call = "orbs_burst"
+args = [false]
+
+[[entry]]
+t = 41.7                         # FFL 26819 begincast (both eyes)
+call = "dive_cast"
+
+[[entry]]
+t = 44.68                         # FFL 26819 cast
+call = "dive_effect"
+
+[[entry]]
+t = 45.49                         # FFL 26820 cast #1 (two targets)
+call = "dive_hit"
+args = [0]
+
+[[entry]]
+t = 50.61                         # FFL 26820 cast #2 (two targets)
+call = "dive_hit"
+args = [1]
+
+[[entry]]
+t = 55.75                         # FFL 26820 cast #3 (two targets)
+call = "dive_hit"
+args = [2]
+
+[[entry]]
+t = 60.87                         # FFL 26820 cast #4 (two targets)
+call = "dive_hit"
+args = [3]
+
+[[entry]]
+t = 64.7                         # FFL 26813 begincast (6.0 s: BM)
+call = "steep_cast"
+
+[[entry]]
+t = 69.31                         # FFL phase 4 length: median of 5 kills (68.48 to 72.01), on the eyes' HP
+call = "eyes_die"

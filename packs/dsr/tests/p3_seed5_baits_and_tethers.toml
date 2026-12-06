@@ -1,0 +1,13 @@
+# Seed 5 of P3 (quiet tower south-east, R1 holds the Nidhogg tether and baits at 16, R2 holds the add's): before, a non-tank still held a Soul Tether at the buster
+# and a Geirskogul went through bystanders. Fixed: the tanks stand under the boss and the add, the Nidhogg tether holder may bait [LPDU sheet; AS].
+[run]
+phase = "p3"
+strat = "lpdu"
+seed = 5
+pilots = "bots"
+
+[expect]
+clean = true
+fail_count = 0
+dead = []
+fails = []

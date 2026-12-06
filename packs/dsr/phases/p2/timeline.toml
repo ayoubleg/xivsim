@@ -1,11 +1,17 @@
 # P2 timeline: King Thordan (cactbot "Phase 2" / BossMod DSW2 Phase2Thordan), from his arrival to the Aetheric Burst enrage.
-# Phase time = AsuMech (AS) scenario time of DsrP2ThordanScenario.cs: t = 0 is the Layout 0x1E director update (the AS P1 clock has its own t = 0;
-# on the P1 clock this phase starts at 151.51, pack P1: 166.11). "[AS Sc:N]" = line N of that file (AGPL: facts only, docs/tech/dsr-asumech.md).
-# Every instant below is an AS instant (calibrated on game logs): none comes from cactbot or BossMod, which have no absolute clock for P2 here.
+# CLOCK (recalibrated 06/12/2026): phase time = FF Logs phase time, as in docs/tech/dsr-fflogs.md (median of the 5 kills, tools/fflogs/analyse_phases.py,
+# "FFL" below = that median; the first Attack of Thordan is at 4.54). The old AsuMech (AS) clock ran 1.7 s (Mercy) / 2.05 s (Strength to Heel) / 0.7 s (Sanctity on)
+# ahead of FF Logs, with a 1.2 s jump around the 4th Thordan leap: it is dropped. Trust order: FF Logs > BM2 > AS.
+# Rule for every entry: a cast / effect that FF Logs measured takes its median instant ("FFL <id> begincast|cast #n"); an entry that no log sees (spawns, warps,
+# bot-visible moments, bleed checks) keeps the AS gap to the nearest FFL anchor of its segment ("AS gap to <anchor>"). Entries are NOT moved by an eyeballed
+# amount. "[AS Sc:N]" = line N of AsuMech's DsrP2ThordanScenario.cs (AGPL: facts only, docs/tech/dsr-asumech.md).
 # BM2 DSW2States.cs gives the gaps between mechanics (Phase2Thordan: Mercy +8.4 s, Strength +7.1, Quaga +0.1, Heel +6.2, Sanctity +7.1, End +13.5,
-# Broad Swing +6.0 and +2.8, Aetheric Burst +2.4 s then 6 s cast): they agree with AS to about 0.3 s (BM2 uses rounded cast times).
-# Enrage rule R23: Thordan dies 0.1 s before the end of the Aetheric Burst cast (AS despawns everything at 199.80 = 193.90 + 6.0 - 0.1).
-# Decor (Layout 0x25 at 23.29, 0x2F at 92.01, 0x39 at 154.11) is for the app, not scripted here [AS Sc:209, :287, :366].
+# Broad Swing +6.0 and +2.8, Aetheric Burst +2.4 s then 6 s cast): they agree with FF Logs to about 0.3 s (BM2 uses rounded cast times).
+# Enrage rule R23: Thordan dies 0.1 s before the end of the Aetheric Burst cast. NOT seen in FF Logs: the phase ends on Thordan's HP (179 to 190 s) before the
+# 2nd Broad Swing is cast in 3 of 5 kills. After the Ultimate End (167.01) the entries are the Ultimate End plus the gap measured INSIDE each kill (a median of
+# the 2 or 1 kills that have the cast sits on that kill's own clock, up to 2 s off the 5-kill median of the Ultimate End); the enrage is [BM] = [BMR] 2.4 s after the
+# last swing [to confirm].
+# Decor (Layout 0x25, 0x2F, 0x39 in AS) is for the app, not scripted here.
 
 [[start]]
 key = "pull"
@@ -15,71 +21,71 @@ t = 0.0
 [[start]]
 key = "strength"
 label = "dsr-p2-start-strength"
-t = 27.6                           # [AS Sc:214] the ring of eight knights appears (27.62, 1/60 s grid)
+t = 25.5                           # AS gap to Strength begincast (1.11 s before it): the ring of eight knights appears
 
 [[start]]
 key = "quaga"
 label = "dsr-p2-start-quaga"
-t = 66.8                           # [AS Sc:275] Ancient Quaga cast 66.97
+t = 64.8                           # FFL 25542 begincast 64.93 less the AS gap 0.13
 
 [[start]]
 key = "sanctity"
 label = "dsr-p2-start-sanctity"
-t = 92.0                           # [AS Sc:287] Layout 0x2F (92.01)
+t = 91.2                           # AS Layout 0x2F, 0.4 s before the 4th Thordan leap (FFL 25540 #4 91.57)
 
 [[start]]
 key = "meteors"
 label = "dsr-p2-start-meteors"
-t = 119.5                          # [AS Sc:24 MeteorsStart] the second half of Sanctity of the Ward
+t = 118.8                          # AS gap: the second half of Sanctity of the Ward (AS 119.5 less the 0.7 s of the segment)
 
 [[start]]
 key = "ultimate"
 label = "dsr-p2-start-ultimate"
-t = 154.1                          # [AS Sc:366] Layout 0x39 (154.11)
+t = 153.4                          # FFL 25532 (unknown_63bc, Thordan returns north) cast 153.50 less the AS gap 0.09
 
 [[start]]
 key = "broad"
 label = "dsr-p2-start-broad"
-t = 173.4                          # [AS Sc:374] Thordan steps into the arena (173.44)
+t = 172.7                          # FFL 25535 (unknown_63bf) = Ultimate End 167.01 + 5.70 (n = 4): Thordan steps into the arena [to confirm that it is that step]
 
 [[mechanic]]
 key = "mercy"
 label = "dsr-p2-mech-mercy"
 start = "pull"
-end = 26.0
+end = 23.9
 
 [[mechanic]]
 key = "strength"
 label = "dsr-p2-mech-strength"
 start = "strength"
-end = 74.0
+end = 72.0
 choices = ["p2_thordan_bearing", "p2_safe_line", "p2_dash_ends", "p2_guerrique", "p2_defamations", "p2_stack_target", "p2_bash_holders"]
 
 [[mechanic]]
 key = "quaga_heel"
 label = "dsr-p2-mech-quaga-heel"
 start = "quaga"
-end = 90.5
+end = 88.8
 
 [[mechanic]]
 key = "sanctity"
 label = "dsr-p2-mech-sanctity"
 start = "sanctity"
-end = 121.5
+end = 120.8
 choices = ["p2_sanctity_dir", "p2_dk_bearing", "p2_sanctity_thordan", "p2_eye_offset", "p2_swords"]
 
 [[mechanic]]
 key = "meteors"
 label = "dsr-p2-mech-meteors"
 start = "meteors"
-end = 152.0
+end = 151.3
 choices = ["p2_meteor_class", "p2_meteor_supports", "p2_meteor_dps", "p2_tw_set", "p2_tw_slot_n", "p2_tw_slot_e", "p2_tw_slot_s", "p2_tw_slot_w", "p2_tw_inner"]
 
 [[mechanic]]
 key = "ultimate_end"
 label = "dsr-p2-mech-ultimate"
 start = "ultimate"
-end = 171.0
+end = 170.2
 
 [[mechanic]]
 key = "broad_swing"
@@ -89,427 +95,431 @@ choices = ["p2_swing_target_1", "p2_swing_dir_1", "p2_swing_target_2", "p2_swing
 
 # ---- Arrival, Ascalon's Mercy Concealed, Ascalon's Might (all three times) ----
 [[entry]]
-t = 2.6                            # [AS Sc:192] Thordan engages the main tank
+t = 1.06                           # AS gap to the 1st Attack (3.48 s before it): Thordan engages the main tank
 call = "thordan_engage"
 [[entry]]
-t = 6.08                           # [AS Sc:195]
+t = 4.54                           # FFL 25531 Attack #1
 call = "auto_attack"
 [[entry]]
-t = 9.2                            # [AS Sc:197]
+t = 7.5                            # FFL 25531 Attack #2
 call = "auto_attack"
 [[entry]]
-t = 11.25                          # [AS Sc:199] cast 2.7 s
+t = 9.55                           # FFL 25544 begincast (cast 2.98 s)
 call = "mercy_cast"
 args = [1]
 [[entry]]
-t = 13.95                          # [AS Sc:200] cast ends: each cone is aimed at where its player stands now
+t = 12.53                          # FFL 25544 cast: each cone is aimed at where its player stands now
 call = "mercy_snapshot"
 [[entry]]
-t = 14.33                          # [AS Sc:202] the cones are cast (1.2 s)
+t = 12.62                          # FFL 25545 begincast: the cones are cast (1.47 s)
 call = "mercy_cones_cast"
 [[entry]]
-t = 15.8                           # [AS Sc:203]
+t = 14.09                          # FFL 25545 cast
 call = "mercy_hit"
 [[entry]]
-t = 17.36                          # [AS Sc:205]
+t = 15.66                          # FFL 25541 Ascalon's Might #1
 call = "ascalons_might"
 [[entry]]
-t = 19.04                          # [AS Sc:206]
+t = 17.35                          # FFL 25541 #2
 call = "ascalons_might"
 [[entry]]
-t = 20.7                           # [AS Sc:207]
+t = 19.0                           # FFL 25541 #3
 call = "ascalons_might"
 
 # ---- Strength of the Ward ----
 [[entry]]
-t = 24.5                           # [AS Sc:210] Thordan leaps to the centre
+t = 22.43                          # FFL 25540 (unknown_63c4) #1: Thordan leaps to the centre
 call = "thordan_to_center"
 [[entry]]
-t = 27.62                          # [AS Sc:214]
+t = 25.53                          # AS gap to Strength begincast (1.11 s before it)
 call = "knights_ring_strength"
 [[entry]]
-t = 28.73                          # [AS Sc:215] cast 3.7 s
+t = 26.64                          # FFL 25555 begincast (cast 3.97 s)
 call = "strength_cast"
 [[entry]]
-t = 32.69                          # [AS Sc:216]
+t = 30.61                          # FFL 25555 cast
 call = "strength_hit"
 [[entry]]
-t = 35.82                          # [AS Sc:219] the knights warp out
+t = 33.75                          # AS gap to the casts below (3.57 s before them): the knights warp out
 call = "knights_warp_out"
 [[entry]]
-t = 37.06                          # [AS Sc:220] three dashers on three of the four lines, Guerrique on a cardinal
+t = 34.99                          # AS gap to the casts below (2.32 s before them): three dashers on three of the four lines, Guerrique on a cardinal
 call = "dash_knights_place"
 [[entry]]
-t = 39.38                          # [AS Sc:225-228] Heavy Impact (5.7 s), Lightning Storm (5.4 s), Spiral Thrusts (5.7 s)
+t = 37.31                          # FFL 25556 / 25548 / 25558 begincast: Heavy Impact (5.75 s), Lightning Storm (5.68 s), Spiral Thrusts (5.99 s)
 call = "strength_casts"
 [[entry]]
-t = 45.36                          # [AS Sc:232] Spiral Thrusts charge across the arena
+t = 43.3                           # FFL 25556 cast: Spiral Thrusts charge across the arena
 call = "spiral_hit"
 [[entry]]
-t = 45.36                          # [AS Sc:234] ring 1 (0 to 6 from Guerrique)
+t = 43.06                          # FFL 25558 cast (n = 4): ring 1 (0 to 6 from Guerrique)
 call = "heavy_hit"
 args = [0]
 [[entry]]
-t = 47.28                          # [AS Sc:237] ring 2 (6 to 12 from Guerrique)
+t = 44.97                          # FFL 25559 cast (n = 4): ring 2 (6 to 12 from Guerrique)
 call = "heavy_hit"
 args = [1]
 [[entry]]
-t = 49.14                          # [AS Sc:240]
+t = 46.83                          # FFL 25560 cast (n = 4)
 call = "heavy_hit"
 args = [2]
 [[entry]]
-t = 51.02                          # [AS Sc:244]
+t = 48.7                           # FFL 25561 cast (n = 4)
 call = "heavy_hit"
 args = [3]
 [[entry]]
-t = 52.89                          # [AS Sc:251]
+t = 50.57                          # FFL 25562 cast (n = 4)
 call = "heavy_hit"
 args = [4]
 [[entry]]
-t = 45.55                          # [AS Sc:235] Lightning Storm on everyone (spread 5)
+t = 43.48                          # FFL 25549 cast: Lightning Storm on everyone (spread 5)
 call = "storm_hit"
 [[entry]]
-t = 47.44                          # [AS Sc:238] Adelphel and Janlenoux (guides) and Grinnaux / Hermenost appear
+t = 45.42                          # AS gap to the 2nd Mercy begincast (0.01 s before it): Adelphel and Janlenoux (guides) and Grinnaux / Hermenost appear
 call = "guide_knights_appear"
 [[entry]]
-t = 47.45                          # [AS Sc:239] second Ascalon's Mercy Concealed
+t = 45.43                          # FFL 25544 begincast #2: second Ascalon's Mercy Concealed
 call = "mercy_cast"
 args = [2]
 [[entry]]
-t = 50.15                          # [AS Sc:241]
+t = 48.41                          # FFL 25544 cast #2
 call = "mercy_snapshot"
 [[entry]]
-t = 50.53                          # [AS Sc:243]
+t = 48.49                          # FFL 25545 begincast #2
 call = "mercy_cones_cast"
 [[entry]]
-t = 52.0                           # [AS Sc:245]
+t = 49.96                          # FFL 25545 cast #2
 call = "mercy_hit"
 [[entry]]
-t = 52.39                          # [AS Sc:247] Skyward Leap lock-on on three non-tanks
+t = 50.36                          # AS gap to the Collapse begincast (0.09 s before it): Skyward Leap lock-on on three non-tanks
 call = "defamations_mark"
 [[entry]]
-t = 52.48                          # [AS Sc:248-249] Dimensional Collapse (portals), 8.7 s
+t = 50.45                          # FFL 25563 begincast: Dimensional Collapse (Grinnaux windup 7.98 s; the portals 25564 cast 8.97 s)
 call = "collapse_cast"
 [[entry]]
-t = 52.58                          # [AS Sc:250] Thordan leaps to the wall
+t = 50.58                          # FFL 25540 #2: Thordan leaps to the wall
 call = "thordan_to_wall"
 [[entry]]
-t = 53.89                          # [AS Sc:252]
+t = 51.86                          # AS gap to the Conviction begincast (0.36 s before it)
 call = "towers_spawn"
 [[entry]]
-t = 54.23                          # [AS Sc:253] Conviction (towers), 10.7 s
+t = 52.22                          # FFL 25567 begincast: Conviction (towers), 10.97 s
 call = "towers_cast"
 [[entry]]
-t = 55.79                          # [AS Sc:256] Dragon's Rage cast 4.4 s
+t = 53.78                          # FFL 25550 begincast: Dragon's Rage, 4.65 s
 call = "rage_cast"
 [[entry]]
-t = 56.84                          # [AS Sc:257] Holy Shield Bash tethers on two non-tanks
+t = 54.53                          # AS gap to the Collapse (4.63 s before it, FFL 59.16; AS gap to the Rage begincast would give 54.81): Holy Shield Bash tethers on two non-tanks [to confirm: no log event]
 call = "bash_tethers"
 [[entry]]
-t = 57.45                          # [inferred] a tank on the beam takes the tether over (AS: the first player to cross it)
+t = 55.14                          # [inferred] a tank on the beam takes the tether over (AS: the first player to cross it); AS gap to the Collapse (4.02 s before it)
 call = "bash_pass"
 [[entry]]
-t = 61.4                           # [AS Sc:260] the dashers leap onto the Skyward Leap targets
+t = 59.35                          # AS gap to the Skyward Leap (0.11 s before it): the dashers leap onto the Skyward Leap targets
 call = "leaps_move"
 [[entry]]
-t = 61.47                          # [AS Sc:261]
+t = 59.16                          # FFL 25564 cast (n = 4)
 call = "collapse_hit"
 [[entry]]
-t = 61.51                          # [AS Sc:262]
+t = 59.46                          # FFL 25565 Skyward Leap cast
 call = "leaps_hit"
 [[entry]]
-t = 61.84                          # [AS Sc:264] the paladins charge the tether holders
+t = 59.81                          # FFL 25297 Holy Shield Bash cast: the paladins charge the tether holders
 call = "bash_hit"
 [[entry]]
-t = 61.89                          # [AS Sc:265]
+t = 59.86                          # FFL 25551 cast
 call = "rage_hit"
 [[entry]]
-t = 63.54                          # [AS Sc:268]
+t = 61.5                           # AS gap to the Skyward Leap (2.03 s after it): the dashers fade
 call = "dashers_fade"
 [[entry]]
+t = 61.9                           # FFL 25298 Holy Bladedance (visual, both paladins, 5 kills): the paladins turn to their holders, the cone is shown
+call = "bladedance_visual"
+[[entry]]
 id = "bladedance"
-repeat = { k = [0, 5], t0 = 64.89, every = 0.45 }   # [AS Sc:270] hits at 64.89 / 65.35 / 65.80 / 66.24 / 66.70 / 67.14 (spacing 0.45, AS has the six literals)
+repeat = { ts = [62.84, 63.33, 63.77, 64.22] }   # FFL 25299 x 4 in each of the 5 kills (62.84 / 63.33 / 63.77 / 64.22): 4 damage hits; AS has 6 [Sc:787-801] and the first slot of the old 5 was the visual 25298 (BM = BMR: "multiple hits")
 call = "bladedance_hit"
 args = ["$k"]
 [[entry]]
-t = 64.92                          # [AS Sc:272] Thordan back to the centre
+t = 62.88                          # FFL 25540 #3: Thordan back to the centre
 call = "thordan_to_center"
 [[entry]]
-t = 65.21                          # [AS Sc:273]
+t = 63.19                          # FFL 25567 cast
 call = "towers_hit"
 [[entry]]
-t = 66.84                          # [AS Sc:274]
+t = 64.8                           # AS gap to the Quaga begincast (0.13 s before it)
 call = "thordan_engage"
 [[entry]]
-t = 66.97                          # [AS Sc:275] Ancient Quaga cast 5.7 s
+t = 64.93                          # FFL 25542 begincast: Ancient Quaga cast 5.99 s
 call = "quaga_cast"
 [[entry]]
-t = 67.51                          # [AS Sc:276-277]
+t = 65.47                          # AS gap to the Quaga begincast (0.54 s after it)
 call = "guides_fade"
 [[entry]]
-t = 72.94                          # [AS Sc:278] Ancient Quaga (raidwide)
+t = 70.92                          # FFL 25542 cast: Ancient Quaga (raidwide)
 call = "quaga_hit"
 
 # ---- Heavenly Heel, Ascalon's Might, then Sanctity of the Ward ----
 [[entry]]
-t = 77.09                          # [AS Sc:280]
+t = 75.05                          # FFL 25531 Attack #3
 call = "auto_attack"
 [[entry]]
-t = 79.13                          # [AS Sc:281] Heavenly Heel cast 3.7 s on the main tank
+t = 77.13                          # FFL 25543 begincast: Heavenly Heel cast 3.96 s on the main tank
 call = "heel_cast"
 [[entry]]
-t = 83.11                          # [AS Sc:282] tank buster + Slashing Resistance Down: the tanks swap (LPDU video)
+t = 81.09                          # FFL 25543 cast: tank buster + Slashing Resistance Down: the tanks swap (LPDU video)
 call = "heel_hit"
 [[entry]]
-t = 86.06                          # [AS Sc:283]
+t = 84.24                          # FFL 25541 #4
 call = "ascalons_might"
 [[entry]]
-t = 87.72                          # [AS Sc:284]
+t = 85.93                          # FFL 25541 #5
 call = "ascalons_might"
 [[entry]]
-t = 89.38                          # [AS Sc:285]
+t = 87.66                          # FFL 25541 #6
 call = "ascalons_might"
 [[entry]]
-t = 92.41                          # [AS Sc:289]
+t = 91.57                          # FFL 25540 #4
 call = "thordan_to_center"
 [[entry]]
-t = 95.31                          # [AS Sc:293] ring of eight knights (Sanctity set)
+t = 94.63                          # AS gap to the Sanctity begincast (1.16 s before it): ring of eight knights (Sanctity set)
 call = "knights_ring_sanctity"
 [[entry]]
-t = 96.47                          # [AS Sc:294] Sanctity of the Ward cast 3.7 s
+t = 95.79                          # FFL 25569 begincast: Sanctity of the Ward cast 3.96 s
 call = "sanctity_cast"
 [[entry]]
-t = 103.55                         # [AS Sc:297] Thordan untargetable, the knights warp out
+t = 102.87                         # AS gap to the Sanctity begincast (7.08 s after it): Thordan untargetable, the knights warp out
 call = "sanctity_warp_out"
 [[entry]]
-t = 104.39                         # [AS Sc:299] knights and Thordan take their places
+t = 103.71                         # AS gap (7.92 s after it): knights and Thordan take their places
 call = "sanctity_place"
 [[entry]]
-t = 105.95                         # [AS Sc:302] one sword / two swords lock-ons
+t = 105.27                         # AS gap (9.48 s after it): one sword / two swords lock-ons
 call = "swords_mark"
 [[entry]]
-t = 109.11                         # [AS Sc:305] Dragon's Gaze cast 3.7 s
+t = 108.39                         # FFL 25552 begincast: Dragon's Gaze cast 3.96 s
 call = "gaze_cast"
 [[entry]]
-t = 114.06                         # [AS Sc:309] Sacred Sever 1 (one sword)
+t = 113.33                         # FFL 25571 Sacred Sever #1 (one sword)
 call = "sever_hit"
 args = [0]
 [[entry]]
-t = 114.14                         # [AS Sc:316] charge 1 of both paladins
+t = 113.41                         # FFL 25570 Shining Blade #1: charge 1 of both paladins
 call = "sanctity_charge"
 args = [0]
 [[entry]]
-t = 114.23                         # [AS Sc:311]
+t = 113.5                          # FFL 25553 cast
 call = "gaze_hit"
 [[entry]]
-t = 115.7                          # [AS Sc:316] charge 2
+t = 114.97                         # FFL 25570 #2: charge 2
 call = "sanctity_charge"
 args = [1]
 [[entry]]
-t = 115.83                         # [AS Sc:313] Sacred Sever 2 (two swords)
+t = 115.11                         # FFL 25571 #2 (two swords)
 call = "sever_hit"
 args = [1]
 [[entry]]
-t = 117.26                         # [AS Sc:316] charge 3
+t = 116.54                         # FFL 25570 #3: charge 3
 call = "sanctity_charge"
 args = [2]
 [[entry]]
-t = 117.62                         # [AS Sc:314] Sacred Sever 3
+t = 116.9                          # FFL 25571 #3
 call = "sever_hit"
 args = [2]
 [[entry]]
-t = 119.41                         # [AS Sc:315] Sacred Sever 4
+t = 118.67                         # FFL 25571 #4
 call = "sever_hit"
 args = [3]
-# Brightspheres: (charge c, orb o) dropped at [AS Sc:956] BrightsphereSpawns; exploding [AS Sc:957] (params ORB_FLARE_AFTER)
+# Brightspheres: (charge c, orb o) dropped at the AS gap to their charge (FFL 25570 #c+1: +0.38 / +0.83 / +0.83, +0.42 / +0.88 / +0.88, +0.51 / +0.51 / +0.89);
+# exploding after the params ORB_FLARE_AFTER
 [[entry]]
-t = 114.52
+t = 113.79
 call = "orb_drop"
 args = [0, 0]
 [[entry]]
-t = 114.97
+t = 114.24
 call = "orb_drop"
 args = [0, 1]
 [[entry]]
-t = 114.97
+t = 114.24
 call = "orb_drop"
 args = [0, 2]
 [[entry]]
-t = 116.12
+t = 115.39
 call = "orb_drop"
 args = [1, 0]
 [[entry]]
-t = 116.58
+t = 115.85
 call = "orb_drop"
 args = [1, 1]
 [[entry]]
-t = 116.58
+t = 115.85
 call = "orb_drop"
 args = [1, 2]
 [[entry]]
-t = 117.77
+t = 117.05
 call = "orb_drop"
 args = [2, 0]
 [[entry]]
-t = 117.77
+t = 117.05
 call = "orb_drop"
 args = [2, 1]
 [[entry]]
-t = 118.15
+t = 117.43
 call = "orb_drop"
 args = [2, 2]
 [[entry]]
-t = 118.83                         # [AS Sc:317]
+t = 118.11                         # AS gap to Sacred Sever #4 (0.58 s before it)
 call = "paladins_fade"
 [[entry]]
-t = 120.17                         # [AS Sc:318] the four knights of the meteors warp in
+t = 119.45                         # AS gap to Sacred Sever #4 (0.76 s after it): the four knights of the meteors warp in
 call = "meteor_knights_in"
 [[entry]]
-t = 120.21                         # [AS Sc:319]
+t = 119.49                         # AS gap (0.8 s after it)
 call = "thordan_leaves"
 [[entry]]
-t = 120.97                         # [AS Sc:320]
+t = 120.25                         # AS gap (1.56 s after it)
 call = "zephirin_fade"
 
 # ---- Sanctity of the Ward, second half: meteors, ice and fire, towers ----
 [[entry]]
-t = 124.09                         # [AS Sc:323] first towers appear
+t = 123.35                         # AS gap to the Conviction begincast (0.36 s before it): first towers appear
 call = "towers1_spawn"
 [[entry]]
-t = 124.41                         # [AS Sc:327] Prey (meteor) on two players of one role family
+t = 123.67                         # FF Logs Prey (1000562) applied 0.04 s before the Conviction begincast (3 of 3 pulls checked), 23 s: two players of one role family
 call = "meteors_mark"
 [[entry]]
-t = 124.45                         # [AS Sc:329-330] First Conviction (towers) cast 11.7 s
+t = 123.71                         # FFL 29564 begincast: First Conviction (towers) cast 11.97 s
 call = "towers1_cast"
 [[entry]]
-t = 124.5                          # [AS Sc:331] Holy Comet cast 11.7 s
+t = 123.76                         # AS gap to the Conviction begincast (0.05 s after it): Holy Comet cast
 call = "comet_cast"
 [[entry]]
-t = 124.54                         # [AS Sc:332] Heaven's Stake cast 6.7 s (four circles + donut, 7.2 s)
+t = 123.8                          # FFL 28590 / 28591 / 28592 begincast: Heaven's Stake cast 6.98 s (four circles + donut, 7.47 s)
 call = "stake_cast"
 [[entry]]
-t = 124.59                         # [AS Sc:333] Hiemal Storm cast 6.7 s
+t = 123.85                         # AS gap to the Stake begincast (0.05 s after it): Hiemal Storm cast
 call = "hiemal_cast"
 [[entry]]
-t = 132.04                         # [AS Sc:336]
+t = 131.27                         # FFL 28591 / 28592 cast
 call = "stake_hit"
 [[entry]]
-t = 132.08                         # [AS Sc:337] fire puddles appear
+t = 131.31                         # AS gap to the Stake cast (0.04 s after it): fire puddles appear
 call = "fire_spawn"
 [[entry]]
-t = 132.17                         # [AS Sc:338] ice circles on the supports
+t = 131.45                         # FFL 25575 Hiemal Storm cast: ice circles on the supports
 call = "hiemal_hit"
 [[entry]]
 id = "fire_check"
-repeat = { k = [0, 27], t0 = 134.7, every = 0.5 }    # [AS Sc:345 ScheduleBleedChecks] fire puddles burn from 134.70 to 148.64
+repeat = { k = [0, 24], t0 = 133.96, every = 0.5 }    # start: AS gap (2.69 s after the Stake cast, FFL 131.27). End 145.96 = just before the Faith Unmoving knockback 146.06: BM2 deactivates the fire / ice voidzones on the knockback (DSW2States.cs P2SanctityOfTheWard2Knockback), AS had them burn to 148.64 (FFL 147.46); the FF Logs kills show no Burns
 call = "puddle_check"
 args = [0]
 [[entry]]
 id = "ice_check"
-repeat = { k = [0, 7], t0 = 135.08, every = 0.5 }    # [AS Sc:346] ice puddles: 135.08 to 138.6 (UNVERIFIED end)
+repeat = { k = [0, 7], t0 = 134.34, every = 0.5 }    # AS gap (2.89 s after the Hiemal cast, FFL 131.45): ice puddles 135.08 to 138.6 on the AS clock (UNVERIFIED end)
 call = "puddle_check"
 args = [1]
 [[entry]]
-t = 136.41                         # [AS Sc:347]
+t = 135.68                         # FFL 29564 cast
 call = "towers1_hit"
 [[entry]]
-t = 136.8                          # [AS Sc:349] seven comet drops
+t = 136.05                         # FFL 25577 Holy Comet cast #1 (137.09) less the 1.04 s of the comet: seven comet drops, one every 1.43 s (FFL 137.09 / 138.52 / 139.95 / 141.38)
 call = "comet_drop"
 args = [0]
 [[entry]]
-t = 138.23
+t = 137.48
 call = "comet_drop"
 args = [1]
 [[entry]]
-t = 139.66
+t = 138.91
 call = "comet_drop"
 args = [2]
 [[entry]]
-t = 141.08
+t = 140.34
 call = "comet_drop"
 args = [3]
 [[entry]]
-t = 142.5
+t = 141.77
 call = "comet_drop"
 args = [4]
 [[entry]]
-t = 143.93
+t = 143.2
 call = "comet_drop"
 args = [5]
 [[entry]]
-t = 145.36
+t = 144.63
 call = "comet_drop"
 args = [6]
 [[entry]]
-t = 138.77                         # [AS Sc:352] second towers
+t = 137.98                         # AS gap to the 2nd Conviction begincast (0.05 s before it): second towers
 call = "towers2_spawn"
 [[entry]]
-t = 138.82                         # [AS Sc:353-354] Second Conviction cast 10.7 s
+t = 138.03                         # FFL 28651 begincast: Second Conviction cast 10.97 s
 call = "towers2_cast"
 [[entry]]
-t = 142.83                         # [AS Sc:355] Grinnaux's Faith Unmoving cast 3.7 s
+t = 142.09                         # FFL 25308 begincast: Grinnaux's Faith Unmoving cast 3.97 s
 call = "faith_cast"
 [[entry]]
-t = 146.8                          # [AS Sc:356]
+t = 146.06                         # FFL 25308 cast
 call = "faith_hit"
 [[entry]]
-t = 149.34                         # [AS Sc:361] puddles gone
+t = 148.6                          # AS gap to the Faith Unmoving cast (2.54 s after it): puddles gone
 call = "puddles_end"
 [[entry]]
-t = 149.74                         # [AS Sc:362]
+t = 149.0                          # FFL 28651 cast
 call = "towers2_hit"
 
 # ---- Ultimate End, Broad Swing, enrage ----
 [[entry]]
-t = 154.2                          # [AS Sc:367] Thordan returns north
+t = 153.5                          # FFL 25532 (unknown_63bc) cast: Thordan returns north
 call = "thordan_return"
 [[entry]]
-t = 159.24                         # [AS Sc:369] the twelve knights line up
+t = 158.58                         # FFL 25533 cast: the twelve knights line up
 call = "ue_knights"
 [[entry]]
-t = 167.81                         # [AS Sc:371] Ultimate End (raidwide)
+t = 167.01                         # FFL 25534 Ultimate End cast (raidwide)
 call = "ue_hit"
 [[entry]]
-t = 169.01                         # [AS Sc:372]
+t = 168.21                         # AS gap to the Ultimate End (1.2 s after it)
 call = "ue_knights_remove"
 [[entry]]
-t = 173.44                         # [AS Sc:374] Thordan steps into the arena
+t = 172.71                         # FFL 25535 (unknown_63bf) = Ultimate End 167.01 + 5.70 (the gap is 5.70 in all 4 kills that have it: the n = 4 median 171.93 mixed kills whose Ultimate End is 165.1 to 167.35): Thordan steps into the arena
 call = "thordan_steps"
 [[entry]]
-t = 177.07                         # [AS Sc:375] Broad Swing 1 cast 2.7 s
+t = 176.0                          # FFL 25536 begincast = Ultimate End 167.01 + 8.99 (the 2 kills that have it: 8.87 and 9.10; [BM] = [BMR] states: Discomposed 3.5 + 6.0 = 9.5; cactbot 9.3). The n = 2 median 174.27 was taken on a clock 1.7 s earlier than the Ultimate End median. Broad Swing 1 cast 2.98 s
 call = "broad_cast"
 args = [0]
 [[entry]]
-t = 180.9                          # [AS Sc:377]
+t = 179.81                         # FFL 25538 #1 = begincast + 3.81 (kills: 3.83, 3.78; [BM] = [BMR] cast 3.0 + 0.8)
 call = "broad_hit"
 args = [0, 0]
 [[entry]]
-t = 181.84
+t = 180.75                         # FFL 25538 #2 = begincast + 4.75 (4.77, 4.72; BM 1.8 after the cast)
 call = "broad_hit"
 args = [0, 1]
 [[entry]]
-t = 182.86
+t = 181.77                         # FFL 25538 #3 = begincast + 5.77 (5.79, 5.75; BM 2.8 after the cast)
 call = "broad_hit"
 args = [0, 2]
 [[entry]]
-t = 185.47                         # [AS Sc:380] Broad Swing 2
+t = 184.68                         # FFL 25536 begincast of the 2nd Broad Swing = 1st begincast + 8.68 (1 kill; BM = BMR states 3.0 + 2.8 + 2.8 = 8.6)
 call = "broad_cast"
 args = [1]
 [[entry]]
-t = 189.3
+t = 188.49                         # 2nd begincast + 3.81 (the FFL gap of the 1st swing)
 call = "broad_hit"
 args = [1, 0]
 [[entry]]
-t = 190.24
+t = 189.43                         # + 4.75
 call = "broad_hit"
 args = [1, 1]
 [[entry]]
-t = 191.26
+t = 190.45                         # + 5.77
 call = "broad_hit"
 args = [1, 2]
 [[entry]]
-t = 193.9                          # [AS Sc:385] Aetheric Burst cast 6.0 s (enrage)
+t = 192.85                         # [BM] = [BMR] DSW2States: Cast(AethericBurstP2, 2.4, 6) = 2.4 s after the last swing (cactbot 2.3; AS 2.66); not in any FF Logs kill [to confirm]
 call = "enrage_cast"
 [[entry]]
-t = 199.8                          # [AS Sc:386] R23: 0.1 s before the end of the cast (193.90 + 6.0 - 0.1)
+t = 198.75                         # R23: 0.1 s before the end of the cast (192.85 + 6.0 - 0.1)
 call = "thordan_dies"

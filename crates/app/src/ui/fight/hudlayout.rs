@@ -69,8 +69,11 @@ const ENEMY_GAP: f32 = 12.0;
 /// Space kept between the party list and the frise below it, and the highest the list may sit (the kit's HUD margin) [choix].
 const FRISE_GAP: f32 = 8.0;
 const PARTY_MIN_TOP: f32 = 12.0;
-/// The timeline panel's own default top (`Anchor::TopRight(14, 428)` in `hud::build`).
-const TIMELINE_TOP: f32 = 428.0;
+/// Top of a panel stacked under one that ends at `bottom`, `gap` apart; rounded up to whole units so a sub-pixel change of
+/// the panel above does not move it.
+fn stack_top(bottom: f32, gap: f32) -> f32 {
+    (bottom + gap).ceil()
+}
 
 /// The layout UI: mode flag, its panel and buttons.
 #[derive(Resource, Default)]
@@ -186,6 +189,13 @@ pub fn apply(
     // bottom of the encounter panel ("info", top right) as laid out: its height follows its fonts and lines (game fonts,
     // session line), so the enmity list's default slot is taken under it rather than at a fixed y
     let info_bottom = q.iter().find(|(el, n, ..)| el.id == "info" && n.display != Display::None).map(|(.., cn, gt)| rect_of(cn, gt)).filter(|(_, s)| s.y > 0.0).map(|(p, s)| p.y + s.y);
+    // lowest bottom of the right column above the timeline: the encounter panel, the kit's enmity panel, the game HUD's list
+    let column_bottom = info_bottom.map(|info| {
+        ["enmity", "g-enemy"]
+            .iter()
+            .filter_map(|id| q.iter().find(|(el, n, ..)| el.id == *id && n.display != Display::None).map(|(.., cn, gt)| rect_of(cn, gt)).filter(|(_, s)| s.y > 0.0).map(|(p, s)| p.y + s.y))
+            .fold(info, f32::max)
+    });
     for (mut el, mut node, tf, cn, gt) in &mut q {
         let slot = s.hud.get(&key(&theme, el.id)).copied();
         // a slot that only says "hidden" (corner 255) has no position
@@ -224,17 +234,14 @@ pub fn apply(
                 }
             }
         }
-        // the cactbot timeline panel (right column, below the encounter panel): its slot is y = 428 (`hud::build`), which on
-        // a short screen or a big interface scale lies under the frise; it then sits just above the frise instead, and
-        // never higher than under the encounter panel
-        if el.id == "timeline" && placed.is_none() {
-            if let (Some(top), Some(info)) = (strip_top, info_bottom) {
-                let (_, size) = rect_of(cn, gt);
-                if size.y > 0.0 {
-                    let want = (top - FRISE_GAP - size.y).floor().min(TIMELINE_TOP).max((info + ENEMY_GAP).ceil());
-                    if node.top != px(want) {
-                        node.top = px(want);
-                    }
+        // the right column stacks under the real height of the panels above it (encounter, then enmity, then timeline),
+        // a theme gap apart, until the user moved the panel himself
+        if matches!(el.id, "enmity" | "timeline") && placed.is_none() && !s.layout.contains_key(el.id) {
+            let above = if el.id == "enmity" { info_bottom } else { column_bottom };
+            if let Some(b) = above {
+                let want = stack_top(b, theme.gap);
+                if node.top != px(want) {
+                    node.top = px(want);
                 }
             }
         }
@@ -543,4 +550,18 @@ impl Plugin for HudLayoutPlugin {
 
 pub fn reset(world: &mut World) {
     crate::game::reset_resource::<LayoutUi>(world);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::stack_top;
+
+    /// A panel under a taller one starts lower: the stack follows the real height, with the theme gap.
+    #[test]
+    fn stack_follows_the_panel_above() {
+        let gap = 8.0;
+        assert_eq!(stack_top(120.0, gap), 128.0);
+        assert!(stack_top(120.0 + 86.0, gap) > stack_top(120.0, gap));
+        assert_eq!(stack_top(120.2, gap), 129.0);
+    }
 }

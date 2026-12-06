@@ -1,0 +1,13 @@
+# Hatebound with the right colours from the start: tanks and melee red, healers and ranged blue; nobody trades (LPDU video).
+[run]
+phase = "p4"
+strat = "lpdu"
+seed = 0
+choices = { p4_red = 9 }
+pilots = "bots"
+
+[expect]
+clean = true
+fail_count = 0
+dead = []
+fails = []

@@ -4,9 +4,10 @@
 // Not modelled: Hysteria of the gaze, Burns / Frostbite as statuses (standing in an active puddle is the fail), Physical Vulnerability Up as a
 // status (the double-hit rule is scripted on the hit times), the 4th stake donut radius of AS (UNVERIFIED, BM2 used).
 
-fn path_pt(k, sgn) {
-    // offsets of the charge path from the centre (x east, z south), times the sign (Janlenoux = negated)
-    center() + v(p::CHARGE_PATH[k].x * sgn, p::CHARGE_PATH[k].z * sgn)
+fn path_pt(k, sgn, side) {
+    // [AS St:245-248] Adelphel (side +1): x times the direction sign (+1 clockwise, -1 counter-clockwise: the path is mirrored east / west, BM2
+    // P2SanctityOfTheWard1 BuildChargeInfo: east starter facing south = clockwise, west starter facing south = counter-clockwise); Janlenoux (side -1) = the negation
+    center() + v(p::CHARGE_PATH[k].x * sgn * side, p::CHARGE_PATH[k].z * side)
 }
 
 // [AS Sc:871-882] ring of eight knights (radius 8): Hermenost 0, Grinnaux 45, Noudenet 90, Janlenoux 135, Adelphel 180, Charibert 225, Zephirin 270, Haumeric 315
@@ -34,9 +35,9 @@ fn sanctity_warp_out() {
 // [AS Sc:899-915, :104.88] the knights take their places: Adelphel / Janlenoux on the start of their charge path (shown at 104.88), Zephirin on the
 // Dark Knight spot; the others wait hidden on the cardinals; Thordan (and the eye) on the wall of the gaze
 fn sanctity_place() {
-    teleport("adelphel", path_pt(0, this.sgn));
+    teleport("adelphel", path_pt(0, this.sgn, 1.0));
     set_bearing("adelphel", 180.0);
-    teleport("janlenoux", path_pt(0, -this.sgn));
+    teleport("janlenoux", path_pt(0, this.sgn, -1.0));
     set_bearing("janlenoux", 0.0);
     teleport("zephirin", ab(this.dk_b, p::DARK_KNIGHT_R));
     face_point("zephirin", center());
@@ -117,10 +118,10 @@ fn sever_hit(k) {
 // [AS Sc:959-997, St:245-251] charge k (0..2) of both paladins along their paths: lethal in the rectangle (half width 3), they land 0.35 s later
 fn sanctity_charge(k) {
     let knights = ["adelphel", "janlenoux"];
-    let sg = [this.sgn, -this.sgn];
+    let sg = [1.0, -1.0];
     for i in 0..2 {
-        let from = path_pt(k, sg[i]);
-        let to = path_pt(k + 1, sg[i]);
+        let from = path_pt(k, this.sgn, sg[i]);
+        let to = path_pt(k + 1, this.sgn, sg[i]);
         let b = bearing_of(to - from);
         let len = from.distance(to);
         set_bearing(knights[i], b);
@@ -129,6 +130,7 @@ fn sanctity_charge(k) {
         npc_move(knights[i], to, p::CHARGE_LAND_S);
         for r in roles_where(|q| in_rect(q, from, b, len, p::CHARGE_HALF_W * 2.0)) {
             if alive(r) {
+                if debug_enabled("p2") { debug(`[P2 ${now()}] charge ${k} of ${knights[i]} (${from} -> ${to}) hits ${r} at ${pos(r)}`); }
                 fail(t("dsr-p2-fail-charge", #{ who: role_ref(r) }));
             }
         }
@@ -137,11 +139,11 @@ fn sanctity_charge(k) {
 
 // [AS Sc:969-1012] orb o of charge c, dropped on both paths at the same fraction; Bright Flare cast 0.98 s before the explosion (0.7 s cast), circle 9
 fn orb_drop(c, o) {
-    let sg = [this.sgn, -this.sgn];
+    let sg = [1.0, -1.0];
     let delay = p::ORB_FLARE_AFTER[c][o];
     for i in 0..2 {
-        let a = path_pt(c, sg[i]);
-        let b = path_pt(c + 1, sg[i]);
+        let a = path_pt(c, this.sgn, sg[i]);
+        let b = path_pt(c + 1, this.sgn, sg[i]);
         let at = a + (b - a) * p::ORB_FRAC[c][o];
         let key = "orb" + c + "_" + o + "_" + i;
         rm(key);
@@ -310,7 +312,7 @@ fn hiemal_hit() {
     }
 }
 
-// [AS Sc:1125-1144] every 0.5 s while the puddles are active (fire 134.70 to 148.64, ice 135.08 to 138.6): a player inside one (radius 6) gets the
+// [AS Sc:1125-1144] every 0.5 s while the puddles are active (fire 133.96 to the knockback 146.06 on the FFL clock, ice 134.34 to 137.9): a player inside one (radius 7, BM2) gets the
 // bleed that kills 3 s later. A player flying on a knockback is exempt [AS Sc:149, :1134].
 fn puddle_check(which) {
     if now() < this.kb_until {

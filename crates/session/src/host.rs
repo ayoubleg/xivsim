@@ -33,6 +33,10 @@ pub const SILENCE_DROP_S: f64 = 10.0;
 pub const MAX_TICKS_PER_POLL: u32 = 8;
 /// Ticks per `poll` while seeking (04 §6).
 pub const SEEK_TICKS_PER_POLL: u32 = 600;
+/// Period of the host's round trip probe of each remote client, s. The result is published to everybody in the lobby state.
+pub const PING_EVERY_S: f64 = 2.0;
+/// Most refusals of management commands the host keeps for the log (the application drains them each frame).
+const DENIED_KEPT: usize = 64;
 
 #[derive(Clone, Debug)]
 pub struct HostConfig {
@@ -120,6 +124,15 @@ struct ClientRec {
     baseline: Baseline,
     last_ack: u64,
     pack_ok: bool,
+    /// holds the admin rights the host gave (`HostCtl::SetAdmin`)
+    admin: bool,
+    /// the probe in flight: (nonce, host clock when sent)
+    ping_out: Option<(u32, f64)>,
+    ping_nonce: u32,
+    /// smoothed round trip, ms; None until the first answer (never for the local client: no network)
+    rtt_ms: Option<f64>,
+    /// host clock of the last probe
+    ping_at: f64,
 }
 
 /// A client that left: its token gives back its nickname and seat (04 §7).
@@ -127,6 +140,7 @@ struct Departed {
     token: u64,
     nickname: String,
     seat: Option<Slot>,
+    admin: bool,
 }
 
 struct Snapshot {
@@ -237,6 +251,17 @@ pub struct Host {
     /// a fight change waiting for the clients (the run is over, nothing ticks)
     change: Option<FightWait>,
     next_change: u32,
+    /// rejoin tokens of the clients the host banned: a `Hello` that resumes one of them is refused (`ban_keys`)
+    banned: Vec<u64>,
+    /// management commands refused (who, what, why), waiting for the application to log them
+    denied: Vec<String>,
+    /// host clock of the last lobby publication caused by new ping measures
+    ping_published: f64,
+    ping_dirty: bool,
+    /// the session info (what a visitor with the code sees) may have changed; the last JSON pushed to the transports
+    info_dirty: bool,
+    info_sent: Option<String>,
+    info_at: f64,
 }
 
 fn splitmix(mut z: u64) -> u64 {
@@ -286,6 +311,13 @@ impl Host {
             restored_hashes: Vec::new(),
             change: None,
             next_change: 1,
+            banned: Vec::new(),
+            denied: Vec::new(),
+            ping_published: 0.0,
+            ping_dirty: false,
+            info_dirty: true,
+            info_sent: None,
+            info_at: f64::NEG_INFINITY,
         }
     }
 
@@ -312,6 +344,10 @@ impl Host {
             }
         }
         self.transports.push(TransportSlot { t: transport, role });
+        if role == TransportRole::Remote {
+            self.info_dirty = true;
+            self.info_sent = None;
+        }
         Ok(self.transports.len() - 1)
     }
 
@@ -400,6 +436,7 @@ impl Host {
         self.now = now_s;
         self.process_transports();
         self.liveness();
+        self.probe_pings();
         self.finish_change();
         if self.seeking.is_some() {
             self.seek_chunk(SEEK_TICKS_PER_POLL as u64);
@@ -421,6 +458,7 @@ impl Host {
         }
         self.send_frames();
         self.flush_dirty();
+        self.publish_info();
     }
 
     /// Headless helper (cli, tests): runs as fast as possible until the run ends (no clock, no message processing
@@ -538,6 +576,11 @@ impl Host {
             baseline: Baseline::default(),
             last_ack: 0,
             pack_ok: true,
+            admin: false,
+            ping_out: None,
+            ping_nonce: 0,
+            rtt_ms: None,
+            ping_at: self.now,
         });
     }
 
@@ -567,7 +610,7 @@ impl Host {
         let welcomed = self.client(cid).is_some_and(|c| c.welcomed);
         let now = self.now;
         if let Some(c) = self.client_mut(cid) {
-            if matches!(m, ClientMsg::Input { .. } | ClientMsg::Ping { .. }) {
+            if matches!(m, ClientMsg::Input { .. } | ClientMsg::Ping { .. } | ClientMsg::Pong { .. }) {
                 c.last_heard = now;
                 c.move_zeroed = false;
             }
@@ -594,12 +637,35 @@ impl Host {
             }
             ClientMsg::Input { seq, cmds } => self.on_input(cid, seq, cmds),
             ClientMsg::HostCtl(ctl) => {
-                if !self.client(cid).is_some_and(|c| c.is_host) {
-                    self.send_to(cid, &HostMsg::Error(ProtocolError::NotHost));
+                // every right is checked here, on the host, whatever the client's interface shows
+                if let Err(e) = self.authorize(cid, &ctl) {
+                    self.deny(cid, &ctl, &e);
+                    self.send_to(cid, &HostMsg::Error(e));
                     return;
                 }
                 if let Err(e) = self.apply_ctl(ctl) {
                     self.send_to(cid, &HostMsg::Error(e));
+                }
+            }
+            ClientMsg::Rename { nickname } => {
+                if let Err(e) = self.rename(cid, &nickname) {
+                    self.send_to(cid, &HostMsg::Error(e));
+                }
+            }
+            ClientMsg::Pong { nonce } => {
+                let now = self.now;
+                if let Some(c) = self.client_mut(cid) {
+                    if let Some((n, sent)) = c.ping_out {
+                        if n == nonce {
+                            c.ping_out = None;
+                            let ms = ((now - sent) * 1000.0).max(0.0);
+                            c.rtt_ms = Some(match c.rtt_ms {
+                                Some(r) => 0.7 * r + 0.3 * ms,
+                                None => ms,
+                            });
+                            self.ping_dirty = true;
+                        }
+                    }
                 }
             }
             ClientMsg::Ack { last_tick } => {
@@ -655,6 +721,10 @@ impl Host {
             return self.reject(cid, RejectReason::ProtocolMismatch { host: PROTOCOL_VERSION });
         }
         let local = self.client(cid).is_some_and(|c| c.local);
+        // a banned client that resumes with its old token is refused, whatever the lock or the room left
+        if rejoin_token.is_some_and(|t| self.banned.contains(&t)) {
+            return self.reject(cid, RejectReason::Banned);
+        }
         let departed = rejoin_token.and_then(|t| self.departed.iter().position(|d| d.token == t));
         if self.lobby.locked && !local && departed.is_none() {
             return self.reject(cid, RejectReason::LobbyLocked);
@@ -673,12 +743,12 @@ impl Host {
             Ok(n) => n,
             Err(r) => return self.reject(cid, r),
         };
-        let (base, seat_back) = match departed {
+        let (base, seat_back, admin_back) = match departed {
             Some(i) => {
                 let d = self.departed.remove(i);
-                (d.nickname, d.seat)
+                (d.nickname, d.seat, d.admin)
             }
-            None => (base, None),
+            None => (base, None, false),
         };
         let nick = if base.is_empty() {
             base
@@ -697,6 +767,7 @@ impl Host {
             c.welcomed = true;
             c.nickname = nick.clone();
             c.is_host = is_host;
+            c.admin = admin_back && !is_host;
             c.packs = packs;
             c.rejoin_token = token;
             c.last_heard = now;
@@ -751,12 +822,13 @@ impl Host {
         self.mismatched_in(&self.current_pack()?, client_packs)
     }
 
-    /// First pack (`pack`, then `common`) whose logic hash the client does not share (04 §3.2).
+    /// First pack (`pack`, then `common`) whose declared version the client does not share, or does not have (04 §3.2).
+    /// Nothing else is compared: not the content, not the files (a client without the game files is compatible).
     fn mismatched_in(&self, pack: &str, client_packs: &[PackVersion]) -> Option<(PackVersion, Option<PackVersion>)> {
         for id in [pack, COMMON_PACK] {
             let Some(hv) = self.packs.version(id) else { continue };
             let yours = client_packs.iter().find(|p| p.id == id);
-            if yours.map(|y| y.logic_hash) != Some(hv.logic_hash) {
+            if yours.map(|y| &y.version) != Some(&hv.version) {
                 return Some((hv.clone(), yours.cloned()));
             }
         }
@@ -787,7 +859,8 @@ impl Host {
                 nickname: c.nickname.clone(),
                 is_host: c.is_host,
                 seat: self.lobby.seat_of(c.id),
-                ping_ms: 0,
+                ping_ms: c.rtt_ms.map(|r| r.round() as u32),
+                admin: c.admin,
                 pack_ok: c.pack_ok,
             })
             .collect();
@@ -828,7 +901,7 @@ impl Host {
         let (ti, peer, welcomed) = (c.transport, c.peer, c.welcomed);
         let seat = self.lobby.seat_of(cid);
         if welcomed {
-            self.departed.push(Departed { token: c.rejoin_token, nickname: c.nickname.clone(), seat });
+            self.departed.push(Departed { token: c.rejoin_token, nickname: c.nickname.clone(), seat, admin: c.admin });
         }
         if close {
             self.transports[ti].t.close(peer);
@@ -841,16 +914,128 @@ impl Host {
         self.refresh_lobby_clients();
     }
 
-    fn kick(&mut self, cid: ClientId) {
-        self.send_to(cid, &HostMsg::Kicked);
+    /// Removes a client: it hears `Kicked` (or `Banned`) first, then its connection closes. A kicked client may join
+    /// again; a banned one may not (`ban_keys`). Either way it keeps no seat to come back to.
+    fn kick(&mut self, cid: ClientId, ban: bool) {
+        self.send_to(cid, &if ban { HostMsg::Banned } else { HostMsg::Kicked });
         let token = self.client(cid).map(|c| c.rejoin_token);
         if let Some((ti, peer)) = self.client(cid).map(|c| (c.transport, c.peer)) {
-            self.transports[ti].t.ban(peer);
+            if ban {
+                // the relay also remembers the address of this connection for the session
+                self.transports[ti].t.ban(peer);
+            } else {
+                self.transports[ti].t.close(peer);
+            }
         }
         self.drop_client(cid, false);
-        // A kicked client keeps no seat to come back to.
         if let Some(t) = token {
             self.departed.retain(|d| d.token != t);
+            if ban && !self.banned.contains(&t) {
+                self.banned.push(t);
+            }
+        }
+    }
+
+    /// What this host remembers to keep a banned client out: the rejoin tokens it was given (`Hello::rejoin_token`
+    /// of a resumed connection), on top of the relay's own ban of the connection's network address. A fresh
+    /// connection with no token from another address cannot be told apart: the protocol has no other stable identity.
+    pub fn ban_keys(&self) -> &[u64] {
+        &self.banned
+    }
+
+    /// Refusals of management commands since the last call (for the application's log).
+    pub fn take_denied(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.denied)
+    }
+
+    fn deny(&mut self, from: ClientId, ctl: &HostCtl, why: &ProtocolError) {
+        let nick = self.client(from).map(|c| c.nickname.clone()).unwrap_or_default();
+        let what = format!("{ctl:?}");
+        let what: String = what.chars().take(80).collect();
+        if self.denied.len() >= DENIED_KEPT {
+            self.denied.remove(0);
+        }
+        self.denied.push(format!("client {from} ({nick}) refused: {what} ({why:?})"));
+    }
+
+    /// Who may send this command, and to whom. The host does everything; an admin the time controls and the member
+    /// management (never against the host, never the admin rights themselves); anybody else nothing.
+    fn authorize(&self, from: ClientId, ctl: &HostCtl) -> Result<(), ProtocolError> {
+        let Some(me) = self.client(from).filter(|c| c.welcomed) else { return Err(ProtocolError::NotHost) };
+        if me.is_host {
+            // the host cannot remove or demote itself; the rest is its own business
+            return match ctl {
+                HostCtl::Kick { client } | HostCtl::Ban { client } | HostCtl::SetAdmin { client, .. }
+                    if self.client(*client).is_some_and(|t| t.is_host) =>
+                {
+                    Err(ProtocolError::Forbidden)
+                }
+                _ => Ok(()),
+            };
+        }
+        if !me.admin {
+            return Err(ProtocolError::NotHost);
+        }
+        let target_ok = |client: &ClientId, self_ok: bool| {
+            self.client(*client).is_some_and(|t| !t.is_host && (self_ok || t.id != from))
+        };
+        match ctl {
+            HostCtl::Pause
+            | HostCtl::Resume
+            | HostCtl::SetSpeed { .. }
+            | HostCtl::SeekTo { .. }
+            | HostCtl::Retry { .. }
+            | HostCtl::ChangeFight(_) => Ok(()),
+            HostCtl::Kick { client } | HostCtl::Ban { client } if target_ok(client, false) => Ok(()),
+            // the host's own seat is not an admin's to take
+            HostCtl::AssignSeat { slot: Some(s), .. }
+                if matches!(self.lobby.seats[s.index()], Seat::Human(h) if self.client(h).is_some_and(|c| c.is_host)) =>
+            {
+                Err(ProtocolError::Forbidden)
+            }
+            HostCtl::AssignSeat { client, .. } | HostCtl::SetNickname { client, .. } if target_ok(client, true) => Ok(()),
+            // an unknown target is answered by the command itself (`UnknownClient`)
+            HostCtl::Kick { client } | HostCtl::Ban { client } | HostCtl::AssignSeat { client, .. } | HostCtl::SetNickname { client, .. }
+                if self.client(*client).is_none() =>
+            {
+                Ok(())
+            }
+            _ => Err(ProtocolError::Forbidden),
+        }
+    }
+
+    /// A client changes its own nickname, or the host / an admin changes another's: the same rules as a typed one.
+    fn rename(&mut self, cid: ClientId, raw: &str) -> Result<(), ProtocolError> {
+        let base = validate_nickname(raw).map_err(|_| ProtocolError::NicknameInvalid)?;
+        let taken: Vec<String> =
+            self.clients.iter().filter(|c| c.welcomed && c.id != cid).map(|c| c.nickname.clone()).collect();
+        let nick = dedupe_nickname(&base, taken.iter().map(|s| s.as_str()));
+        let c = self.client_mut(cid).filter(|c| c.welcomed).ok_or(ProtocolError::UnknownClient)?;
+        c.nickname = nick;
+        self.refresh_lobby_clients();
+        Ok(())
+    }
+
+    /// One probe per client and period (never the local client: no network between it and the host). The measured
+    /// round trips reach everybody in the lobby state, at most once per period.
+    fn probe_pings(&mut self) {
+        let now = self.now;
+        let mut sends = Vec::new();
+        for c in self.clients.iter_mut().filter(|c| c.welcomed && !c.local) {
+            if now - c.ping_at >= PING_EVERY_S {
+                c.ping_at = now;
+                c.ping_nonce = c.ping_nonce.wrapping_add(1);
+                c.ping_out = Some((c.ping_nonce, now));
+                sends.push((c.id, c.ping_nonce));
+            }
+        }
+        for (id, nonce) in sends {
+            self.send_to(id, &HostMsg::Ping { nonce });
+        }
+        if self.ping_dirty && now - self.ping_published >= PING_EVERY_S {
+            self.ping_dirty = false;
+            self.ping_published = now;
+            self.lobby_dirty = true;
         }
     }
 
@@ -1064,7 +1249,26 @@ impl Host {
                 if self.client(client).is_none() {
                     return Err(ProtocolError::UnknownClient);
                 }
-                self.kick(client);
+                self.kick(client, false);
+            }
+            HostCtl::Ban { client } => {
+                if self.client(client).is_none() {
+                    return Err(ProtocolError::UnknownClient);
+                }
+                self.kick(client, true);
+            }
+            HostCtl::SetNickname { client, nickname } => {
+                if self.client(client).is_none_or(|c| !c.welcomed) {
+                    return Err(ProtocolError::UnknownClient);
+                }
+                self.rename(client, &nickname)?;
+            }
+            HostCtl::SetAdmin { client, admin } => {
+                match self.client_mut(client).filter(|c| c.welcomed && !c.is_host) {
+                    Some(c) => c.admin = admin,
+                    None => return Err(ProtocolError::UnknownClient),
+                }
+                self.refresh_lobby_clients();
             }
             HostCtl::StartRun(req) => {
                 self.change = None;
@@ -1598,8 +1802,76 @@ impl Host {
         }
     }
 
+    /// What a visitor who only has the session's code may learn (`SessionInfo`): the fight, its pack versions, who is
+    /// here and where the free seats are. Ids and versions only.
+    pub fn session_info(&self) -> crate::info::SessionInfo {
+        use crate::info::{FightInfo, PersonInfo, PersonRole, SeatKind, SessionInfo, INFO_SCHEMA};
+        let req = self.change.as_ref().map(|w| &w.req).or(self.lobby.run.as_ref());
+        SessionInfo {
+            schema: INFO_SCHEMA,
+            protocol: PROTOCOL_VERSION,
+            app_version: self.config.app_version.clone(),
+            max_clients: self.config.max_clients,
+            pack: req.and_then(|r| self.packs.version(&r.pack).cloned()),
+            base: self.packs.version(COMMON_PACK).cloned(),
+            fight: req.map(FightInfo::of),
+            state: self.lobby.phase,
+            locked: self.lobby.locked,
+            people: self
+                .lobby
+                .clients
+                .iter()
+                .map(|c| PersonInfo {
+                    nick: c.nickname.clone(),
+                    role: if c.is_host {
+                        PersonRole::Host
+                    } else if c.admin {
+                        PersonRole::Admin
+                    } else {
+                        PersonRole::Guest
+                    },
+                    seat: c.seat,
+                })
+                .collect(),
+            // while a run is on, a seat nobody sits on is played by a bot (`desired_pilots`): it is a bot a newcomer may take,
+            // not a free seat; before the run it is free
+            seats: {
+                let run_on = matches!(self.lobby.phase, SessionPhase::Running | SessionPhase::Paused | SessionPhase::Seeking);
+                self.lobby
+                    .seats
+                    .iter()
+                    .map(|s| match s {
+                        Seat::Empty if run_on => SeatKind::Bot,
+                        Seat::Empty => SeatKind::Empty,
+                        Seat::Bot => SeatKind::Bot,
+                        Seat::Human(_) => SeatKind::Human,
+                    })
+                    .collect()
+            },
+        }
+    }
+
+    /// Pushes the session info to the remote transports (the relay keeps the last one) when it changed, at most once a
+    /// second.
+    fn publish_info(&mut self) {
+        if !self.info_dirty || self.now - self.info_at < 1.0 || !self.transports.iter().any(|t| t.role == TransportRole::Remote) {
+            return;
+        }
+        self.info_dirty = false;
+        self.info_at = self.now;
+        let Some(json) = self.session_info().to_json() else { return };
+        if self.info_sent.as_deref() == Some(json.as_str()) {
+            return;
+        }
+        for t in self.transports.iter_mut().filter(|t| t.role == TransportRole::Remote) {
+            t.t.publish_info(&json);
+        }
+        self.info_sent = Some(json);
+    }
+
     fn flush_dirty(&mut self) {
         if self.lobby_dirty {
+            self.info_dirty = true;
             self.refresh_pack_ok();
             self.refresh_lobby_clients();
             self.lobby_dirty = false;
@@ -1607,6 +1879,7 @@ impl Host {
         }
         if self.time_dirty {
             self.time_dirty = false;
+            self.info_dirty = true;
             self.send_all(&HostMsg::Time(self.time_state()));
         }
     }

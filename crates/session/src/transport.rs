@@ -50,6 +50,9 @@ pub trait Transport {
     fn close_reason(&self) -> Option<String> {
         None
     }
+    /// Host side: hands the carrier the JSON of the session's `SessionInfo` so it can serve it to people who only have
+    /// the code (the relay does; the other transports ignore it).
+    fn publish_info(&mut self, _json: &str) {}
 }
 
 /// Which kind of peers a transport carries. `Local` = the host application's own UI (and solo): its client has the

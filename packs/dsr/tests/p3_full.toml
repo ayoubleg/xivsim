@@ -1,0 +1,12 @@
+# Whole P3 (Nidhogg) on the FF Logs clock, 8 LPDU bots, every choice at the one drawn by seed 0.
+[run]
+phase = "p3"
+strat = "lpdu"
+seed = 0
+pilots = "bots"
+
+[expect]
+clean = true
+fail_count = 0
+dead = []
+fails = []

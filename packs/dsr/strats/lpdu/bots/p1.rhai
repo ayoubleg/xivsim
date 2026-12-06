@@ -32,7 +32,7 @@ fn group_bash() {
 }
 
 fn bash_invuln() {
-    use_action("t2", "superbolide");
+    use_action("t1", "holmgang");                        // the tether tank is the MT (t1) since the FF Logs check, was t2 Superbolide (AS)
 }
 
 fn dimension_hit(n) {
@@ -118,7 +118,7 @@ fn shining_blade_charge(k) {
 }
 
 fn exec_invuln() {
-    use_action("t1", "holmgang");
+    use_action("t2", "superbolide");                     // the Execution tank is the OT (t2), the tank holding Adelphel (FF Logs 6/6), was t1 Holmgang (AS)
 }
 
 fn safe_dir(sb) {
@@ -135,7 +135,7 @@ fn run_safe(sb) {
     let j = 0;
     for r in roles() {
         use_action(r, "sprint");
-        if r == "t1" {
+        if r == "t2" {
             move(r, center() + dir * sp::EXEC_BAIT_R);
         } else {
             move(r, safe + side * ((j - 3.0) * sp::SAFE_SPACING));

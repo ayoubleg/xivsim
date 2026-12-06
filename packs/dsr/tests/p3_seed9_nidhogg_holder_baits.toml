@@ -1,0 +1,12 @@
+# Seed 9 of P3 (R1 holds the Nidhogg tether, H1 the add's, quiet tower north-west): a non-tank held a Soul Tether at the buster, the tanks standing 3.5 from the sources did not take it over.
+[run]
+phase = "p3"
+strat = "lpdu"
+seed = 9
+pilots = "bots"
+
+[expect]
+clean = true
+fail_count = 0
+dead = []
+fails = []

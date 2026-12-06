@@ -110,7 +110,11 @@ pub struct RemoteArchive {
     /// requests sent and bytes received since the archive was opened (the directory reads included)
     pub requests: Cell<u32>,
     pub bytes: Cell<u64>,
+    /// the logic layers once downloaded: a second mount of the same archive (change of fight, back to the home board) reads none of them again
+    layers: RefCell<Option<Layers>>,
 }
+
+type Layers = (MemorySource, Option<MemorySource>);
 
 /// Polls all the futures until every one is done (a minimal `join_all`).
 async fn join_all<'a, T>(futs: Vec<Pin<Box<dyn Future<Output = T> + 'a>>>) -> Vec<T> {
@@ -196,6 +200,7 @@ impl RemoteArchive {
             state: RefCell::new(State::default()),
             requests: Cell::new(requests),
             bytes: Cell::new(bytes),
+            layers: RefCell::new(None),
         }))
     }
 
@@ -321,7 +326,10 @@ impl RemoteArchive {
     }
 
     /// The two layers, downloaded: every logic file in a few merged ranges (they are the first entries of the archive).
-    pub async fn download_layers(&self) -> Result<(MemorySource, Option<MemorySource>), String> {
+    pub async fn download_layers(&self) -> Result<Layers, String> {
+        if let Some(l) = self.layers.borrow().clone() {
+            return Ok(l);
+        }
         // (virtual path, stored entry): identical logic files stored once appear under several paths
         let mut files: Vec<(String, usize)> = Vec::new();
         for (name, i) in self.dir.names() {
@@ -354,6 +362,7 @@ impl RemoteArchive {
                 b.insert(r, bytes);
             }
         }
+        *self.layers.borrow_mut() = Some((fight.clone(), base.clone()));
         Ok((fight, base))
     }
 
