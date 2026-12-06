@@ -1,0 +1,14 @@
+# Death of the Heavens, warrior to the north (FFL: north in 2 of 5 kills): the four dooms are the four DPS (combination 69 = M1 M2 R1 R2), the plain players both tanks and both healers; Thordan to the
+# north-west and the eye to the south-east (the gazes come from two opposite sides).
+[run]
+phase = "p5"
+strat = "lpdu"
+seed = 0
+choices = { p5_warrior = 0, p5_doom = 69, p5_thordan = 7, p5_eye = 3 }
+pilots = "bots"
+
+[expect]
+clean = true
+fail_count = 0
+dead = []
+fails = []

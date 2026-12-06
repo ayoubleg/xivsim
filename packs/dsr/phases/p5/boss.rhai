@@ -1,18 +1,31 @@
 // P5: King Thordan II (Incarnation, Wrath of the Heavens, Death of the Heavens, Ancient Quaga). State, spawn, auto attacks, tank busters, raidwides, casts and end of the phase.
 // Sources: FFL = FF Logs medians of the 5 kills (docs/tech/dsr-fflogs.md, tools/fflogs/p5_positions.py), BM = BossMod DSW2 (DSW2States.cs Phase5KingThordan, DSW2Enums.cs), BMR = BossMod Reborn
 // (same facts), LAY = the cross-check source (facts only, docs/tech/dsr-p5.md), LPDU sheet and videos (the sheet and the videos win). See timeline.toml, params.toml and docs/tech/dsr-p5.md.
-// Stage 1 of P5 (this file): the boss itself. The mechanics of Wrath of the Heavens and Death of the Heavens (tethers, dragons, Dooms ...) are NOT scripted yet: their casts are not shown either.
+// This file: the boss itself. Wrath of the Heavens is in mechanics/wrath.rhai (stage 2), Death of the Heavens (Dooms, rings, Playstation ...) in mechanics/death.rhai (stage 3).
 
 fn setup() {
     this.holder = "t1";
     weather(p::WEATHER, 0.0);
     spawn_npc("thordan", "thordan_p5", p::BOSS_AT, 0.0);       // FFL: every Thordan cast of the phase is cast from (100 ; 100)
+    this.wrath_init();                                         // the rolls of Wrath of the Heavens (mechanics/wrath.rhai)
+    this.death_init();                                         // the rolls of Death of the Heavens (mechanics/death.rhai)
 }
 
 // ---- helpers -------------------------------------------------------------------------------------------------------------------
 
 fn is_tank(r) {
     r == "t1" || r == "t2"
+}
+
+// the living players inside a circle (hitbox included by in_circle)
+fn alive_in_circle(at, r) {
+    let out = [];
+    for q in roles_where(|x| in_circle(x, at, r)) {
+        if alive(q) {
+            out.push(q);
+        }
+    }
+    out
 }
 
 // ---- boss ----------------------------------------------------------------------------------------------------------------------
@@ -106,6 +119,7 @@ fn ascalons_might() {
     }
     let o = pos("thordan");
     let b = bearing_of(pos(tank) - o);
+    if debug_enabled("p5") { debug(`[P5 ${now()}] might tank=${tank} ` + roles().map(|r| r + ":" + pos(r))); }
     face_point("thordan", pos(tank));
     effect("thordan", ids::AID_ASCALONS_MIGHT, [tank]);
     for r in roles_where(|q| in_cone(q, o, b, p::MIGHT_R, p::MIGHT_ANGLE)) {

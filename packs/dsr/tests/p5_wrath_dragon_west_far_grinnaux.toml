@@ -1,0 +1,13 @@
+# Wrath of the Heavens with Vedrfolnir to the west (FFL: 1 of 5 kills) and Grinnaux opposite the dragon (FFL: 1 of 5 kills): the frame of the bots follows Grinnaux, not the dragon.
+[run]
+phase = "p5"
+strat = "lpdu"
+seed = 0
+choices = { p5_dragon = 3, p5_mage = 1 }
+pilots = "bots"
+
+[expect]
+clean = true
+fail_count = 0
+dead = []
+fails = []

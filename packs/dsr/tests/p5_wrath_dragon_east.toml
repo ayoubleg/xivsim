@@ -1,0 +1,13 @@
+# Wrath of the Heavens with Vedrfolnir to the east (not in the 5 FFL kills; AS rolls the four sides).
+[run]
+phase = "p5"
+strat = "lpdu"
+seed = 0
+choices = { p5_dragon = 1, p5_mage = 0 }
+pilots = "bots"
+
+[expect]
+clean = true
+fail_count = 0
+dead = []
+fails = []

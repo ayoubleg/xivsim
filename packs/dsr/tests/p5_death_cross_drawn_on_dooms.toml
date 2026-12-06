@@ -1,0 +1,14 @@
+# Death of the Heavens: the drawn cross pair (combination 0 = T1 T2) is two dooms (dooms combination 0 = T1 T2 H1 H2). A cross goes to plain players only, so the two tanks take the symbols that are left
+# and the crosses go to the plain players in role order; the run stays clean (the pairs are still two by two, the chains break).
+[run]
+phase = "p5"
+strat = "lpdu"
+seed = 0
+choices = { p5_warrior = 1, p5_doom = 0, p5_flame_cross = 0 }
+pilots = "bots"
+
+[expect]
+clean = true
+fail_count = 0
+dead = []
+fails = []

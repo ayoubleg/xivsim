@@ -1,0 +1,14 @@
+# Death of the Heavens, warrior to the west (not in the 5 FFL kills): the first inner doom gets the triangle, the plain partners are swapped, the crosses are drawn on T1 + R2 (pair combination 6; a cross
+# goes to plain players only, so the draw is used only when both are plain players with the dooms of combination 40).
+[run]
+phase = "p5"
+strat = "lpdu"
+seed = 0
+choices = { p5_warrior = 3, p5_doom = 40, p5_flame_square = 1, p5_flame_swap = 1, p5_flame_cross = 6, p5_thordan = 0, p5_eye = 2 }
+pilots = "bots"
+
+[expect]
+clean = true
+fail_count = 0
+dead = []
+fails = []

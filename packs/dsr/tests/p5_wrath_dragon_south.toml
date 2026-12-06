@@ -1,0 +1,13 @@
+# Wrath of the Heavens with Vedrfolnir to the south (FFL: 2 of 5 kills), Grinnaux on the dragon's side (FFL: 4 of 5 kills).
+[run]
+phase = "p5"
+strat = "lpdu"
+seed = 0
+choices = { p5_dragon = 2, p5_mage = 0 }
+pilots = "bots"
+
+[expect]
+clean = true
+fail_count = 0
+dead = []
+fails = []

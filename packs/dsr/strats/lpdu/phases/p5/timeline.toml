@@ -3,3 +3,120 @@
 [[entry]]
 t = 83.2                           # [ours] after the second leap (FFL 25581 #2 83.03) the main tank is back on the north side
 call = "bot_north"
+
+# ---- Wrath of the Heavens: the moves of the bots. Instants: FFL medians, or AS DsrP5WrathAi converted to the FFL clock (AS - 4.26) ----
+[[entry]]
+t = 34.74                          # AS Wrath + 10.0
+call = "bot_wrath_spread"
+
+[[entry]]
+t = 40.83                          # AS Wrath + 16.05
+call = "bot_wrath_protean"
+
+[[entry]]
+t = 47.04                          # AS Wrath + 22.3
+call = "bot_wrath_centre"
+
+[[entry]]
+t = 47.08                          # FFL 25573 begincast #1 + 0.05 [AS EruptionCasts + 0.05]
+call = "bot_wrath_altar_step"
+args = [0]
+
+[[entry]]
+t = 47.12                          # FFL 27537 #1 + 0.05
+call = "bot_wrath_liquid_step"
+args = [0]
+
+[[entry]]
+t = 48.04                          # AS CauterizeCast + 0.15
+call = "bot_wrath_caut"
+
+[[entry]]
+t = 48.28                          # FFL 27537 #2 + 0.05
+call = "bot_wrath_liquid_step"
+args = [1]
+
+[[entry]]
+t = 48.59                          # FFL 25573 begincast #2 + 0.05
+call = "bot_wrath_altar_step"
+args = [1]
+
+[[entry]]
+t = 49.44
+call = "bot_wrath_liquid_step"
+args = [2]
+
+[[entry]]
+t = 50.11
+call = "bot_wrath_altar_step"
+args = [2]
+
+[[entry]]
+t = 50.6
+call = "bot_wrath_liquid_step"
+args = [3]
+
+[[entry]]
+t = 51.62
+call = "bot_wrath_altar_step"
+args = [3]
+
+[[entry]]
+t = 51.76
+call = "bot_wrath_liquid_step"
+args = [4]
+
+[[entry]]
+t = 51.84                          # AS Wrath + 27.0
+call = "bot_wrath_under"
+
+[[entry]]
+t = 54.48                          # AS ThunderstruckEnds + 0.3
+call = "bot_wrath_light_back"
+
+[[entry]]
+t = 57.9                           # AS Wrath + 37
+call = "bot_wrath_return"
+
+# ---- Death of the Heavens: the moves of the bots. Instants: the FFL clock of phases/p5/timeline.toml, each a reaction (0.1 to 0.25 s) after what the player sees ----
+[[entry]]
+t = 95.0                           # the warrior is up at 94.75 (AS Death + 8.6): the conga line facing him [AS Ai: LineUpFacingTheWarrior Death + 9.0]
+call = "bot_death_line"
+
+[[entry]]
+t = 98.5                           # the last Doom is on at 98.27 (FFL): everybody to his place [AS Ai: Death + 13.5]
+call = "bot_death_spread"
+
+[[entry]]
+t = 107.3                          # after the dives 107.15 and the second ring 107.20 (the spreads hit at 107.34): the dooms forward, the plain players off their twister
+call = "bot_death_step1"
+
+[[entry]]
+t = 109.18                         # ring 3 hit at 109.08 (+0.1)
+call = "bot_death_step2"
+args = [0]
+
+[[entry]]
+t = 111.05                         # ring 4 hit at 110.95 (+0.1)
+call = "bot_death_step2"
+args = [1]
+
+[[entry]]
+t = 113.12                         # ring 5 hit at 112.82 (AS: Death + 30.0 = 113.15)
+call = "bot_death_gather"
+
+[[entry]]
+t = 115.35                         # the symbols are up at 115.2 (+0.15 reaction)
+call = "bot_death_adjust"
+
+[[entry]]
+t = 120.3                          # 0.12 s before the knockback (120.42) [AS: knockback - 0.15]
+call = "bot_death_face"
+
+[[entry]]
+t = 121.3                          # the knockback (120.42, 0.5 s) is over [AS: knockback + 0.9]
+call = "bot_death_cleanse"
+
+[[entry]]
+t = 137.95                         # Thordan is back (137.9): behind the main tank again
+call = "bot_wrath_return"

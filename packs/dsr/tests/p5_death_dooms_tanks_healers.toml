@@ -1,0 +1,14 @@
+# Death of the Heavens, warrior to the east (FFL: east in 3 of 5 kills): the four dooms are both tanks and both healers (combination 0 = T1 T2 H1 H2), the four plain players the DPS. The circles go to the two outer
+# dooms (the two farthest from the centre when the symbols appear), every Doom is cleansed in a puddle, no ring, dive, twister, spread, gaze or chain is hit.
+[run]
+phase = "p5"
+strat = "lpdu"
+seed = 0
+choices = { p5_warrior = 1, p5_doom = 0, p5_thordan = 1, p5_eye = 4 }
+pilots = "bots"
+
+[expect]
+clean = true
+fail_count = 0
+dead = []
+fails = []

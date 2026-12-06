@@ -699,3 +699,44 @@ id = 2748                            # [AS Co:379 SoulOfFriendship 0xABC], Haurc
 id = 2749                            # [AS Co:380 SoulOfDevotion 0xABD], Ysayle, given within 5 of Alphinaud
 [status.bleeding]
 id = 2951                            # [AS Co:381 Bleeding 0xB87], after the Resentment; FFL: damage ticks of ability 1002951 on the 8 players after 26810 (5 of 5 kills)
+
+# ---- P5 Wrath of the Heavens: dragons and status. oid = BM2 DSW2Enums.cs OID (R in the comment); name_id = BNpcName [AS DsrConstants.cs:126-128]. ----
+[npc.vedrfolnir]
+oid = 0x3166                         # BM2 Vedrfolnir R12.0 (the dragon with the two drones = relative north)
+name_id = 3984                       # [AS DsrConstants.cs:127]
+name = "dsr-npc-vedrfolnir"
+hitbox = 12.0
+height = 12.0
+color = "boss_nidhogg"
+targetable = false
+
+[npc.darkscale]
+oid = 0x3156                         # BM2 Darkscale R16.8 (Chain Lightning, Cauterize)
+name_id = 3983                       # [AS DsrConstants.cs:126]
+name = "dsr-npc-darkscale"
+hitbox = 16.8
+height = 12.0
+color = "boss_nidhogg"
+targetable = false
+
+[npc.vidofnir]
+oid = 0x3157                         # BM2 Vidofnir R14.4 (Cauterize)
+name_id = 11314                      # [AS DsrConstants.cs:128]
+name = "dsr-npc-vidofnir"
+hitbox = 14.4
+height = 12.0
+color = "boss_nidhogg"
+targetable = false
+
+# Meteor Circle (Holy Meteor of Death of the Heavens, 8 of them) [BM2 OID MeteorCircle 0x3660 R3.0, "x8 spawn during p5"; AS DsrConstants BNpcName MeteorCircle 4386]
+[npc.meteor_circle]
+oid = 0x3660
+name_id = 4386
+name = "dsr-npc-meteor-circle"
+hitbox = 3.0
+height = 3.0
+color = "sphere"
+targetable = false
+
+[status.thunderstruck]
+id = 2833                            # cactbot DSR Wrath Thunderstruck "This is effectId B11" (Chain Lightning debuff; BM has no id) [cactbot is the last source: to confirm]

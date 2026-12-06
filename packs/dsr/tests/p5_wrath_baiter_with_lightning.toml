@@ -1,0 +1,15 @@
+# Wrath of the Heavens: the drawn Chain Lightning pair (H1 + H2) contains the Altar Flare baiter (H1, the blue player). FFL has the baiters and the Chain Lightning players as four different
+# players in 5 of 5 kills, so H1 is replaced by the next free role (the longest walk, four drops then the spot behind Grinnaux, would reach the stack while the bursts go off) [to confirm].
+# Players: tether H2 + R2 (combination 21), blue H1, Altar Flare H1, Liquid Heaven R1, lightning H1 + H2.
+[run]
+phase = "p5"
+strat = "lpdu"
+seed = 0
+choices = { p5_tether = 21, p5_blue = 2, p5_altar = 2, p5_liquid = 6, p5_lightning = 13 }
+pilots = "bots"
+
+[expect]
+clean = true
+fail_count = 0
+dead = []
+fails = []

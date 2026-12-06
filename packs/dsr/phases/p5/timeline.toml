@@ -41,6 +41,7 @@ key = "wrath"
 label = "dsr-p5-mech-wrath"
 start = "wrath"
 end = 54.9
+choices = ["p5_dragon", "p5_mage", "p5_tether", "p5_blue", "p5_cauterize", "p5_lightning", "p5_liquid", "p5_altar"]
 
 [[mechanic]]
 key = "quaga_heel"
@@ -53,6 +54,7 @@ key = "death"
 label = "dsr-p5-mech-death"
 start = "death"
 end = 138.0
+choices = ["p5_warrior", "p5_doom", "p5_thordan", "p5_eye", "p5_flame_square", "p5_flame_cross", "p5_flame_swap"]
 
 [[mechanic]]
 key = "quaga2"
@@ -135,6 +137,146 @@ call = "knights_of_the_round"
 t = 86.15                          # FFL 27538 begincast
 call = "death_cast"
 
+# ---- Death of the Heavens (mechanics/death.rhai). Instants: FFL medians of the 5 kills, each = the Death cast end 90.12 + the median offset of the kills (tools/fflogs/p5_death.py); where FFL has nothing: BM, then AS
+# (AS clock = FFL - 83.15, its Death cast starts at 3.0 and FFL 27538 begincast is 86.15). The cast end of 27538 is the zero of the mechanic.
+
+[[entry]]
+t = 93.2                           # BM ActorTargetable false 3.1 s after the cast end (cactbot --untargetable-- +3.1; FFL Wrath: +3.09); AS: Thordan leaps at Death + 7.04 = 93.19
+call = "death_leave"
+
+[[entry]]
+t = 93.55                          # AS: he lands 0.35 s after the leap
+call = "death_thordan_land"
+
+[[entry]]
+t = 94.75                          # AS Death + 8.60: the knights and the dragons appear (FFL: first cast of Guerrique 99.3, of Zephirin 101.5)
+call = "death_spawn"
+
+[[entry]]
+t = 97.08                          # FFL 27540 cast (Darkscale) 90.12 + 6.96 (5 kills: 6.95 to 6.97); AS Death + 10.91
+call = "death_deathstorm"
+
+[[entry]]
+t = 97.88                          # FFL status 2976 applied 7.76 s after the cast end (7.75 to 7.78), the four 0.13 s apart; AS DoomsMarked Death + 11.72
+call = "death_dooms"
+
+[[entry]]
+t = 99.29                          # AS Death + 13.14 (Guerrique's windup); FFL 25558 hit 105.29 = this + 6.0 (BM 25558 6.0 s cast)
+call = "death_heavy_cast"
+
+[[entry]]
+t = 101.15                         # FFL 25548 cast end 106.85 (offset 16.73, 5 kills) - 5.7 s cast (BM); AS Death + 15.01
+call = "death_storm_cast"
+
+[[entry]]
+t = 101.45                         # FFL 27539 / 27531 / 27533 cast end 107.15 (offset 17.03) - 5.7 s; AS Death + 15.01
+call = "death_dive_cast"
+
+[[entry]]
+t = 105.29                         # FFL 25558 offset 15.17 (4 kills; one kill without the Heavy Impact events): the circle
+call = "death_heavy_hit"
+args = [0]
+
+[[entry]]
+t = 107.15                         # FFL 27539 / 27531 / 27533 offset 17.03 (4 kills 17.01 to 17.06, 5 kills): the three dives
+call = "death_dives"
+
+[[entry]]
+t = 107.20                         # FFL 25559 offset 17.08: donut 6-12
+call = "death_heavy_hit"
+args = [1]
+
+[[entry]]
+t = 107.23                         # FFL 27542 cast end 117.23 - 10.0 s (AS PuddlesDropped Death + 21.08 = 107.23): the plain players drop their puddles
+call = "death_puddles"
+
+[[entry]]
+t = 107.34                         # FFL 25549 x8 offset 17.22 (5 kills 17.21 to 17.24): Lightning Storm on everyone
+call = "death_storm_hit"
+
+[[entry]]
+t = 107.87                         # the twisters appear under everyone's place at the dive: dive + 0.72 as in Wrath (FFL 5 kills of Wrath; AS 1.09 here, UNVERIFIED)
+call = "death_twisters_show"
+
+[[entry]]
+t = 108.47                         # armed at dive + 1.32 as in Wrath (BM Twisters 1.1 s after the spreads in both; AS +2.11 UNVERIFIED)
+call = "death_twisters_arm"
+
+[[entry]]
+t = 109.08                         # FFL 25560 offset 18.96: donut 12-18
+call = "death_heavy_hit"
+args = [2]
+
+[[entry]]
+t = 110.65                         # AS Death + 27.5: Charibert, Noudenet and Grinnaux appear
+call = "death_knights"
+
+[[entry]]
+t = 110.95                         # FFL 25561 offset 20.83: donut 18-24
+call = "death_heavy_hit"
+args = [3]
+
+[[entry]]
+t = 112.82                         # FFL 25562 offset 22.70: donut 24-30
+call = "death_heavy_hit"
+args = [4]
+
+[[entry]]
+t = 113.42                         # BM: the twisters are gone 0.6 s after the fifth ring (AS Death + 26.9 = 113.05)
+call = "death_twisters_end"
+
+[[entry]]
+t = 115.2                          # AS SymbolsMarked Death + 29.05 (BM "icons about 0.1 s before the Heavensflame cast start" = 115.31 - 0.1)
+call = "death_marks"
+
+[[entry]]
+t = 115.31                         # FFL 25310 cast end 122.31 (offset 32.19) - 7.0 s (BM)
+call = "death_flame_cast"
+
+[[entry]]
+t = 115.35                         # FFL 25552 cast end 119.31 (offset 29.19) - 3.96 s (as in P2)
+call = "death_gaze_cast"
+
+[[entry]]
+t = 116.45                         # FFL 25308 cast end 120.42 (offset 30.30) - 3.97 s (as in P2); BM: Faith Unmoving and Holy Meteor start 1.1 s after the gaze
+call = "death_faith_cast"
+
+[[entry]]
+t = 117.45                         # AS PuddleOpens Death + 31.3 (BM +2.6 after the gaze cast start = 117.95; FFL 27542 cast end 117.23)
+call = "death_puddles_open"
+
+[[entry]]
+t = 119.27                         # FFL status 769 applied 29.15 s after the cast end (5 kills 29.08 to 29.19) = the gaze cast end (BM "chains appear just as the cast ends")
+call = "death_chains"
+
+[[entry]]
+t = 120.42                         # FFL 25308 offset 30.30 (30.24 to 30.35)
+call = "death_faith"
+
+[[entry]]
+t = 120.46                         # FFL 25553 +0.04 s after Faith Unmoving in 5 kills (BM "Gaze" 0.1 s after the knockback)
+call = "death_gaze"
+
+[[entry]]
+t = 122.31                         # FFL 25310 cast end offset 32.19 (BM: a chain not broken at the cast end is hit; FFL: chains gone at offset 31.8)
+call = "death_chain_end"
+
+[[entry]]
+t = 122.97                         # FFL 25311 x8 offset 32.85 (32.84 to 32.88)
+call = "death_flame_hit"
+
+[[entry]]
+t = 123.88                         # FFL status 2976 applied 97.88 + 26 s: the end of the Doom (FFL: the four cleansed 1.1 to 2.5 s before)
+call = "death_doom_end"
+
+[[entry]]
+t = 124.45                         # BM HolyMeteor 8.0 s cast started at 116.45 (AS: the meteors appear at Death + 38.23 = 124.4)
+call = "death_meteors"
+
+[[entry]]
+t = 137.9                          # the meteors are dead and Thordan is back: 0.35 s before the second Ancient Quaga (FFL begincast 138.26), as after Wrath (cactbot: "meteors targetable" then Quaga) [to confirm]
+call = "death_back"
+
 [[entry]]
 t = 138.26                         # FFL 25542 begincast #2
 call = "quaga_cast"
@@ -150,3 +292,146 @@ call = "auto_attack"
 [[entry]]
 t = 150.44                         # FFL 26215 Surrender: the phase ends on Thordan's HP (median of 5 kills)
 call = "surrender"
+
+# ---- Wrath of the Heavens (stage 2): FFL medians of 5 kills, AS = AsuMech converted to the FFL clock (AS - 4.26), BM = BossMod ----
+
+[[entry]]
+t = 31.9                         # BM Trio 1 (Wrath cast end 28.81 + 3.1); AS Wrath + 7.07
+call = "wrath_leave"
+
+[[entry]]
+t = 32.36                         # AS Wrath + 7.52 (FFL clock = AS - 4.26)
+call = "wrath_hide"
+
+[[entry]]
+t = 33.14                         # AS Wrath + 8.30: dragons and knights appear
+call = "wrath_spawn"
+
+[[entry]]
+t = 34.63                         # BM icons + tethers 2.7 s after Trio 1; AS Wrath + 9.79
+call = "wrath_tethers"
+
+[[entry]]
+t = 34.7                         # FFL 27531 begincast 34.70
+call = "wrath_dive_cast"
+
+[[entry]]
+t = 38.31                         # FFL 27535 cast 38.31
+call = "wrath_lightning"
+
+[[entry]]
+t = 39.34                         # AS Wrath + 14.50
+call = "wrath_casters"
+
+[[entry]]
+t = 40.68                         # FFL 27531 cast 40.68
+call = "wrath_dive"
+
+[[entry]]
+t = 40.74                         # AS Wrath + 15.90
+call = "wrath_cauterize_icon"
+
+[[entry]]
+t = 40.77                         # FFL 27530 cast 40.77
+call = "wrath_pierce"
+
+[[entry]]
+t = 40.8                         # FFL 29346 cast 40.73 (+0.07 so the charges resolve first, as BM: 'within ~0.1 s')
+call = "wrath_leap"
+
+[[entry]]
+t = 41.44                         # AS Wrath + 16.60
+call = "wrath_twisters_show"
+
+[[entry]]
+t = 42.04                         # AS Wrath + 17.20; BM Twisters 42.0
+call = "wrath_twisters_arm"
+
+[[entry]]
+t = 42.96                         # FFL 25546 begincast 42.96
+call = "wrath_mercy_cast"
+
+[[entry]]
+t = 43.1                         # AS Wrath + 18.50 fade
+call = "wrath_knights_leave"
+
+[[entry]]
+t = 47.03                         # FFL 25547 cast 47.03
+call = "wrath_mercy"
+
+[[entry]]
+t = 47.03                         # FFL 25572 begincast 47.03
+call = "wrath_altar_cast"
+
+[[entry]]
+t = 47.03                         # FFL 25573 begincast #1
+call = "wrath_altar"
+args = [0]
+
+[[entry]]
+t = 47.07                         # FFL 27537 cast #1
+call = "wrath_liquid"
+args = [0]
+
+[[entry]]
+t = 47.92                         # FFL 27533 begincast 47.92
+call = "wrath_cauterize_cast"
+
+[[entry]]
+t = 48.23                         # FFL 27537 cast #2
+call = "wrath_liquid"
+args = [1]
+
+[[entry]]
+t = 48.54                         # FFL 25573 begincast #2
+call = "wrath_altar"
+args = [1]
+
+[[entry]]
+t = 49.12                         # FFL 25306 begincast 49.12
+call = "wrath_empty_cast"
+
+[[entry]]
+t = 49.39                         # FFL 27537 cast #3
+call = "wrath_liquid"
+args = [2]
+
+[[entry]]
+t = 50.06                         # FFL 25573 begincast #3
+call = "wrath_altar"
+args = [2]
+
+[[entry]]
+t = 50.55                         # FFL 27537 cast #4
+call = "wrath_liquid"
+args = [3]
+
+[[entry]]
+t = 51.57                         # FFL 25573 begincast #4
+call = "wrath_altar"
+args = [3]
+
+[[entry]]
+t = 51.71                         # FFL 27537 cast #5
+call = "wrath_liquid"
+args = [4]
+
+[[entry]]
+t = 53.89                         # FFL 27533 cast 53.89
+call = "wrath_cauterize"
+
+[[entry]]
+t = 54.11                         # FFL 25306 cast 54.11
+call = "wrath_empty"
+
+[[entry]]
+t = 54.2                         # AS Wrath + 29.44 (BM: right after the donuts)
+call = "wrath_bursts"
+
+[[entry]]
+t = 54.83                         # AS Wrath + 30.25; BM Boss reappears
+call = "wrath_back"
+
+[[entry]]
+t = 57.84                         # AS Wrath + 33.00
+call = "wrath_end"

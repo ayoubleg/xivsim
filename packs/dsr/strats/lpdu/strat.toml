@@ -183,3 +183,51 @@ frame = "xiv"
 TANK_AT = [100.0, 94.5]           # [FFL 25541 / 25543 hits on the Warrior: (99.8 ; 94.5), (99.5 ; 95.4)] the main tank stands north of Thordan
 OT_AT = [97.5, 95.2]              # [FFL 25541 hits on the Paladin: (97.1 ; 95.2), (97.6 ; 95.2)] the off tank next to him, on the north side
 STACK = [100.0, 104.8]            # [FFL 25542 hits at 62.2: Monk, Dragoon, Scholar at (100.0 ; 104.7 to 105.3)] the party south of Thordan
+# Wrath of the Heavens spots. LPDU: "dive relative (north = the dragon with two drones), blue marker NW, group east"; the tether holders stretch to the side opposite their knight; the numbers below are
+# AS DsrP5WrathAi "NA PF" (bearings in degrees from the dragon, radii in yalms; facts only) where FFL measured the same place (tether holders (+-9.7 ; -17.3) = bearing 150 / 210 at r 19.8, blue marker
+# (-17.5 ; 9.5) = bearing -61 at r 19.9, the Cauterize player at (0 ; -19), the east group between N -9 and +7 at the first Chain Lightning).
+TETHER_R = 19.0                   # [AS TetherWallRadius; FFL r 19.8]
+TETHER_BEARINGS = [210.0, 150.0]  # [AS 30 + 180 and 180 - 30; FFL: opposite the knight (+-30)]
+BLUE_BEARING = -60.0              # [LPDU "northwest of the dragon"; AS DefamationBearing; FFL -61]
+BLUE_R = 20.0                     # [AS DefamationRadius; FFL 19.9]
+PLAIN_BEARINGS = [66.0, 78.0, 90.0, 102.0, 114.0]   # [AS PlainWallBearings; LPDU "everybody else spreads east"]
+PLAIN_R = 18.5                    # [AS PlainWallRadius; FFL first Chain Lightning 38.3: east players at r 14.5 to 18.6 while still walking; a smaller r puts them in the Spiral Pierce charges of the run]
+MARKED_OFFS = [-30.0, 0.0, 30.0]  # [AS MarkedWallOffsets] protean places of the two tether holders then the blue player, west wall; FFL at 47.0: (-10.6 ; -7.6) (-12.9 ; -0.2) (-15 ; 7.8)
+PLAIN_OFFS = [-39.0, -13.0, 13.0, 39.0]   # protean places of the four plain players, east wall; AS PlainWallOffsets are [-34.5, -11.5, 11.5, 34.5] (23 deg: two neighbours 6.0 apart at r 15, inside a Liquid Heaven
+                                  # drop of r 6 + hitbox 0.5, while FFL has no other player in any drop): ours 26 deg = 6.8 apart at r 15, derived from LIQUID_R + hitbox (cones: 30 deg wide, BM)
+PROTEAN_R = 15.0                  # [AS ProteanRadius]
+CAUT_R = 19.0                     # [AS WallRadius; FFL (0 ; -19) in 5 of 5 kills; LPDU "where Charibert stands"]
+CENTER_R = 1.2                    # [AS CentreHuddleRadius] the players who bait nothing wait in the centre, out of the puddles
+HUDDLE = [[5.0, -2.5], [5.0, 0.0], [5.0, 2.5], [6.0, -1.25], [6.0, 1.25], [4.0, 0.0]]   # [AS Huddle] the stack under Grinnaux, x towards him, y to his east
+LIGHT_SPOT = [12.5, 3.5]          # [LPDU "in the back of Grinnaux, left and right"; AS LightningSpot (13.5 ; 3.5) is 5.7 from Grinnaux, 0.2 too far once the 0.5 hitbox of the player counts against the inner radius 6 (BM):
+                                  # ours: 5.07 from him, behind him (x 9 + 3.5), and 5.5 or more from the stack so that the Chain Lightning radius 5 + hitbox 0.5 (BM / AS) does not reach it]
+AFTER_LIGHT = [6.0, 1.8]          # [AS AfterLightning] back into the stack once the bursts are gone
+BAIT_X = [5.0, 6.5]               # [AS FinalSpot clamp (4.5 to 7.5 and y +-3 put him 5.4 to 5.5 from Grinnaux, on the edge once the 0.5 hitbox counts against the inner radius 6)] where a baiter ends, once his last drop is
+                                  # down; x to 6.5 so that he stays 5.5 from the Chain Lightning spot above [ours]
+PLAIN_PROTEAN_R = 15.0            # [AS ProteanRadius; FFL 25547 hits of the east group at r 16 to 20 (median 19), 3.5 less than PLAIN_R so that nobody walks into a twister: twisters stay where the players stood]
+BAIT_Y = [-2.5, 2.5]
+ALTAR_WALK = [15.0, 17.5, 14.1, 12.7]   # (drop 1 = the protean place, AS 15: FFL 19.4 puts the baiter on the twister of the blue player at r 20) radii of the four Altar Flare drops: FFL 25573 begincast positions, median of the 5 kills (drop 1: 19.0 19.5 20.3 16.8 19.5; drop 2: 18.1 15.5 17.8 16.7 17.5; drop 3: 14.1 11.2
+                                  # 12.8 17.6 15.8; drop 4: 5.0 3.9 12.7 13.2 12.7 (two kills end near the centre)); AS EruptionWalkRadii are 15 (protean place), 16, 13.5, 11
+WALK_STEP = 20.0                  # [AS EruptionWalkStep / LiquidHeavenWalkStep] degrees between two drops
+LIQUID_WALK_R = 17.0              # [AS LiquidHeavenWalkRadius]
+LIQUID_ARC = 45.0                 # [AS LiquidHeavenArc]
+
+# ---- Death of the Heavens. LPDU sheet: "WAR relative, dooms north, far dooms east and west bait circle; square and triangle anchor SE / SW, non-dooms adjust to their partner; cross adjust on the fly".
+# Video: a conga line facing the warrior (any order); the four dooms: the outer two go to the far west / east, the inner two to the north-west / north-east (two "shards" from the cardinal); the plain
+# players take the places south of them; after the Lightning Storm the dooms walk forward, the plain players wait for the third or fourth ring and walk into it; everybody gathers at the centre for the
+# knockback; dooms anchor, plain players move to their partner; the circle is baited by the two outer dooms; after the knockback the dooms walk into the puddle dropped by a plain player.
+# Places are (E ; N) in the warrior frame (north = the warrior, east clockwise), signs: west = -E for rank 0 and 1, east = +E for rank 2 and 3 (rank = order in the conga line within the dooms / the plain players).
+LINE_ORDER = ["h1", "m1", "r1", "t1", "t2", "r2", "m2", "h2"]   # [AS RoleCongaLine: regen healer, melee A, physical ranged, main tank, off tank, caster, melee B, shield healer] LPDU video: "any order, wherever you want"
+LINE_SPACING = 1.2                # [LAY: the eight standby places of the line are 1.2 apart on the axis through the centre (offsets -4.4 to 4.1)]
+LS_DOOM = [[12.9, 0.0], [12.7, 15.8]]       # [FFL medians of the 5 kills, 2 dooms per class and kill: outer (12.9 ; -0.2), inner (12.7 ; 15.8); LAY Neo "Doom 1..4" (12 ; 0) and (15.5 ; 12); LPDU video]
+LS_PLAIN = [[20.3, 0.0], [12.5, -15.8]]     # [FFL medians: outer plain (20.3 ; 0.0), inner plain (12.5 ; -15.8); LAY Neo "Clean 1..4" (20.5 ; 0) and (16 ; 12)] these are also the places of the puddles
+# After the Lightning Storm, from the places above [ours, from geometry: Heavy Impact is centred on the warrior (0 ; 9), ring k = the band 6(k-1) to 6k, hit at 105.29 / 107.20 / 109.08 / 110.95 / 112.82; the
+# twisters (r 2 + hitbox 0.5) stand on the 8 places above from 108.47 to 113.42; checked on the paths at 6 yalms per second: nobody inside a ring when it hits, nobody within 2.5 of a twister]
+DOOM_STEP = [[7.4, 3.85], [7.9, 13.3]]      # after ring 2: on the line to the warrior at 9 from him (the middle of the band of ring 2, already hit); outer from (12.9 ; 0), inner from (12.7 ; 15.8)
+PLAIN_STEP1 = [[18.7, -3.7], [8.9, -17.6]]  # the same time: 4 yalms off their twister along the circle round the warrior, towards the centre (still in the band of ring 4 / ring 5)
+PLAIN_STEP2 = [[7.0, -4.3], [6.7, -10.9]]   # after ring 3 (outer) / ring 4 (inner): into the middle of the band just hit (radius 15 / 21 from the warrior), 3.8 or more from every twister
+ANCHOR_DOOM = [[2.6, 0.0], [1.6, -1.8]]     # [FFL medians at Faith Unmoving 120.42: outer dooms (2.6 ; 0.1), inner dooms (1.6 ; -1.8); LAY Playstation preset "Doom circle" (2.5 ; 0) and "Doom square / triangle" (1.95 ; -1.9)]
+WAIT = [[-1.0, 2.5], [1.0, 2.5], [-1.0, 4.5], [1.0, 4.5]]   # [LAY Neo "prepare to adjust": a circle of 4 at (0 ; 3.5)] four plain players on the corners of a 2 x 2 square round that point, in line order
+PARTNER = [1.6, 1.8]              # a plain player takes the place of his doom's partner: opposite side (E mirrored), north of the centre [FFL: plain players at (1.6 ; 1.7) in the logs; LAY (1.92 ; 1.85)]
+CROSS_N = 2.0                     # the two crosses stand on the axis, 2.0 north and 2.0 south of the centre [FFL: plain players on the axis at N +1.2 .. +2.4 and -1.9 .. -2.1; LAY +-2.9 (FFL wins)]
+FACE_STEP = 5.0                   # [AS Ai:121-141] degrees of the search for the direction that keeps both gaze sources farthest from the front arc

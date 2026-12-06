@@ -334,3 +334,99 @@ label = "dsr-choice-p4-dive4"
 options = { combinations = { of = ["1", "2", "3", "4"], k = 2 } }
 item_label = { join = "+", item = "raw" }
 default = "random"
+
+# ---- P5 Wrath of the Heavens. Sources: AS St = DsrP5WrathState.cs (rolls), FFL = FF Logs kills (tools/fflogs/p5_wrath.py), LPDU video. ----
+[[choice]]
+key = "p5_dragon"                  # where Vedrfolnir (relative north, LPDU "the dragon with two drones") stands; FFL: south, south, north, west, north; AS: one of the four compass sides
+label = "dsr-choice-p5-dragon"
+options = ["dsr-opt-p5-dragon-n", "dsr-opt-p5-dragon-e", "dsr-opt-p5-dragon-s", "dsr-opt-p5-dragon-w"]
+default = "random"
+
+[[choice]]
+key = "p5_mage"                    # which side Ser Charibert and Ser Grinnaux take on the dragon's axis; FFL: Grinnaux on the dragon side in 4 of 5 kills, on the far side in 1 [AS MageOnDragonSide]
+label = "dsr-choice-p5-mage"
+options = ["dsr-opt-p5-grinnaux-dragon", "dsr-opt-p5-grinnaux-far"]
+default = "random"
+
+[[choice]]
+key = "p5_tether"                  # the two players tied to Ser Ignasse (first of the pair in role order) and Ser Vellguine (Spiral Pierce, tether 5) [AS St:Tethered; FFL: 2 charges per kill]
+label = "dsr-choice-p5-tether"
+options = { combinations = { of = "roles", k = 2 } }
+item_label = { join = "+", item = "role-short" }
+default = "random"
+
+[[choice]]
+key = "p5_blue"                    # Skyward Leap, the blue marker (icon 14); never a tether holder [AS St:Defamation; FFL: one leap per kill]
+label = "dsr-choice-p5-blue"
+options = "roles"
+default = "random"
+
+[[choice]]
+key = "p5_cauterize"               # the player the Cauterize dragons dive through (icon 20): neither tether nor blue [AS St:Divebomb; FFL: the marked player stands at (0 ; -19) in 5 of 5 kills]
+label = "dsr-choice-p5-cauterize"
+options = "roles"
+default = "random"
+
+[[choice]]
+key = "p5_lightning"               # the two players who get Chain Lightning (status B11, 38.31 in FFL) [AS St:Lightning; BM: 2 players; FFL: 2 hits per kill, holders of tethers included]
+label = "dsr-choice-p5-lightning"
+options = { combinations = { of = "roles", k = 2 } }
+item_label = { join = "+", item = "role-short" }
+default = "random"
+
+[[choice]]
+key = "p5_liquid"                  # the player who baits the five Liquid Heaven drops: no tether, no blue, no Cauterize [AS St:LiquidHeaven; FFL: 5 drops on one player per kill, a plain player in 5 of 5]
+label = "dsr-choice-p5-liquid"
+options = "roles"
+default = "random"
+
+[[choice]]
+key = "p5_altar"                   # the player who baits the four Altar Flare puddles; any player but the Cauterize one [AS St:Eruptions (marked only: FFL shows plain players in 2 of 5 kills, FFL wins)]
+label = "dsr-choice-p5-altar"
+options = "roles"
+default = "random"
+
+# ---- P5 Death of the Heavens. Sources: AS St = DsrP5DeathState.cs (rolls), FFL = FF Logs kills (tools/fflogs/p5_death.py), LPDU sheet + video. ----
+[[choice]]
+key = "p5_warrior"                 # the side where Ser Guerrique (the warrior, relative north of the LPDU strat) stands; FFL: east, north, east, east, north; AS: one of the four compass sides
+label = "dsr-choice-p5-warrior"
+options = ["compass-n", "compass-e", "compass-s", "compass-w"]
+default = "random"
+
+[[choice]]
+key = "p5_doom"                    # the four players who get Doom (Deathstorm, 26 s) [FFL: 4 per kill, no pattern in 5 kills (tank, healer, melee and ranged all appear); AS: 4, never all four in one light party and never none (UNVERIFIED)]
+label = "dsr-choice-p5-doom"
+options = { combinations = { of = "roles", k = 4 } }
+item_label = { join = "+", item = "role-short" }
+default = "random"
+
+[[choice]]
+key = "p5_thordan"                 # where Thordan stands during the mechanic (radius 25, first gaze source) [AS: 8 bearings; FFL: north-east, north-west, north-east, north, north in 5 kills (all in the northern half: to confirm)]
+label = "dsr-choice-p5-thordan"
+options = ["compass-n", "compass-ne", "compass-e", "compass-se", "compass-s", "compass-sw", "compass-w", "compass-nw"]
+default = "random"
+
+[[choice]]
+key = "p5_eye"                     # where the eye on the wall is (radius 40, second gaze source) [AS EyeBearing: 8 bearings; BM map effect index 0..7; FFL: south, west, south-east in the 3 kills where it is logged]
+label = "dsr-choice-p5-eye"
+options = ["compass-n", "compass-ne", "compass-e", "compass-se", "compass-s", "compass-sw", "compass-w", "compass-nw"]
+default = "random"
+
+[[choice]]
+key = "p5_flame_square"            # which of the two non-circle dooms (role order) gets the square, the other the triangle [AS FirstDoomSquare; FFL: not in the logs (the symbols are not logged)]
+label = "dsr-choice-p5-flame-square"
+options = ["dsr-opt-p5-square-first", "dsr-opt-p5-triangle-first"]
+default = "random"
+
+[[choice]]
+key = "p5_flame_cross"             # the two plain players who get the crosses (one stands north, one south) [AS NonDoomOrder; FFL: two plain players at (0 ; +-20) after the knockback in 5 of 5 kills]; a drawn player who is not a plain player takes no cross
+label = "dsr-choice-p5-flame-cross"
+options = { combinations = { of = "roles", k = 2 } }
+item_label = { join = "+", item = "role-short" }
+default = "random"
+
+[[choice]]
+key = "p5_flame_swap"              # which of the two remaining plain players pairs with the square (first in role order or the other) [AS NonDoomOrder]
+label = "dsr-choice-p5-flame-swap"
+options = ["dsr-opt-p5-partner-straight", "dsr-opt-p5-partner-swapped"]
+default = "random"

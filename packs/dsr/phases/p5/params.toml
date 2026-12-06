@@ -22,3 +22,66 @@ DEATH_CAST_S = 3.97               # FFL 27538 begincast 86.15 -> cast 90.12 (BM 
 MIGHT_R = 50.0                    # BM2 P2AscalonMight AOEShapeCone(50, 30 deg half); same action 25541 in P2
 MIGHT_ANGLE = 60.0                # BM2 total angle
 SLASH_DOWN_S = 15.0               # same status 3130 and duration as P2 (AS Sc:115) [to confirm for P5]
+
+# --- Wrath of the Heavens (stage 2). Instants = FFL medians of the 5 kills (tools/fflogs/p5_wrath.py reads the cache); AS = AsuMech DsrP5WrathScenario (facts only, converted to the FFL clock:
+# FFL = AS - 4.26, the AS Wrath cast starts at 29.10 and FFL 27529 begincast is 24.84); BM = BossMod P5WrathOfTheHeavens.cs / DSW2States.cs; LPDU = fiche + video; LAY = cross-check source.
+# Frame: "rel" = north is Vedrfolnir (the dragon with the two drones), east is 90 deg clockwise from it (LPDU: "find the dragon with two drones, that is north"). Bearings are compass degrees from the dragon.
+DRAGON_R = 23.0                   # FFL 27531 / 27535 / 27533 sources: Vedrfolnir at (0 ; 23), Darkscale at (-23 ; 0) in the 5 kills; AS KnightRadius 23
+KNIGHT_ANGLE = 30.0               # FFL 27530 sources (+-11.5 ; 19.9) = bearing +-30 deg at r 23; AS DragoonOffset 30
+CASTER_R = 9.0                    # FFL 25306 / 25572 sources: Grinnaux and Charibert at (0 ; +-9); AS CasterRadius 9
+DIVE_RECT_LEN = 60.0              # BM P5TwistingDive rect(60, 5)
+DIVE_RECT_W = 10.0
+PIERCE_LEN = 50.0                 # BM P5WrathOfTheHeavensSpiralPierce BaitAwayTethers rect(50, 8): width 16
+PIERCE_W = 16.0
+LEAP_R = 24.0                     # BM SkywardLeapP5 spread 24; AS SkywardLeapRadius 24
+TWISTER_R = 2.0                   # BM P5WrathOfTheHeavensTwister circle(2) [BM "TODO: verify radius"; AS 1.5 UNVERIFIED] [to confirm]
+MERCY_R = 50.0                    # BM AscalonsMercyRevealedAOE cone(50, 15 deg half-angle)
+MERCY_HALF = 15.0                 # BM; AS uses 7.5 (UNVERIFIED), BM wins on the cone (LAY not read for the angle) [to confirm]
+LIQUID_R = 6.0                    # BM VoidzoneAtCastTarget 6; AS LiquidHeavenRadius 6
+LIQUID_LIFE_S = 12.0              # AS: puddle despawns 12.1 s after its drop (UNVERIFIED), BM: voidzone "disappear after cast" [to confirm]
+ALTAR_R = 8.0                     # BM AltarFlareAOE range 8 circle
+ALTAR_S = 3.97                    # FFL 25573 begincast 47.03 -> cast 51.00 (BM 4.0)
+CAUTERIZE_LEN = 48.0              # BM P5Cauterize1 / 2 rect(48, 10): length 48, width 20
+CAUTERIZE_W = 20.0
+CAUTERIZE_S = 5.97                # FFL 27533 begincast 47.92 -> cast 53.89 (BM 6.0)
+EMPTY_INNER = 6.0                 # BM EmptyDimension donut(6, 70); LAY: circle of 2 drawn on Grinnaux (the safe spot)
+EMPTY_OUTER = 70.0
+EMPTY_S = 4.99                    # FFL 25306 begincast 49.12 -> cast 54.11 (BM 5.0)
+DIVE_S = 5.98                     # FFL 27531 begincast 34.70 -> cast 40.68 (BM 6.0)
+MERCY_CAST_S = 3.26               # FFL 25546 begincast 42.96 -> cast 46.22 (BM 3.3)
+LIGHTNING_R = 5.0                 # BM ChainLightning spread 5; AS ChainLightningRadius 5
+THUNDERSTRUCK_S = 15.0            # AS ThunderstruckSeconds 15 (FFL: debuff 38.31, burst 54.2 per AS = right after the donut, BM "lightings resolve right after donuts")
+ALTAR_RADII = [15.0, 16.0, 13.5, 11.0]    # AS EruptionWalkRadii (+ the protean radius 15 for the first drop) [FFL first drops at r 17 to 20: to confirm]
+WALK_STEP = 20.0                  # AS EruptionWalkStep / LiquidHeavenWalkStep (degrees per drop)
+LIQUID_WALK_R = 17.0              # AS LiquidHeavenWalkRadius
+LIQUID_ARC = 45.0                 # AS LiquidHeavenArc
+
+# --- Death of the Heavens (stage 3). Instants: timeline.toml (FFL medians relative to the Death cast end 90.12; per-kill offsets in tools/fflogs/p5_death.py). BM = BossMod P5DeathOfTheHeavens.cs / DSW2States.cs,
+# AS = AsuMech DsrP5DeathScenario / State (facts only), LAY = cross-check source, LPDU = sheet + video. Frame: north = the warrior (Ser Guerrique), east clockwise; (E ; N) pairs below.
+DEATH_THORDAN_R = 25.0            # FFL 25548 sources (117.7 ; 82.3), (82.3 ; 82.3), (100 ; 75): radius 25 on a multiple of 45 degrees (5 kills); AS ThordanRadius 25
+DEATH_EYE_R = 40.0                # FFL 25554 sources (100 ; 140), (60 ; 100), (128.3 ; 128.3) at radius 40 (3 kills; the two others show the warrior's place, a log artefact); BM map effect at 40; AS EyeRadius 40
+DEATH_ZEPHIRIN = [-19.9, -11.5]   # FFL 27539 source in the warrior frame, identical in 5 of 5 kills (radius 23, bearing -120 from the warrior); AS gives other bearings (its frame differs): FFL wins
+DEATH_VEDRFOLNIR = [-19.9, 11.5]  # FFL 27531 source in the warrior frame, 5 of 5 kills (radius 23, bearing -60); the Cauterize dragon Darkscale is at (0 ; -23) = opposite the warrior (FFL 27533, 5 of 5)
+DOOM_S = 26.0                     # FFL status 2976 applied for 26000 ms in 5 kills (20 Dooms); AS DoomSeconds 26
+HEAVY_WINDUP_S = 4.0              # AS Guerrique windup 4.0 (BM 25557 4.3 s cast): the ring omen of the first hit is 6.0 s after the start (BM 25558 6.0 s cast)
+HEAVY_RING_W = 6.0                # BM HeavyImpact _impactRadiusIncrement 6 (circle 6 then donuts 6-12, 12-18, 18-24, 24-30); LAY circles 6 / 12 / 18 / 24; AS 6
+DEATH_STORM_CAST_S = 5.7          # FFL 25548 cast end 106.85 (BM 5.7 s cast); begun at 101.15
+DEATH_DIVE_CAST_S = 5.7           # FFL 27539 / 27531 / 27533 cast end 107.15, BM: the charges come 0.3 s after the Lightning Storm cast end; AS 5.7
+WINGS_CAST_S = 5.3                # BM WingsOfSalvation (Vidofnir, visual) 5.3 s cast; AS 5.0
+SPEAR_LEN = 50.0                  # BM P5SpearOfTheFury rect(50, 5): length 50, half-width 5 (LAY refY 45, radius 5)
+SPEAR_W = 10.0
+DEATH_STORM_R = 5.0               # BM P5DeathOfTheHeavensLightningStorm UniformStackSpread spread 5; AS 5
+WINGS_R = 4.0                     # BM WingsOfSalvationAOE range 4 (cleansing puddle); AS PuddleRadius 4
+WINGS_DROP_S = 10.0               # FFL 27542 cast 10.0 s (cast end 117.23, begun at the Lightning Storm); BM 10.0 s
+WINGS_OPEN_S = 6.4                # the puddles are drawn from their opening (117.45) to the end of the Doom (123.88 = apply 97.88 + 26)
+DEATH_TWISTER_LIFE_S = 5.55       # drawn from the spawn (dive + 0.72, as in Wrath) to the end (BM: ring 5 + 0.6 = 113.42): 113.42 - 107.87
+FLAME_CAST_S = 7.0                # BM Heavensflame 7.0 s cast (FFL 25310 cast end 122.31 = 115.31 + 7.0); AS 6.7
+GAZE_CAST_S = 3.96                # FFL 25552 cast end 119.31 (P2: 3.96, the same cast); AS 3.7
+FAITH_CAST_S = 3.97               # FFL 25308 cast end 120.42 (P2 3.97); BM 4.0
+HOLY_METEOR_CAST_S = 8.0          # BM HolyMeteor 8.0 s cast (AS 7.7), cast end = the spawn of the meteors (BM / AS 124.4)
+CHAINS_S = 15.0                   # FFL status 769 applied for 15000 ms at 119.27 (5 of 5 kills)
+CHAIN_BREAK = 32.0                # BM / BMR _tetherBreakDistance 32 ("TODO verify" in both); AS 30 (UNVERIFIED); no log reads it (FFL: all chains gone 1.4 s after the knockback, pairs 36 to 40 apart)
+FAITH_KB = 16.0                   # BM Faith Unmoving knockback 16 from the centre (FFL 25308 source at (100 ; 100)); same value in P1 / P2
+FLAME_AOE_R = 10.0                # BM / BMR HeavensflameAOE range 10 (spread)
+GAZE_ARC = 90.0                   # AS: the gaze hits a player who has the source inside his front 90 degree arc (same value as P2); BM: "face away"
+DEATH_METEOR_R = 14.0             # AS MeteorRadius 14, 8 meteors 45 degrees apart (not in the logs, not in BM) [to confirm]

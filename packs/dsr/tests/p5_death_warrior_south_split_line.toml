@@ -1,0 +1,14 @@
+# Death of the Heavens, warrior to the south (not in the 5 FFL kills; AS rolls the four sides): the dooms are spread along the conga line (combination 35), Thordan and the eye on the same side
+# (south-west and west: the two gazes are 45 degrees apart, the turn-away has one direction only).
+[run]
+phase = "p5"
+strat = "lpdu"
+seed = 0
+choices = { p5_warrior = 2, p5_doom = 35, p5_thordan = 5, p5_eye = 6 }
+pilots = "bots"
+
+[expect]
+clean = true
+fail_count = 0
+dead = []
+fails = []

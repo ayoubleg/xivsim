@@ -1,0 +1,13 @@
+# Wrath of the Heavens with both tanks on the Spiral Pierce tethers (combination 0 = MT + OT): they stretch the charges and go back to Thordan for Ancient Quaga and Heavenly Heel.
+[run]
+phase = "p5"
+strat = "lpdu"
+seed = 0
+choices = { p5_tether = 0 }
+pilots = "bots"
+
+[expect]
+clean = true
+fail_count = 0
+dead = []
+fails = []
