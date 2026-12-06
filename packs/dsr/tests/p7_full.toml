@@ -1,0 +1,12 @@
+# P7 from the first Exaflare's Edge to the death of the boss (FFL median 199.04 s): three series, 8 Edges, 14 Trinity swings, 8 swords, drawn choices of seed 0, 8 LPDU bots: nobody is hit, every tower is soaked.
+[run]
+phase = "p7"
+strat = "lpdu"
+seed = 0
+pilots = "bots"
+
+[expect]
+clean = true
+fail_count = 0
+dead = []
+fails = []

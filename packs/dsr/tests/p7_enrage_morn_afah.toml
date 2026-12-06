@@ -1,0 +1,14 @@
+# The boss lives (p7_enrage = 1): the last two Trinity swings and Morn Afah's Edge play. The three towers are soaked (AS places: main tank, shield healer, regen healer) and whoever soaks one dies (AS "they kill whoever
+# soaks them"): the three deaths are the expected outcome of the enrage, nothing else.
+[run]
+phase = "p7"
+strat = "lpdu"
+seed = 5
+choices = { p7_enrage = 1 }
+pilots = "bots"
+
+[expect]
+clean = false
+fail_count = 3
+dead = ["t1", "h2", "h1"]
+fails = ["DEATH: Tank 1 soaked a tower of Morn Afah's Edge.", "DEATH: Healer 2 soaked a tower of Morn Afah's Edge.", "DEATH: Healer 1 soaked a tower of Morn Afah's Edge."]

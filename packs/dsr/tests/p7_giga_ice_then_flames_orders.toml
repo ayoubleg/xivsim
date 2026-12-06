@@ -1,0 +1,14 @@
+# Gigaflare's Edge 1 with Ice and the order behind / front left / front right (option 4), Gigaflare's Edge 2 with Flames and the order front right / behind / front left (option 3): the bots run opposite each blasting
+# source, round the boss, 21 or more from it each time.
+[run]
+phase = "p7"
+strat = "lpdu"
+seed = 4
+choices = { p7_asc2 = 1, p7_giga1 = 4, p7_asc5 = 0, p7_giga2 = 3 }
+pilots = "bots"
+
+[expect]
+clean = true
+fail_count = 0
+dead = []
+fails = []

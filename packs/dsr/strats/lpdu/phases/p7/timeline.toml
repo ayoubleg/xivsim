@@ -1,0 +1,168 @@
+# Moves of the LPDU bots in P7, on the clock of phases/p7/timeline.toml (FF Logs phase 8 medians). Offsets: AS DsrP7DragonKingAi converted to the FFL clock (FFL = AS - 36.17: AS Exaflare's Edge cast 40.23, FFL 4.06;
+# AS Akh Morn 61.41 = 25.24, Gigaflare 85.86 = 49.69, Trinity hits 55.40 = 19.23). Series e: Exaflare's Edge e, Akh Morn's Edge e + 1, Gigaflare's Edge e + 2; edge numbers 0 .. 7 as in phases/p7/timeline.toml.
+# Swings n = 0 .. 15 (two per Edge): hits at 19.26 23.32 43.73 47.75 76.94 81.00 98.16 102.22 123.69 127.75 156.90 160.96 178.12 182.17 204.73 208.78.
+
+# ---- the tank who is not on top provokes once the cast has started (not for the first Edge: the main tank holds him from the pull) ----
+[[entry]]
+repeat = { ts = [25.77, 50.22, 83.46, 104.68, 130.20, 163.41, 184.62] }       # edge begincast + 0.5
+call = "bot_provoke"
+
+# ---- Exaflare's Edge (edges 0, 3, 6): cast + 1.0 (the glow shows at +0.93), first explosion + 0.25 / + 2.04 / + 5.75 (swing 1) / + 9.59 (swing 2) [AS ExaflareStart, firstHit + 0.25, + 1.92 + 0.1, + delays[3] + 0.1, + delays[^1] + 0.2] ----
+[[entry]]
+repeat = { ts = [5.06, 83.96, 163.91] }
+call = "bot_exa_start"
+
+[[entry]]
+repeat = { ts = [11.18, 90.07, 170.05] }
+call = "bot_exa_rear"
+
+[[entry]]
+repeat = { ts = [12.97, 91.86, 171.84] }
+call = "bot_exa_back"
+
+[[entry]]
+t = 16.68
+call = "bot_trin"
+args = [0]
+
+[[entry]]
+t = 20.52
+call = "bot_trin"
+args = [1]
+
+[[entry]]
+t = 95.57
+call = "bot_trin"
+args = [6]
+
+[[entry]]
+t = 99.41
+call = "bot_trin"
+args = [7]
+
+[[entry]]
+t = 175.55
+call = "bot_trin"
+args = [12]
+
+[[entry]]
+t = 179.39
+call = "bot_trin"
+args = [13]
+
+# ---- Akh Morn's Edge (edges 1, 4, 7): the towers at cast + 1.0; the swings after the last hit + 0.3 and after the first swing + 0.3 [AS AkhMornLastHit + 0.3, TrinityHits + 0.3] ----
+[[entry]]
+repeat = { ts = [26.27, 105.18, 185.12] }
+call = "bot_akh"
+
+[[entry]]
+t = 37.64
+call = "bot_trin"
+args = [2]
+
+[[entry]]
+t = 44.03
+call = "bot_trin"
+args = [3]
+
+[[entry]]
+t = 117.62
+call = "bot_trin"
+args = [8]
+
+[[entry]]
+t = 124.0
+call = "bot_trin"
+args = [9]
+
+[[entry]]
+t = 198.63
+call = "bot_trin"
+args = [14]
+
+[[entry]]
+t = 205.03
+call = "bot_trin"
+args = [15]
+
+# ---- Gigaflare's Edge (edges 2, 5): the first dodge at cast + 2.5 [AS GigaflareReadTime], the next two 0.25 s after each blast, then the swings after the last blast + 0.3 and the first swing + 0.3 ----
+[[entry]]
+repeat = { ts = [52.22, 132.20] }
+call = "bot_giga"
+args = [0]
+
+[[entry]]
+repeat = { ts = [58.95, 138.92] }
+call = "bot_giga"
+args = [1]
+
+[[entry]]
+repeat = { ts = [62.95, 142.93] }
+call = "bot_giga"
+args = [2]
+
+[[entry]]
+t = 67.0
+call = "bot_trin"
+args = [4]
+
+[[entry]]
+t = 77.24
+call = "bot_trin"
+args = [5]
+
+[[entry]]
+t = 146.98
+call = "bot_trin"
+args = [10]
+
+[[entry]]
+t = 157.2
+call = "bot_trin"
+args = [11]
+
+# ---- after the second swing of an Edge: the tank at the top of the enmity list goes to the north (south before Gigaflare's) of the boss, 0.3 s after the hit ----
+[[entry]]
+t = 23.62
+call = "bot_prep"
+args = [1]
+
+[[entry]]
+t = 48.05
+call = "bot_prep"
+args = [2]
+
+[[entry]]
+t = 81.3
+call = "bot_prep"
+args = [3]
+
+[[entry]]
+t = 102.52
+call = "bot_prep"
+args = [4]
+
+[[entry]]
+t = 128.05
+call = "bot_prep"
+args = [5]
+
+[[entry]]
+t = 161.26
+call = "bot_prep"
+args = [6]
+
+[[entry]]
+t = 182.47
+call = "bot_prep"
+args = [7]
+
+[[entry]]
+t = 209.08
+call = "bot_prep"
+args = [8]
+
+# ---- Morn Afah's Edge: the three who soak the first towers (cast 210.7 + 0.5) ----
+[[entry]]
+t = 211.2
+call = "bot_morn"

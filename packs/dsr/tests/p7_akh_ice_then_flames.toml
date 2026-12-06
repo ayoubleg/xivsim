@@ -1,0 +1,13 @@
+# Akh Morn's Edge of the first series with Ice (the towers are soaked inside the donut: G1 left, G2 right, the tanks behind) and of the second series with Flames (outside the circle of 8): every tower holds 3, 3 and 2 players at every hit.
+[run]
+phase = "p7"
+strat = "lpdu"
+seed = 3
+choices = { p7_asc1 = 1, p7_asc4 = 0 }
+pilots = "bots"
+
+[expect]
+clean = true
+fail_count = 0
+dead = []
+fails = []

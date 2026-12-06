@@ -1,0 +1,13 @@
+# Second Exaflare's Edge (after the first Gigaflare's Edge, which the boss starts facing south: the tank on top stands north of him again), headings 2 / 6 / 3 (sideways, sideways, diagonal), Ice sword.
+[run]
+phase = "p7"
+strat = "lpdu"
+seed = 2
+choices = { p7_exa2_a = 2, p7_exa2_b = 6, p7_exa2_c = 3, p7_asc3 = 1 }
+pilots = "bots"
+
+[expect]
+clean = true
+fail_count = 0
+dead = []
+fails = []

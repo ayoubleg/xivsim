@@ -1,0 +1,13 @@
+# First Exaflare's Edge, Flames sword, the three exaflares all walk towards his back (heading 0): the bots wait outside the circle of 8 at the rear left, then take the rear spot.
+[run]
+phase = "p7"
+strat = "lpdu"
+seed = 1
+choices = { p7_exa1_a = 0, p7_exa1_b = 0, p7_exa1_c = 0, p7_asc0 = 0 }
+pilots = "bots"
+
+[expect]
+clean = true
+fail_count = 0
+dead = []
+fails = []

@@ -1,0 +1,261 @@
+# P7 timeline: Dragon-king Thordan (cactbot "Phase 7: Dragon-king Thordan" / BossMod DSW2 Phase7DragonKingThordan): three series of Exaflare's Edge, Akh Morn's Edge, Gigaflare's Edge (the third without Gigaflare's),
+# two Trinity swings after each Edge, then Morn Afah's Edge (enrage).
+# CLOCK: phase time = FF Logs phase 8 time (docs/tech/dsr-fflogs.md section P7, median of the 5 kills; first Exaflare's Edge begincast 4.06). "FFL" = that median (tools/fflogs/p7_events.py casts, cache ref/dsr_fflogs/p7pos/,
+# written by tools/fflogs/p7_data.py). BM DSW2States.cs Phase7DragonKingThordan gives the gaps (Exaflare 4.2 / 2.0 / 2.0, Akh Morn 2.0, Gigaflare 1.9, Trinity 4.5 / 6.4 / 10.2 after the Edge): they agree with FFL to 0.3 s.
+# Trust order: LPDU > FFL > BM = BMR = LAY > AS > cactbot.
+# NOT in the logs: the 5 kills end during the third Akh Morn's Edge or just after it (phase length 197.4 to 206.2 s), so the last two Trinity swings (203.66, 207.71: the rule of the 12 before them, AS 240.90 / 244.95 on its
+# clock = FFL + 36.17 agree) and Morn Afah's Edge (cast 210.7 = AS 246.91 - 36.17, BM: 1.9 s after the second swing; first towers +10.7) are not measured. Alternative End (FFL 29752 at 205.46 of phase 7, 9 s before this phase starts, BM:
+# "boss appears" 9.1 s after it) belongs to the clock of P6 and is not played: no entry can have a negative time.
+
+[[start]]
+key = "pull"
+label = "dsr-p7-start-pull"
+t = 0.0
+
+[[start]]
+key = "exa1"
+label = "dsr-p7-start-exa1"
+t = 3.9                            # FFL 28059 Exaflare's Edge begincast 4.06 less 0.16 s (start times are multiples of 1/60 s)
+
+[[start]]
+key = "akh1"
+label = "dsr-p7-start-akh1"
+t = 25.1                           # FFL 28051 Akh Morn's Edge begincast 25.27 less 0.17 s
+
+[[start]]
+key = "giga1"
+label = "dsr-p7-start-giga1"
+t = 49.55                          # FFL 28057 Gigaflare's Edge begincast 49.72 less 0.17 s
+
+[[start]]
+key = "exa2"
+label = "dsr-p7-start-exa2"
+t = 82.8                           # FFL begincast 82.96 less 0.16 s
+
+[[start]]
+key = "akh2"
+label = "dsr-p7-start-akh2"
+t = 104.0                          # FFL begincast 104.18 less 0.18 s
+
+[[start]]
+key = "giga2"
+label = "dsr-p7-start-giga2"
+t = 129.55                         # FFL begincast 129.70 less 0.15 s
+
+[[start]]
+key = "exa3"
+label = "dsr-p7-start-exa3"
+t = 162.75                         # FFL begincast 162.91 less 0.16 s
+
+[[start]]
+key = "akh3"
+label = "dsr-p7-start-akh3"
+t = 183.95                         # FFL begincast 184.12 less 0.17 s
+
+[[start]]
+key = "morn"
+label = "dsr-p7-start-morn"
+t = 210.55                         # AS 246.91 - 36.17 = 210.74, BM 1.9 s after the second swing (208.78): 210.7, less 0.15 s
+
+[[mechanic]]
+key = "exa1"
+label = "dsr-p7-mech-exa"
+start = "exa1"
+end = 25.1
+choices = ["p7_exa1_a", "p7_exa1_b", "p7_exa1_c", "p7_asc0"]
+
+[[mechanic]]
+key = "akh1"
+label = "dsr-p7-mech-akh"
+start = "akh1"
+end = 49.55
+choices = ["p7_asc1"]
+
+[[mechanic]]
+key = "giga1"
+label = "dsr-p7-mech-giga"
+start = "giga1"
+end = 82.8
+choices = ["p7_giga1", "p7_asc2"]
+
+[[mechanic]]
+key = "exa2"
+label = "dsr-p7-mech-exa"
+start = "exa2"
+end = 104.0
+choices = ["p7_exa2_a", "p7_exa2_b", "p7_exa2_c", "p7_asc3"]
+
+[[mechanic]]
+key = "akh2"
+label = "dsr-p7-mech-akh"
+start = "akh2"
+end = 129.55
+choices = ["p7_asc4"]
+
+[[mechanic]]
+key = "giga2"
+label = "dsr-p7-mech-giga"
+start = "giga2"
+end = 162.75
+choices = ["p7_giga2", "p7_asc5"]
+
+[[mechanic]]
+key = "exa3"
+label = "dsr-p7-mech-exa"
+start = "exa3"
+end = 183.95
+choices = ["p7_exa3_a", "p7_exa3_b", "p7_exa3_c", "p7_asc6"]
+
+[[mechanic]]
+key = "akh3"
+label = "dsr-p7-mech-akh"
+start = "akh3"
+end = 210.55
+choices = ["p7_asc7"]
+
+[[mechanic]]
+key = "morn"
+label = "dsr-p7-mech-morn"
+start = "morn"
+choices = ["p7_enrage"]
+
+# ---- the Edges: cast starts (e = 0 .. 7: Exaflare's, Akh Morn's, Gigaflare's of series 1, 2, then Exaflare's and Akh Morn's of series 3) ----
+[[entry]]
+t = 4.06
+call = "edge_cast"
+args = [0]
+
+[[entry]]
+t = 25.27
+call = "edge_cast"
+args = [1]
+
+[[entry]]
+t = 49.72
+call = "edge_cast"
+args = [2]
+
+[[entry]]
+t = 82.96
+call = "edge_cast"
+args = [3]
+
+[[entry]]
+t = 104.18
+call = "edge_cast"
+args = [4]
+
+[[entry]]
+t = 129.70
+call = "edge_cast"
+args = [5]
+
+[[entry]]
+t = 162.91
+call = "edge_cast"
+args = [6]
+
+[[entry]]
+t = 184.12
+call = "edge_cast"
+args = [7]
+
+# ---- the sword goes off: FFL 28049 / 28050 cast 11.20 32.04 58.86 90.09 110.99 138.84; series 3 = first hit + 0.27 / 0.09 ----
+[[entry]]
+t = 11.20
+call = "asc_land"
+args = [0]
+
+[[entry]]
+t = 32.04
+call = "asc_land"
+args = [1]
+
+[[entry]]
+t = 58.86
+call = "asc_land"
+args = [2]
+
+[[entry]]
+t = 90.09
+call = "asc_land"
+args = [3]
+
+[[entry]]
+t = 110.99
+call = "asc_land"
+args = [4]
+
+[[entry]]
+t = 138.84
+call = "asc_land"
+args = [5]
+
+[[entry]]
+t = 170.07                         # FFL first explosion 169.80 + 0.27 (the gap of series 1 and 2: 0.27, 0.27)
+call = "asc_land"
+args = [6]
+
+[[entry]]
+t = 190.89                         # FFL 28050 #3 190.89 (first tower hit 190.80 + 0.09)
+call = "asc_land"
+args = [7]
+
+# ---- Exaflare's Edge: FFL 28060 / 28061 explosions (first, then 5 more, 1.9 s apart) ----
+[[entry]]
+repeat = { ts = [10.93, 12.87, 14.74, 16.61, 18.49, 20.35] }
+call = "exa_step"
+
+[[entry]]
+repeat = { ts = [89.82, 91.77, 93.64, 95.52, 97.37, 99.24] }
+call = "exa_step"
+
+[[entry]]
+repeat = { ts = [169.80, 171.74, 173.61, 175.48, 177.35, 179.22] }      # series 3: first 169.80 + the offsets of series 1 and 2
+call = "exa_step"
+
+# ---- Akh Morn's Edge: FFL 29452 / 29453 / 29454 first hits 31.95 110.85 190.80, 28054 / 28055 repeats 2.18 later then every 1.07 s (4, 5, 6 repeats) ----
+[[entry]]
+repeat = { ts = [31.95, 34.13, 35.20, 36.27, 37.34] }
+call = "akh_hit"
+
+[[entry]]
+repeat = { ts = [110.85, 113.04, 114.11, 115.18, 116.25, 117.32] }
+call = "akh_hit"
+
+[[entry]]
+repeat = { ts = [190.80, 192.98, 194.05, 195.12, 196.19, 197.26, 198.33] }   # series 3: first + 2.18, then 1.07 apart (FFL 197.29 and 198.34 are the last two damage events)
+call = "akh_hit"
+
+# ---- Gigaflare's Edge: FFL 28058 / 28114 / 28115 blasts ----
+[[entry]]
+repeat = { ts = [58.70, 62.70, 66.70] }
+call = "giga_hit"
+
+[[entry]]
+repeat = { ts = [138.67, 142.68, 146.68] }
+call = "giga_hit"
+
+# ---- Trinity: FFL 28062 swing casts, the three hits 1.07 s later. Pairs: after Exaflare's (18.19 22.24, 97.09 101.15, 177.05 181.10), after Akh Morn's (42.67 46.68, 122.62 126.68, 203.66 207.71),
+# after Gigaflare's (75.87 79.93, 155.83 159.89). 181.10, 203.66, 207.71: derived (see the header). ----
+[[entry]]
+repeat = { ts = [18.19, 22.24, 42.67, 46.68, 75.87, 79.93, 97.09, 101.15, 122.62, 126.68, 155.83, 159.89, 177.05, 181.10, 203.66, 207.71] }
+call = "trinity_cast"
+
+[[entry]]
+repeat = { ts = [19.26, 23.32, 43.73, 47.75, 76.94, 81.00, 98.16, 102.22, 123.69, 127.75, 156.90, 160.96, 178.12, 182.17, 204.73, 208.78] }   # FFL 28063 / 28064 / 28065 median hits
+call = "trinity_hit"
+
+# ---- the boss dies (choice p7_enrage = 0): FFL phase length of the 5 kills 197.43 197.92 199.04 202.95 206.17, median 199.04 (HP not simulated) ----
+[[entry]]
+t = 199.04
+call = "boss_dies"
+
+# ---- Morn Afah's Edge (enrage): BM cast 10.0 s, first towers 10.7 s after the begincast ----
+[[entry]]
+t = 210.7
+call = "morn_cast"
+
+[[entry]]
+t = 221.4
+call = "morn_land"

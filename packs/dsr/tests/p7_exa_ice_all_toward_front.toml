@@ -1,0 +1,14 @@
+# First Exaflare's Edge, Ice sword, the three exaflares all walk towards his front (heading 4: lines to the front, to the left and to the right of it): the places of the LPDU bots (rear left start inside the donut, then the
+# rear spot, then 13.5 behind) are out of every circle. Second and third series keep their drawn headings.
+[run]
+phase = "p7"
+strat = "lpdu"
+seed = 1
+choices = { p7_exa1_a = 4, p7_exa1_b = 4, p7_exa1_c = 4, p7_asc0 = 1 }
+pilots = "bots"
+
+[expect]
+clean = true
+fail_count = 0
+dead = []
+fails = []

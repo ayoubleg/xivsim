@@ -8,7 +8,7 @@
 [strat]
 key = "lpdu"
 label = "dsr-strat-lpdu"
-phases = ["p1", "p2", "p3", "p4", "p5", "p6"]
+phases = ["p1", "p2", "p3", "p4", "p5", "p6", "p7"]
 source = "LPDU sheet dsr_lpdu_strat.md (P1 text + waymarks), LPDU P1 video transcript; coordinates and timing where the sheet is silent: AsuMech Toolbox PF bots"
 
 [p1]
@@ -276,3 +276,26 @@ PASS_SEP = 0.3                    # [AS VowHolderMeetsTank: holder and taker 0.3
 WALL_R = 21.0                     # [BM DSW2 BoundsSquare(21): the north wall is 21 from the centre; FFL: every player at y 79 to 82 at Touchdown, 5 of 5 kills] the Touchdown row stands on the wall (the arena clamp then puts each place on the circle of 20.5)
 NORTH_WALL = [0.0, -20.0]        # [AS NorthWallSpot (0 ; -20); LPDU "the last pass at the north wall"; BM P6Touchdown passes after Revenge of the Horde (not read for a position)]
 REST = [0.0, 9.0]                 # [AS VowHolderMeetsTank rest spot (0 ; 9)] the six players who do not pass: 9 yalms from the pass spot, outside the radius 5 of the stack
+
+# ---- P7 (Dragon-king Thordan): LPDU sheet + video win where they speak (Trinity order, G1 left / G2 right, run round the boss for Gigaflare's, tank swap); positions where they are silent: AS Toolbox PF bots
+# ("[AS Ai:N]" = DsrP7DragonKingAi.cs line N, facts only), checked by geometry for every heading pattern of the exaflares (docs/tech/dsr-p7.md). Spots are offsets from the centre for a boss facing north (x east, z south), turned to his facing. ----
+[p7]
+frame = "xiv"
+
+[p7.params]
+CLUSTER = 0.2                    # [ours, geometry] spacing of a group: the worst offset is 0.28 (3 x 3 grid), which keeps the ice places inside the donut (7.0 + 0.28 + 0.5 hitbox < 8) and the Gigaflare places outside the circle 20 (21 - 0.28 > 20.5)
+TANK_FACE = 6.0                  # [AS NorthOfTheDragonKing (0 ; -6) / SouthOfTheDragonKing (0 ; 6)] the tank at the top of the enmity list stands this far from the boss, north before Exaflare's / Akh Morn's, south before Gigaflare's
+TANK_FL = [-7.8, -7.8]           # [AS MainTankFrontLeft (-7.8 ; -7.8)] the main tank while he waits for the swings
+TANK_FR = [7.8, -7.8]            # [AS OffTankFrontRight (7.8 ; -7.8)]
+BEHIND = [0.0, 10.5]             # [AS BehindOutsideTheDragonKing (0 ; 10.5)] the five who do not take the swing; FFL: the non-baits at the swings stood south of the boss
+EXA_ICE = [-6.08, 3.47]          # [AS IceExaflareStartInsideRearLeft] 7.0 from the centre, between the rear and the front left exaflare (7.5 and 7.1 from their centres: more than the radius 6 + 0.5 hitbox), inside the 8 of the Ice
+EXA_FIRE = [-8.07, 4.61]         # [AS FlamesExaflareStartOutsideRearLeft] 9.3 from the centre, outside the circle of 8 of the Flames, on the same line
+EXA_REAR = [0.0, 8.0]            # [AS the rear spot; LPDU video "walk to where the first exaflare behind the boss went"; FFL 28060 helper (100.0 ; 108.0)] after the first explosion
+EXA_BACK = [0.0, 13.5]           # [AS StepBackFromTheRearExaflare (0 ; 13.5)] 2.04 s after the first explosion
+EXA_L = [-6.93, -4.0]            # [FFL 28060 / 29453 (93.0 ; 96.0); AS Spots] the left spot / left tower, 8.0 from the centre
+EXA_R = [6.93, -4.0]             # [FFL 28060 / 29452 (107.0 ; 96.0)] the right spot / right tower
+AKH_ICE_R = 6.5                  # [AS IceAkhMornRadius 7.2, lowered: with the group spacing 7.2 + 0.28 + 0.5 reaches the donut; FFL players 7 from the centre] distance from the centre of the tower places with Ice (the tower is 8.06 away, radius 4)
+AKH_FIRE_R = 9.5                 # [AS FlamesAkhMornRadius 9.0, raised for the same reason: 9.0 - 0.28 - 0.5 touches the circle of 8; FFL players 9 from the centre] with Flames
+GIGA_R = 10.0                    # [AS GigaflareRadius 10] the dodge places, opposite the blasting source, 24 from it (more than 20 + 0.5)
+GIGA_ICE_R = 7.0                 # [AS IceGigaflareRadius 6.5, raised: 14 + 6.5 = 20.5 is on the edge of 20 + 0.5 hitbox; 7.0 gives 21.0 - 0.28 and 7.0 + 0.28 + 0.5 < 8] the first dodge with Ice
+MORN_WAIT = [0.0, 1.0]           # [AS OutOfEveryTower (0 ; 1)] the five who do not soak the first towers of Morn Afah's Edge

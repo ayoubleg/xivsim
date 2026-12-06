@@ -531,3 +531,132 @@ key = "p6_hot2"                    # Hot Tail / Hot Wing with the second Hallowe
 label = "dsr-choice-p6-hot2"
 options = ["dsr-opt-p6-hot-tail", "dsr-opt-p6-hot-wing"]
 default = "random"
+
+# ---- P7 Dragon-king Thordan. Sources: FFL = FF Logs kills (tools/fflogs/p7_events.py), BM = BossMod P7*.cs, AS = AsuMech P7DragonKing, LPDU sheet + video. The boss facing is NOT a choice: he faces the tank at the top
+# of the enmity list (a player decision, bots: north before Exaflare's / Akh Morn's, south before Gigaflare's). ----
+# Exaflare's Edge: the heading of each of the three exaflares (front left, front right, behind him), in steps of 45 degrees, relative to his facing [AS ExaflareHeadings rng.Next(8); FFL: every heading of the 5 kills
+# is a multiple of 45 degrees]. Compass of the line ahead = his facing + 180 - 45 * heading.
+[[choice]]
+key = "p7_exa1_a"
+label = "dsr-choice-p7-exa1-a"
+options = ["dsr-opt-p7-head-0", "dsr-opt-p7-head-1", "dsr-opt-p7-head-2", "dsr-opt-p7-head-3", "dsr-opt-p7-head-4", "dsr-opt-p7-head-5", "dsr-opt-p7-head-6", "dsr-opt-p7-head-7"]
+default = "random"
+
+[[choice]]
+key = "p7_exa1_b"
+label = "dsr-choice-p7-exa1-b"
+options = ["dsr-opt-p7-head-0", "dsr-opt-p7-head-1", "dsr-opt-p7-head-2", "dsr-opt-p7-head-3", "dsr-opt-p7-head-4", "dsr-opt-p7-head-5", "dsr-opt-p7-head-6", "dsr-opt-p7-head-7"]
+default = "random"
+
+[[choice]]
+key = "p7_exa1_c"
+label = "dsr-choice-p7-exa1-c"
+options = ["dsr-opt-p7-head-0", "dsr-opt-p7-head-1", "dsr-opt-p7-head-2", "dsr-opt-p7-head-3", "dsr-opt-p7-head-4", "dsr-opt-p7-head-5", "dsr-opt-p7-head-6", "dsr-opt-p7-head-7"]
+default = "random"
+
+[[choice]]
+key = "p7_exa2_a"
+label = "dsr-choice-p7-exa2-a"
+options = ["dsr-opt-p7-head-0", "dsr-opt-p7-head-1", "dsr-opt-p7-head-2", "dsr-opt-p7-head-3", "dsr-opt-p7-head-4", "dsr-opt-p7-head-5", "dsr-opt-p7-head-6", "dsr-opt-p7-head-7"]
+default = "random"
+
+[[choice]]
+key = "p7_exa2_b"
+label = "dsr-choice-p7-exa2-b"
+options = ["dsr-opt-p7-head-0", "dsr-opt-p7-head-1", "dsr-opt-p7-head-2", "dsr-opt-p7-head-3", "dsr-opt-p7-head-4", "dsr-opt-p7-head-5", "dsr-opt-p7-head-6", "dsr-opt-p7-head-7"]
+default = "random"
+
+[[choice]]
+key = "p7_exa2_c"
+label = "dsr-choice-p7-exa2-c"
+options = ["dsr-opt-p7-head-0", "dsr-opt-p7-head-1", "dsr-opt-p7-head-2", "dsr-opt-p7-head-3", "dsr-opt-p7-head-4", "dsr-opt-p7-head-5", "dsr-opt-p7-head-6", "dsr-opt-p7-head-7"]
+default = "random"
+
+[[choice]]
+key = "p7_exa3_a"
+label = "dsr-choice-p7-exa3-a"
+options = ["dsr-opt-p7-head-0", "dsr-opt-p7-head-1", "dsr-opt-p7-head-2", "dsr-opt-p7-head-3", "dsr-opt-p7-head-4", "dsr-opt-p7-head-5", "dsr-opt-p7-head-6", "dsr-opt-p7-head-7"]
+default = "random"
+
+[[choice]]
+key = "p7_exa3_b"
+label = "dsr-choice-p7-exa3-b"
+options = ["dsr-opt-p7-head-0", "dsr-opt-p7-head-1", "dsr-opt-p7-head-2", "dsr-opt-p7-head-3", "dsr-opt-p7-head-4", "dsr-opt-p7-head-5", "dsr-opt-p7-head-6", "dsr-opt-p7-head-7"]
+default = "random"
+
+[[choice]]
+key = "p7_exa3_c"
+label = "dsr-choice-p7-exa3-c"
+options = ["dsr-opt-p7-head-0", "dsr-opt-p7-head-1", "dsr-opt-p7-head-2", "dsr-opt-p7-head-3", "dsr-opt-p7-head-4", "dsr-opt-p7-head-5", "dsr-opt-p7-head-6", "dsr-opt-p7-head-7"]
+default = "random"
+
+# The sword of each Edge, in order: Exaflare's, Akh Morn's, Gigaflare's of series 1 and 2, Exaflare's and Akh Morn's of series 3 (the third series has no Gigaflare's). 0 = Flames (stay outside the circle of 8), 1 = Ice
+# (stay inside it) [AS Elements rng.NextBool(); FFL 28049 / 28050 casts: fire and ice both seen on every kind of Edge].
+[[choice]]
+key = "p7_asc0"
+label = "dsr-choice-p7-asc0"
+options = ["dsr-opt-p7-flames", "dsr-opt-p7-ice"]
+default = "random"
+
+[[choice]]
+key = "p7_asc1"
+label = "dsr-choice-p7-asc1"
+options = ["dsr-opt-p7-flames", "dsr-opt-p7-ice"]
+default = "random"
+
+[[choice]]
+key = "p7_asc2"
+label = "dsr-choice-p7-asc2"
+options = ["dsr-opt-p7-flames", "dsr-opt-p7-ice"]
+default = "random"
+
+[[choice]]
+key = "p7_asc3"
+label = "dsr-choice-p7-asc3"
+options = ["dsr-opt-p7-flames", "dsr-opt-p7-ice"]
+default = "random"
+
+[[choice]]
+key = "p7_asc4"
+label = "dsr-choice-p7-asc4"
+options = ["dsr-opt-p7-flames", "dsr-opt-p7-ice"]
+default = "random"
+
+[[choice]]
+key = "p7_asc5"
+label = "dsr-choice-p7-asc5"
+options = ["dsr-opt-p7-flames", "dsr-opt-p7-ice"]
+default = "random"
+
+[[choice]]
+key = "p7_asc6"
+label = "dsr-choice-p7-asc6"
+options = ["dsr-opt-p7-flames", "dsr-opt-p7-ice"]
+default = "random"
+
+[[choice]]
+key = "p7_asc7"
+label = "dsr-choice-p7-asc7"
+options = ["dsr-opt-p7-flames", "dsr-opt-p7-ice"]
+default = "random"
+
+# Gigaflare's Edge: the order in which the three sources blast (front left = 0, front right = 1, behind him = 2) [AS GigaflareOrder rng.Shuffle(0, 1, 2); FFL: 3 of the 6 orders in the 5 kills of the first series]
+[[choice]]
+key = "p7_giga1"
+label = "dsr-choice-p7-giga1"
+options = ["dsr-opt-p7-giga-0", "dsr-opt-p7-giga-1", "dsr-opt-p7-giga-2", "dsr-opt-p7-giga-3", "dsr-opt-p7-giga-4", "dsr-opt-p7-giga-5"]
+default = "random"
+
+[[choice]]
+key = "p7_giga2"
+label = "dsr-choice-p7-giga2"
+options = ["dsr-opt-p7-giga-0", "dsr-opt-p7-giga-1", "dsr-opt-p7-giga-2", "dsr-opt-p7-giga-3", "dsr-opt-p7-giga-4", "dsr-opt-p7-giga-5"]
+default = "random"
+
+# End of the phase: the sim has no boss HP. 0 = the party kills him at 199.04 (median phase length of the 5 FFL kills, during the third Akh Morn's Edge: nothing after it was ever logged), 1 = it does not: the last two
+# Trinity swings and Morn Afah's Edge (the enrage, BM / AS / LPDU) play and the soakers of the first towers die.
+[[choice]]
+key = "p7_enrage"
+label = "dsr-choice-p7-enrage"
+options = ["dsr-opt-p7-killed", "dsr-opt-p7-enrage"]
+default = 0

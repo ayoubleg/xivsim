@@ -1,0 +1,59 @@
+# Constants of the P7 scripts (Dragon-king Thordan), exposed as p::NAME. Sizes in yalms, times in seconds. Absolute XIV coordinates (x east, y south), arena centre (100, 100).
+# FFL = median of the 5 kills of docs/tech/dsr-fflogs.md section P7 and tools/fflogs/p7_events.py (cache ref/dsr_fflogs/p7pos/, written by tools/fflogs/p7_data.py), relative to the FF Logs phase 8 start (= P7).
+# BM = BossMod DSW2 (P7*.cs, DSW2States.cs Phase7DragonKingThordan, DSW2Enums.cs), BMR = BossMod Reborn (same facts), LAY = the cross-check source (facts only, docs/tech/dsr-p7.md), AS = AsuMech P7DragonKing
+# (facts only), LPDU = the LPDU strat sheet + video. Trust order: LPDU > FFL > BM = BMR = LAY > AS > cactbot.
+
+# --- Arena / boss ---
+WEATHER = 3                       # same as P3 to P6 [AS DsrZone: weather 3] [to confirm for P7: no source read]
+ARENA_R = 21.5                    # [AS DsrConstants ThordanArenaRadius 21.5, UNVERIFIED]; BM DSW2 module bounds BoundsCircle(21) is the default of the module: [to confirm]
+BOSS_AT = [100.0, 100.0]          # FFL: every Thordan cast of the phase that is not a helper's comes from (100.0 ; 100.0); BM / AS: he stays in the middle
+BOSS_FACING = 0.0                 # LPDU video: "the tank faces Thordan towards the A marker, north" at the start; FFL 28059 #1 facing north in 5 of 5 kills
+HITBOX = 8.0                      # BM2 R8.000
+
+# --- Casts (FFL cast end - begincast, median of the 5 kills) ---
+EXA_CAST_S = 5.97                 # FFL 28059 begincast 4.06 -> cast 10.03 (5.97); BM ExaflaresEdge 6.0
+AKH_CAST_S = 5.97                 # FFL 28051 begincast 25.27 -> cast 31.24 (5.97); BM AkhMornsEdge 6.0
+GIGA_CAST_S = 7.98                # FFL 28057 begincast 49.72 -> cast 57.70 (7.98); BM GigaflaresEdge 8.0
+MORN_CAST_S = 10.0                # BM MornAfahsEdge 10.0 s cast [no FFL: the 5 kills end before it]
+TRINITY_S = 1.07                  # FFL 28062 cast 18.19 -> 28063 / 28064 / 28065 hits 19.26 (1.07, 5 of 5 kills); AS TrinitySwingLead 1.07
+
+# --- Exaflare's Edge ---
+EXA_R = 6.0                       # BM P7ExaflaresEdge circle 6; AS ExaflareRadius 6; BM AID range 6 circle
+EXA_STEP = 7.0                    # BM advance 7 per explosion; AS ExaflareStep 7; FFL: the second explosion is 7.0 from the first (kill HAD7: (93.2 ; 95.8) -> (93.0 ; 102.8))
+EXA_SPOT = [[-6.93, -4.0], [6.93, -4.0], [0.0, 8.0]]   # [FFL 28060 caster positions, the same in 5 of 5 kills: (93.0 ; 96.0) (107.0 ; 96.0) (100.0 ; 108.0) with Thordan facing north; AS Spots (-6.93 ; -4) (6.93 ; -4) (0 ; 8); 8.0 from the centre] front left, front right, behind (relative to his facing)
+EXA_AT = [0.0, 1.94, 3.81, 5.69, 7.55, 9.42]   # [FFL 28060 / 28061 median instants after the first explosion: 10.93 12.87 14.74 16.61 18.49 20.35, series 2: 89.82 91.77 93.64 95.52 97.37 99.24; BM TimeToMove 1.9; AS 0 1.92 3.79 5.65 7.52 9.39]
+EXA_FIRST_S = 6.87                # FFL 28060 begincast 4.06 -> first explosion 10.93 (6.87); BM ExaflaresEdgeFirst 6.9 s cast
+AKH_FIRST_S = 0.71                # FFL 28051 cast 31.24 -> first tower hit 31.95 (0.71); BM towers "6.7 s cast"
+GIGA_FIRST_S = 8.98               # FFL 28057 begincast 49.72 -> first blast 58.70 (8.98); BM AOE1 9.0 s cast
+EXA_STEPS = 6                   # BM ExplosionsLeft 6 per line; FFL 28061 clusters #1 to #5 after the first (5 + the first = 6)
+
+# --- Flames / Ice of Ascalon ---
+ASC_R = 8.0                       # BM P7FlamesIceOfAscalon circle 8 (Flames) and donut 8 to 50 (Ice); LAY "IN / OUT universal" uses the boss hitbox for the circle
+ASC_OUTER = 50.0                  # BM AOEShapeDonut(8, 50)
+GLOW_AFTER_CAST = 0.93            # [AS GlowAfterCast 0.93] the sword lights up this long after the cast starts (LPDU video: "once the cast bar finishes is exactly the time the fire or ice goes out")
+
+# --- Trinity ---
+TRINITY_R = 3.0                   # BM P7Trinity circle 3; BM AID TrinityAOE1 / 2 / 3 "range 3 circle"
+TRINITY_RES_S = 37.0              # FFL 3135 / 3136 duration 37.0 s (5 of 5); AS 37
+TRINITY_VULN_S = 60.0             # FFL 2940 duration 60.0 s on the closest player; AS 60
+TRINITY_MAX = 2                   # LPDU video: "you cannot receive more than two stacks of either light or dark"
+
+# --- Akh Morn's Edge ---
+TOWER_R = 4.0                     # BM P7AkhMornsEdge tower radius 4 (min 1, max 6 players); AID "range 4 circle tower"
+TOWER_MIN = 1                     # BM Towers.Add(pos, 4, 1, 6)
+TOWER_MAX = 6
+TOWER_REST_FIRST = 2.18           # FFL 28054 / 28055 first follow-up 34.13 - first hit 31.95 = 2.18; AS AkhMornSecondHitDelay 2.18
+TOWER_REST_EVERY = 1.07           # FFL 34.13 35.20 36.27 37.34 (1.07 apart); AS AkhMornHitInterval 1.07; BM "1.1 * (count - 2) - 0.1"
+AKH_FOLLOW = [4, 5, 6]            # FFL 28054 clusters per series: 4, 5, 6 follow-ups (series 1, 2, 3); BM count 5, 6, 7 hits in all
+AKH_ICE_R = 7.2                   # [AS IceAkhMornRadius 7.2] distance from the centre to stand at inside the donut: FFL players at 7 (ice) / 9 (fire) from the centre in the towers
+AKH_FIRE_R = 9.0                  # [AS FlamesAkhMornRadius 9.0] outside the circle 8 of the Flames
+
+# --- Gigaflare's Edge ---
+GIGA_R = 20.0                     # BM P7GigaflaresEdge circle 20 ("TODO: verify falloff"); FFL: every player is 19.8 or more from the source at the hit (AS GigaflareLethalWithin 18, UNVERIFIED)
+GIGA_AT = 14.0                    # FFL 28058 / 28114 / 28115 caster positions: 14.0 from the centre, on the three spot directions ((100 ; 86), (87.9 ; 107.0), (112.1 ; 107.0) facing south); AS GigaflareRadius 14
+GIGA_HITS = [0.0, 4.0, 8.0]       # FFL 58.70 62.70 66.70 (4.00 apart), 138.67 142.68 146.68
+GIGA_OMEN_STAGGER = 1.0           # [AS GigaflareOmenStagger 1.0, UNVERIFIED] the three telegraphs appear one by one
+
+# --- Morn Afah's Edge (enrage) ---
+MORN_TOWERS = [[-6.93, -4.0], [6.93, -4.0], [0.0, 8.0]]   # [AS HealersAndMainTankTakeTheFirstTowers: the three Edge spots; BM Towers.Add(caster.Position, 4)] three towers, radius 4; BM AID MornAfahsEdgeFirst1 / 2 / 3 "range 4 circle tower"
+MORN_FIRST_S = 10.7               # BM MornAfahsEdgeFirst 10.7 s cast; AS 257.60 - 246.91 = 10.69
