@@ -1,0 +1,14 @@
+# First Wyrmsbreath, both mouths glow (shared Dark / Holy Orbs: the tanks stack at (100 ; 95.5), FFL 3 kills), red tether on H1 + H2 + M1: the two healers hold the same colour, so H2 goes to the place of
+# the G1 player with the other colour (LPDU: "G1 anchors, G2 adjusts"). Nobody is hit twice, nobody keeps a debuff, nobody is in Swirling Blizzard.
+[run]
+phase = "p6"
+strat = "lpdu"
+seed = 0
+choices = { p6_wb1 = 2, p6_tether1 = 0 }
+pilots = "bots"
+
+[expect]
+clean = true
+fail_count = 0
+dead = []
+fails = []

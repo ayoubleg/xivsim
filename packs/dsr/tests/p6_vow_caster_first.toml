@@ -1,0 +1,13 @@
+# Mortal Vow: the caster gets the first one, so the fourth pass goes to the physical ranged player instead of the caster (BM CanPassVowTo: Mortal Atonement); the third pass goes to M1.
+[run]
+phase = "p6"
+strat = "lpdu"
+seed = 0
+choices = { p6_vow = 3 }
+pilots = "bots"
+
+[expect]
+clean = true
+fail_count = 0
+dead = []
+fails = []

@@ -1,0 +1,14 @@
+# Final Cauterize x2 and Touchdown, Nidhogg on the west lane (x 89): the Freezing holders (ice) go to his lane, the Boiling holders (Pyretic) to Hraesvelgr's, the tanks stand in front of each lane,
+# then the party stands on the north wall for the Touchdown (LPDU video, BM P6TouchdownCauterize, FFL 27966 / 27967 #2). Red tether of the second breath on H2 + M1 + R2 (combination 12).
+[run]
+phase = "p6"
+strat = "lpdu"
+seed = 0
+choices = { p6_caut2 = 0, p6_tether2 = 12, p6_wb2 = 1 }
+pilots = "bots"
+
+[expect]
+clean = true
+fail_count = 0
+dead = []
+fails = []

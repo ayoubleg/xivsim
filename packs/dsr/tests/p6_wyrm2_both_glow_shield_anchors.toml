@@ -1,0 +1,14 @@
+# Second Wyrmsbreath, both mouths glow (the tanks stack in the middle, shared tank buster), red tether on H1 + M1 + M2 (combination 4): the Shield Healer has the ice tether, so he anchors the middle place
+# of the north row without a swap (LPDU sheet "Wyrmsbreath 2": Regen Healer south, Shield Healer north).
+[run]
+phase = "p6"
+strat = "lpdu"
+seed = 0
+choices = { p6_wb2 = 2, p6_tether2 = 4 }
+pilots = "bots"
+
+[expect]
+clean = true
+fail_count = 0
+dead = []
+fails = []

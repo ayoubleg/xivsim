@@ -1,0 +1,13 @@
+# Second Hallowed Wings, left wing head up (far Plumes: the tanks at x 97.5 and 81.5, the others near Hraesvelgr), with Hot Wing: the safe strip is 2 north of the centre line (FFL kill 3: LF + Hot Wing, tanks at y 98 / 99).
+[run]
+phase = "p6"
+strat = "lpdu"
+seed = 0
+choices = { p6_wings2 = 1, p6_hot2 = 1 }
+pilots = "bots"
+
+[expect]
+clean = true
+fail_count = 0
+dead = []
+fails = []

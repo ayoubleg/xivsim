@@ -1,0 +1,12 @@
+# Whole P6 (stage 1: the dragons' own casts, autos, enrage and end) on the FF Logs clock, 8 LPDU bots.
+[run]
+phase = "p6"
+strat = "lpdu"
+seed = 0
+pilots = "bots"
+
+[expect]
+clean = true
+fail_count = 0
+dead = []
+fails = []

@@ -1,0 +1,406 @@
+# P6 timeline: Nidhogg + Hraesvelgr (cactbot "Phase 6: Nidhogg v2" / BossMod DSW2 Phase6Dragons), from the first Wyrmsbreath to the death of the dragons.
+# CLOCK: phase time = FF Logs phase 7 time (docs/tech/dsr-fflogs.md section P6, median of the 5 kills; Great Wyrmsbreath begincast 11.29, Nidhogg's first Wyrmclaw 5.03). "FFL" = that median.
+# Instants: tools/fflogs/p6_events.py casts (cache ref/dsr_fflogs/p6pos/, written by tools/fflogs/p6_data.py). BM DSW2States.cs Phase6Dragons gives the gaps (Wyrmsbreath 1 +11.4 after the dragons appear, Vow +7.2,
+# Akh Afah +3.1, Hallowed Wings +3.8, Wroth Flames +3.0, Akh Afah +4.2, Hallowed Wings +4.5, Wyrmsbreath +3.9, Touchdown +5.0): they agree with FFL to about 0.5 s. cactbot offset (FFL = cactbot - 3517.35).
+# Trust order: LPDU > FFL > BM = BMR = LAY > AS > cactbot.
+# Every step of the phase is played except the orbs of Wroth Flames, the Akh Morn puddles and the HP rules (docs/tech/dsr-p6.md): the mechanics are in mechanics/*.rhai.
+
+[[start]]
+key = "pull"
+label = "dsr-p6-start-pull"
+t = 0.0
+
+[[start]]
+key = "wyrm1"
+label = "dsr-p6-start-wyrm1"
+t = 11.2                           # FFL 27957 begincast 11.29 less 0.09 s (start times are multiples of 1/60 s)
+
+[[start]]
+key = "vow"
+label = "dsr-p6-start-vow"
+t = 25.4                           # FFL 27952 Mortal Vow 25.55 less 0.15 s
+
+[[start]]
+key = "wings1"
+label = "dsr-p6-start-wings1"
+t = 42.4                           # FFL 27940 Hallowed Wings begincast 42.53 less 0.13 s
+
+[[start]]
+key = "wroth"
+label = "dsr-p6-start-wroth"
+t = 62.5                           # FFL 27973 Wroth Flames begincast 62.62 less 0.12 s
+
+[[start]]
+key = "akh2"
+label = "dsr-p6-start-akh2"
+t = 97.8                           # FFL 27969 Akh Afah begincast #2 97.93 less 0.13 s
+
+[[start]]
+key = "wings2"
+label = "dsr-p6-start-wings2"
+t = 110.4                          # FFL 27939 Hallowed Wings begincast #2 110.51 less 0.11 s
+
+[[start]]
+key = "wyrm2"
+label = "dsr-p6-start-wyrm2"
+t = 131.4                          # FFL 27957 Great Wyrmsbreath begincast #2 131.46 less 0.06 s
+
+[[start]]
+key = "touchdown"
+label = "dsr-p6-start-touchdown"
+t = 146.1                          # FFL 27966 / 27967 Cauterize begincast #2 146.23 less 0.13 s
+
+[[mechanic]]
+key = "opening"
+label = "dsr-p6-mech-opening"
+start = "pull"
+end = 11.2
+
+[[mechanic]]
+key = "wyrm1"
+label = "dsr-p6-mech-wyrm1"
+start = "wyrm1"
+end = 25.4
+choices = ["p6_wb1", "p6_tether1"]
+
+[[mechanic]]
+key = "vow"
+label = "dsr-p6-mech-vow"
+start = "vow"
+end = 42.4
+choices = ["p6_vow"]
+
+[[mechanic]]
+key = "wings1"
+label = "dsr-p6-mech-wings1"
+start = "wings1"
+end = 62.5
+choices = ["p6_wings1", "p6_caut1"]
+
+[[mechanic]]
+key = "wroth"
+label = "dsr-p6-mech-wroth"
+start = "wroth"
+end = 97.8
+choices = ["p6_hot1"]
+
+[[mechanic]]
+key = "akh2"
+label = "dsr-p6-mech-akh2"
+start = "akh2"
+end = 110.4
+
+[[mechanic]]
+key = "wings2"
+label = "dsr-p6-mech-wings2"
+start = "wings2"
+end = 131.4
+choices = ["p6_wings2", "p6_hot2"]
+
+[[mechanic]]
+key = "wyrm2"
+label = "dsr-p6-mech-wyrm2"
+start = "wyrm2"
+end = 146.1
+choices = ["p6_wb2", "p6_tether2"]
+
+[[mechanic]]
+key = "touchdown"
+label = "dsr-p6-mech-touchdown"
+start = "touchdown"
+choices = ["p6_caut2"]
+
+# ---- Wyrmclaw: auto attacks. FFL 27946 (Nidhogg) and 27938 (Hraesvelgr) cast clusters, median of the 5 kills (tools/fflogs/p6_events.py casts) ----
+[[entry]]
+repeat = { ts = [5.03, 8.15, 21.37, 56.34, 59.46, 91.64, 94.76, 123.19, 126.31, 129.43, 141.68] }       # FFL 27946 #1 .. #11
+call = "claw"
+args = ["nid"]
+
+[[entry]]
+repeat = { ts = [5.07, 8.19, 21.41, 24.48, 56.39, 59.51, 62.58, 82.41, 85.49, 88.57, 91.69, 94.8, 123.23, 126.35, 129.48, 141.73] }   # FFL 27938 #1 .. #16
+call = "claw"
+args = ["hra"]
+
+# ---- Wyrmsbreath 1 (mechanics/wyrmsbreath.rhai) ----
+[[entry]]
+t = 11.29                          # FFL 27957 / 27956 begincast #1
+call = "wyrm_cast"
+args = ["hra", 1]
+
+[[entry]]
+t = 11.36                          # FFL 27955 / 27954 begincast #1
+call = "wyrm_cast"
+args = ["nid", 1]
+
+[[entry]]
+t = 11.3                           # FFL 27960 Swirling Blizzard begincast 11.30 (7.0 s)
+call = "swirl_cast"
+
+[[entry]]
+t = 11.4                           # the tethers appear with the casts [AS TethersOut = the start of the casts; FFL: not logged]
+call = "wyrm_tether"
+args = [1]
+
+[[entry]]
+t = 18.3                           # FFL 27960 cast 18.30
+call = "swirl_land"
+
+[[entry]]
+t = 18.4                           # FFL 27958 / 27959 Flame / Ice Breath 18.39 (the second hit of each, 19.08, is not played)
+call = "wyrm_land"
+args = [1]
+
+[[entry]]
+t = 18.45                          # FFL 27961 / 27962 / 27965 / 27963 / 27964 cast 18.31 to 18.46 (damage 18.5 to 18.7)
+call = "wyrm_busters"
+args = [1]
+
+# ---- Akh Afah 1: FFL 27971 (Nidhogg) / 27969 (Hraesvelgr) begincast 28.71, cast 8.0 s (BM 8.0) ----
+[[entry]]
+t = 28.71
+call = "cast_dragon"
+args = ["nid", "ids::AID_AKH_AFAH_N", "p::AKH_AFAH_CAST_S"]
+
+[[entry]]
+t = 28.71
+call = "cast_dragon"
+args = ["hra", "ids::AID_AKH_AFAH_H", "p::AKH_AFAH_CAST_S"]
+
+# ---- Hallowed Wings 1 + Cauterize (Nidhogg): FFL 27940 begincast 42.53; 27966 begincast 46.09, cast 5.0 s (BM 5.0) ----
+[[entry]]
+t = 42.53
+call = "wings_cast"
+args = [1]
+
+[[entry]]
+t = 46.09
+call = "caut_n_cast"
+
+[[entry]]
+t = 40.7                           # BM "Nidhogg disappears": Akh Afah cast end 36.88 + 3.8 (cactbot untargetable 40.95)
+call = "nid_vanish"
+
+[[entry]]
+t = 50.88                          # FFL 27944 / 27941 cast: the wing lands
+call = "wings_land"
+args = [1]
+
+[[entry]]
+t = 51.07                          # FFL 27945 Hallowed Plume cast #1
+call = "plume"
+args = [1]
+
+[[entry]]
+t = 51.08                          # FFL 27966 cast #1
+call = "caut_n_land"
+
+[[entry]]
+t = 54.55                          # cactbot --targetable-- 3571.9 - 3517.35
+call = "nid_return"
+
+# ---- Mortal Vow: FFL 27952 apply 25.55; 27953 passes 59.63, 93.68, 127.73; the fourth pass is BM's (Revenge begincast 159.5 + 2.3), AS 165.10 - 3.45, cactbot 3679.1 - 3517.35 = 161.75: FFL logs none in the 5 kills ----
+[[entry]]
+t = 25.55
+call = "vow_apply"
+
+[[entry]]
+t = 59.63
+call = "vow_pass"
+
+[[entry]]
+t = 93.68
+call = "vow_pass"
+
+[[entry]]
+t = 127.73
+call = "vow_pass"
+
+[[entry]]
+t = 161.8
+call = "vow_pass"
+
+# ---- Akh Afah stacks: FFL 27970 / 27972 cast 36.91 and 106.13 ----
+[[entry]]
+t = 36.91
+call = "akh_afah_land"
+
+[[entry]]
+t = 106.13
+call = "akh_afah_land"
+
+# ---- Wroth Flames: FFL 27973 begincast 62.62 cast 2.5 s; 27974 Akh Morn begincast 67.93 cast 8.0 s; 27967 Hraesvelgr Cauterize begincast 71.0 cast 5.0 s; Hot Tail / Hot Wing begincast 82.35 cast 5.5 s ----
+[[entry]]
+t = 62.62
+call = "cast_dragon"
+args = ["nid", "ids::AID_WROTH_FLAMES", "p::WROTH_CAST_S"]
+
+[[entry]]
+t = 65.62                          # BM: Hraesvelgr disappears 0.5 s after the cast of Wroth Flames ends (65.12)
+call = "hra_vanish"
+
+[[entry]]
+t = 66.62                          # FFL 2758 x4 / 2759 x2 applied 66.62 to 66.69
+call = "wroth_apply"
+
+[[entry]]
+t = 66.92                          # BM: he is back 1.3 s later, at the end of his lane
+call = "hra_arrive"
+
+[[entry]]
+t = 67.93
+call = "morn_cast"
+
+[[entry]]
+t = 71.0
+call = "hra_caut_cast"
+
+[[entry]]
+t = 75.9                           # FFL 27974 cast 75.9 (first hit)
+call = "morn_hit"
+args = [0]
+
+[[entry]]
+t = 75.99                          # FFL 27967 cast 75.99
+call = "hra_caut_land"
+
+[[entry]]
+t = 76.5                           # [to confirm] back on his side before his autos (82.41 at (122 ; 100))
+call = "hra_home"
+
+[[entry]]
+t = 77.55                          # FFL 27975 #1
+call = "morn_hit"
+args = [1]
+
+[[entry]]
+t = 79.11                          # FFL 27975 #2
+call = "morn_hit"
+args = [2]
+
+[[entry]]
+t = 80.67                          # FFL 27975 #3
+call = "morn_hit"
+args = [3]
+
+[[entry]]
+t = 82.35
+call = "hot_cast"
+args = [1]
+
+[[entry]]
+t = 88.83                          # FFL 27948 / 27950 cast 88.83 (6.5 s after the begincast)
+call = "hot_land"
+args = [1]
+
+[[entry]]
+t = 89.68                          # FFL 29739 / 29740 cast 89.68
+call = "flames_land"
+
+# ---- Akh Afah 2: FFL begincast 97.93 ----
+[[entry]]
+t = 97.93
+call = "cast_dragon"
+args = ["nid", "ids::AID_AKH_AFAH_N", "p::AKH_AFAH_CAST_S"]
+
+[[entry]]
+t = 97.93
+call = "cast_dragon"
+args = ["hra", "ids::AID_AKH_AFAH_H", "p::AKH_AFAH_CAST_S"]
+
+# ---- Hallowed Wings 2 + Hot Wing / Hot Tail: FFL 27939 begincast 110.51; Hot begincast 112.51 ----
+[[entry]]
+t = 110.51
+call = "wings_cast"
+args = [2]
+
+[[entry]]
+t = 112.51
+call = "hot_cast"
+args = [2]
+
+[[entry]]
+t = 119.13                         # FFL 27948 / 27950 cast 119.01 to 119.13 (median of the 5 kills 119.12)
+call = "hot_land"
+args = [2]
+
+[[entry]]
+t = 119.14                         # FFL 27941 / 27944 (wing) cast 118.78 to 119.30, 27945 Plume 118.78 to 119.30: median 119.14
+call = "wings_land"
+args = [2]
+
+[[entry]]
+t = 119.14
+call = "plume"
+args = [2]
+
+# ---- Wyrmsbreath 2: FFL begincast 131.46 (Hraesvelgr) / 131.69 (Nidhogg) ----
+[[entry]]
+t = 131.46
+call = "wyrm_cast"
+args = ["hra", 2]
+
+[[entry]]
+t = 131.69
+call = "wyrm_cast"
+args = ["nid", 2]
+
+[[entry]]
+t = 131.6                          # FFL 27960 Swirling Blizzard begincast #2 131.46 / 131.65 / 131.69 (7.0 s: the cast ends at 138.6, FFL 138.61)
+call = "swirl_cast"
+
+[[entry]]
+t = 131.7                          # the tethers appear with the casts [AS SecondTethersOut; FFL 2898 / 2899 not logged before 138.5]
+call = "wyrm_tether"
+args = [2]
+
+[[entry]]
+t = 138.61                         # FFL 27960 cast #2 138.61
+call = "swirl_land"
+
+[[entry]]
+t = 138.7                          # FFL 27958 / 27959 Flame / Ice Breath #2 138.53 to 138.77 (median 138.70); Boiling / Freezing applied then
+call = "wyrm_land"
+args = [2]
+
+[[entry]]
+t = 138.75                         # FFL 27965 / 27964 / 27963 138.53 to 138.97 (median 138.74)
+call = "wyrm_busters"
+args = [2]
+
+[[entry]]
+t = 149.66                         # Boiling / Freezing end 138.7 + 10.96 s (FFL Pyretic applied around 149.5)
+call = "wyrm_expire"
+
+# ---- Cauterize x2 + Touchdown (mechanics/touchdown.rhai): FFL 27966 / 27967 begincast 146.23, cast 5.0 s; Touchdown 27968 157.34, 28903 158.23 ----
+[[entry]]
+t = 143.73                         # BM "Bosses disappear" (146.23 - 1.2 - 1.3)
+call = "caut2_vanish"
+
+[[entry]]
+t = 145.03                         # BM: back 1.3 s later, 1.2 s before the cast
+call = "caut2_arrive"
+
+[[entry]]
+t = 146.23
+call = "caut2_cast"
+
+[[entry]]
+t = 151.23                         # FFL 27966 / 27967 cast #2 151.05 to 151.29 (median 151.23)
+call = "caut2_land"
+
+[[entry]]
+t = 157.34                         # FFL 27968 cast
+call = "touchdown_jump"
+
+[[entry]]
+t = 158.23                         # FFL 28903 cast
+call = "touchdown_land"
+
+# ---- Revenge of the Horde (enrage): FFL 27937 begincast 159.50 (4 of 5 kills); the dragons die at 164.52 (FFL median of the 5 kills), 20 s before the cast would end ----
+[[entry]]
+t = 159.5
+call = "enrage_cast"
+
+[[entry]]
+t = 164.52                         # FFL Deaths of Hraesvelgr: 160.66 / 163.81 / 164.52 / 165.97 / 167.33
+call = "dragons_die"

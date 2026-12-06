@@ -1,0 +1,72 @@
+# Constants of the P6 scripts (Nidhogg + Hraesvelgr), exposed as p::NAME. Sizes in yalms, times in seconds. Absolute XIV coordinates (x east, y south), arena centre (100, 100).
+# FFL = median of the 5 kills of docs/tech/dsr-fflogs.md and tools/fflogs/p6_events.py (cache ref/dsr_fflogs/p6pos/, written by tools/fflogs/p6_data.py), relative to the FF Logs phase 7 start (= P6).
+# BM = BossMod DSW2 (DSW2States.cs Phase6Dragons, P6*.cs, DSW2Enums.cs), BMR = BossMod Reborn (same facts), LAY = the cross-check source (facts only, docs/tech/dsr-p6.md), AS = AsuMech
+# P6DoubleDragons (facts only), LPDU = the LPDU strat sheet + video. Trust order: LPDU > FFL > BM = BMR = LAY > AS > cactbot.
+
+# --- Arena ---
+WEATHER = 3                       # same as P3 to P5 [AS DsrZone: weather 3 for P6, docs/tech/dsr-asumech.md]
+ARENA_R = 21.0                    # BM DSW2.BoundsSquare(21), inscribed circle (engine: circles only)
+
+# --- Dragons ---
+NIDHOGG_AT = [78.0, 100.0]        # FFL: every Nidhogg cast of the phase that is not a dive (27946, 27955, 27971, 27973, 27974, 27975, 27947 ... ) is cast from (78.0 ; 100.0) in 5 of 5 kills; LPDU video "Nidhogg is on the west"
+HRAESVELGR_AT = [122.0, 100.0]    # FFL: same for Hraesvelgr (27938, 27957, 27969, 27940 ...) at (122.0 ; 100.0); LPDU video "Hraesvelgr on the east"
+NIDHOGG_FACING = 90.0             # [FFL: the dragons face the centre; compass bearing, 90 = east] [to confirm: no facing in the logs]
+HRAESVELGR_FACING = 270.0
+
+# --- Casts (FFL cast - begincast, median of the 5 kills; BM in the comment) ---
+WYRM_CAST_S = 6.3                 # FFL 27955 begincast 11.36 -> cast 17.65 (6.29); BM DreadWyrmsbreath 6.3
+AKH_AFAH_CAST_S = 8.0             # FFL 27969 / 27971 begincast 28.71 -> cast 36.68 (7.97); BM AkhAfah 8.0
+WINGS_CAST_S = 7.5                # FFL 27940 begincast 42.53 -> cast 50.01 (7.48); BM HallowedWings 7.5
+CAUTERIZE_CAST_S = 5.0            # FFL 27966 begincast 46.09 -> cast 51.08 (4.99); BM CauterizeN / H 5.0
+WROTH_CAST_S = 2.5                # FFL 27973 begincast 62.62 -> cast 65.12 (2.50); BM WrothFlames 2.5
+AKH_MORN_CAST_S = 8.0             # FFL 27974 begincast 67.93 -> cast 75.90 (7.97); BM AkhMornFirst 8.0
+HOT_CAST_S = 5.5                  # FFL 27949 begincast 82.35 -> cast 87.83 (5.48); BM HotWing / HotTail 5.5
+REVENGE_CAST_S = 25.0             # BM RevengeOfTheHordeP6 25.0 s cast (cactbot 6D21 at 3701.8 = FFL 183.7: 24.2 s); FFL logs no end (both dragons die at 164.5)
+
+# --- Mortal Vow, Akh Afah (stage 2) ---
+VOW_R = 5.0                       # BM P6MortalVow UniformStackSpread(5, 5, 2, 2): spread 5 on the first holder, stack 5 for exactly 2 players at the passes; AS MortalVowRadius 5
+VOW_S = 34.0                      # AS MortalVowSeconds 34; FFL 2896 applied 25.62, pass 59.63 (34.01)
+ATONE_S = 100.0                   # AS MortalAtonementSeconds 100 [FFL statuses 2897 not read for the duration]
+AKH_R = 4.0                       # BM P6AkhAfah stack radius 4; AS AkhAfahRadius 4
+AKH_MIN = 4                       # BM UniformStackSpread(module, 4, 0, 4): minimum 4 players in a stack; AS 3 (UNVERIFIED); BM wins
+
+# --- Hallowed Wings, Plume, Cauterize (stage 2) ---
+WING_HALF = 11.0                  # BM P6HallowedWings rect(50, 11): half-width 11 (the wing covers 22); AS WingsHalfWidth 11
+WING_LEN = 50.0                   # BM rect length 50; AS WingsLength 50
+WING_DELAY_S = 0.9                # BM CastFinishAt(spell, 0.8); FFL 27944 cast 50.88 = cast end 50.01 + 0.87
+CAUT_START = 34.0                 # BM P6CauterizeN origin (100 +- 11 ; 100 +- 34); FFL corners (89 / 111 ; 66 / 134)
+CAUT_LEN = 80.0                   # BM CauterizeN rect(80, 11); AS CauterizeLength 80, half-width 11
+PLUME_R = 10.0                    # BM P6HallowedPlume circle(10); AS PlumeRadius 10
+
+# --- Wroth Flames, Akh Morn, Hot Wing / Hot Tail, Spreading / Entangled Flames (stage 3) ---
+WROTH_STATUS_S = 23.0             # FFL 2758 / 2759 applied 66.62 to 66.69, removed 89.59 to 89.67 (23.0 s); AS WrothDebuffSeconds 23
+SPREAD_R = 5.0                    # BM P6SpreadingEntangledFlames UniformStackSpread(4, 5, 2): spread radius 5; BM AID SpreadingFlames "range 5 circle spread"
+STACK_R = 4.0                     # same: stack radius 4, at least 2 players; BM AID EntangledFlames "range 4 circle two-man stack"; FFL 29740: 2 players per stack, 1 to 1.4 apart
+MORN_R = 6.0                      # BM P6AkhMorn StackWithCastTargets(AkhMornFirst, 6, 8): radius 6, the 8 players; FFL 27974 / 27975: 8 hits each time, 4 times (75.9, 77.55, 79.11, 80.67)
+HOT_LEN = 50.0                    # BM HotWingAOE / HotTailAOE "range 50"
+HOT_WING_HALF = 10.5              # BM HotWingAOE width 21 (half 10.5); LAY circles 9: BM wins
+HOT_WING_OFF = 14.5               # FFL 27948 cast positions (78 ; 85.5) and (78 ; 114.5), 2 kills of 2; AS lanes -14.5 / +14.5
+HOT_TAIL_HALF = 8.0               # BM HotTailAOE width 16 (half 8); LAY 8; FFL 27950 at (78 ; 100), 3 kills of 3
+HRA_LANE_Y = 34.0                 # FFL 27967 #1 cast positions y 66 / 134 (BM Cauterize origin 34 from the centre line)
+
+# --- Final Cauterize x2 and Touchdown (stage 4) ---
+CAUT2_VANISH = 143.73             # BM DSW2States P6Touchdown: "Bosses disappear", +1.3 s targetable again, +1.2 s Cauterize cast; anchored on the FFL cast 27966 / 27967 #2 at 146.23 (146.23 - 1.2 - 1.3)
+CAUT2_ARRIVE = 145.03             # same chain: 146.23 - 1.2
+TOUCHDOWN_AT_N = [100.0, 100.0]   # FFL 27968 Touchdown cast positions: Nidhogg (100 ; 100) and Hraesvelgr (100 ; 125), 5 of 5 kills (28903 the same); BM P6Touchdown circles at the centre and centre + (0 ; 25)
+TOUCHDOWN_AT_H = [100.0, 125.0]
+TOUCHDOWN_R = 20.0                # BM P6Touchdown AOEShapeCircle(20), "TODO: verify falloff"; LPDU video: the damage "is based off distance, you don't want to leave the north wall"; FFL: every player at the north wall (y 79 to 82) in 5 of 5 kills. Tested on the position of the player (as BM), without the hitbox [to confirm: the falloff, the radius]
+TOUCHDOWN_S = 0.89                # FFL 27968 cast 157.34 -> 28903 cast 158.23 (median 0.89)
+
+# --- Swirling Blizzard, breaths ---
+SWIRL_INNER = 20.0                # BM DSW2.cs P6SwirlingBlizzard AOEShapeDonut(20, 35), 7.0 s cast (FFL 27960 begincast 11.30, cast 18.30, from (100 ; 100)); AS 20 (UNVERIFIED: players stood alive at 19.4 y)
+SWIRL_OUTER = 35.0                # BM 35; AS 60 (UNVERIFIED): BM wins
+SWIRL_CAST_S = 7.0                # BM P6SwirlingBlizzard 7.0 s cast; FFL 27960 begincast 11.30 -> cast 18.30 (7.0)
+BREATH_ANGLE = 12.0               # total angle of a Flame / Ice Breath cone = half-angle 6: FFL (higher rank than BM) bounds it at about 6.8 degrees (hit sets of the 3 pairs 13.7 / 14 degrees apart), AS 6 degrees agrees; BM P6Wyrmsbreath AOEShapeCone(100, 10 deg) is contradicted ("TODO verify" in BM)
+BREATH_R = 100.0                  # BM cone length 100 (AS BreathRange 100)
+TAUT = 21.0                       # [AS BreathTautDistance 21 (UNVERIFIED; its comment says 23 y taut, 22.6 y slack)] a tethered player must be at least this far from his dragon; FFL: every measured player is 23.3 or more away. BM: tether 196 "near" = not stretched [to confirm the distance]
+BOIL_S = 10.96                    # FFL 2898 Boiling / 2899 Freezing applied 138.53, 10.96 s (second Wyrmsbreath); the first breath's leftover: same status, duration [to confirm]
+GLOW_ANGLE = 30.0                 # total angle of the glowing dragon's Dark / Holy Breath cone: BM P6WyrmsbreathCone AOEShapeCone(50, 15 deg) = half-angle 15 ("TODO verify"); AS GlowBreathHalfAngle 15 (UNVERIFIED: a tank at 20 degrees was not hit)
+GLOW_R = 50.0                     # BM cone length 50; AS GlowBreathRange 50
+STAGGER_R = 15.0                  # BM P6WyrmsbreathTankbusterSolo AOEShapeCircle(15) on the other dragon's target; AS StaggeringBreathRadius 15
+PYRETIC_S = 2.34                  # FFL Pyretic applied about 149.5 (Boiling end 138.7 + 10.96 = 149.66), cleansed 151.9 to 152.2 (median 152.0) by the final Cauterize: 152.0 - 149.66 (its own 30 s are not played: the Cauterize ends it)
+ORB_R = 6.0                      # BM P6WyrmsbreathTankbusterShared (AID.DarkOrb, 6) shared on both tanks; AS OrbRadius 6 (FFL: both tanks stood together under both orbs in 3 of 3 shared kills)

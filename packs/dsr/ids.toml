@@ -738,5 +738,22 @@ height = 3.0
 color = "sphere"
 targetable = false
 
+# ---- P6 (Nidhogg + Hraesvelgr). oid = BM2 DSW2Enums.cs OID NidhoggP6 / HraesvelgrP6 (R19.0 both); name_id: Nidhogg [AS DsrConstants.cs:118 3458], Hraesvelgr [AS DsrConstants.cs:130 4954] ----
+[npc.nidhogg_p6]
+oid = 0x3144                         # BM2 NidhoggP6 R19.000
+name_id = 3458                       # [AS BNpcName Nidhogg]
+name = "dsr-npc-nidhogg"
+hitbox = 19.0                        # BM2 R19.000
+height = 12.0                        # [inferred] display only
+color = "boss_nidhogg"
+
+[npc.hraesvelgr_p6]
+oid = 0x3145                         # BM2 HraesvelgrP6 R19.000
+name_id = 4954                       # [AS BNpcName Hraesvelgr]
+name = "dsr-npc-hraesvelgr"
+hitbox = 19.0                        # BM2 R19.000
+height = 12.0                        # [inferred] display only
+color = "boss_nidhogg"
+
 [status.thunderstruck]
-id = 2833                            # cactbot DSR Wrath Thunderstruck "This is effectId B11" (Chain Lightning debuff; BM has no id) [cactbot is the last source: to confirm]
+id = 2833                           # cactbot DSR Wrath Thunderstruck "This is effectId B11" (Chain Lightning debuff; BM has no id) [cactbot is the last source: to confirm]

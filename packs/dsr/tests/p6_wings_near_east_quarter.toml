@@ -1,0 +1,13 @@
+# First Hallowed Wings, right wing head down (near Plume), Nidhogg starts the Cauterize in the south-west corner: the safe quarter is the north-east one (FFL 4th kill: Cauterize from (89 ; 134)).
+[run]
+phase = "p6"
+strat = "lpdu"
+seed = 0
+choices = { p6_wings1 = 2, p6_caut1 = 2 }
+pilots = "bots"
+
+[expect]
+clean = true
+fail_count = 0
+dead = []
+fails = []

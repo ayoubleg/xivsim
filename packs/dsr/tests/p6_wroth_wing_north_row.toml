@@ -1,0 +1,14 @@
+# Wroth Flames: Hot Wing (the two sides are hit, the flames go to the centre line), Akh Morn path on the north row (FFL: y 83.7 and 85.2), Hraesvelgr's lane x 111 from the north (FFL kill 1), the stack follows the
+# main tank, Spreading Flames on the four last roles in order (combination 69), Entangled Flames on the last two of the four others (combination 5).
+[run]
+phase = "p6"
+strat = "lpdu"
+seed = 0
+choices = { p6_hot1 = 1, p6_wroth_row = 0, p6_hra_lane = 0, p6_wroth_spread = 69, p6_wroth_stack = 5, p6_morn_target = 0 }
+pilots = "bots"
+
+[expect]
+clean = true
+fail_count = 0
+dead = []
+fails = []

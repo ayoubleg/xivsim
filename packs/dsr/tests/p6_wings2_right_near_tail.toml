@@ -1,0 +1,14 @@
+# Second Hallowed Wings, right wing head down (near Plumes: the tanks at x 105 and 119, the others near Nidhogg), with Hot Tail: the north half is hit by the wing, the middle by the tail, the safe place is 15 south of the
+# centre line (FFL kill 2: RN + Hot Tail, tanks at y 110.6 / 119).
+[run]
+phase = "p6"
+strat = "lpdu"
+seed = 0
+choices = { p6_wings2 = 2, p6_hot2 = 0 }
+pilots = "bots"
+
+[expect]
+clean = true
+fail_count = 0
+dead = []
+fails = []

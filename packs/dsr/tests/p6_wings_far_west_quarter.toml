@@ -1,0 +1,14 @@
+# First Hallowed Wings, left wing head up (far Plume), Nidhogg starts the Cauterize in the north-east corner: the safe quarter is the south-west one and the far tanks stand at BM's (80 ; ...) spots, which the
+# engine circle clamps onto radius 20.5 (strat.toml ARENA_CLAMP). Nobody is hit by the wing, the lane or a Plume.
+[run]
+phase = "p6"
+strat = "lpdu"
+seed = 0
+choices = { p6_wings1 = 1, p6_caut1 = 1 }
+pilots = "bots"
+
+[expect]
+clean = true
+fail_count = 0
+dead = []
+fails = []

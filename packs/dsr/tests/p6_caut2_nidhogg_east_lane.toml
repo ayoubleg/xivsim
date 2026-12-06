@@ -1,0 +1,14 @@
+# Final Cauterize x2 and Touchdown, Nidhogg on the east lane (x 111, three of the five FFL kills): the lanes are the mirror of the west case; red tether of the second breath on H1 + M2 + R1 (combination 5), both
+# mouths glow (the tanks come from the middle stack). The party then stands on the north wall for the Touchdown and clears it before the fourth Mortal Vow pass.
+[run]
+phase = "p6"
+strat = "lpdu"
+seed = 0
+choices = { p6_caut2 = 1, p6_tether2 = 5, p6_wb2 = 2 }
+pilots = "bots"
+
+[expect]
+clean = true
+fail_count = 0
+dead = []
+fails = []

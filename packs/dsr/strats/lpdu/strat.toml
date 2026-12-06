@@ -8,7 +8,7 @@
 [strat]
 key = "lpdu"
 label = "dsr-strat-lpdu"
-phases = ["p1", "p2", "p3", "p4", "p5"]
+phases = ["p1", "p2", "p3", "p4", "p5", "p6"]
 source = "LPDU sheet dsr_lpdu_strat.md (P1 text + waymarks), LPDU P1 video transcript; coordinates and timing where the sheet is silent: AsuMech Toolbox PF bots"
 
 [p1]
@@ -231,3 +231,48 @@ WAIT = [[-1.0, 2.5], [1.0, 2.5], [-1.0, 4.5], [1.0, 4.5]]   # [LAY Neo "prepare 
 PARTNER = [1.6, 1.8]              # a plain player takes the place of his doom's partner: opposite side (E mirrored), north of the centre [FFL: plain players at (1.6 ; 1.7) in the logs; LAY (1.92 ; 1.85)]
 CROSS_N = 2.0                     # the two crosses stand on the axis, 2.0 north and 2.0 south of the centre [FFL: plain players on the axis at N +1.2 .. +2.4 and -1.9 .. -2.1; LAY +-2.9 (FFL wins)]
 FACE_STEP = 5.0                   # [AS Ai:121-141] degrees of the search for the direction that keeps both gaze sources farthest from the front arc
+
+# ---- P6 (Nidhogg + Hraesvelgr): LPDU sheet + video win where they speak; positions: FFL = FF Logs (tools/fflogs/p6_data.py, 5 kills, Flame / Ice Breath hits at 18.45, 2 players per spot per kill) ----
+[p6]
+frame = "xiv"
+
+[p6.params]
+TANK_N = [97.0, 100.0]            # [FFL 27946 Wyrmclaw hits on the main tank at 5.1 / 8.2: (97 ; 100); Nidhogg's edge is 19 from (78 ; 100)] main tank at his dragon
+TANK_H = [101.0, 100.0]           # [FFL 27938 Wyrmclaw hits on the off tank at 5.1 / 8.2: (101 ; 100) and (102 ; 100)] off tank at his dragon
+WY1_MELEE = [100.0, 107.6]        # [FFL medians of 10 hits, 2 per kill: x 98.4 to 100.5, y 106.5 to 109.0; LPDU "melee towards the middle"] first Wyrmsbreath, the two melee
+WY1_HEAL = [94.4, 118.4]          # [FFL 10 hits: x 93.3 to 95.1, y 117.8 to 118.8; LPDU "healers SW"] the two healers
+WY1_RANGED = [105.8, 118.3]       # [FFL 10 hits: x 104.5 to 108.9, y 116.0 to 118.6; LPDU "ranged SE"] the two ranged
+TANK_NW = [85.6, 88.7]            # [FFL 27965 Staggering Breath on the main tank (Nidhogg's target) at 18.31, kill vkH2 / 3: (85.6 ; 88.7); LPDU video "both tanks always NW and NE towards the boss hitbox"] one mouth glows: main tank. Cone check (geometry): from Hraesvelgr (122 ; 100) it is atan(11.3 / 36.4) = 17.2 degrees off the axis, the glowing cone has half-angle 15 (BM, AS)
+TANK_NE = [113.9, 88.1]           # [FFL 27965 on the off tank (Hraesvelgr's target) at 18.45, kill n6Md / 20: (113.9 ; 88.1)] one mouth glows: off tank; 18.3 degrees off the axis from Nidhogg (78 ; 100); 28 yalms from the main tank (the Staggering circle is 15)
+TANK_STACK = [100.0, 95.5]        # [FFL 27961 / 27962 Dark / Holy Orb, 3 kills: both tanks together at (102 ; 93.5), (100 ; 95.5), (100 ; 95.5); medians] both mouths glow: the tanks stack, orb circle 6
+WY2_N = [[87.0, 86.0], [93.0, 82.0], [100.0, 81.0], [107.0, 82.0], [113.0, 86.0]]   # [FFL 27958 / 27959 hits at 138.7 on the five players of the north row, west to east, medians of the 5 kills (x 85 to 88, 91 to 93, 100, 106 to 108, 112 to 115; y 85 to 88, 82 to 83, 80 to 81, 82, 85 to 88); LPDU sheet "5-1 north", video "stretch the tethers"] second Wyrmsbreath, the five north places. The west end is the mirror (about x = 100) of the east end (113 -> 87): the measured median 86 would be 19.8 from the centre, inside the Swirling Blizzard hole of 20 less the 0.5 hitbox, while the four other places and the mirror are 19.0 to 19.3 on one ring. Geometry check: every place is 19.0 to 19.3 from the centre (inside the Swirling Blizzard hole of 20, less the 0.5 hitbox); the west places are 29.1 or more from Hraesvelgr and the east places 29.1 or more from Nidhogg (tether taut, 21), the middle one 29.1 from both
+WY2_S = [100.0, 119.0]            # [FFL 27958 / 27959 hits on the one healer of the south, 5 kills: (100 ; 119 / 120 / 118)] second Wyrmsbreath, the south place of the regen healer [LPDU sheet "Regen Healer anchor south, Shield Healer anchor north"]
+TANK_SW = [85.0, 111.0]           # [FFL 27965 Staggering Breath at 138.72 on the main tank (Nidhogg's target), kill HAD7 / 33: (85 ; 111); LPDU video "Southwest, Southeast, a bit north of the intercardinal"] second Wyrmsbreath, one mouth glows: main tank. Geometry: 16.6 degrees off the axis from Hraesvelgr (cone half-angle 15), 17 from the south healer (circle 15)
+TANK_SE = [115.0, 112.3]          # [FFL 27965 on the off tank (Hraesvelgr's target), 4 kills: (115 ; 112 / 112 / 112 / 113); medians] second Wyrmsbreath, one mouth glows: off tank. Geometry: 18.4 degrees off the axis from Nidhogg, 16.4 from the south healer
+CAUT2_TANK = [7.3, 79.6]          # [FFL 27966 / 27967 #2 hits at 151.05 to 151.29 on the tank of each lane, 10 lanes of 5 kills: 7.3 from the centre line (3.5 to 10.9) and y 79.6 (79.1 to 82.8), the first player of the lane in every one; BM P6TouchdownCauterize "tanks closest to the dragons"; LPDU video "tanks in front of the boss on your side"] final Cauterize: x offset from the centre line towards the lane's side, then y (the arena clamp brings it back onto the circle)
+CAUT2_SLOT = [[7.0, 89.1], [4.9, 90.6], [6.9, 92.9]]   # [FFL same hits, the non-tanks of a lane ranked from the north: medians of the x offset and of y for the first, second and third (10, 10 and 9 lanes): the only lasting facts are that all three are 5 or more yalms behind the tank and on the debuff's side; LPDU video "ice debuff towards Nidhogg, Pyretic towards Hraesvelgr"] final Cauterize, the three non-tanks of a lane. No source orders the roles: m1 m2 r1 r2 h1 h2 take the places in that order
+MORN_X = [80.0, 87.6, 95.6]     # [FFL medians of the centre of the 8 Akh Morn hits 1 / 3 / 4 (75.9, 79.11, 80.67): x 79.9 to 80.5, 87.0 to 87.9, 95.2 to 96.4 in 5 kills (hit 2, 77.55, is at 80.2 to 81.4: the group has not moved yet); LPDU video "J along the row toward Nidhogg, step just outside the first puddle"]
+MORN_Y_N = 84.5                   # [FFL Akh Morn centres on the north row: y 83.7 and 85.2 (2 kills)]
+MORN_Y_S = 114.7                  # [FFL on the south row: y 114.3, 114.8, 114.7 (3 kills)]
+MORN_END = [99.0, 9.5]            # [FFL the centres of the 5th hit (81.6 to 82.0): x 97.9 to 99.8, 9.0 to 10.0 towards the middle from the row (y 90.5 north, 109.0 south)] x, y offset from the centre line
+SPREAD_X = [82.0, 88.0, 94.0, 100.0] # [BM P6SpreadingEntangledFlames SafeSpots x = centre -18 / -12 / -6 / 0, 6 apart (spread radius 5); LAY 79 / 87.4 / 95.8 / 104.2 (8.4 apart) differs; FFL spreads at x 79.6 to 106 in 5 kills, loose; LPDU "1 is the closest to Nidhogg, 4 dead centre"]
+STACK_X = [109.0, 118.0]          # [BM SafeSpots x = centre +9 / +18; FFL stack pairs at x 105.7 to 108.2 and 115.5 to 120.3 (medians 107.2 / 117.9); LAY 112.6 / 121 differs] the two pairs of the Entangled Flames
+FLAMES_OFF = 15.0                 # [LAY spots y 85 / 100 / 115; FFL Hot Tail kills: spreads and stacks at y 108 to 121 (median 114.5)] Hot Tail: the spots are this far from the centre line, on the side opposite to the Akh Morn row; Hot Wing: on the centre line
+PLUME2_NEAR = [105.0, 119.0]      # [FFL 27945 #2 (119.14), head down: x of the inner / outer tank: 105 / 120 (kill 1), 102 / 117 (2), 105 / 119 (4); medians 105 / 119; BM P6HallowedPlume2: 100 / 120] x of the tanks when the Plumes go to the nearest players
+PLUME2_FAR = [97.5, 81.5]         # [FFL head up: 97 / 83 (kill 5), 98 / 80 (kill 3); BM 100 / 80] x of the tanks when the Plumes go to the farthest players
+PLUME2_OTHER_X = 20.0             # [BM P6HallowedPlume2.SafeSpots non-tank: centre -+ 20, towards Nidhogg when the Plumes are near, towards Hraesvelgr when they are far; not in the logs: nobody else is hit] [to confirm]
+PLUME2_TAIL = 15.0                # [FFL Hot Tail kills: tanks' y 84 / 84, 110.6 / 119, 111 / 114: 14.5 to 16 from the centre line, median 14.8; BM 15.75] distance from the centre line, on the side the wing does not cover
+PLUME2_WING = 2.0                 # [FFL Hot Wing kills: tanks' y 98 / 99, 98 / 98; BM 4.0 (the edge of the Hot Wing side)] same, with the Hot Wing (the middle strip is 8 wide)
+ARENA_CLAMP = 20.5             # [ours, geometry] the engine arena is the circle of radius 21 inscribed in BM's square of half-width 21: a spot outside it (BM tank spot (80 ; 80) of a far Plume with the west quarter, 28.3 from
+                                  # the centre) is brought back along its bearing onto 20.5 = radius 21 less the 0.5 hitbox; it stays the farthest player from Hraesvelgr (>= 39)
+VOW_RING_R = 8.0                  # [AS VowSpreadRadius 8] the eight places of the first Mortal Vow: neighbours 2 * 8 * sin(22.5 deg) = 6.1 apart, more than the radius 5 + 0.5 hitbox
+CLUSTER = 0.5                     # [AS Cluster: 0.5 between two players of a group]
+AKH_N = [0.0, -4.7]               # [LAY preset "Akh Afah spots" N (100 ; 95.3), circle 1; AS (0 ; -5.5) differs by 0.8: LAY outranks AS; LPDU "G1 slightly north"] centre of G1 (t1 h1 m1 r1) for Akh Afah
+AKH_S = [0.0, 4.6]                # [LAY S (100 ; 104.6); AS (0 ; 6); LPDU "G2 slightly south"] centre of G2
+HALF = 11.0                       # [BM wing / Cauterize half-width 11] offset of the wing origin and of the Cauterize corner from the centre lines
+PLUME_DX = 9.0                    # [BM P6HallowedPlume1.SafeSpots xOffset 9; FFL: tanks at 101 to 103 and 95 to 97 = the quarter centre +-9]
+PLUME_DY = 9.0                    # [BM +-9; FFL: (100.8 ; 98.6) and (102.5 ; 80.0): quarter centre y 89 +9.6 / -9.0]
+PASS_SEP = 0.3                    # [AS VowHolderMeetsTank: holder and taker 0.3 either side of the pass spot]
+WALL_R = 21.0                     # [BM DSW2 BoundsSquare(21): the north wall is 21 from the centre; FFL: every player at y 79 to 82 at Touchdown, 5 of 5 kills] the Touchdown row stands on the wall (the arena clamp then puts each place on the circle of 20.5)
+NORTH_WALL = [0.0, -20.0]        # [AS NorthWallSpot (0 ; -20); LPDU "the last pass at the north wall"; BM P6Touchdown passes after Revenge of the Horde (not read for a position)]
+REST = [0.0, 9.0]                 # [AS VowHolderMeetsTank rest spot (0 ; 9)] the six players who do not pass: 9 yalms from the pass spot, outside the radius 5 of the stack

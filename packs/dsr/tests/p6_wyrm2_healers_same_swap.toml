@@ -1,0 +1,14 @@
+# Second Wyrmsbreath, only Nidhogg glows (Staggering Breath on the off tank, south-east), both healers and M1 on Nidhogg's red tether (combination 0 = H1 + H2 + M1):
+# the regen healer goes alone to the south, the Shield Healer swaps with the closest DPS of the opposite tether for the middle place of the north row (LPDU sheet "Wyrmsbreath 2").
+[run]
+phase = "p6"
+strat = "lpdu"
+seed = 0
+choices = { p6_wb2 = 0, p6_tether2 = 0 }
+pilots = "bots"
+
+[expect]
+clean = true
+fail_count = 0
+dead = []
+fails = []

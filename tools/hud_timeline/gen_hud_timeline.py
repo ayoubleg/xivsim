@@ -16,7 +16,7 @@ Usage (by hand; no path of a machine is written in the repository):
       --phase "p1=Phase 1" --phase "p2=Transition 1,Phase 2" --phase "p3=Transition 2,Phase 3,Transition 3" \
       --phase "p4=Phase 4" --report report.md [--seeds 0,1,2,3] [--workdir DIR] [--dry-run]
 
---phase ID=HEAD[,HEAD...] : the `### heading` comments of the cactbot file containing one of the HEADs belong to the pack
+--phase ID=HEAD[,HEAD...] : the `### heading` comments (and the single-`#` ones that start with "# Phase <number>") of the cactbot file containing one of the HEADs belong to the pack
 phase ID (a heading that matches nothing keeps the previous phase; lines before the first match are dropped). The id "skip" names
 sections to drop (a phase the pack does not play), e.g. --phase "skip=Phase 1.5". Order matters: the LAST id whose HEAD is
 contained in a heading wins, so give the dropped ones last.
@@ -37,7 +37,9 @@ from pathlib import Path
 
 LINE = re.compile(r'^\s*(\d+(?:\.\d+)?)\s+"([^"]*)"(.*)$')
 ABILITY = re.compile(r'#?\s*Ability\s*\{[^}]*?id:\s*"([^"]+)"[^}]*?source:\s*"([^"]*)"')
-CLUSTER_GAP = 0.5      # effects of one aid closer than this are one use (targets, entities)
+# some cactbot files title a section with a single `#` (DSR phase 6: "# Phase 6: Nidhogg v2"); the other comments of the files never start with "# Phase <number>"
+SINGLE_HEADING = re.compile(r"^#\s*Phase\s+\d")
+CLUSTER_GAP = 0.5     # effects of one aid closer than this are one use (targets, entities)
 CAST_SLACK = 0.5       # |cast start + cast - effect| allowed to pair a cast with its effect (the effect may be journaled under another caster)
 TOL = 8.0              # largest distance (s) between a cactbot line and its sim use once the phase offset is removed
 VARY = 0.05            # seconds: a snapshot that moves more than this between seeds is "choice dependent"
@@ -55,7 +57,7 @@ def parse_cactbot(path: Path, phases: dict[str, list[str]]):
     out: dict[str, list] = {p: [] for p in phases}
     cur = None
     for raw in path.read_text(encoding="utf8").splitlines():
-        if raw.startswith("###"):
+        if raw.startswith("###") or SINGLE_HEADING.match(raw):
             for p, heads in phases.items():
                 if any(h in raw for h in heads):
                     cur = p

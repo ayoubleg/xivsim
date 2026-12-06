@@ -1,0 +1,13 @@
+# First Wyrmsbreath, only Nidhogg glows (cone along the arena axis, Staggering Breath on Hraesvelgr's target: the tanks stand NW and NE as in the FFL kills), red tether on M2 + R1 + R2 (combination 19).
+[run]
+phase = "p6"
+strat = "lpdu"
+seed = 0
+choices = { p6_wb1 = 0, p6_tether1 = 19 }
+pilots = "bots"
+
+[expect]
+clean = true
+fail_count = 0
+dead = []
+fails = []

@@ -430,3 +430,104 @@ key = "p5_flame_swap"              # which of the two remaining plain players pa
 label = "dsr-choice-p5-flame-swap"
 options = ["dsr-opt-p5-partner-straight", "dsr-opt-p5-partner-swapped"]
 default = "random"
+
+# ---- P6 Nidhogg + Hraesvelgr. Sources: FFL = FF Logs kills (tools/fflogs/p6_events.py), BM = BossMod P6*.cs, cactbot (wings ids), LPDU video. ----
+[[choice]]
+key = "p6_wb1"                     # first Wyrmsbreath: which mouth glows (shared / solo tank busters); FFL: both, Nidhogg only, both, both, Hraesvelgr only; no kill without glow (BM allows it: to confirm)
+label = "dsr-choice-p6-wb1"
+options = ["dsr-opt-p6-glow-nid", "dsr-opt-p6-glow-hra", "dsr-opt-p6-glow-both"]
+default = "random"
+
+[[choice]]
+key = "p6_wb2"                     # second Wyrmsbreath; FFL: Hraesvelgr only, then Nidhogg only in 4 kills
+label = "dsr-choice-p6-wb2"
+options = ["dsr-opt-p6-glow-nid", "dsr-opt-p6-glow-hra", "dsr-opt-p6-glow-both"]
+default = "random"
+
+[[choice]]
+key = "p6_tether1"                 # first Wyrmsbreath: the three non-tanks tethered to Nidhogg (red, Flame Breath); the three others hold Hraesvelgr's ice tether [AS NidhoggTethers: 3 of the 6 non-tanks; LPDU video "three people get the red tether, three the ice tether"; FFL: not in the logs]
+label = "dsr-choice-p6-tether1"
+options = { combinations = { of = ["h1", "h2", "m1", "m2", "r1", "r2"], k = 3 } }
+item_label = { join = "+", item = "role-short" }
+default = "random"
+
+[[choice]]
+key = "p6_tether2"                 # second Wyrmsbreath: same, redrawn [AS SecondNidhoggTethers; FFL 2898 Boiling x3 / 2899 Freezing x3 at 138.5, every kill]
+label = "dsr-choice-p6-tether2"
+options = { combinations = { of = ["h1", "h2", "m1", "m2", "r1", "r2"], k = 3 } }
+item_label = { join = "+", item = "role-short" }
+default = "random"
+
+[[choice]]
+key = "p6_vow"                   # who gets the first Mortal Vow: a random damage dealer (LPDU "random DPS"; BM spreads on the damage dealers; FFL: one DPS per kill)
+label = "dsr-choice-p6-vow"
+options = ["role-m1", "role-m2", "role-r1", "role-r2"]
+default = "random"
+
+[[choice]]
+key = "p6_caut1"                   # corner Nidhogg starts the first Cauterize from (BM origin (100 +- 11 ; 100 +- 34)); FFL 27966 #1: NW, NW, NE, SW, NE
+label = "dsr-choice-p6-caut1"
+options = ["dsr-opt-p6-corner-nw", "dsr-opt-p6-corner-ne", "dsr-opt-p6-corner-sw", "dsr-opt-p6-corner-se"]
+default = "random"
+
+[[choice]]
+key = "p6_wings1"                # first Hallowed Wings: wing that glows (left / right) and head (down = near tank busters, up = far); FFL 27939 LN, 27940 LF, 27942 RN, 27943 RF: LF, RF, RN, LF, LN
+label = "dsr-choice-p6-wings1"
+options = ["dsr-opt-p6-wings-ln", "dsr-opt-p6-wings-lf", "dsr-opt-p6-wings-rn", "dsr-opt-p6-wings-rf"]
+default = "random"
+
+[[choice]]
+key = "p6_wings2"                  # second Hallowed Wings; FFL: LN, RN, LF, LN, RF
+label = "dsr-choice-p6-wings2"
+options = ["dsr-opt-p6-wings-ln", "dsr-opt-p6-wings-lf", "dsr-opt-p6-wings-rn", "dsr-opt-p6-wings-rf"]
+default = "random"
+
+[[choice]]
+key = "p6_wroth_spread"            # Wroth Flames: the four players with Spreading Flames (dark debuff, 23 s) [FFL 2758: 4 per kill, tanks included; AS: 4 of the 8 roles at random]
+label = "dsr-choice-p6-wroth-spread"
+options = { combinations = { of = "roles", k = 4 } }
+item_label = { join = "+", item = "role-short" }
+default = "random"
+
+[[choice]]
+key = "p6_wroth_stack"             # Wroth Flames: the two Entangled Flames (white debuff) among the four players left, counted in the order t1 t2 h1 h2 m1 m2 r1 r2 [FFL 2759: 2 per kill; AS: 2 of the 4 left]
+label = "dsr-choice-p6-wroth-stack"
+options = { combinations = { of = ["1", "2", "3", "4"], k = 2 } }
+item_label = { join = "+", item = "raw" }
+default = "random"
+
+[[choice]]
+key = "p6_morn_target"             # Akh Morn: the player the stack of the whole party follows (target of the cast) [FFL 27974 begincast target: healer, melee, tank, melee, ranged in 5 kills; AS: any of the 8]
+label = "dsr-choice-p6-morn-target"
+options = ["role-t1", "role-t2", "role-h1", "role-h2", "role-m1", "role-m2", "role-r1", "role-r2"]
+default = "random"
+
+[[choice]]
+key = "p6_caut2"                   # final Cauterize x2: which dragon takes the west lane (x 89) and which the east lane (x 111) [FFL 27966 #2 Nidhogg: (111 ; 66), (111 ; 66), (89 ; 66), (111 ; 66), (89 ; 66); BM: "dragons can be in either configuration"]
+label = "dsr-choice-p6-caut2"
+options = ["dsr-opt-p6-caut2-nid-west", "dsr-opt-p6-caut2-nid-east"]
+default = "random"
+
+[[choice]]
+key = "p6_wroth_row"              # Wroth Flames: the side of the arena the party's Akh Morn path runs on (the side of the third orb set, LPDU video); the Hot Tail spots are on the other side [FFL Akh Morn centres: north, south, north, south, south]
+label = "dsr-choice-p6-wroth-row"
+options = ["dsr-opt-p6-row-n", "dsr-opt-p6-row-s"]
+default = "random"
+
+[[choice]]
+key = "p6_hra_lane"                # Hraesvelgr's Cauterize during Wroth Flames: x of the lane and the end he starts from [FFL 27967 #1: (111 ; 66), (111 ; 134), (100 ; 134), (111 ; 134), (100 ; 134); AS: lanes 89 / 100 / 111, never seen at 89 in 5 kills]
+label = "dsr-choice-p6-hra-lane"
+options = ["dsr-opt-p6-lane-111n", "dsr-opt-p6-lane-111s", "dsr-opt-p6-lane-100n", "dsr-opt-p6-lane-100s"]
+default = "random"
+
+[[choice]]
+key = "p6_hot1"                  # Hot Tail (centre line safe or not) or Hot Wing after Wroth Flames; FFL 27949 / 27947: tail, wing, tail, wing, tail
+label = "dsr-choice-p6-hot1"
+options = ["dsr-opt-p6-hot-tail", "dsr-opt-p6-hot-wing"]
+default = "random"
+
+[[choice]]
+key = "p6_hot2"                    # Hot Tail / Hot Wing with the second Hallowed Wings; FFL: tail, tail, wing, wing, tail
+label = "dsr-choice-p6-hot2"
+options = ["dsr-opt-p6-hot-tail", "dsr-opt-p6-hot-wing"]
+default = "random"

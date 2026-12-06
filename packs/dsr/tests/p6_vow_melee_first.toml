@@ -1,0 +1,13 @@
+# Mortal Vow: melee 1 gets the first one, so the third pass goes to melee 2 (LPDU sheet: "M1 (if possible, M2 otherwise)").
+[run]
+phase = "p6"
+strat = "lpdu"
+seed = 0
+choices = { p6_vow = 0 }
+pilots = "bots"
+
+[expect]
+clean = true
+fail_count = 0
+dead = []
+fails = []

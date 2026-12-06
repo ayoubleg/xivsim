@@ -1,0 +1,14 @@
+# Wroth Flames: Hot Tail (the middle is hit, the flames go to the north side), the party's Akh Morn path on the south row (FFL: y 114.3 to 114.8), Hraesvelgr's lane x 100 from the south (FFL kills 3 and 5),
+# Spreading Flames on MT + H1 + M1 + M2 (combination 19), Entangled Flames on the first two of the four others, the stack follows H2. The party takes the four Akh Morn hits and the 4 + 2 flames without a fail.
+[run]
+phase = "p6"
+strat = "lpdu"
+seed = 0
+choices = { p6_hot1 = 0, p6_wroth_row = 1, p6_hra_lane = 3, p6_wroth_spread = 19, p6_wroth_stack = 0, p6_morn_target = 3 }
+pilots = "bots"
+
+[expect]
+clean = true
+fail_count = 0
+dead = []
+fails = []

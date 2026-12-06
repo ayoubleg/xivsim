@@ -132,3 +132,13 @@ dir = "phases/p5"
 label = "dsr-p5-name"
 pull_offset = 553.51
 arena = { shape = "circle", radius = 21.5, deathwall = "kill" }
+
+# P6 arena: BossMod DSW2 sets ArenaBoundsSquare(21) for phase 6 (DSW2States.cs l. 28-29), i.e. a 42 x 42 square around (100, 100); LPDU video: "a square shape". The engine only has circles:
+# radius 21 is the inscribed circle, the death wall is off (the corners of the square are not modelled; engine gap, docs/tech/dsr-p6.md). Phase clock = FF Logs phase 7 (Wyrmsbreath 1 begincast = 11.3).
+# pull_offset: P5 starts at 553.51 and its sim ends at 150.94 = last entry 150.44 + 0.5 (phases/p5/timeline.toml), so P6 starts at 704.45 on the pack clock [to confirm: the real P5 ends on HP; the intermission is not played].
+[[phase]]
+id = "p6"
+dir = "phases/p6"
+label = "dsr-p6-name"
+pull_offset = 704.45
+arena = { shape = "circle", radius = 21.0, deathwall = "off" }

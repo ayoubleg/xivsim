@@ -1,0 +1,97 @@
+# Moves of the LPDU bots in P6. Stage 2: the first Wyrmsbreath places (bots/p6.rhai setup), Mortal Vow spread, Akh Afah stacks, the first Hallowed Wings, the four Mortal Vow passes, the second Akh Afah.
+# The instants of the mechanics are on the clock of phases/p6/timeline.toml (FF Logs phase 7 medians). Offsets: AS DsrP6DoubleDragonsAi converted to the FFL clock (FFL = AS - 3.45: AS Mortal Vow 29.0, FFL 25.55).
+
+[[entry]]
+t = 11.5                           # the tethers and the glowing mouths are known (FFL begincast 11.3, AS TethersOut = the start of the casts)
+call = "bot_wyrm_pairs"
+args = [1]
+
+[[entry]]
+t = 11.5
+call = "bot_wyrm_tanks"
+args = [1]
+
+[[entry]]
+t = 18.6                          # AS BreathsLand + 0.5 = 22.33; FFL Flame / Ice Breath hit 18.45 + 0.15
+call = "bot_vow_spread"
+
+[[entry]]
+t = 25.95                          # AS VowApplied + 0.4 = 29.4; FFL Mortal Vow 25.55 + 0.4
+call = "bot_akh_stacks"
+
+[[entry]]
+t = 42.9                           # AS HallowedWingsCast + 0.4 = 46.38; FFL Hallowed Wings begincast 42.53 + 0.4: the Cauterize corner is known (Nidhogg is in place)
+call = "bot_wings1"
+
+[[entry]]
+t = 51.6                           # after the Plume (51.07) and the Cauterize (51.08) of the first set; the pass is at 59.63
+call = "bot_vow_meet"
+args = [1]
+
+# Wroth Flames (mechanics/wroth.rhai): the group walks to the row near Nidhogg, steps along it with the Akh Morn hits, then takes the places of the flames
+[[entry]]
+t = 62.7                           # after the first Vow pass (59.63) and the cast of Wroth Flames (62.62)
+call = "bot_morn_step"
+args = [0]
+
+[[entry]]
+t = 77.6                           # FFL: the 2nd hit is at 77.55 (the group has not moved), the 3rd is 7.0 away at 79.11
+call = "bot_morn_step"
+args = [1]
+
+[[entry]]
+t = 79.15                           # after the 3rd hit (79.11)
+call = "bot_morn_step"
+args = [2]
+
+[[entry]]
+t = 80.7                           # after the 4th hit (80.67)
+call = "bot_morn_step"
+args = [3]
+
+[[entry]]
+t = 82.45                          # the cast of Hot Wing / Hot Tail starts at 82.35: its name tells where the flames go
+call = "bot_flames_spots"
+args = [1]
+
+[[entry]]
+t = 89.75                          # after the flames (89.68); the second pass is at 93.68
+call = "bot_vow_meet"
+args = [2]
+
+[[entry]]
+t = 98.3                           # AS SecondAkhAfahCast + 0.4 = 101.77; FFL Akh Afah begincast 97.93 + 0.4
+call = "bot_akh_stacks"
+
+[[entry]]
+t = 112.6                          # the Hot Wing / Hot Tail cast starts at 112.51 (the wing and the head are known since 110.51)
+call = "bot_wings2"
+
+[[entry]]
+t = 122.0                         # 5.7 s before the third pass (127.73)
+call = "bot_vow_meet"
+args = [3]
+
+# Wyrmsbreath 2 (mechanics/wyrmsbreath.rhai): 5-1 north row, tanks south-west / south-east
+[[entry]]
+t = 131.8                          # the tethers and the glowing mouths are known (FFL begincast 131.46 / 131.69; the tethers appear with the casts, 131.7 in phases/p6/timeline.toml)
+call = "bot_wyrm2"
+
+[[entry]]
+t = 131.8
+call = "bot_wyrm_tanks"
+args = [2]
+
+# Cauterize x2 and Touchdown (mechanics/touchdown.rhai): the lane by debuff, the tanks in front, then the whole party on the north wall
+[[entry]]
+t = 145.1                          # the dragons are back in their lanes (145.03), 1.1 s before the cast: the side of each is known
+call = "bot_caut2"
+
+[[entry]]
+t = 152.2                          # FFL: the Pyretic is cleansed 151.9 to 152.2 and the players of 151.94 stand where they stood at 151.05
+call = "bot_touchdown"
+
+[[entry]]
+t = 158.4                          # after the Touchdown (158.23): the whole party is on the north wall, the fourth pass (161.8) needs exactly one other player near the holder
+call = "bot_vow_meet"
+args = [4]
