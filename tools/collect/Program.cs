@@ -5,6 +5,7 @@
 //   collect raw   --out <dir> [--game <install>] [--deps] --list <file.txt>
 //   collect raw   --pack-root <packsDir> --fight <name> [--deps] ...     (vfx/common/* -> common, rest -> <fight>)
 //   collect check (--out <dir> | --pack-root <packsDir> --fight <name>) [--deps] ...   (re-reads the game, compares to disk)
+//   collect audio --pack-root <packsDir> --fight <name> [--check]    (the .scd a combat pack cites -> packs/<name>-audio, see AudioCollect.cs)
 //   collect deps  [--toml] [--game <install>] <path.avfx>      (textures/models an AVFX references)
 //
 // File written = <dir>/<gamepath>. A list file has one game path per line; blank lines and lines starting with # are ignored.
@@ -40,6 +41,8 @@ static class Collect
             case "pack-check": return PackCollect.Run(data, game, a, checkOnly: true);
             case "players": return Players.Run(data, a, packRoot, checkOnly: false);
             case "players-check": return Players.Run(data, a, packRoot, checkOnly: true);
+            case "audio": return AudioCollect.Run(data, packRoot ?? throw new ArgumentException("--pack-root"), fight, a);
+            case "audio-probe": return AudioProbe.Run(data, a);
             case "extra": return ExtraGen.Run(a);
             case "ui-probe": return UiAssets.RunProbe(data, game);
             case "ui": return UiAssets.Run(data, game, packRoot ?? throw new ArgumentException("--pack-root"));

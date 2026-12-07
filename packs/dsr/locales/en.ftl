@@ -7,13 +7,13 @@ dsr-p1-start-pull = Pull
 dsr-p1-start-slash = Hyperdimensional Slash
 dsr-p1-start-shining = Faith Unmoving, Shining Blade
 dsr-p1-start-flame = Heavensflame
-dsr-p1-start-pure = Pure of Heart
+dsr-p1-start-intermission = Intermission (Pure of Heart)
 
 dsr-p1-mech-heavensblaze = Empty Dimension, Holy Shield Bash, Heavensblaze
 dsr-p1-mech-slash = Hyperdimensional Slash
 dsr-p1-mech-shining-blade = Faith Unmoving, Shining Blade, Execution
 dsr-p1-mech-heavensflame = Heavensflame
-dsr-p1-mech-pure = Pure of Heart
+dsr-p1-mech-intermission = Intermission (Pure of Heart)
 
 dsr-choice-p1-slash-first = Hyperdimensional Slash: marked first
 dsr-choice-p1-adelphel-cardinal = Shining Blade: Adelphel's cardinal
@@ -279,6 +279,17 @@ dsr-p4-fail-orb-twice = { $who } was hit by a second orb while holding Fire Resi
 dsr-p4-fail-orb-burst = An orb was not popped and burst over the arena.
 dsr-p4-fail-dive-twice = { $who } was hit by a second Mirage Dive while holding Piercing Resistance Down.
 dsr-p4-fail-dive-splash = { $who } stood in the circle of a Mirage Dive without being its target.
+
+dsr-inter-name = [Intermission] Rewind
+dsr-inter-start-pull = Pull
+dsr-inter-start-prison = Planar Prison, Spear of the Fury, Pure of Heart
+dsr-inter-start-wings = Brightwing, Skyblind
+dsr-inter-start-pierce = Pierce
+dsr-inter-mech-intermission = Intermission (Rewind)
+dsr-choice-inter-enrage = Pierce on Haurchefant
+dsr-opt-inter-killed = The party kills the spear before Pierce lands
+dsr-opt-inter-enrage = The spear lives: Pierce kills Haurchefant
+dsr-inter-fail-pierce = WIPE: the Spear of the Fury was not killed before Pierce landed: Haurchefant dies and the phase is lost.
 
 dsr-p5-name = [P5] King Thordan II
 dsr-p5-start-pull = Pull

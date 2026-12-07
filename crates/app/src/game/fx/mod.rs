@@ -347,6 +347,8 @@ pub struct FxState {
     warned: HashSet<String>,
     serial: u64,
     stats: FrameStats,
+    /// what the sound effects read (`game::audio`): requests for the sounds of timelines and effects; off without an audio pack
+    pub(crate) snd: super::audio::Tap,
 }
 
 fn norm(p: &str) -> String {
@@ -1295,6 +1297,14 @@ pub fn sync(
             schedule_hits(fx, &v, &frames, now + CAST_END_GRACE * 60.0, src, aid, Vec::new(), None);
         }
     }
+    // the sounds of the cast's start timeline (C063): a cast new in the view, from its start, on the caster
+    if fx.snd.on() {
+        for (id, aid, start) in casts_now.keys().filter(|k| !fx.casts.contains_key(*k)).copied().collect::<Vec<_>>() {
+            if let Some(p) = fx.index.actions.get(&aid).and_then(|a| a.tmb_start.clone()) {
+                fx.snd.timeline(&p, "start", aid, start as f64, Some(EntityRef::Npc(id)));
+            }
+        }
+    }
     fx.casts = casts_now;
 
     // reconcile: stop what left the view, start what is new
@@ -1619,6 +1629,7 @@ fn finite_of(scene: &VfxScene, id: u64) -> bool {
 }
 
 fn kill(scene: &mut VfxScene, id: u64) {
+    super::audio::note_kill(id);
     if let Some(e) = scene.world.rt.effect_mut(id) {
         e.queued = true;
     }
@@ -1684,7 +1695,15 @@ fn spawn(
         ground_y: 0.0,
     };
     fx.stats.spawned += 1;
-    Some(scene.world.spawn(info.idx, params))
+    let at = params.host.origin;
+    let id = scene.world.spawn(info.idx, params);
+    // the sounds of the effect's emitters (engine position, phase ticks), only with an audio pack
+    if fx.snd.on() {
+        if let Some(e) = scene.world.effects.get(info.idx) {
+            fx.snd.effect(id, &e.path, &e.def.file, [at.x, at.y, at.z], fx.now_s * 60.0);
+        }
+    }
+    Some(id)
 }
 
 /// A one-shot effect (its own run).
@@ -1719,6 +1738,17 @@ fn one_shot(
 /// The hits of an action event, each at its timeline time (PLAYER:784-886 `_on_effect`).
 #[allow(clippy::too_many_arguments)]
 fn schedule_hits(fx: &mut FxState, v: &WorldView, frames: &Frames, at: f64, src: EntityRef, aid: u32, targets: Vec<EntityRef>, pos: Option<GVec2>) {
+    // the sounds of the action's end / hit timelines (C063): from the event, on the caster, a hit timeline on its first target
+    if fx.snd.on() {
+        if let Some(a) = fx.index.actions.get(&aid).cloned() {
+            if let Some(p) = &a.tmb_end {
+                fx.snd.timeline(p, "end", aid, at, Some(src));
+            }
+            if let Some(p) = &a.tmb_hit {
+                fx.snd.timeline(p, "hit", aid, at, Some(targets.first().copied().unwrap_or(src)));
+            }
+        }
+    }
     let Some(recs) = fx.action_hits(aid) else {
         fx.warn_once(format!("action {aid}: timelines still loading at its first event, hits skipped"));
         return;

@@ -1,0 +1,12 @@
+# Whole Intermission (Rewind) on the FF Logs phase 5 clock, 8 LPDU bots: Planar Prison, Spear of the Fury, Haurchefant, 27 Shockwaves, four Brightwing rounds with their Skyblind puddles, Pure of Heart, Pierce (the spear is killed in time).
+[run]
+phase = "intermission"
+strat = "lpdu"
+seed = 0
+pilots = "bots"
+
+[expect]
+clean = true
+fail_count = 0
+dead = []
+fails = []

@@ -126,7 +126,7 @@ tea-p1-wipe-hand-of-pain-gap = WIPE: Qualhand mit { $gap } % HP-Abstand zwischen
 tea-p2-name = [P2] Brutalus + Chaser-Mecha
 
 ## Startpunkte (P2:208-210)
-tea-p2-start-limit-cut = Grenzwertüberschreitung
+tea-p2-start-limit-cut = Zwischenphase (Grenzwertüberschreitung)
 tea-p2-start-bosses = Bosse (Nisi)
 tea-p2-start-chakrams = Chakrams
 tea-p2-start-wl-1 = 1. Wasser/Blitz
@@ -138,7 +138,7 @@ tea-p2-start-after-gavel = Nach dem Prozessende
 tea-p2-start-before-pass-3 = Vor dem 3. Durchgang
 
 ## Menü-Mechaniken (P2:197-203)
-tea-p2-mech-limit-cut = Grenzwertüberschreitung
+tea-p2-mech-limit-cut = Zwischenphase (Grenzwertüberschreitung)
 tea-p2-mech-nisi-chakrams-wl-1 = Nisi + Chakrams + Wasser/Blitz 1
 tea-p2-mech-missiles-enumeration = Raketen / Enumeration
 tea-p2-mech-verdict-wl-2 = Prozesseröffnung + Wasser/Blitz 2

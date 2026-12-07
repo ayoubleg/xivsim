@@ -85,6 +85,10 @@ pub struct UiSettings {
     /// choice, kept whatever the language. A value of the wrong type reads as empty.
     #[serde(deserialize_with = "lenient_string")]
     pub kb_layout: String,
+    /// sound effects of the fights (`game::audio`): the switch and the general volume (percent, 0 to 100). Local, like the
+    /// others; the same for every theme. Without an audio pack nothing plays whatever they say.
+    pub sound_on: bool,
+    pub sound_volume: u8,
 }
 
 fn lenient_string<'de, D: serde::Deserializer<'de>>(d: D) -> Result<String, D::Error> {
@@ -156,9 +160,14 @@ impl Default for UiSettings {
             hud: BTreeMap::new(),
             keys: Default::default(),
             kb_layout: String::new(),
+            sound_on: true,
+            sound_volume: DEFAULT_SOUND_VOLUME,
         }
     }
 }
+
+/// General volume of the sound effects when the file has none (percent; an engine choice).
+pub const DEFAULT_SOUND_VOLUME: u8 = 70;
 
 /// Settings changed: write them at the end of the frame (at most every 0.5 s).
 #[derive(Resource, Default)]

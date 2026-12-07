@@ -12295,17 +12295,17 @@ model_vfx = ["chara/monster/m0708/obj/body/b0001/vfx/eff/vm0014.avfx"]
 [npc."13117"]
 names = ["haurchefant"]
 kind = "none"
-note = "ModelChara 3289 has type 1 model 501: no collectable model"
+note = "ModelChara 3289 has type 1 model 501: a dressed human (race chara/human/c0501, BNpcCustomize 327, NpcEquip 2165), no single model file to collect"
 
 [npc."13118"]
 names = ["ysayle"]
 kind = "none"
-note = "ModelChara 3290 has type 1 model 601: no collectable model"
+note = "ModelChara 3290 has type 1 model 601: a dressed human (race chara/human/c0601, BNpcCustomize 1045, NpcEquip 2166), no single model file to collect"
 
 [npc."13119"]
 names = ["estinien"]
 kind = "none"
-note = "ModelChara 3291 has type 1 model 501: no collectable model"
+note = "ModelChara 3291 has type 1 model 501: a dressed human (race chara/human/c0501, BNpcCustomize 1046, NpcEquip 2244), no single model file to collect"
 
 [npc."13238"]
 names = ["scarletprice"]
@@ -12803,7 +12803,7 @@ note = "ModelChara 0 has type 1 model 0: no collectable model"
 [npc."13769"]
 names = ["alphinaud"]
 kind = "none"
-note = "ModelChara 3499 has type 1 model 504: no collectable model"
+note = "ModelChara 3499 has type 1 model 504: a dressed human (race chara/human/c0504, BNpcCustomize 516, NpcEquip 964), no single model file to collect"
 
 [npc."13920"]
 names = ["meteor_circle"]

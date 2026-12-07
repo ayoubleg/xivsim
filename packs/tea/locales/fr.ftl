@@ -95,7 +95,7 @@ tea-p1-wipe-hand-of-pain-gap = WIPE : Hand of Pain avec { $gap } % de PV d'écar
 tea-p2-name = [P2] Justicier + Croiseur-chasseur
 
 ## Points de départ
-tea-p2-start-limit-cut = Dépassement de limites
+tea-p2-start-limit-cut = Intermission (Dépassement de limites)
 tea-p2-start-bosses = Boss (Nisi)
 tea-p2-start-chakrams = Chakrams
 tea-p2-start-wl-1 = 1re Eau/Foudre
@@ -107,7 +107,7 @@ tea-p2-start-after-gavel = Après Conclusion de procès
 tea-p2-start-before-pass-3 = Avant la 3e passe
 
 ## Mécaniques du menu
-tea-p2-mech-limit-cut = Dépassement de limites
+tea-p2-mech-limit-cut = Intermission (Dépassement de limites)
 tea-p2-mech-nisi-chakrams-wl-1 = Nisi + Chakrams + Eau/Foudre 1
 tea-p2-mech-missiles-enumeration = Missiles / Compte
 tea-p2-mech-verdict-wl-2 = Ouverture de procès + Eau/Foudre 2

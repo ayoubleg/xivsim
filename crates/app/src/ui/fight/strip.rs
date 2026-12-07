@@ -344,6 +344,8 @@ pub fn update(
         n.height = px(BAND_H + dy);
     }
     let pct = |g: f64| percent((g / total * 100.0).clamp(0.0, 100.0) as f32);
+    // height the wrapped tokens of the folded blocks need beyond the band's own
+    let mut extra = 0.0f32;
     for sg in &segs {
         if full {
             let label = st.pack.phase(&st.defs.phases[sg.phase].id).map(|p| memo.pack(&st, &lang, &p.label)).unwrap_or_default();
@@ -420,7 +422,34 @@ pub fn update(
             }
             // the choices of the mechanics of the block, under it: one summary tile ("n fixed / m"); a click on it
             // opens the choices window (`choices`), where every choice is read and set
-            if let Some(target) = target_of(&st.defs.choices, list) {
+            if list.len() > 1 {
+                // a folded block (narrow mechanics): one small token per mechanic, only with its own choices, wrapped
+                // in the block's width (the band grows by the lines they need)
+                let tiles: Vec<(&xivsim_sim_core::MechanicDef, super::choices::Target)> = list.iter().filter_map(|m| target_of(&st.defs.choices, &[*m]).map(|t| (*m, t))).collect();
+                if !tiles.is_empty() {
+                    let room = ((end - t0) / total * 1200.0) as f32;
+                    let row = kit.node(r.marks, Node { position_type: PositionType::Absolute, left: pct(off + *t0), width: percent(w), top: px(41.0 + dy), flex_wrap: FlexWrap::Wrap, align_content: AlignContent::FlexStart, column_gap: px(2), row_gap: px(2), ..default() });
+                    let (mut x, mut lines) = (0.0f32, 1usize);
+                    for (m, target) in tiles {
+                        let (fixed, n) = choice_ui.summary(&shown, &st.defs.choices, &target.keys);
+                        let look = if fixed == n { Look::TokenFixed } else { Look::TokenDie };
+                        let die = if fixed == n || !gfx.draws(&th, Style::Num, '\u{2684}') { "" } else { "\u{2684} " };
+                        let txt = format!("{die}{fixed}/{n}");
+                        let tw = gfx.measure(&th, Style::Num, &txt).unwrap_or(30.0) + 20.0 + Look::TokenFixed.pad(&th);
+                        if x > 0.0 && x + tw > room {
+                            x = 0.0;
+                            lines += 1;
+                        }
+                        x += tw + 2.0;
+                        let tk = kit.token(row, look, &txt, 0);
+                        let names = target.keys.iter().filter_map(|k| st.defs.choices.iter().find(|c| &c.key == k)).map(|d| memo.pack(&st, &lang, &d.label)).collect::<Vec<_>>().join(", ");
+                        let tip = kit.tr.ta("ui-choice-sum-tip", vec![("names", xivsim_sim_core::TextArg::Raw(format!("{} ({names})", memo.pack(&st, &lang, &m.label))))]);
+                        kit.commands.entity(tk).insert((OpensChoices(target), Tooltip(tip)));
+                        kit.commands.entity(tk).entry::<Node>().and_modify(|mut n| n.flex_shrink = 0.0);
+                    }
+                    extra = extra.max((lines - 1) as f32 * 26.0);
+                }
+            } else if let Some(target) = target_of(&st.defs.choices, list) {
                 let row = kit.node(r.marks, Node { position_type: PositionType::Absolute, left: pct(off + *t0), width: percent(w), top: px(41.0 + dy), height: px(24), overflow: Overflow::clip(), ..default() });
                 let (fixed, n) = choice_ui.summary(&shown, &st.defs.choices, &target.keys);
                 // about 1200 px of band at the design width: the full phrase when it fits, else "n/m"
@@ -460,6 +489,11 @@ pub fn update(
             ));
         }
     }
+    }
+    if extra > 0.0 {
+        if let Ok(mut n) = nodes.get_mut(r.band) {
+            n.height = px(BAND_H + dy + extra);
+        }
     }
     // fails: red marks (click = seek 5 s before)
     for f in v.fails.iter().filter(|f| f.listed) {

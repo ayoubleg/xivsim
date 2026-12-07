@@ -1,0 +1,13 @@
+# The spear lives (inter_enrage = 1): Pierce (11.0 s cast from 58.29, BM) lands on Haurchefant at 69.29 and he dies: one WIPE, nobody else is hurt (LPDU video: "if Haurchefant dies ... it's pretty much over").
+[run]
+phase = "intermission"
+strat = "lpdu"
+seed = 0
+choices = { inter_enrage = 1 }
+pilots = "bots"
+
+[expect]
+clean = false
+fail_count = 1
+dead = []
+fails = ["WIPE: the Spear of the Fury was not killed before Pierce landed: Haurchefant dies and the phase is lost."]

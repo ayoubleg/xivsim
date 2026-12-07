@@ -126,7 +126,7 @@ tea-p1-wipe-hand-of-pain-gap = WIPE: Hand of Pain with { $gap }% HP between Livi
 tea-p2-name = [P2] Brute Justice + Cruise Chaser
 
 ## Start points (P2:208-210)
-tea-p2-start-limit-cut = Limit Cut
+tea-p2-start-limit-cut = Intermission (Limit Cut)
 tea-p2-start-bosses = Bosses (Nisi)
 tea-p2-start-chakrams = Chakrams
 tea-p2-start-wl-1 = 1st Water/Lightning
@@ -138,7 +138,7 @@ tea-p2-start-after-gavel = After Gavel
 tea-p2-start-before-pass-3 = Before the 3rd pass
 
 ## Menu mechanics (P2:197-203)
-tea-p2-mech-limit-cut = Limit Cut
+tea-p2-mech-limit-cut = Intermission (Limit Cut)
 tea-p2-mech-nisi-chakrams-wl-1 = Nisi + Chakrams + Water/Lightning 1
 tea-p2-mech-missiles-enumeration = Missiles / Enumeration
 tea-p2-mech-verdict-wl-2 = Verdict + Water/Lightning 2

@@ -1,0 +1,6 @@
+# Level of the Intermission (Rewind): the scenery of P1 [user video, docs/tech/dsr-decor.md "after P4, back to the decor of P1; the P1 scenery applies to the intermission"]. The phase has no level of its own:
+# it begins in the level of p1 (`[start_decor]`, orders/format as packs/tea/phases/p2/decor.toml) and keeps it until the end of the phase (the entry inter_end, 82.16 s, 0.5 s before the end of the sim).
+# No director order is played (the AsuMech Layout 0x14 / 0x1E orders of its P1 are not those of the Rewind: nothing read for this phase).
+[start_decor]
+phase = "p1"
+until = "inter_end"

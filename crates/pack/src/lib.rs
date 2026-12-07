@@ -5,6 +5,7 @@
 //! §2.2. The schemas are validated (`file:line:col` diagnostics), the timelines expanded, and [`Pack::run_defs`] builds
 //! the static data of a run for `sim-core`. [`i18n::Localizer`] renders texts. Compiles for `wasm32-unknown-unknown`.
 
+pub mod audio;
 pub mod check;
 pub mod choices;
 pub mod diag;
@@ -177,6 +178,9 @@ pub struct Pack {
     pub logic_hash: [u8; 32],
     /// warnings and infos found while mounting (errors make `mount` fail)
     pub mount_warnings: Vec<Diagnostic>,
+    /// The audio pack laid over this combat pack (sibling folder `<id>-audio`, [`audio`]), when there is one that loads.
+    /// Not part of the logic hash: the sound changes nothing in the simulation.
+    pub audio: Option<audio::AudioPack>,
 }
 
 impl std::fmt::Debug for Pack {
@@ -333,13 +337,20 @@ pub fn mount_dir(dir: impl AsRef<std::path::Path>) -> Result<Pack, Vec<Diagnosti
     let loc = dir.to_string_lossy().replace('\\', "/");
     let fight_id = xpk::fight_id(&loc).unwrap_or_default();
     let fight = extracted::WithExtracted::new(&fight, &loc, &fight_id);
-    match base_id {
+    let mounted = match base_id {
         Some(b) => {
             let base = DirSource::new(dir.parent().unwrap_or(dir).join(&b));
             mount(Some(&extracted::WithExtracted::new(&base, &loc, &b)), &fight)
         }
         None => mount(None, &fight),
-    }
+    };
+    // an audio pack next to it (`<id>-audio`) is laid over it; none = nothing to say
+    mounted.map(|mut p| {
+        let (audio, diags) = audio::for_combat_dir(dir, p.id());
+        p.audio = audio;
+        p.mount_warnings.extend(diags);
+        p
+    })
 }
 
 fn parse_table(file: &str, text: &str, diags: &mut Vec<Diagnostic>) -> Option<toml::Table> {
@@ -675,6 +686,7 @@ fn assemble(base: Option<Layer>, fight: Layer, diags: &mut Vec<Diagnostic>) -> P
         hp_gaps,
         logic_hash,
         mount_warnings: Vec::new(),
+        audio: None,
     }
 }
 

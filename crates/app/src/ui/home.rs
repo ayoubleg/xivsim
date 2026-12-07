@@ -764,6 +764,9 @@ fn build(mut kit: Kit, mut packs: ResMut<Packs>, mut focus: ResMut<Focus>, set: 
     }
     // player labels are an interface setting: they stay with the game's ones
     row(&mut kit, set, Vid::PlateLabel.label(), Sel::Vid(Vid::PlateLabel), 240.0);
+    // sound effects (only heard when an audio pack sits next to the fight's pack)
+    row(&mut kit, set, Vid::Sound.label(), Sel::Vid(Vid::Sound), 240.0);
+    row(&mut kit, set, Vid::SoundVolume.label(), Sel::Vid(Vid::SoundVolume), 240.0);
     kit.label(set, "ui-set-keys", true, Style::Label, th.accent);
     for k in ["ui-key-move", "ui-key-actions", "ui-key-target", "ui-key-time", "ui-key-timeline", "ui-key-camera", "ui-key-freecam", "ui-key-seat", "ui-key-interface"] {
         // the key lines are sentences: they wrap inside the panel; they name the keys as bound now (`help_sync`)

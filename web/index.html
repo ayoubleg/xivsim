@@ -115,9 +115,106 @@
         layers.set(new URL(dir, location.href).pathname, { files: new Set(doc.files.map((f) => f[0].toLowerCase())), cache });
       } catch (e) { console.warn('XIVSIM_WEB game-files', dir, e); }
     }
+    // Archive ranges (`.xpk` read with `Range` requests): kept in the Cache API, per archive and per content hash, so a
+    // second visit reads nothing from the network; and, on the hosted build, sent straight to the signed storage URL
+    // (one `/api/xpk-url/` call per half hour instead of one Worker request, and one redirect, per range).
+    const xpkInfo = new Map(); // name -> Promise<{ id: string|null, signed: string|null }>
+    const xpkSigned = new Map(); // name -> { url, until } (ms)
+    const xpkValidator = new Map(); // name -> id learnt from the tail answer (no /api/site: local server)
+    const xpkCaches = new Map(); // name -> Promise<Cache|null>
+    const site = (async () => {
+      try {
+        const r = await origFetch('/api/site');
+        return r.ok && (r.headers.get('content-type') || '').includes('json') ? await r.json() : null;
+      } catch (_) { return null; }
+    })();
+    async function xpkIdent(name) {
+      let p = xpkInfo.get(name);
+      if (!p) {
+        p = site.then((d) => {
+          const e = d && Array.isArray(d.packs) ? d.packs.find((x) => x.name === name) : null;
+          return { id: e && e.sha256 ? String(e.sha256) : null, signed: e && e.signed ? e.signed : null };
+        });
+        xpkInfo.set(name, p);
+      }
+      return p;
+    }
+    async function xpkCache(name, id) {
+      let p = xpkCaches.get(name + id);
+      if (!p) {
+        p = (async () => {
+          if (!self.caches) return null;
+          try {
+            const prefix = `xivsim-xpk-${name}-`;
+            const cname = prefix + id;
+            for (const k of await caches.keys()) if (k.startsWith(prefix) && k !== cname) await caches.delete(k); // an older version of this pack
+            return await caches.open(cname);
+          } catch (_) { return null; } // storage refused: the network only
+        })();
+        xpkCaches.set(name + id, p);
+      }
+      return p;
+    }
+    async function xpkTarget(name, info, href) {
+      if (!info.signed) return href;
+      const known = xpkSigned.get(name);
+      if (known && known.until > Date.now() + 120000) return known.url;
+      try {
+        const r = await origFetch(info.signed);
+        if (r.ok) {
+          const d = await r.json();
+          if (d && d.url) { xpkSigned.set(name, { url: d.url, until: (d.expires_at || 0) * 1000 }); return d.url; }
+        }
+      } catch (_) { /* the redirecting route below still works */ }
+      return href;
+    }
+    async function xpkRange(url, init, input, name, range) {
+      const m = /^bytes=(\d+)-(\d+)$/.exec(range); // a tail request (`bytes=-n`) always goes to the network: it also tells the version
+      const info = await xpkIdent(name);
+      const id = info.id || xpkValidator.get(name) || null;
+      const cache = m && id ? await xpkCache(name, id) : null;
+      const key = cache ? new Request(`${location.origin}/__xpk/${encodeURIComponent(name)}/${id}/${m[1]}-${m[2]}`) : null;
+      if (cache) {
+        try {
+          const hit = await cache.match(key);
+          if (hit) {
+            window.__xs.cacheHits++;
+            return new Response(hit.body, { status: 206, headers: { 'content-range': hit.headers.get('x-content-range') || '' } });
+          }
+        } catch (_) { /* unreadable entry: ask again */ }
+      }
+      const target = await xpkTarget(name, info, url.href);
+      let r = await origFetch(target, init);
+      if (target !== url.href && !(r.status === 206 || r.status === 404 || r.status === 416)) {
+        xpkSigned.delete(name); // an expired or refused signature: back to the redirecting route
+        r = await origFetch(input, init);
+      }
+      window.__xs.net++;
+      if (!m) {
+        // no hosted hash: the validator of this answer names the version (same file, same validator, same bytes)
+        const v = r.headers.get('etag') || r.headers.get('last-modified');
+        const t = (r.headers.get('content-range') || '').split('/')[1];
+        if (v && t && !info.id) xpkValidator.set(name, encodeURIComponent(`${v}-${t}`).replace(/%/g, '_'));
+        return r;
+      }
+      if (cache && r.status === 206) {
+        const buf = await r.arrayBuffer();
+        const cr = r.headers.get('content-range') || '';
+        if (buf.byteLength === Number(m[2]) - Number(m[1]) + 1) {
+          cache.put(key, new Response(buf, { headers: { 'x-content-range': cr } })).catch(() => {}); // quota full: not kept
+        }
+        return new Response(buf, { status: 206, headers: { 'content-range': cr } });
+      }
+      return r;
+    }
     window.fetch = async (input, init) => {
       const href = typeof input === 'string' ? input : input.url;
       const url = new URL(href, location.href);
+      const xm = url.pathname.match(/\/([^/]+\.xpk)$/);
+      if (xm && (!init || !init.method || init.method === 'GET') && init && init.headers) {
+        const range = new Headers(init.headers).get('Range');
+        if (range) return xpkRange(url, init, input, decodeURIComponent(xm[1]), range);
+      }
       const m = url.pathname.match(/^(\/packs\/[^/]+)\/((?:game|players)\/.+)$/);
       const L = m && (!init || !init.method || init.method === 'GET') ? layers.get(m[1]) : null;
       if (!L) {

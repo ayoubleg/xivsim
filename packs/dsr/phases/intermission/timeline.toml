@@ -1,0 +1,96 @@
+# Intermission timeline: Rewind (cactbot "Phase 4.5: Haurchefant v2", BossMod DSW2 Phase4Intermission), from the end of the eyes to the Incarnation of King Thordan II.
+# CLOCK: phase time = FF Logs phase 5 (docs/tech/dsr-fflogs.md "Intermission (Rewind)" and the cached 5 kills ref/dsr_fflogs/pulls/full_*.json; medians). t = 0 is the end of P4 (the phase starts when the eyes die).
+# cactbot's own clock (Planar Prison 2000.0, Spear 2010.0, Pure of Heart 2036.3, Pierce 2052.0) is this clock + 1982.4 for the prison. BM's clock runs 1.85 s later at the Pure of Heart begincast (BM 19.9 + 0.1 against FFL 18.15): FFL wins.
+# Same sequence as the end of P1 (phases/p1/timeline.toml "Pure of Heart"), with the times of the logs. Each entry names its source. Trust order: LPDU > FFL > BM = BMR = [LAY] > AS > cactbot.
+# Nothing is logged between 0 and 17.58 (no enemy cast), so nothing is played there [to confirm]. Not played, in the logs: the 88 PlanarPrisonAOE 25580 helper casts (the prison wall: engine gap) and the tank LB3 (no limit break in the engine).
+
+[[start]]
+key = "pull"
+label = "dsr-inter-start-pull"
+t = 0.0
+
+[[start]]
+key = "prison"
+label = "dsr-inter-start-prison"
+t = 17.5                           # FFL 25313 Planar Prison / 25314 Spear of the Fury begincast 17.62 less 0.12 s (start times are multiples of 1/60 s)
+
+[[start]]
+key = "wings"
+label = "dsr-inter-start-wings"
+t = 33.3                           # FFL 25369 Brightwing 1 at 33.50 less 0.2 s
+
+[[start]]
+key = "pierce"
+label = "dsr-inter-start-pierce"
+t = 55.5                           # BM Spear appears 55.63 (Pure of Heart 53.63 + 2.0) less 0.13 s
+
+[[mechanic]]
+key = "rewind"
+label = "dsr-inter-mech-intermission"
+start = "pull"
+choices = ["inter_enrage"]
+
+# ---- Planar Prison, Spear of the Fury, Pure of Heart ----
+[[entry]]
+t = 17.62                          # FFL 25313 Planar Prison cast (median of 5; 17.58 to 17.65)
+call = "planar_prison"
+[[entry]]
+t = 17.62                          # FFL 25314 Spear of the Fury begincast, cast 9.97 s
+call = "spear_cast"
+[[entry]]
+t = 18.15                          # FFL 25316 Pure of Heart begincast (median; 18.12 to 18.18), 0.53 s after the prison as in P1
+call = "pure_cast"
+
+# ---- Haurchefant, the spear ----
+[[entry]]
+t = 24.75                          # BM Pure of Heart begincast + 6.6 s ("Tank LB3", Haurchefant appears); LPDU: he appears south and runs to block the spear
+call = "haurchefant_appears"
+[[entry]]
+t = 27.58                          # FFL 25314 Spear of the Fury cast (median; 27.55 to 27.63)
+call = "spear_end"
+
+# ---- 27 Shockwaves of the spear (mitigated by the tank LB3, 25368) ----
+[[entry]]
+id = "shockwave"
+repeat = { k = [0, 26], t0 = 29.41, every = 1.07 }   # FFL 25368 cast: 29.41 (29.37 to 29.46) then every 1.07 s, 27 casts in 5 of 5 kills (last 57.19 to 57.26)
+call = "shockwave"
+args = ["$k"]
+
+# ---- Brightwing x 4, Skyblind x 4 ----
+[[entry]]
+id = "brightwing"
+repeat = { k = [0, 3], t0 = 33.50, every = 5.033 }   # FFL 25369 cast: 33.50 / 38.53 / 43.57 / 48.60 (the medians, +-0.03)
+call = "brightwing"
+args = ["$k"]
+[[entry]]
+id = "skyblind_cast"
+repeat = { k = [0, 3], t0 = 38.98, every = 5.03 }    # FFL 25370 begincast: 38.98 / 44.01 / 49.04 / 54.07 (Brightwing + 5.48), cast 2.5 s
+call = "skyblind_cast"
+args = ["$k"]
+[[entry]]
+id = "skyblind_hit"
+repeat = { k = [0, 3], t0 = 41.47, every = 5.033 }   # FFL 25370 cast: 41.47 / 46.51 / 51.54 / 56.57 (begincast + 2.49)
+call = "skyblind_hit"
+args = ["$k"]
+[[entry]]
+t = 53.63                          # FFL 25316 Pure of Heart cast (median; 53.61 to 53.65)
+call = "pure_hit"
+
+# ---- Pierce (the enrage on Haurchefant) ----
+[[entry]]
+t = 55.63                          # BM Phase4Intermission: "Spear appears" 2.0 s after the raidwide
+call = "spear_targetable"
+[[entry]]
+t = 58.29                          # FFL 26971 Pierce begincast (median of 5; 58.21 to 58.33); BM 11.0 s cast
+call = "pierce_cast"
+[[entry]]
+t = 69.19                          # not in any source: the last instant the spear can die (Pierce cast end - 0.1 s, rule R23 of the pack); only if choice inter_enrage = 0
+call = "spear_dies"
+[[entry]]
+t = 69.29                          # FFL 58.29 + BM 11.0 s: Pierce lands on Haurchefant when the spear lives (choice inter_enrage = 1)
+call = "pierce_lands"
+
+# ---- end of the phase ----
+[[entry]]
+t = 82.16                          # the sim ends 0.5 s after its last entry, i.e. at 82.66 = FFL phase length of the 5 kills (median); the next phase starts at its Incarnation begincast
+call = "inter_end"

@@ -174,6 +174,13 @@ pub struct PackSection {
     pub default_strat: Option<String>,
     #[serde(default)]
     pub strats: Vec<String>,
+    /// `"audio"`: a pack that holds sound files only, laid over a combat pack (docs/tech/pack-format.md, "Audio packs").
+    /// Absent: a combat pack.
+    #[serde(default)]
+    pub kind: Option<String>,
+    /// audio packs: id of the combat pack the sound belongs to
+    #[serde(default, rename = "for")]
+    pub for_pack: Option<String>,
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq)]

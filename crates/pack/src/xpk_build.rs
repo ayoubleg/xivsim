@@ -410,6 +410,9 @@ fn game_manifest(root: &Path, paths: &[PackPath], game_version: Option<&str>, th
 /// Builds the `.xpk` of the pack folder `dir` (and of its base folder, the sibling named by `pack.toml`). The pack is
 /// mounted first: a pack that does not mount is not archived. `xpk.toml` records the `logic_hash` of that mount.
 pub fn build_pack(dir: &Path, out: &Path, opts: &BuildOptions) -> Result<BuildReport, String> {
+    if crate::audio::is_audio_dir(dir) {
+        return build_audio_pack(dir, out, opts);
+    }
     let pack = crate::mount_dir(dir).map_err(|d| d.iter().map(|x| x.to_string()).collect::<Vec<_>>().join("\n"))?;
     let base_id = pack.base_id.clone();
     let mut groups: Vec<(u8, u8, String, InputSrc)> = Vec::new(); // (group, layer order, entry name, bytes)
@@ -457,5 +460,46 @@ pub fn build_pack(dir: &Path, out: &Path, opts: &BuildOptions) -> Result<BuildRe
         content_hash: String::new(),
         entries: 0,
     };
+    write_archive(out, meta, inputs, opts)
+}
+
+/// Builds the `.xpk` of an audio pack (`kind = "audio"`): its folder alone, no base layer. Refused with `--public`: the
+/// `.scd` files are the game's own and are only ever shared privately (docs/tech/licence.md); an archive without them
+/// would be an empty shell. Refused too when the index names files that are not in the folder (run `collect audio`).
+fn build_audio_pack(dir: &Path, out: &Path, opts: &BuildOptions) -> Result<BuildReport, String> {
+    if opts.public {
+        return Err("--public is refused for an audio pack: its files are the game's own (copyrighted) and are shared privately only; \
+            build it without --public and do not publish the archive"
+            .into());
+    }
+    let audio = crate::audio::load_dir(dir).map_err(|d| d.iter().map(|x| x.to_string()).collect::<Vec<_>>().join("\n"))?;
+    if audio.missing() > 0 {
+        return Err(format!("{} of {} sound files of the index are not in {}: run `collect audio` first", audio.missing(), audio.index.file.len(), dir.display()));
+    }
+    let mut inputs = Vec::new();
+    for (_, p) in layer_files(dir)? {
+        inputs.push((p.as_str().to_string(), layer_path(dir, &p)));
+    }
+    inputs.sort();
+    // logic_hash: the two logic files, the way the other archives hash theirs (name, length, bytes)
+    let mut h = Sha256::new();
+    for name in ["pack.toml", "game/index.toml"] {
+        let bytes = std::fs::read(layer_path(dir, &PackPath::new(name).expect("static path"))).map_err(|e| format!("{name}: {e}"))?;
+        h.update((name.len() as u64).to_le_bytes());
+        h.update(name.as_bytes());
+        h.update((bytes.len() as u64).to_le_bytes());
+        h.update(&bytes);
+    }
+    let meta = XpkMeta {
+        format: FORMAT,
+        id: audio.id.clone(),
+        version: audio.version.clone(),
+        base: None,
+        public: false,
+        logic_hash: h.finalize().iter().map(|b| format!("{b:02x}")).collect(),
+        content_hash: String::new(),
+        entries: 0,
+    };
+    let inputs = inputs.into_iter().map(|(name, path)| Input { name: format!("{PREFIX_FIGHT}/{name}"), src: InputSrc::Path(path) }).collect();
     write_archive(out, meta, inputs, opts)
 }

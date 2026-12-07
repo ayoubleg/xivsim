@@ -257,3 +257,43 @@ rend cette scène sans aucune interface, écrit l'image (JPEG si l'extension est
 produit, pour chaque pack qui a un `lobby.toml`, les quatre images { pack complet, pack public (sans fichiers du jeu) } x { salle entière, arène
 seule } dans `site/data/lobby/<pack>-<full|public>-<room|arena>.jpg` (dossier ignoré par git, comme `captures/` : ces images montrent les fichiers du jeu
 pour les packs complets).
+
+## 9. Packs audio (`kind = "audio"`)
+
+Le son d'un combat est livré à part : un pack audio est **optionnel**, **privé**, posé par-dessus un pack de combat. Le pack de combat ne grossit
+pas ; sans pack audio, il n'y a rien à charger, rien à signaler (silence). Étude et preuves : `docs/tech/audio.md`. Code : `crates/pack/src/audio.rs`.
+
+- **Dossier** : `packs/<combat>-audio` (`packs/tea-audio`, `packs/dsr-audio`). Un pack audio n'a ni script, ni table, ni phase, ni `base`.
+- **`pack.toml`** (`format = 1`) : `[pack] id = "<combat>-audio"`, `version`, `engine`, `kind = "audio"`, `for = "<combat>"` ; aucune clé de combat
+  (`base`, `territory`, `level`, `default_strat`, `strats`, `[[phase]]`, `[aggro]`, `[[action]]`, `[actions]`, `[[option]]` : erreur P013).
+- **`game/sound/**`, `game/music/**`, `game/bgcommon/sound/**`, `game/cut/**`, `game/sound/nc/**`...** : les `.scd` du jeu, octets exacts (aucune conversion), au chemin du jeu en
+  minuscules (effets, musique de zone, ambiances du décor, pistes de la cinématique d'entrée). **Jamais suivis par git** : `.gitignore`
+  (`/packs/*/game/**` sauf `game/index.toml`) ; seuls `pack.toml` et `game/index.toml` sont commités.
+- **`game/index.toml`** (écrit par `collect audio`, ne pas éditer) : `format = 1`, `for`, puis
+  `[[file]]` (`path`, `size`, `via` = `"tmb"` et / ou `"avfx"`), `[[tmb]]` (`path`) avec `[[tmb.c063]]` (`delay` = frame de l'entrée, `scd`,
+  `raw_u32_28` brut), `[[avfx]]` (`path`) avec `[[avfx.emitter]]` (`index` = rang du chunk `Emit`, `scd`, `sound_no` = `SdNo` = index dans la table des
+  sons du `.scd`, `lp_st_raw` / `lp_ed_raw` = `LpSt` / `LpEd` bruts : unité non prouvée). Un champ dont le sens n'est pas prouvé est écrit brut et
+  nommé `raw` ; une `C063` ne porte pas de numéro de son. Le `via` d'un `[[file]]` prend aussi `"music"`, `"ambience"`, `"essb"`, `"cutscene"` (liste fermée `LANES`).
+  Sections ajoutées (preuves : `docs/tech/audio.md` §7) :
+  `[music]` (`territory`, `territory_bgm_raw`, `territory_situation_bgm`, `content_finder_condition`, `instance_content`, `instance_bgm`, `win_bgm`) avec `[[music.track]]` (`bgm`,
+  `role` = instance / win / phase / maprange, `path`, `size`, `encoding` = `0x2002` / `0x2003`, `channels`, `frequency`, `stream_bytes`, `loop_start_byte`, `loop_end_byte` : octets du flux Ogg, début =
+  début de page), `[[music.phase]]` (`phase` = id de phase du pack, `bgm` (0 = inconnue), `proof` = `table` (lu dans une table du jeu) / `secondary` (source nommée dans `source`, **non prouvée par les fichiers**) / `none`),
+  `[[music.maprange]]` (objets `MapRange` du décor : `bgm`, `bgm_enabled`, position, échelle, ...) ;
+  `[ambience]` (`objects`) avec `[[ambience.object]]` (objet `Sound` du décor : `layer`, `phases` (vide = toujours), `chain` = `<sgb>#<id d'instance>` de chaque groupe, `scd`, `position` monde,
+  `local_*`, `effect_type`, `auto_play`, `no_far_clip`, `point_selection_raw`, `param_hex` = `SEParam.Binaries` brut) et `[ambience.essb]` (`file`) avec `[[ambience.essb.weather]]` (`id` de météo, `slots` = tableaux
+  de 5 chemins, `record_offsets_raw`, `tail_f32_raw` : bruts) ;
+  `[voice]` (`npc_yell`, `content_talk`, `tmb` : `"none"` = route cherchée, rien de prouvé) ; `[cutscene]` (`row`, `path`, `file`, `scd` = les `.scd` que le `.cutb` cite). La validation (`audio.rs`) exige que tout
+  `.scd` cité soit un `[[file]]`, qu'une phase `none` ait `bgm = 0`, qu'un `bgm` de phase ait sa piste, que `[ambience].objects` soit juste et que la boucle d'une piste soit dans son flux ;
+  `Pack::audio().music_for_phase("p2")` rend (piste, affectation) ou `None`.
+- **Pose** : `xivsim_pack::mount_dir` cherche le dossier frère `<id>-audio` ; s'il charge, il est dans `Pack::audio` (index + fichiers présents).
+  Absent : `None`, aucun message. Présent mais invalide : ignoré, un avertissement P013 « audio pack ignored ». Fichiers `.scd` absents du disque (dépôt
+  cloné : ils ne sont pas dans git) : pas d'erreur, une note `info` seulement dans `check` ; ces sons restent muets. Le hash logique du combat ne change
+  pas. Les listes de packs de l'accueil et `pack index` ignorent les dossiers audio. L'app joue les sons d'effets d'un pack audio présent (`audio.md` §5 bis) ; l'archive `.xpk` audio n'est pas encore lue par l'app (`audio.md` §6, lot 6).
+- **Contrôle** : `xivsim-cli check packs\tea-audio` (pack.toml + index : clés, `for` identique, tout `.scd` cité est dans `[[file]]`, chemins en
+  minuscules `.scd`) ; il n'y a pas de combat à jouer.
+- **Archive** : `xivsim-cli pack build packs\tea-audio -o dist\tea-audio.xpk` donne un `.xpk` séparé (le dossier seul, sans couche `common`, `public = false`,
+  id `tea-audio`), refusé si l'index nomme des fichiers absents du dossier. **`--public` est refusé** pour un pack audio (« --public is refused for an
+  audio pack ... ») : les fichiers sont ceux du jeu, diffusion privée seulement, comme les `game/` des packs de combat (`docs/tech/licence.md`).
+  TEA : 41,2 Mio -> 28,8 Mio en zstd niveau 12 (70 %) avec les seuls effets ; avec musique, ambiances et cinématique (lot 5 a) : `tea-audio` 59,2 Mio -> 44,0 Mio (46,1 Mo), `dsr-audio` 105,0 Mio -> 80,3 Mio (84,2 Mo)
+  (le Vorbis ne se recompresse presque pas). Pas de lecture d'un `.xpk` audio par l'app dans ce lot.
+- **Collecte** : `collect audio --pack-root packs --fight tea --game "<installation>/game"` (`--check` compare l'index et les fichiers au jeu).

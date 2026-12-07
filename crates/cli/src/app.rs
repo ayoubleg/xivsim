@@ -312,7 +312,8 @@ enum PackCmd {
         /// the packs folder (packs/)
         dir: PathBuf,
     },
-    /// Build <PACK>.xpk: the pack and its base layer in one ZIP file (zstd per entry), docs/tech/pack-format.md
+    /// Build <PACK>.xpk: the pack and its base layer in one ZIP file (zstd per entry), docs/tech/pack-format.md.
+    /// An audio pack (kind = "audio", packs/tea-audio) gives a separate private archive; --public is refused for it
     Build {
         /// pack folder (packs/tea); its base folder (packs/common) is taken from pack.toml
         pack: PathBuf,
@@ -497,7 +498,33 @@ fn cmd_run(a: RunArgs) -> i32 {
     out.exit_code()
 }
 
+/// `check` on an audio pack (`kind = "audio"`): pack.toml and game/index.toml only; there is no fight to run.
+fn cmd_check_audio(a: &CheckArgs) -> i32 {
+    let (diags, id) = match xivsim_pack::audio::load_dir(&a.pack) {
+        Ok(p) => (p.notes.clone(), p.id),
+        Err(d) => (d, a.pack.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()),
+    };
+    let errors = diags.iter().filter(|d| d.is_error()).count();
+    let warns = diags.iter().filter(|d| d.severity == xivsim_pack::Severity::Warn).count();
+    if a.json {
+        println!("{}", diagnostics_json(&diags));
+    } else {
+        for d in &diags {
+            println!("{d}");
+        }
+        println!("check {id} (audio pack): {errors} error(s), {warns} warning(s)");
+    }
+    if errors > 0 || (a.werror && warns > 0) {
+        EXIT_FAIL
+    } else {
+        EXIT_OK
+    }
+}
+
 fn cmd_check(a: CheckArgs) -> i32 {
+    if xivsim_pack::audio::is_audio_dir(&a.pack) {
+        return cmd_check_audio(&a);
+    }
     let loc = PackLoc::new(&a.pack, a.base.clone());
     let pack = match load(&loc) {
         Ok(p) => p,
@@ -716,7 +743,7 @@ fn cmd_index(dir: &Path) -> i32 {
     };
     let mut ids: Vec<String> = rd
         .flatten()
-        .filter(|e| e.file_name() != "common" && e.path().join("pack.toml").is_file() && e.path().join("manifest.json").is_file())
+        .filter(|e| e.file_name() != "common" && e.path().join("pack.toml").is_file() && e.path().join("manifest.json").is_file() && !xivsim_pack::audio::is_audio_dir(e.path()))
         .map(|e| e.file_name().to_string_lossy().to_string())
         .collect();
     ids.sort();

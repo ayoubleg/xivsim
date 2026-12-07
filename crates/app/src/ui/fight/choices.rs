@@ -20,6 +20,7 @@ use xivsim_pack::{ChoiceInfo, ItemLabel, Pack};
 use xivsim_session::HostCtl;
 use xivsim_sim_core::{ChoiceDecl, ChoiceSetting, MechanicDef, Slot, Text as Msg, TextArg};
 
+use super::super::kit::gfx::GameGfx;
 use super::super::kit::input::{Disabled, Focus, Focusable, Hit, Interact};
 use super::super::kit::plate::Look;
 use super::super::kit::text::Style;
@@ -311,6 +312,7 @@ pub fn update(
     (mut sels, mut selected, mut lives): (Query<(&Sel, &mut Choices)>, Query<(&Ctl, &mut Selected)>, Query<(&Live, &mut Text)>),
     mut outbox: ResMut<Outbox>,
     mut focus: ResMut<Focus>,
+    mut gfx: ResMut<GameGfx>,
 ) {
     let _cost = super::super::kit::Cost::start();
     let Some(st) = st else { return };
@@ -349,12 +351,13 @@ pub fn update(
                     ui.set(&mut outbox, &k, ChoiceSetting::Fixed(i), true)
                 }
             },
-            Ctl::Val(k, i) => ui.set(&mut outbox, &k, ChoiceSetting::Fixed(i), false),
+            // a value set by hand is kept from one attempt to the next: the lock goes on with it
+            Ctl::Val(k, i) => ui.set(&mut outbox, &k, ChoiceSetting::Fixed(i), true),
             Ctl::Cell(k, pos, item) => {
                 if let Some(tuples) = st.pack.choice_info.get(&k).map(|c| &c.items) {
                     let cur = base_option(ui.setting(&shown, defs, &k), resolved(&k), default_of(&k));
                     if let Some(i) = assign(tuples, cur, pos, &item) {
-                        ui.set(&mut outbox, &k, ChoiceSetting::Fixed(i as u32), false);
+                        ui.set(&mut outbox, &k, ChoiceSetting::Fixed(i as u32), true);
                     }
                 }
             }
@@ -386,7 +389,7 @@ pub fn update(
             }
         }
         for (k, i) in moves {
-            ui.set(&mut outbox, &k, ChoiceSetting::Fixed(i as u32), false);
+            ui.set(&mut outbox, &k, ChoiceSetting::Fixed(i as u32), true);
         }
     } else {
         steps.clear();
@@ -410,7 +413,7 @@ pub fn update(
         }
         ui.built = want.clone();
         if let Some((t, l, h)) = want {
-            build(&mut kit, &mut focus, &st, &t, &l, h);
+            build(&mut kit, &mut focus, &mut gfx, &st, &t, &l, h);
         }
     }
     if ui.open.is_none() {
@@ -452,7 +455,7 @@ pub fn update(
 }
 
 /// Spawns the window.
-fn build(kit: &mut Kit, focus: &mut Focus, st: &Static, target: &Target, lang: &str, host: bool) {
+fn build(kit: &mut Kit, focus: &mut Focus, gfx: &mut GameGfx, st: &Static, target: &Target, lang: &str, host: bool) {
     let th = kit.theme.clone();
     let names: Vec<String> = target.labels.iter().map(|l| super::pack_text(st, lang, l)).collect();
     let title = kit.tr.ta("ui-choice-title", vec![("name", TextArg::Raw(names.join(", ")))]);
@@ -473,8 +476,11 @@ fn build(kit: &mut Kit, focus: &mut Focus, st: &Static, target: &Target, lang: &
         kit.text(text, super::pack_text(st, lang, &decl.label), Style::Body, th.ink);
         let cur = kit.text(text, "", Style::Num, th.accent_text);
         kit.commands.entity(cur).insert(Live::Cur(key.clone()));
-        let die = kit.button_ex(head, None, Some(&format!("\u{2684} {}", kit.tr.t("ui-choice-random"))), false, LAYER);
-        let lock = kit.button_ex(head, None, Some(&format!("\u{21BA} {}", kit.tr.t("ui-choice-lock"))), false, LAYER);
+        // the glyph before the word only where the theme's font draws it (the game's fonts have neither)
+        let (die_g, lock_g) = (if gfx.draws(&th, Style::Button, '\u{2684}') { "\u{2684} " } else { "" }, if gfx.draws(&th, Style::Button, '\u{1F512}') { "\u{1F512} " } else { "" });
+        // (U+1F512 is in the bundled Noto Sans Symbols 2, the fallback of the strike and base faces; U+21BA was in none of them)
+        let die = kit.button_ex(head, None, Some(&format!("{die_g}{}", kit.tr.t("ui-choice-random"))), false, LAYER);
+        let lock = kit.button_ex(head, None, Some(&format!("{lock_g}{}", kit.tr.t("ui-choice-lock"))), false, LAYER);
         let (die_tip, lock_tip) = (kit.tr.t("ui-choice-random-tip"), kit.tr.t("ui-choice-lock-tip"));
         kit.commands.entity(die).insert((Ctl::Die(key.clone()), Tooltip(die_tip)));
         kit.commands.entity(lock).insert((Ctl::Lock(key.clone()), Tooltip(lock_tip)));

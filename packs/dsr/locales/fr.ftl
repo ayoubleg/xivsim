@@ -7,13 +7,13 @@ dsr-p1-start-pull = Pull
 dsr-p1-start-slash = Taillade hyperdimensionnelle
 dsr-p1-start-shining = Foi inébranlable, Lame éclatante
 dsr-p1-start-flame = Flamme céleste
-dsr-p1-start-pure = Pureté du cœur
+dsr-p1-start-intermission = Intermission (Pureté du cœur)
 
 dsr-p1-mech-heavensblaze = Dimension vide, Bouclier sacré, Éclat céleste
 dsr-p1-mech-slash = Taillade hyperdimensionnelle
 dsr-p1-mech-shining-blade = Foi inébranlable, Lame éclatante, Exécution
 dsr-p1-mech-heavensflame = Flamme céleste
-dsr-p1-mech-pure = Pureté du cœur
+dsr-p1-mech-intermission = Intermission (Pureté du cœur)
 
 dsr-choice-p1-slash-first = Taillade : marqués en premier
 dsr-choice-p1-adelphel-cardinal = Lame éclatante : cardinal d'Adelphel
@@ -279,6 +279,17 @@ dsr-p4-fail-orb-twice = { $who } a été touché par une seconde orbe avec la r�
 dsr-p4-fail-orb-burst = Une orbe n'a pas été éclatée et a explosé sur toute l'arène.
 dsr-p4-fail-dive-twice = { $who } a été touché par un second plongeon mirage avec la résistance au perforant réduite.
 dsr-p4-fail-dive-splash = { $who } se tenait dans le cercle d'un plongeon mirage sans en être la cible.
+
+dsr-inter-name = [Intermission] Rewind
+dsr-inter-start-pull = Pull
+dsr-inter-start-prison = Prison dimensionnelle, Lance de la Conquérante, Pureté du cœur
+dsr-inter-start-wings = Aile lumineuse, Sceau céleste
+dsr-inter-start-pierce = Transpercement
+dsr-inter-mech-intermission = Intermission (Rewind)
+dsr-choice-inter-enrage = Transpercement sur Haurchefant
+dsr-opt-inter-killed = Le groupe tue la lance avant que le Transpercement n'arrive
+dsr-opt-inter-enrage = La lance vit : le Transpercement tue Haurchefant
+dsr-inter-fail-pierce = WIPE : la Lance de la Conquérante n'a pas été tuée avant l'arrivée du Transpercement : Haurchefant meurt et la phase est perdue.
 
 dsr-p5-name = [P5] Le roi Thordan II
 dsr-p5-start-pull = Pull

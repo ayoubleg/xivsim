@@ -1,0 +1,10 @@
+# Sound of the combat pack `tea`: a separate, optional, private pack laid over it (docs/tech/pack-format.md, "Audio packs").
+# The files under game/ are copies of the game's own files (never committed, never published); game/index.toml is the list.
+format = 1
+
+[pack]
+id = "tea-audio"
+version = "0.1.0"
+engine = "^0.1"
+kind = "audio"
+for = "tea"

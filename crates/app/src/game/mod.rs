@@ -9,6 +9,7 @@
 pub mod actors;
 pub mod arena;
 pub mod args;
+mod audio;
 pub mod backdrop;
 pub mod bench;
 pub(crate) mod control;
@@ -23,6 +24,7 @@ mod placeholders;
 mod scene;
 pub mod shapes;
 pub mod solo;
+pub mod webio;
 
 use std::sync::{Arc, Mutex};
 
@@ -335,6 +337,8 @@ pub fn install(app: &mut App) {
     app.add_plugins(arena::ArenaPlugin);
     // game VFX driven by the view and its events (docs/tech/vfx-in-fight.md)
     fx::install(app);
+    // sound effects, only when an audio pack sits next to the fight's pack (docs/tech/audio.md)
+    audio::install(app);
     // the interface (docs/tech/ui.md): HUD, targeting, nameplates, timeline, debrief
     app.interface_scope(true).add_plugins(crate::ui::fight::FightUiPlugin).interface_scope(false);
     // optional extension layer (feature `ext`)
@@ -384,6 +388,7 @@ pub fn reset(world: &mut World) {
     actors::reset(world);
     arena::reset(world);
     fx::reset(world);
+    audio::reset(world);
     crate::ui::fight::reset(world);
 }
 

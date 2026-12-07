@@ -126,7 +126,7 @@ tea-p1-wipe-hand-of-pain-gap = ワイプ: ハンド・オブ・ペイン時、�
 tea-p2-name = [P2] ブルートジャスティス + クルーズチェイサー
 
 ## 開始地点 (P2:208-210)
-tea-p2-start-limit-cut = リミッターカット
+tea-p2-start-limit-cut = 幕間（リミッターカット）
 tea-p2-start-bosses = ボス（Nisi）
 tea-p2-start-chakrams = チャクラム
 tea-p2-start-wl-1 = 1回目の水/雷
@@ -138,7 +138,7 @@ tea-p2-start-after-gavel = 結審後
 tea-p2-start-before-pass-3 = 3回目の通過前
 
 ## メニューの機構 (P2:197-203)
-tea-p2-mech-limit-cut = リミッターカット
+tea-p2-mech-limit-cut = 幕間（リミッターカット）
 tea-p2-mech-nisi-chakrams-wl-1 = Nisi + チャクラム + 水/雷 1
 tea-p2-mech-missiles-enumeration = ミサイル / カウント
 tea-p2-mech-verdict-wl-2 = 開廷 + 水/雷 2

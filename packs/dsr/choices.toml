@@ -335,6 +335,14 @@ options = { combinations = { of = ["1", "2", "3", "4"], k = 2 } }
 item_label = { join = "+", item = "raw" }
 default = "random"
 
+# ---- Intermission (Rewind). The sim has no HP: does the party kill the Spear of the Fury before Pierce (11.0 s cast, BM) lands on Haurchefant? 0 = it does (FFL: Pierce begincast 58.29 in 5 of 5 kills and never completes), 1 = it does not:
+# Haurchefant dies, "if Haurchefant dies and loses all his HP it's pretty much over" (LPDU video; cactbot: Ascalon's Mercy Concealed loops the phase). Same pattern as p7_enrage. ----
+[[choice]]
+key = "inter_enrage"
+label = "dsr-choice-inter-enrage"
+options = ["dsr-opt-inter-killed", "dsr-opt-inter-enrage"]
+default = 0
+
 # ---- P5 Wrath of the Heavens. Sources: AS St = DsrP5WrathState.cs (rolls), FFL = FF Logs kills (tools/fflogs/p5_wrath.py), LPDU video. ----
 [[choice]]
 key = "p5_dragon"                  # where Vedrfolnir (relative north, LPDU "the dragon with two drones") stands; FFL: south, south, north, west, north; AS: one of the four compass sides

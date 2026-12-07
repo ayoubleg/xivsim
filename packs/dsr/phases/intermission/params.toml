@@ -1,0 +1,34 @@
+# Constants of the Intermission scripts (Rewind, between P4 and P5), exposed as p::NAME. Sizes in yalms, times in seconds, angles in degrees (total cone angle). Coordinates are absolute XIV, arena centre (100, 100).
+# Phase clock = FF Logs phase 5 (docs/tech/dsr-fflogs.md "Intermission (Rewind)" and the 5 kills cached in ref/dsr_fflogs/pulls/full_*.json). Sources, trust order: LPDU > FFL > BM = BMR = [LAY] > AS > cactbot.
+# LPDU = P4 + Rewind video transcript ("literally exactly the same as before when you did it in phase one, the only difference is there is Haurchefant and tank LB3"), FFL = FF Logs medians of the 5 kills,
+# BM = BossMod DSW2 (P4Intermission.cs, DSW2States.cs P4IntermissionCharibert, DSW2Enums.cs), AS = AsuMech P1Knights ("[AS :N]", DsrP1KnightsScenario.cs; the same sequence runs at the end of its P1: facts only, AGPL).
+# The sequence is the one of the end of P1 (phases/p1/mechanics/pure_of_heart.rhai): the shapes, the places of the actors and the sizes below are the P1 ones. The FFL casts of the Rewind carry no positions: where a value
+# is a P1 value, it is tagged "[P1]". No source gives a position of the actors in the Rewind itself [to confirm on a replay].
+
+# --- Arena and scenery ---
+WEATHER = 1                     # [user video, docs/tech/dsr-decor.md: "after P4 back to the decor of P1; the P1 scenery applies to the intermission"]: the weather of P1 (WEATHER_START of phases/p1/params.toml)
+
+# --- Casts ---
+PURE_CAST_S = 35.2              # [P1, AS :202]; FFL 25316: begincast 18.15, snapshot 53.63 = 35.48 = 35.2 + the 0.28 s hit delay of a raidwide (BM 35.5)
+SPEAR_CAST_S = 9.97             # [FFL 25314: begincast 17.62, cast 27.58 (+9.96 .. +9.97 in the 5 kills)] (BM 10.0)
+SKYBLIND_CAST_S = 2.5           # [FFL 25370 begincast 38.98 -> cast 41.47 = 2.49] (BM 2.5)
+PIERCE_CAST_S = 11.0            # [BM DSW2States.cs Phase4Intermission ActorCast(Spear, Pierce, 11 s), DSW2Enums.cs Pierce 11.0 s]; FFL: begincast 58.29 in 5 of 5, never completed (the spear dies first)
+INTER_LEN = 82.66               # [FFL: phase length of the 5 kills 81.18 81.78 82.66 82.69 82.71, median; the next phase starts at its Incarnation begincast 27526]
+
+# --- Shapes (the P1 Pure of Heart ones) ---
+BRIGHTWING_R = 18.0             # [P1: BM PureOfHeartBrightwing cone(18, 15 deg half angle), BM2 P4IntermissionBrightwing cone(18, 15 deg) "TODO verify angle"; BM, BMR agree] ([LAY] draws 10: disagrees, 18 kept as in P1)
+BRIGHTWING_ANGLE = 30.0         # total [P1: AS BrightwingHalfAngle PI/12 = 15 deg half angle, BM2 15 deg]
+SKYBLIND_R = 3.0                # [BM2 P4IntermissionSkyblind SimpleAOEs(Skyblind, 3) and P4IntermissionSkyblindBait _radius 3] = [P1: AS SkyblindRadius 3]
+SKYBLIND_STATUS_S = 5.0         # [P1: AS SkyblindSeconds 5]; FFL: Skyblind begincast = Brightwing + 5.47 .. 5.48 (status 5.0 + 0.48)
+
+# --- Places of the actors [P1: AS DsrP1KnightsState.cs:16-17, :196, :795] ---
+PRISON_CENTER = [89.0, 100.0]   # [P1: AS (-11, 0, 0)] = BM1 "(89, 100)"
+CHARIBERT_PRISON = [89.0, 105.0]# [P1: AS (-11, 0, 5)] facing south
+GRINNAUX_PRISON = [89.0, 100.0] # [P1: AS :735] untargetable, on the prison centre, facing east
+ZEPHIRIN_POS = [122.0, 100.0]   # [P1: AS :196 (22, 0, 0)] facing west; BM2 Spear of the Fury rect range 22 width 10 from him towards the centre
+SPEAR_POS = [103.0, 100.0]      # [P1: AS :795 (3, 0, 0)] the Spear of the Fury actor that plays the Shockwaves and then Pierce
+
+# Haurchefant: appears and runs to the middle to block the spear [LPDU: "he will show up in the most south of the map, basically on the one marker ... running over to the middle of the arena to basically block the spear"].
+HAURCHEFANT_START = [108.5, 105.0]  # the "1" marker of waymarks/lpdu.json (P1 set "P1 DRU LPDU": One = (108.5, 105)); the Rewind markers are not in a source [to confirm: LPDU says "most south"]
+HAURCHEFANT_RUN_S = 2.83            # his run: he appears at 24.75 [BM: Pure of Heart begincast 18.15 + 6.6] and the spear lands at 27.58 [FFL 25314 cast] ("block the spear", LPDU)
+HAURCHEFANT_BLOCK =[102.0, 100.0]  # [P1: AS :207 / :791 Haurchefant at (2, 0, 0), spear effect on him at 122.28]

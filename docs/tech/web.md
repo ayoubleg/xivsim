@@ -78,6 +78,21 @@ Reste à faire :
 - Vérifier le pointeur avec `?maxdpr` (puis le mettre à 2 par défaut), tester sur un vrai téléphone, mesurer sur un réseau mobile réel (tous les temps ci-dessus sont en loopback).
 - Les captures de vérification n'ont pas été enregistrées dans `captures/web/` (le panneau ne les écrit pas sur disque).
 
+## Archives `.xpk` en ligne : nouvel essai, cache persistant (06/12/2026)
+
+- **Nouvel essai** (`crates/app/src/game/webio.rs`) : les trois `fetch` du navigateur (plages de l'archive, fichiers du jeu, couches du pack) passent par une seule
+  fonction qui redemande après une erreur réseau, un 429 ou un 5xx (5 essais, attente 0,5 / 1 / 2 / 4 s, `Retry-After` suivi jusqu'à 61 s ; ligne console
+  `XIVSIM_FETCH_RETRY`). Causes visées : le Worker répond 503 `warming` (`Retry-After: 1`) sur un isolat froid, et 429 au-delà de `RATE_FILES_PER_MIN`
+  (300 par défaut dans le code, 6000 dans `wrangler.toml`, chaque plage de l'archive compte) ; laquelle des deux a touché le site hébergé n'est pas constaté.
+  Une telle réponse donnait une lecture en échec, donc une texture de repli blanche pour toute la session. Un échec définitif reste une texture de repli (non remplacée ensuite).
+- **Cache persistant** (`web/index.html`, `xpkRange`) : les plages d'un `.xpk` vont dans la Cache API, cache `xivsim-xpk-<archive>-<sha256>` (le SHA-256 vient de
+  `/api/site`) ; une autre version supprime l'ancien cache ; stockage refusé ou plein : réseau seul. Sans SHA-256 (serveur local) : pas de cache. Les plages de queue
+  (`bytes=-n`) vont toujours au réseau. Sur l'hébergé, les plages partent directement vers l'URL signée (`/api/xpk-url/`, renouvelée avant expiration) au lieu d'une
+  redirection du Worker par plage. Mesuré (Edge, serveur local, `.xpk` TEA, `/api/site` simulé) : 324 plages au premier chargement, 8 au second.
+- **Wasm** : le Worker répond 304 à `If-None-Match` avec le SHA-256 du manifeste (aucune lecture R2).
+- Décodage zstd : `ruzstd` (même crate natif et web), fenêtre lue jusqu'à 100 Mo ; `crates/pack/tests/xpk_read_all.rs` relit toutes les entrées d'une archive
+  (`XPK_READ_ALL=<fichier>`) : `dsr.xpk` (niveau 19, fenêtre 2^23) 5 047 entrées, `tea.xpk` (2^22) 4 423 entrées, aucune refusée.
+
 ## Pour le téléphone
 
 ### Tactile (fait le 03/12/2026, vérifié dans le panneau intégré en 812x375 et 375x812, un doigt simulé par événements `pointer` de type `touch`)

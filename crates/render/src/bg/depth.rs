@@ -7,7 +7,9 @@
 //! cost is one depth-to-depth copy per frame.
 //!
 //! Tied to the graphics quality: with [`DepthFogQuality`] off the image is 1 x 1 and never written, the shaders find "no
-//! depth" and keep the placeholder (`Ys` = -1e6, nothing found below the plane).
+//! depth" and keep the placeholder (`Ys` = -1e6, nothing found below the plane). Likewise when nobody reads it (the level
+//! has no vertical-fog material and the screen fog is off, a territory without fog such as the Epic of Alexander): no
+//! full-size image, no copy.
 
 use bevy::asset::RenderAssetUsages;
 use bevy::core_pipeline::core_3d::{main_opaque_pass_3d, main_transparent_pass_3d, CORE_3D_DEPTH_FORMAT};
@@ -69,13 +71,16 @@ pub(super) fn depth_image(w: u32, h: u32) -> Image {
 /// Keep the image the size of the camera target (1 x 1 while the quality is off).
 fn size_image(
     quality: Res<DepthFogQuality>,
+    scene: Option<Res<crate::VfxScene>>,
     depth: Option<Res<SceneDepth>>,
     cameras: Query<&Camera, With<GamePostCamera>>,
     mut images: ResMut<Assets<Image>>,
     mut vfog: ResMut<Assets<VfogMaterial>>,
 ) {
     let Some(depth) = depth else { return };
-    let want = if quality.0 { cameras.iter().find_map(|c| c.physical_target_size()).map_or((1, 1), |s| (s.x.max(1), s.y.max(1))) } else { (1, 1) };
+    // the readers of the copy: vertical-fog materials of the level, the screen fog pass
+    let read = vfog.len() > 0 || scene.is_some_and(|s| s.screen_fog);
+    let want = if quality.0 && read { cameras.iter().find_map(|c| c.physical_target_size()).map_or((1, 1), |s| (s.x.max(1), s.y.max(1))) } else { (1, 1) };
     let Some(img) = images.get(&depth.image) else { return };
     let have = (img.texture_descriptor.size.width, img.texture_descriptor.size.height);
     if have == want {

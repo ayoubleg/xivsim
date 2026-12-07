@@ -11,6 +11,7 @@ internal sealed class TmbEntry
     public short Time;
     public int Duration;
     public string Path = "";
+    public uint Tail;
 }
 
 internal sealed class TmbFile
@@ -34,10 +35,12 @@ internal sealed class TmbFile
             if (magic == "TMDH" && size >= 14) tmb.Length = BitConverter.ToUInt16(d, pos + 12);
             if (magic is "TMDH" or "TMAL" or "TMPP") { pos += size; continue; }
             var e = new TmbEntry { Magic = magic, Offset = pos, Size = size, Id = BitConverter.ToInt16(d, pos + 8), Time = BitConverter.ToInt16(d, pos + 10) };
-            if (magic is "C009" or "C012")
+            if (magic is "C009" or "C012" or "C063")
             {
                 e.Duration = BitConverter.ToInt32(d, pos + 12);
                 e.Path = OffsetString(d, pos, pos + 20);
+                // C063 (sound effect, docs/tech/audio.md section 1): the u32 at +28 is not interpreted, kept raw.
+                if (magic == "C063" && size >= 32) e.Tail = BitConverter.ToUInt32(d, pos + 28);
             }
             tmb.Items.Add(e);
             pos += size;

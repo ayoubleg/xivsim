@@ -69,9 +69,17 @@ bevy = { workspace = true, features = ["x11", "wayland"] }
 # same winit as Bevy's: only turns on the runtime loading (dlopen) of libwayland, so no wayland dev package is needed to link.
 winit = { version = "0.30", default-features = false, features = ["wayland-dlopen"] }
 
+# Sound effects (src/game/audio): rodio, the output Bevy's audio would use, but opened by the engine itself when the first sound
+# plays (so nothing is opened without an audio pack). Playback only: no decoder, the samples come from `xivformats::scd`.
+# Not on Linux (alsa is not needed by that build: the module stays silent there).
+[target.'cfg(not(target_os = "linux"))'.dependencies]
+rodio = { version = "0.22", default-features = false, features = ["playback"] }
+
 # Browser build: WebGPU only (no WebGL2 fallback), plus browser APIs.
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 bevy = { workspace = true, features = ["webgpu", "web"] }
+# Web Audio output of rodio (the context starts after a click: the sink is opened at the first sound)
+rodio = { version = "0.22", default-features = false, features = ["playback", "wasm-bindgen"] }
 # Read the options from the page URL and fetch the pack files over HTTP (all already in the tree through winit/wgpu).
 # Storage: the interface settings in localStorage (src/ui/settings.rs)
 web-sys = { version = "0.3", features = ["Window", "Location", "Response", "Storage", "ClipboardEvent", "DataTransfer", "Navigator", "Clipboard", "EventTarget", "Headers", "RequestInit"] }

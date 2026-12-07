@@ -73,6 +73,12 @@ sealed partial class PackJob
                     if (data.FileExists(p)) rec.Mdl.Add(p);
                 }
             }
+            else if (m.Type == 1 && m.Model != 0)
+            {
+                // Type 1 = a dressed human (race model c<Model>, built from BNpcCustomize + NpcEquip); no single model file exists.
+                rec.Note = $"ModelChara {rec.ModelChara} has type 1 model {m.Model}: a dressed human (race chara/human/c{m.Model:D4}, BNpcCustomize {b.BNpcCustomize.RowId}, NpcEquip {b.NpcEquip.RowId}), no single model file to collect";
+                problems.Add($"npc {string.Join("/", rec.Keys)} oid {rec.Oid}: {rec.Note}"); continue;
+            }
             else { rec.Note = $"ModelChara {rec.ModelChara} has type {m.Type} model {m.Model}: no collectable model"; problems.Add($"npc {string.Join("/", rec.Keys)} oid {rec.Oid}: {rec.Note}"); continue; }
 
             foreach (var mdl in rec.Mdl) AddModel(mdl, from, rec.Variant, rec.ImcMaterialId);

@@ -487,8 +487,15 @@ mod change_tests {
             now.set(now.get() + 1.0 / 60.0);
             s.poll(now.get());
         }
+        // a choice fixed by hand before the retry stays fixed after it
+        s.client.host_ctl(HostCtl::SetChoice { key: "p1_hand1".into(), setting: xivsim_sim_core::ChoiceSetting::Fixed(1) });
+        for _ in 0..60 {
+            now.set(now.get() + 1.0 / 60.0);
+            s.poll(now.get());
+        }
         s.client.host_ctl(HostCtl::Retry { new_seed: false, keep_log: false });
         settle(&mut s, first);
+        assert_eq!(s.host().run_config().and_then(|c| c.choices.get("p1_hand1").cloned()), Some(xivsim_sim_core::ChoiceSetting::Fixed(1)), "retry keeps the fixed choice");
         let sim = s.host().sim().unwrap();
         assert_eq!(sim.world.clock.phase, phase, "retry keeps the phase");
         let t1 = sim.world.clock.phase_tick;

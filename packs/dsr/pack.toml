@@ -124,31 +124,41 @@ label = "dsr-p4-name"
 pull_offset = 484.20
 arena = { shape = "circle", radius = 21.5, deathwall = "kill" }
 
-# P5 arena: same circle as P2 to P4 [to confirm: no P5 source read for the bounds]. Phase clock = FF Logs phase 6 (Incarnation cast = 3.92). pull_offset: P4 starts at 484.20 and its sim ends at 69.31
-# (phases/p4/timeline.toml), so P5 starts at 553.51 on the pack clock; the intermission (FF Logs phase 5, Rewind) is not played by the pack [to confirm: the real P4 ends on HP, 68.5 to 72.0 s].
+# Intermission arena: the one of P1 (circle of radius 22, death wall off) [user video, docs/tech/dsr-decor.md: "after P4 back to the decor of P1; the P1 scenery applies to the intermission"; docs/tech/dsr-intermission.md]. Phase clock = FF Logs phase 5
+# (Rewind: first logged event, the Planar Prison, at 17.62). pull_offset: P4 starts at 484.20 and its sim ends at 69.31 (phases/p4/timeline.toml), so the intermission starts at 553.51 on the pack clock [to confirm: the real P4 ends on HP, 68.5 to 72.0 s].
+# Its sim ends at 82.66 = the FF Logs phase length of the 5 kills (median; phases/intermission/timeline.toml).
+[[phase]]
+id = "intermission"
+dir = "phases/intermission"
+label = "dsr-inter-name"
+pull_offset = 553.51
+arena = { shape = "circle", radius = 22.0, deathwall = "off" }
+
+# P5 arena: same circle as P2 to P4 [to confirm: no P5 source read for the bounds]. Phase clock = FF Logs phase 6 (Incarnation cast = 3.92). pull_offset: the intermission starts at 553.51 and its sim ends at 82.66
+# (phases/intermission/timeline.toml), so P5 starts at 636.17 on the pack clock (was 553.51 before the intermission was written) [to confirm: the real P4 ends on HP, 68.5 to 72.0 s].
 [[phase]]
 id = "p5"
 dir = "phases/p5"
 label = "dsr-p5-name"
-pull_offset = 553.51
+pull_offset = 636.17
 arena = { shape = "circle", radius = 21.5, deathwall = "kill" }
 
 # P6 arena: BossMod DSW2 sets ArenaBoundsSquare(21) for phase 6 (DSW2States.cs l. 28-29), i.e. a 42 x 42 square around (100, 100); LPDU video: "a square shape". The engine only has circles:
 # radius 21 is the inscribed circle, the death wall is off (the corners of the square are not modelled; engine gap, docs/tech/dsr-p6.md). Phase clock = FF Logs phase 7 (Wyrmsbreath 1 begincast = 11.3).
-# pull_offset: P5 starts at 553.51 and its sim ends at 150.94 = last entry 150.44 + 0.5 (phases/p5/timeline.toml), so P6 starts at 704.45 on the pack clock [to confirm: the real P5 ends on HP; the intermission is not played].
+# pull_offset: P5 starts at 636.17 and its sim ends at 150.94 = last entry 150.44 + 0.5 (phases/p5/timeline.toml), so P6 starts at 787.11 on the pack clock (704.45 before the intermission was written) [to confirm: the real P5 ends on HP].
 [[phase]]
 id = "p6"
 dir = "phases/p6"
 label = "dsr-p6-name"
-pull_offset = 704.45
+pull_offset = 787.11
 arena = { shape = "circle", radius = 21.0, deathwall = "off" }
 
 # P7 arena: circle of radius 21.5 around (100, 100) [AS DsrConstants ThordanArenaRadius 21.5, UNVERIFIED; BM DSW2 module bounds BoundsCircle(21) is its default: to confirm]; the death wall is off (no source says it kills in P7).
-# Phase clock = FF Logs phase 8 (first Exaflare's Edge begincast = 4.06). pull_offset: P6 starts at 704.45 and its sim ends at 165.02 = last entry 164.52 + 0.5 (phases/p6/timeline.toml), so P7 starts at 869.47 on the pack clock
+# Phase clock = FF Logs phase 8 (first Exaflare's Edge begincast = 4.06). pull_offset: P6 starts at 787.11 and its sim ends at 165.02 = last entry 164.52 + 0.5 (phases/p6/timeline.toml), so P7 starts at 952.13 on the pack clock (869.47 before the intermission was written)
 # [to confirm: the real P6 ends on HP, 160.7 to 167.3 s; Alternative End (FFL 205.46 of phase 7) and the 9 s before the boss is targetable are not played].
 [[phase]]
 id = "p7"
 dir = "phases/p7"
 label = "dsr-p7-name"
-pull_offset = 869.47
+pull_offset = 952.13
 arena = { shape = "circle", radius = 21.5, deathwall = "off" }

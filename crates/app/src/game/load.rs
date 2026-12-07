@@ -47,7 +47,7 @@ pub fn discover_native(root: &str) -> Vec<(String, Result<Pack, String>)> {
     let mut out: Vec<(String, Result<Pack, String>)> = Vec::new();
     let mut ids: Vec<String> = Vec::new();
     if let Ok(rd) = std::fs::read_dir(root) {
-        let mut dirs: Vec<_> = rd.flatten().filter(|e| e.file_name() != "common" && e.path().join("pack.toml").is_file()).map(|e| e.file_name().to_string_lossy().to_string()).collect();
+        let mut dirs: Vec<_> = rd.flatten().filter(|e| e.file_name() != "common" && e.path().join("pack.toml").is_file() && !xivsim_pack::audio::is_audio_dir(e.path())).map(|e| e.file_name().to_string_lossy().to_string()).collect();
         dirs.sort();
         for d in dirs {
             let dir = format!("{root}/{d}");
@@ -80,20 +80,7 @@ pub struct WebRange;
 impl WebRange {
     /// Sends the request and returns the body and the `Content-Range` total. A 200 (the server ignored `Range`) is refused.
     async fn get(url: &str, range: String) -> Result<(Vec<u8>, Option<u64>), String> {
-        use wasm_bindgen::JsCast;
-        let window = web_sys::window().ok_or("no window")?;
-        let headers = web_sys::Headers::new().map_err(|e| format!("{url}: {e:?}"))?;
-        headers.set("Range", &range).map_err(|e| format!("{url}: {e:?}"))?;
-        // the private door of the hosted build wants the token the page keeps (see web/index.html)
-        if url.contains("/private/") {
-            if let Some(t) = window.local_storage().ok().flatten().and_then(|s| s.get_item("xivsim.token").ok().flatten()).filter(|t| !t.is_empty()) {
-                headers.set("Authorization", &format!("Bearer {t}")).map_err(|e| format!("{url}: {e:?}"))?;
-            }
-        }
-        let init = web_sys::RequestInit::new();
-        init.set_headers(&headers);
-        let resp = wasm_bindgen_futures::JsFuture::from(window.fetch_with_str_and_init(url, &init)).await.map_err(|e| format!("{url}: {e:?}"))?;
-        let resp: web_sys::Response = resp.dyn_into().map_err(|_| format!("{url}: not a Response"))?;
+        let resp = super::webio::fetch(url, Some(&range)).await?;
         match resp.status() {
             206 => {}
             200 => return Err(format!("{url}: {}", xivsim_pack::xpk_remote::NO_RANGE)),
@@ -126,11 +113,8 @@ impl xivsim_pack::xpk_remote::RangeFetch for WebRange {
     }
     fn sleep_ms<'a>(&'a self, ms: u32) -> xivsim_pack::xpk_remote::Fut<'a, ()> {
         Box::pin(async move {
-            let window = web_sys::window().ok_or("no window")?;
-            let p = js_sys::Promise::new(&mut |resolve, _| {
-                let _ = window.set_timeout_with_callback_and_timeout_and_arguments_0(&resolve, ms as i32);
-            });
-            wasm_bindgen_futures::JsFuture::from(p).await.map(|_| ()).map_err(|e| format!("{e:?}"))
+            super::webio::sleep_ms(ms).await;
+            Ok(())
         })
     }
 }
@@ -144,13 +128,10 @@ pub struct WebFetch;
 impl xivsim_pack::remote::Fetch for WebFetch {
     fn fetch<'a>(&'a self, path: &'a str) -> xivsim_pack::remote::FetchFuture<'a> {
         Box::pin(async move {
-            use wasm_bindgen::JsCast;
             if let Some(r) = xivsim_pack::xpk_remote::read_virtual(path).await {
                 return r?.ok_or_else(|| format!("{path}: HTTP 404"));
             }
-            let window = web_sys::window().ok_or("no window")?;
-            let resp = wasm_bindgen_futures::JsFuture::from(window.fetch_with_str(path)).await.map_err(|e| format!("{path}: {e:?}"))?;
-            let resp: web_sys::Response = resp.dyn_into().map_err(|_| format!("{path}: not a Response"))?;
+            let resp = super::webio::fetch(path, None).await?;
             if !resp.ok() {
                 return Err(format!("{path}: HTTP {}", resp.status()));
             }

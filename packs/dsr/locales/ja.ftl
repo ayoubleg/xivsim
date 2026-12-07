@@ -8,13 +8,13 @@ dsr-p1-start-pull = プル
 dsr-p1-start-slash = ハイパーディメンション
 dsr-p1-start-shining = フェイスアンムーブ、シャイニングブレード
 dsr-p1-start-flame = ヘヴンフレイム
-dsr-p1-start-pure = ピュア・オブ・ハート
+dsr-p1-start-intermission = 幕間（ピュア・オブ・ハート）
 
 dsr-p1-mech-heavensblaze = エンプティディメンション、ホーリーシールドバッシュ、ヘヴンブレイズ
 dsr-p1-mech-slash = ハイパーディメンション
 dsr-p1-mech-shining-blade = フェイスアンムーブ、シャイニングブレード、エクスキューション
 dsr-p1-mech-heavensflame = ヘヴンフレイム
-dsr-p1-mech-pure = ピュア・オブ・ハート
+dsr-p1-mech-intermission = 幕間（ピュア・オブ・ハート）
 
 dsr-choice-p1-slash-first = ハイパーディメンション：最初にマーキング
 dsr-choice-p1-adelphel-cardinal = シャイニングブレード：アデルフェルの基本方位
@@ -280,6 +280,17 @@ dsr-p4-fail-orb-twice = { $who } は火属性耐性低下［強］のまま2つ�
 dsr-p4-fail-orb-burst = 割られなかった珠がフィールド全体に爆発した。
 dsr-p4-fail-dive-twice = { $who } は突属性耐性低下のまま2回目のミラージュダイブを受けた。
 dsr-p4-fail-dive-splash = { $who } は対象でないのにミラージュダイブの円内にいた。
+
+dsr-inter-name = [幕間] Rewind
+dsr-inter-start-pull = 開始
+dsr-inter-start-prison = ディメンションジェイル、スピア・オブ・ハルオーネ、ピュア・オブ・ハート
+dsr-inter-start-wings = 光翼閃、蒼天の刻印
+dsr-inter-start-pierce = 貫通
+dsr-inter-mech-intermission = 幕間（Rewind）
+dsr-choice-inter-enrage = オルシュファンへの貫通
+dsr-opt-inter-killed = 貫通が届く前にパーティが槍を倒す
+dsr-opt-inter-enrage = 槍が生き残り、貫通でオルシュファンが倒れる
+dsr-inter-fail-pierce = ワイプ: 貫通が届くまでにスピア・オブ・ハルオーネを倒せず、オルシュファンが倒れてフェーズに失敗した。
 
 dsr-p5-name = [P5] 騎神トールダンII
 dsr-p5-start-pull = 開始

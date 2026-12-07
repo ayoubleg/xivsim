@@ -8,13 +8,13 @@ dsr-p1-start-pull = Pull
 dsr-p1-start-slash = Hyperdimensionsschlag
 dsr-p1-start-shining = Fester Glaube, Glänzende Klinge
 dsr-p1-start-flame = Himmlische Flamme
-dsr-p1-start-pure = Reines Herz
+dsr-p1-start-intermission = Zwischenphase (Reines Herz)
 
 dsr-p1-mech-heavensblaze = Dimension der Leere, Heiliger Schildschlag, Himmlisches Lodern
 dsr-p1-mech-slash = Hyperdimensionsschlag
 dsr-p1-mech-shining-blade = Fester Glaube, Glänzende Klinge, Exekution
 dsr-p1-mech-heavensflame = Himmlische Flamme
-dsr-p1-mech-pure = Reines Herz
+dsr-p1-mech-intermission = Zwischenphase (Reines Herz)
 
 dsr-choice-p1-slash-first = Hyperdimensionsschlag: zuerst markiert
 dsr-choice-p1-adelphel-cardinal = Glänzende Klinge: Kardinalrichtung von Adelphel
@@ -280,6 +280,17 @@ dsr-p4-fail-orb-twice = { $who } wurde mit Feuerresistenz - (stark) von einer zw
 dsr-p4-fail-orb-burst = Eine Kugel wurde nicht zerplatzt und ist über die ganze Arena explodiert.
 dsr-p4-fail-dive-twice = { $who } wurde mit Stichresistenz - von einem zweiten Trugbildsturz getroffen.
 dsr-p4-fail-dive-splash = { $who } stand im Kreis eines Trugbildsturzes, ohne dessen Ziel zu sein.
+
+dsr-inter-name = [Zwischenphase] Rewind
+dsr-inter-start-pull = Pull
+dsr-inter-start-prison = Dimensionsfalle, Speer der Furie, Reines Herz
+dsr-inter-start-wings = Lichtschwinge, Lichtblind
+dsr-inter-start-pierce = Durchbohren
+dsr-inter-mech-intermission = Zwischenphase (Rewind)
+dsr-choice-inter-enrage = Durchbohren auf Haurchefant
+dsr-opt-inter-killed = Die Gruppe tötet den Speer, bevor Durchbohren trifft
+dsr-opt-inter-enrage = Der Speer lebt: Durchbohren tötet Haurchefant
+dsr-inter-fail-pierce = WIPE: Der Speer der Furie wurde nicht getötet, bevor Durchbohren traf: Haurchefant stirbt und die Phase ist verloren.
 
 dsr-p5-name = [P5] König Thordan II
 dsr-p5-start-pull = Pull

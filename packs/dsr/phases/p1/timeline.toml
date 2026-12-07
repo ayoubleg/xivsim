@@ -28,9 +28,9 @@ label = "dsr-p1-start-flame"
 t = 76.9                           # [AS :176] symbols on the players
 
 [[start]]
-key = "pure"
-label = "dsr-p1-start-pure"
-t = 126.9                          # [AS :198] (126.91, 1/60 s grid) Planar Prison = kill + 3.61 (AS 112.31 - 108.70)
+key = "intermission"
+label = "dsr-p1-start-intermission"
+t = 124.65                       # [AS :195/:196] Grinnaux, Charibert, Zephirin appear (124.68, just after the bosses die at 123.36): first event of the intermission
 
 [[mechanic]]
 key = "heavensblaze"
@@ -62,8 +62,9 @@ choices = ["p1_flame_healer", "p1_flame_tank", "p1_flame_dps"]
 
 [[mechanic]]
 key = "pure_of_heart"
-label = "dsr-p1-mech-pure"
-start = "pure"
+label = "dsr-p1-mech-intermission"
+start = "intermission"
+end = 166.15                       # [AS :225-227] Layout 0x1E + Map 765 at 166.11 (Thordan appears), on the 1/60 s grid: end of the intermission
 
 # ---- Holiest of Holy raidwides (3.7 s cast, the hit is 0.26 s after the cast bar ends) ----
 [[entry]]

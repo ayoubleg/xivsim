@@ -34,7 +34,14 @@ pub enum Vid {
     Decor,
     /// label above the players: job icon | role sigil
     PlateLabel,
+    /// sound effects on / off (`game::audio`)
+    Sound,
+    /// general volume of the sound effects
+    SoundVolume,
 }
+
+/// Volume steps offered (percent).
+pub const VOLUMES: [u8; 11] = [0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100];
 
 impl Vid {
     /// The settings of this build, in the order of the pages (a browser owns its frame loop, window and size).
@@ -43,18 +50,18 @@ impl Vid {
         if cfg!(not(target_arch = "wasm32")) {
             v.extend([Vid::FpsLimit, Vid::VSync, Vid::WindowMode, Vid::WindowSize]);
         }
-        v.extend([Vid::Quality, Vid::Decor, Vid::PlateLabel]);
+        v.extend([Vid::Quality, Vid::Decor, Vid::PlateLabel, Vid::Sound, Vid::SoundVolume]);
         v
     }
 
     /// The settings of the "Graphical settings" page (screen, quality, scenery); the rest is the "Settings" page's.
     pub fn graphics() -> Vec<Vid> {
-        Vid::all().into_iter().filter(|v| !matches!(v, Vid::Theme | Vid::PlateLabel)).collect()
+        Vid::all().into_iter().filter(|v| !matches!(v, Vid::Theme | Vid::PlateLabel | Vid::Sound | Vid::SoundVolume)).collect()
     }
 
     /// The interface settings that live with the game's ones on the "Settings" page.
     pub fn interface() -> Vec<Vid> {
-        vec![Vid::Theme, Vid::PlateLabel]
+        vec![Vid::Theme, Vid::PlateLabel, Vid::Sound, Vid::SoundVolume]
     }
 
     /// Interface key of the setting's name.
@@ -69,6 +76,8 @@ impl Vid {
             Vid::Quality => "ui-vid-quality",
             Vid::Decor => "ui-vid-decor",
             Vid::PlateLabel => "ui-vid-plate",
+            Vid::Sound => "ui-vid-sound",
+            Vid::SoundVolume => "ui-vid-volume",
         }
     }
 }
@@ -151,6 +160,13 @@ pub fn choices(vid: Vid, tr: &Tr, s: &UiSettings) -> (Vec<String>, usize) {
         Vid::Quality => ((0..QUALITIES).map(|i| tr.t(&format!("ui-vid-q-{i}"))).collect(), (s.quality as usize).min(QUALITIES - 1)),
         Vid::Decor => (vec![tr.t("ui-vid-decor-full"), tr.t("ui-vid-decor-arena")], s.decor_arena as usize),
         Vid::PlateLabel => (vec![tr.t("ui-vid-plate-icon"), tr.t("ui-vid-plate-role")], s.plate_role as usize),
+        Vid::Sound => on_off(s.sound_on),
+        Vid::SoundVolume => {
+            let items = VOLUMES.iter().map(|&p| tr.ta("ui-vid-pct", vec![("n", TextArg::Int(p as i64))])).collect();
+            // the saved value need not be a step (a hand-edited file): the closest one shows
+            let cur = (0..VOLUMES.len()).min_by_key(|&i| (VOLUMES[i] as i32 - s.sound_volume as i32).abs()).unwrap_or(0);
+            (items, cur)
+        }
     }
 }
 
@@ -170,6 +186,8 @@ pub fn pick(vid: Vid, i: usize, s: &mut UiSettings) {
         Vid::Quality => s.quality = i.min(QUALITIES - 1) as u8,
         Vid::Decor => s.decor_arena = i == 1,
         Vid::PlateLabel => s.plate_role = i == 1,
+        Vid::Sound => s.sound_on = i == 1,
+        Vid::SoundVolume => s.sound_volume = VOLUMES.get(i).copied().unwrap_or(super::settings::DEFAULT_SOUND_VOLUME),
     }
 }
 

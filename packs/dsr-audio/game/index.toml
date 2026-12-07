@@ -1,0 +1,7052 @@
+# Written by `collect audio` (tools/collect/AudioCollect.cs); do not edit. The sound files the combat pack `dsr` cites.
+# Paths are game paths in lower case; the .scd files are the game's own bytes, next to this file under game/.
+# [[tmb]] c063: `delay` = frame of the entry (field +10 of the C063 item, proven); `raw_u32_28` = field +28, not interpreted, written raw.
+# [[avfx]] emitter: `index` = rank of the Emit chunk in the file; `sound_no` (SdNo) = index in the sound table of the .scd (proven);
+# `lp_st_raw` / `lp_ed_raw` = LpSt / LpEd, written raw, their unit and meaning are NOT proven.
+# A C063 names no sound number: the sound played is not proven (docs/tech/audio.md section 1).
+# Lanes after the effects (sections below): zone music, scenery ambience, the opening cutscene, voices (none proven). Not included: interface sounds.
+# [[file]] via: tmb, avfx (effects), music, ambience (Sound objects of the layout), essb (weather sound arrays), cutscene.
+format = 1
+for = "dsr"
+
+[[file]]
+path = "bgcommon/sound/abr/abr_bg_a2fb_lv3.scd"
+size = 3913808
+via = ["essb"]
+
+[[file]]
+path = "bgcommon/sound/bg_wth01/bg_wth01_n4g9_spot_thunder.scd"
+size = 3434224
+via = ["essb"]
+
+[[file]]
+path = "bgcommon/sound/dra/dra_bg_dra_d_fine_waste_loop.scd"
+size = 986784
+via = ["essb"]
+
+[[file]]
+path = "bgcommon/sound/dra/dra_bg_dra_d_fine_waste_spot.scd"
+size = 2985152
+via = ["essb"]
+
+[[file]]
+path = "bgcommon/sound/fst/placednpc_dra_eye_flash.scd"
+size = 71632
+via = ["ambience"]
+
+[[file]]
+path = "bgcommon/sound/fst/placednpc_dra_eye_off.scd"
+size = 73792
+via = ["ambience"]
+
+[[file]]
+path = "bgcommon/sound/fst/placednpc_dra_eye_on.scd"
+size = 101168
+via = ["ambience"]
+
+[[file]]
+path = "bgcommon/sound/fst/placednpc_start_wall_off.scd"
+size = 37872
+via = ["ambience"]
+
+[[file]]
+path = "bgcommon/sound/fst/placednpc_start_wall_on_loop.scd"
+size = 95712
+via = ["ambience"]
+
+[[file]]
+path = "bgcommon/sound/roc/roc_bg_garuda_loop.scd"
+size = 596784
+via = ["essb"]
+
+[[file]]
+path = "bgcommon/sound/roc/roc_bg_r1fb_loop.scd"
+size = 3663536
+via = ["essb"]
+
+[[file]]
+path = "bgcommon/sound/roc/roc_bg_roc_n_blizzard_loop.scd"
+size = 490272
+via = ["essb"]
+
+[[file]]
+path = "bgcommon/sound/roc/roc_spot_r1fe_nidhogg_weatherthunder.scd"
+size = 283152
+via = ["avfx"]
+
+[[file]]
+path = "bgcommon/sound/sea/sea_bg_sea_d_thndstorm_inland_spot.scd"
+size = 956048
+via = ["essb"]
+
+[[file]]
+path = "bgcommon/sound/spot_elc/spot_elc_weather_thunder02.scd"
+size = 1123792
+via = ["ambience"]
+
+[[file]]
+path = "bgcommon/sound/spot_fir/spot_fir_burn_glass.scd"
+size = 291024
+via = ["ambience"]
+
+[[file]]
+path = "bgcommon/sound/spot_fir/spot_fir_burn_rubble_l.scd"
+size = 95872
+via = ["ambience"]
+
+[[file]]
+path = "bgcommon/sound/spot_fir/spot_fir_burn_tree03.scd"
+size = 121408
+via = ["ambience"]
+
+[[file]]
+path = "bgcommon/sound/spot_wnd/spot_wnd_weather_wind_4ch01.scd"
+size = 227200
+via = ["ambience"]
+
+[[file]]
+path = "bgcommon/sound/wil/wil_spot_w1b4_b0339_loop.scd"
+size = 257408
+via = ["ambience"]
+
+[[file]]
+path = "bgcommon/sound/zon/zon_z1e9_white_loop.scd"
+size = 561952
+via = ["essb"]
+
+[[file]]
+path = "cut/ex4/sound/bosnid/bosnid00210/se_nc_bosnid00210.scd"
+size = 1549152
+via = ["cutscene"]
+
+[[file]]
+path = "cut/ffxiv/sound/general/se_nc_generalse_nc_general_01_battle_in.scd"
+size = 142352
+via = ["cutscene"]
+
+[[file]]
+path = "music/ex4/bgm_ex4_ban_06.scd"
+size = 4998432
+via = ["music"]
+
+[[file]]
+path = "music/ex4/bgm_ex4_ban_nidhogg_01.scd"
+size = 6990272
+via = ["music"]
+
+[[file]]
+path = "music/ex4/bgm_ex4_ban_nidhogg_02.scd"
+size = 2510848
+via = ["music"]
+
+[[file]]
+path = "music/ex4/bgm_ex4_boss02.scd"
+size = 2458880
+via = ["music"]
+
+[[file]]
+path = "music/ex4/bgm_ex4_event_27.scd"
+size = 5247616
+via = ["music"]
+
+[[file]]
+path = "music/ex4/bgm_ex4_event_dragonwar.scd"
+size = 1938416
+via = ["music"]
+
+[[file]]
+path = "music/ex4/bgm_ex4_event_soten.scd"
+size = 2001024
+via = ["music"]
+
+[[file]]
+path = "music/ffxiv/bgm_system_winloop.scd"
+size = 855232
+via = ["music"]
+
+[[file]]
+path = "sound/cut/boss/senc_gn_boss_touha_rogo.scd"
+size = 204912
+via = ["cutscene"]
+
+[[file]]
+path = "sound/vfx/ability/se_vfx_abi_energydrain_c.scd"
+size = 46992
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/ability/se_vfx_abi_energydrain_t.scd"
+size = 52800
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/lbk/se_vfx_lbk_melee_hatsudo.scd"
+size = 53952
+via = ["avfx"]
+
+[[file]]
+path = "sound/vfx/magic/se_vfx_magic_brizard_lv1_t.scd"
+size = 100288
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/magic/se_vfx_magic_hajyutsu_eisyou_c.scd"
+size = 126096
+via = ["avfx"]
+
+[[file]]
+path = "sound/vfx/magic/se_vfx_magic_rnira_c.scd"
+size = 60016
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/magic/se_vfx_magic_rnira_t.scd"
+size = 84720
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/magic/se_vfx_magic_ruin_c.scd"
+size = 48320
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/magic/se_vfx_magic_ruin_t.scd"
+size = 60992
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster/se_vfx_monster_bluedragon_coldball_c.scd"
+size = 24784
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster/se_vfx_monster_bluedragon_coldbreath_c.scd"
+size = 60144
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster/se_vfx_monster_bluedragon_coldraiddmg_c.scd"
+size = 97104
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster/se_vfx_monster_colordragon_appear_c.scd"
+size = 178816
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster/se_vfx_monster_colordragon_darkbreath_c.scd"
+size = 177360
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster/se_vfx_monster_colordragon_darkpbae_c.scd"
+size = 150336
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster/se_vfx_monster_colordragon_darkpbae_t.scd"
+size = 116544
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster/se_vfx_monster_colordragon_darktarget_t.scd"
+size = 101264
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster/se_vfx_monster_colordragon_fallstone_c.scd"
+size = 106096
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster/se_vfx_monster_colordragon_fallstone_t.scd"
+size = 63472
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster/se_vfx_monster_colordragon_jyashi_c.scd"
+size = 67328
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster/se_vfx_monster_colordragon_jyashi_t.scd"
+size = 66960
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster/se_vfx_monster_colordragon_kamitsuki_c.scd"
+size = 50592
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster/se_vfx_monster_colordragon_kamitsuki_t.scd"
+size = 23216
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster/se_vfx_monster_colordragon_nentyaku_c.scd"
+size = 43312
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster/se_vfx_monster_colordragon_nentyaku_t.scd"
+size = 73136
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster/se_vfx_monster_colordragon_poisonbreath_c.scd"
+size = 73136
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster/se_vfx_monster_colordragon_poisonbreath_t.scd"
+size = 54448
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster/se_vfx_monster_colordragon_raiddmg_c.scd"
+size = 232384
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster/se_vfx_monster_colordragon_thunderball_c.scd"
+size = 102048
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster/se_vfx_monster_daragab_aa_c.scd"
+size = 33040
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster/se_vfx_monster_daragab_aa_t.scd"
+size = 31104
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster/se_vfx_monster_daragab_absorb_c.scd"
+size = 39840
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster/se_vfx_monster_daragab_absorb_t.scd"
+size = 30752
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster/se_vfx_monster_daragab_daihouden_c.scd"
+size = 75888
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster/se_vfx_monster_daragab_daihouden_t.scd"
+size = 34736
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster/se_vfx_monster_daragab_happa1_c.scd"
+size = 78960
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster/se_vfx_monster_daragab_happa1_t.scd"
+size = 33200
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster/se_vfx_monster_daragab_happa2_c.scd"
+size = 85536
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster/se_vfx_monster_daragab_happa2_t.scd"
+size = 20032
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster/se_vfx_monster_daragab_jyuryokuba_c.scd"
+size = 97584
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster/se_vfx_monster_daragab_kasen_c.scd"
+size = 87296
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster/se_vfx_monster_daragab_kuchikulaser_c.scd"
+size = 55648
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster/se_vfx_monster_daragab_kuchikulaser_t.scd"
+size = 38448
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster/se_vfx_monster_daragab_prism_c.scd"
+size = 262720
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster/se_vfx_monster_daragab_prism_t.scd"
+size = 31104
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster/se_vfx_monster_daragab_thunderchain_c.scd"
+size = 43264
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster/se_vfx_monster_daragab_thunderchain_t.scd"
+size = 44336
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster/se_vfx_monster_daragab_virus_c.scd"
+size = 61888
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster/se_vfx_monster_daragab_virus_t.scd"
+size = 36704
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster/se_vfx_monster_ifrito_kouki_hashira.scd"
+size = 209856
+via = ["avfx"]
+
+[[file]]
+path = "sound/vfx/monster/se_vfx_monster_kuroshyogun_jyuujigiri_c.scd"
+size = 62960
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster/se_vfx_monster_waibarn_cleave_c.scd"
+size = 151008
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster/se_vfx_monster_waibarn_cleave_t.scd"
+size = 41328
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster/se_vfx_monster_waibarn_daisenpuu_c.scd"
+size = 246352
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster/se_vfx_monster_waibarn_dragonstomp_c.scd"
+size = 47696
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster/se_vfx_monster_waibarn_fireball_c.scd"
+size = 67296
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster/se_vfx_monster_waibarn_firebreath_c.scd"
+size = 85072
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster/se_vfx_monster_waibarn_inststan_c.scd"
+size = 64720
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster/se_vfx_monster_waibarn_inststan_t.scd"
+size = 57232
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster/se_vfx_monster_waibarn_maryokubousou_c.scd"
+size = 311168
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster/se_vfx_monster_waibarn_maryokubousou_t.scd"
+size = 53584
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster/se_vfx_monster_waibarn_maryokukyuu_c.scd"
+size = 83808
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster/se_vfx_monster_waibarn_roaring_c.scd"
+size = 256592
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster/se_vfx_monster_waibarn_summonowrbear_c.scd"
+size = 85488
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster/se_vfx_monster_waibarn_tailatk_c.scd"
+size = 48864
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster/se_vfx_monster_waibarn_tailatk_t.scd"
+size = 29280
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster/se_vfx_monster_waibarn_tailcrush1_c.scd"
+size = 47984
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster/se_vfx_monster_waibarn_tailcrush1_t.scd"
+size = 38464
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster/se_vfx_monster_waibarn_tailcrush2_c.scd"
+size = 63952
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster/se_vfx_monster_waibarn_tailcrush2_t.scd"
+size = 54352
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster/se_vfx_monster_waibarn_typhoon_c.scd"
+size = 91072
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster/se_vfx_monster_waibarn_utiagetornade_t.scd"
+size = 155904
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster/se_vfx_monster_waibarn_utiagetornade_wibarn_c.scd"
+size = 119520
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster/se_vfx_monster_waibarn_utiagetornade_wibarn_t.scd"
+size = 46432
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster/se_vfx_monster_waibarn_youganball_c.scd"
+size = 210224
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster10/se_vfx_monster_m0060_show_sp02.scd"
+size = 115168
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster10/se_vfx_monster_m0063_hide_sp03.scd"
+size = 202384
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster10/se_vfx_monster_m0063_hide_sp04.scd"
+size = 193568
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster10/se_vfx_monster_m0063_hide_sp05.scd"
+size = 174384
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster10/se_vfx_monster_m0063_hide_sp06.scd"
+size = 159824
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster10/se_vfx_monster_m0063_show_sp02.scd"
+size = 131968
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster10/se_vfx_monster_m0063_show_sp04.scd"
+size = 97664
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster10/se_vfx_monster_m0105_show_sp01.scd"
+size = 37472
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster10/se_vfx_monster_m0678_sp08.scd"
+size = 86896
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster10/se_vfx_monster_m0678_sp13.scd"
+size = 74512
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster10/se_vfx_monster_m0678_sp15.scd"
+size = 174816
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster10/se_vfx_monster_m0678_sp20.scd"
+size = 236416
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster2/se_vfx_monster_bnael_bunshinjump_c.scd"
+size = 131392
+via = ["avfx"]
+
+[[file]]
+path = "sound/vfx/monster2/se_vfx_monster_bnael_juryokubakuhatsu_t.scd"
+size = 40976
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster2/se_vfx_monster_colordragon_chainlightning_c.scd"
+size = 58400
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster2/se_vfx_monster_colordragon_chainlightning_t.scd"
+size = 125104
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster2/se_vfx_monster_colordragon_chainlkakusan_c.scd"
+size = 75200
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster2/se_vfx_monster_colordragon_chainlkakusan_t.scd"
+size = 49728
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster2/se_vfx_monster_colordragon_fireball_c.scd"
+size = 31728
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster2/se_vfx_monster_colordragon_fireball_maint.scd"
+size = 140928
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster2/se_vfx_monster_colordragon_firebreath_c.scd"
+size = 203232
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster2/se_vfx_monster_colordragon_iceball_c.scd"
+size = 40192
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster2/se_vfx_monster_colordragon_iceball_t.scd"
+size = 133648
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster2/se_vfx_monster_colordragon_shokibreath_c.scd"
+size = 186848
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster2/se_vfx_monster_colordragon_tosshinbreathfire_c.scd"
+size = 176064
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster2/se_vfx_monster_colordragon_tosshinbreaththunder_c.scd"
+size = 160816
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster2/se_vfx_monster_comet_comet_c.scd"
+size = 87792
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster2/se_vfx_monster_comet_damagedexp_c.scd"
+size = 108416
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster2/se_vfx_monster_comet_hahenyubaku_c.scd"
+size = 152288
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster2/se_vfx_monster_comet_hahenyubaku_t.scd"
+size = 45680
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster2/se_vfx_monster_comet_insekirakka_c.scd"
+size = 197904
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster2/se_vfx_monster_entitybhmt_ara_trapae_omen.scd"
+size = 144688
+via = ["avfx"]
+
+[[file]]
+path = "sound/vfx/monster2/se_vfx_monster_entitybhmt_sphereexp_c.scd"
+size = 183232
+via = ["avfx"]
+
+[[file]]
+path = "sound/vfx/monster2/se_vfx_monster_entitybhmt_spherestat_c.scd"
+size = 102032
+via = ["avfx"]
+
+[[file]]
+path = "sound/vfx/monster2/se_vfx_monster_etc_lockon_5sec_lock.scd"
+size = 145344
+via = ["avfx"]
+
+[[file]]
+path = "sound/vfx/monster2/se_vfx_monster_moogle_attacker_pbae_yocho.scd"
+size = 190208
+via = ["avfx"]
+
+[[file]]
+path = "sound/vfx/monster2/se_vfx_monster_phoenix_fushikakusan_maint.scd"
+size = 189936
+via = ["avfx"]
+
+[[file]]
+path = "sound/vfx/monster2/se_vfx_monster_phoenix_fushikakusan_subt.scd"
+size = 52864
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster2/se_vfx_monster_rafflesia_darkmatter_tm.scd"
+size = 168016
+via = ["avfx"]
+
+[[file]]
+path = "sound/vfx/monster2/se_vfx_monster_waibarn_divebomb2_c.scd"
+size = 193152
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster2/se_vfx_monster_xande_comethit_t.scd"
+size = 227904
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster2/se_vfx_monster_xande_meteorhit_t.scd"
+size = 361568
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster2/se_vfx_monster_zoo_aa_c.scd"
+size = 89552
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster2/se_vfx_monster_zoo_daisenpu_c.scd"
+size = 138976
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster2/se_vfx_monster_zoo_sonicboom_c.scd"
+size = 100464
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster2/se_vfx_monster_zoo_sonicboom_t.scd"
+size = 24256
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster3/se_vfx_monster_acunite_dimension_pop.scd"
+size = 143184
+via = ["avfx"]
+
+[[file]]
+path = "sound/vfx/monster3/se_vfx_monster_colordragon_firegt_c.scd"
+size = 29072
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster3/se_vfx_monster_colordragon_icegt_c.scd"
+size = 35792
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster3/se_vfx_monster_colordragon_poisonusbreath_c.scd"
+size = 77504
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster3/se_vfx_monster_etc_gazecast_c.scd"
+size = 72336
+via = ["avfx"]
+
+[[file]]
+path = "sound/vfx/monster3/se_vfx_monster_etc_gtmove_c.scd"
+size = 30544
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster3/se_vfx_monster_liquidliquid_powerwave_omen.scd"
+size = 87232
+via = ["avfx"]
+
+[[file]]
+path = "sound/vfx/monster3/se_vfx_monster_nidhogg_darkfireball_c.scd"
+size = 252208
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster3/se_vfx_monster_nidhogg_fireball_c.scd"
+size = 178720
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster3/se_vfx_monster_nidhogg_frontconefire_c.scd"
+size = 190336
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster3/se_vfx_monster_nidhogg_roaring_c.scd"
+size = 238512
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster3/se_vfx_monster_nidhogg_zenryokubreath_c.scd"
+size = 428608
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster3/se_vfx_monster_nidhogg_zenryokubreathinst_c.scd"
+size = 423568
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster3/se_vfx_monster_protoultima_flarestar_c.scd"
+size = 206176
+via = ["avfx"]
+
+[[file]]
+path = "sound/vfx/monster3/se_vfx_monster_quadrupedmachine_obja_raid_c.scd"
+size = 224784
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster3/se_vfx_monster_ravana_swoad1_lock.scd"
+size = 141328
+via = ["avfx"]
+
+[[file]]
+path = "sound/vfx/monster3/se_vfx_monster_ravana_swoad2_lock.scd"
+size = 141328
+via = ["avfx"]
+
+[[file]]
+path = "sound/vfx/monster3/se_vfx_monster_ravana_tokiballexp_c.scd"
+size = 95008
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster3/se_vfx_monster_rounds_arthur_aa_c.scd"
+size = 151952
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster3/se_vfx_monster_rounds_arthur_eyerelease_c.scd"
+size = 199264
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster3/se_vfx_monster_rounds_arthur_generalpose_c.scd"
+size = 88368
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster3/se_vfx_monster_rounds_arthur_petrifaction_c.scd"
+size = 293424
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster3/se_vfx_monster_rounds_arthur_petrifaction_t.scd"
+size = 65760
+via = ["avfx"]
+
+[[file]]
+path = "sound/vfx/monster3/se_vfx_monster_rounds_arthur_quaga_c1.scd"
+size = 115248
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster3/se_vfx_monster_rounds_arthur_quaga_c2.scd"
+size = 263968
+via = ["avfx"]
+
+[[file]]
+path = "sound/vfx/monster3/se_vfx_monster_rounds_arthur_summonrounds_c.scd"
+size = 235648
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster3/se_vfx_monster_rounds_arthur_swordappear_c1.scd"
+size = 328096
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster3/se_vfx_monster_rounds_arthur_swordappear_c2.scd"
+size = 140208
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster3/se_vfx_monster_rounds_arthur_swordhide_c1.scd"
+size = 177600
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster3/se_vfx_monster_rounds_arthur_swordhide_c2.scd"
+size = 185856
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster3/se_vfx_monster_rounds_arthur_ultimateend_c.scd"
+size = 846368
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster3/se_vfx_monster_rounds_arthur_yakekuso_c.scd"
+size = 180848
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster3/se_vfx_monster_rounds_diffusionatk_l_maint.scd"
+size = 200128
+via = ["avfx"]
+
+[[file]]
+path = "sound/vfx/monster3/se_vfx_monster_rounds_diffusionatk_l_subt.scd"
+size = 58160
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster3/se_vfx_monster_rounds_diffusionatk_omen.scd"
+size = 85488
+via = ["avfx"]
+
+[[file]]
+path = "sound/vfx/monster3/se_vfx_monster_rounds_diffusionatk_s_maint.scd"
+size = 65008
+via = ["avfx"]
+
+[[file]]
+path = "sound/vfx/monster3/se_vfx_monster_rounds_diffusionatk_s_subt.scd"
+size = 64528
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster3/se_vfx_monster_rounds_diffusionatkpose_c.scd"
+size = 308848
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster3/se_vfx_monster_rounds_dimension_c.scd"
+size = 91200
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster3/se_vfx_monster_rounds_firechain_t.scd"
+size = 86144
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster3/se_vfx_monster_rounds_heavystrike_c.scd"
+size = 216592
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster3/se_vfx_monster_rounds_icemagic_c.scd"
+size = 262128
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster3/se_vfx_monster_rounds_lightballexp_c.scd"
+size = 70240
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster3/se_vfx_monster_rounds_shoutofvictory_c.scd"
+size = 283008
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster3/se_vfx_monster_rounds_summonmeteor_c.scd"
+size = 198000
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster3/se_vfx_monster_rounds_superdimention_omen.scd"
+size = 71552
+via = ["avfx"]
+
+[[file]]
+path = "sound/vfx/monster3/se_vfx_monster_rounds_tunderstorm_maint.scd"
+size = 81088
+via = ["avfx"]
+
+[[file]]
+path = "sound/vfx/monster3/se_vfx_monster_rounds_tunderstorm_subt.scd"
+size = 48144
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster3/se_vfx_monster_scaleliz_icegtae_maint.scd"
+size = 65488
+via = ["avfx"]
+
+[[file]]
+path = "sound/vfx/monster4/se_vfx_monster_5robotbody_ballisticii_3_lock.scd"
+size = 138112
+via = ["avfx"]
+
+[[file]]
+path = "sound/vfx/monster4/se_vfx_monster_5robotbody_icemissile_5sec_lock.scd"
+size = 183408
+via = ["avfx"]
+
+[[file]]
+path = "sound/vfx/monster4/se_vfx_monster_arc_allatk_lock.scd"
+size = 124688
+via = ["avfx"]
+
+[[file]]
+path = "sound/vfx/monster4/se_vfx_monster_arc_marker1_lock.scd"
+size = 59936
+via = ["avfx"]
+
+[[file]]
+path = "sound/vfx/monster4/se_vfx_monster_arc_marker2_lock.scd"
+size = 59936
+via = ["avfx"]
+
+[[file]]
+path = "sound/vfx/monster4/se_vfx_monster_arc_marker3_lock.scd"
+size = 59936
+via = ["avfx"]
+
+[[file]]
+path = "sound/vfx/monster4/se_vfx_monster_arc_marker4_lock.scd"
+size = 59936
+via = ["avfx"]
+
+[[file]]
+path = "sound/vfx/monster4/se_vfx_monster_arc_marker5_lock.scd"
+size = 59936
+via = ["avfx"]
+
+[[file]]
+path = "sound/vfx/monster4/se_vfx_monster_arc_marker6_lock.scd"
+size = 59936
+via = ["avfx"]
+
+[[file]]
+path = "sound/vfx/monster4/se_vfx_monster_arc_marker7_lock.scd"
+size = 59936
+via = ["avfx"]
+
+[[file]]
+path = "sound/vfx/monster4/se_vfx_monster_arc_marker8_lock.scd"
+size = 59936
+via = ["avfx"]
+
+[[file]]
+path = "sound/vfx/monster4/se_vfx_monster_comet_insekiyubaku_c.scd"
+size = 150992
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster4/se_vfx_monster_etc_lockon_share_5sec_lock.scd"
+size = 129168
+via = ["avfx"]
+
+[[file]]
+path = "sound/vfx/monster4/se_vfx_monster_nidhogg_cauterize_c.scd"
+size = 215408
+via = ["avfx"]
+
+[[file]]
+path = "sound/vfx/monster4/se_vfx_monster_nidhogg_darkakhmorn_c.scd"
+size = 34240
+via = ["avfx"]
+
+[[file]]
+path = "sound/vfx/monster4/se_vfx_monster_nidhogg_darkakhmorn_maint.scd"
+size = 198480
+via = ["avfx"]
+
+[[file]]
+path = "sound/vfx/monster4/se_vfx_monster_nidhogg_estddiveraid_maint.scd"
+size = 218752
+via = ["avfx"]
+
+[[file]]
+path = "sound/vfx/monster4/se_vfx_monster_nidhogg_estfrontcone_c.scd"
+size = 146800
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster4/se_vfx_monster_nidhogg_estgeirskogul_c.scd"
+size = 135408
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster4/se_vfx_monster_nidhogg_estgeneralpose_c.scd"
+size = 92912
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster4/se_vfx_monster_nidhogg_esthmglaser_c.scd"
+size = 196784
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster4/se_vfx_monster_nidhogg_esthmglaser_maint.scd"
+size = 171024
+via = ["avfx"]
+
+[[file]]
+path = "sound/vfx/monster4/se_vfx_monster_nidhogg_estshareae_c.scd"
+size = 27440
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster4/se_vfx_monster_nidhogg_estshareae_maint.scd"
+size = 196352
+via = ["avfx"]
+
+[[file]]
+path = "sound/vfx/monster4/se_vfx_monster_nidhogg_esttantaidd_c.scd"
+size = 160096
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster4/se_vfx_monster_nidhogg_esttantaidd_t.scd"
+size = 75392
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster4/se_vfx_monster_nidhogg_fball2pop_c.scd"
+size = 88368
+via = ["avfx"]
+
+[[file]]
+path = "sound/vfx/monster4/se_vfx_monster_nidhogg_fball2xlaser_c.scd"
+size = 169648
+via = ["avfx"]
+
+[[file]]
+path = "sound/vfx/monster4/se_vfx_monster_nidhogg_fball2xlaseromen_c.scd"
+size = 74688
+via = ["avfx"]
+
+[[file]]
+path = "sound/vfx/monster4/se_vfx_monster_nidhogg_generalpose_c.scd"
+size = 185856
+via = ["avfx"]
+
+[[file]]
+path = "sound/vfx/monster4/se_vfx_monster_nidhogg_touchdown_c.scd"
+size = 206448
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster4/se_vfx_monster_ozma_ballexp_c.scd"
+size = 142608
+via = ["avfx"]
+
+[[file]]
+path = "sound/vfx/monster4/se_vfx_monster_rounds_arthur_trample_c.scd"
+size = 127632
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster4/se_vfx_monster_rounds_arthur_trample_t.scd"
+size = 43424
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster4/se_vfx_monster_rounds_blackfire_c.scd"
+size = 82736
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster4/se_vfx_monster_rounds_blackfire_maint.scd"
+size = 166240
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster4/se_vfx_monster_rounds_piercinglasercast_c.scd"
+size = 144288
+via = ["avfx"]
+
+[[file]]
+path = "sound/vfx/monster4/se_vfx_monster_sophia_svnt_darkcircle_lock.scd"
+size = 152960
+via = ["avfx"]
+
+[[file]]
+path = "sound/vfx/monster4/se_vfx_roboleg_doubledrill_c.scd"
+size = 151024
+via = ["avfx"]
+
+[[file]]
+path = "sound/vfx/monster5/se_vfx_monster_cdragon_black_flycauterize_c.scd"
+size = 205744
+via = ["avfx"]
+
+[[file]]
+path = "sound/vfx/monster5/se_vfx_monster_cdragon_black_flycauterize_t.scd"
+size = 48112
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster5/se_vfx_monster_cdragon_black_raiddoom_c.scd"
+size = 123984
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster5/se_vfx_monster_cdragon_black_raiddoom_t.scd"
+size = 68688
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster5/se_vfx_monster_cdragon_blue_flycauterize_c.scd"
+size = 179008
+via = ["avfx"]
+
+[[file]]
+path = "sound/vfx/monster5/se_vfx_monster_cdragon_white_flycauterize_c.scd"
+size = 183216
+via = ["avfx"]
+
+[[file]]
+path = "sound/vfx/monster5/se_vfx_monster_cdragon_white_flycauterize_t.scd"
+size = 35232
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster5/se_vfx_monster_cdragon_white_holybreath_omen.scd"
+size = 142608
+via = ["avfx"]
+
+[[file]]
+path = "sound/vfx/monster5/se_vfx_monster_cdragon_white_holygt_c.scd"
+size = 32016
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster6/se_vfx_monster_oiiboss_towerexp_s_c.scd"
+size = 56544
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster6/se_vfx_monster_oiiiboss1_fire_c.scd"
+size = 68000
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster6/se_vfx_monster_oiiiboss1_fire_t.scd"
+size = 49712
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster6/se_vfx_monster_tsukuyomi_moonstone_c.scd"
+size = 153104
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster6/se_vfx_monster_tsukuyomi_moonstone_full_c.scd"
+size = 153104
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster7/se_vfx_monster_daragab_targetae_t.scd"
+size = 71840
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster7/se_vfx_monster_e2boss2_fire_suicide_c.scd"
+size = 47136
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster7/se_vfx_monster_etc_lbk_cast_melee.scd"
+size = 70688
+via = ["avfx"]
+
+[[file]]
+path = "sound/vfx/monster7/se_vfx_monster_etc_lockon_6sec_lock.scd"
+size = 160816
+via = ["avfx"]
+
+[[file]]
+path = "sound/vfx/monster7/se_vfx_monster_m0105_hide_sp02_c.scd"
+size = 142896
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster7/se_vfx_monster_m0105_sp19.scd"
+size = 119088
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster7/se_vfx_monster_m0105_sp20.scd"
+size = 141776
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster7/se_vfx_monster_m0105_sp21.scd"
+size = 49152
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster7/se_vfx_monster_m0105_sp22.scd"
+size = 176624
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster7/se_vfx_monster_m0105_sp23.scd"
+size = 180272
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster7/se_vfx_monster_m0410_gim05.scd"
+size = 122864
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster7/se_vfx_monster_m0640_m0653_hide_sp02_c.scd"
+size = 56096
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster7/se_vfx_monster_m0640_m0653_hide_sp03_c.scd"
+size = 309344
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster7/se_vfx_monster_m0653_hide_sp04_c.scd"
+size = 164592
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster7/se_vfx_monster_m0653_hide_sp09.scd"
+size = 63296
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster7/se_vfx_monster_m0653_hide_sp10.scd"
+size = 46288
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster7/se_vfx_monster_m0653_sp04_c.scd"
+size = 192864
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster7/se_vfx_monster_m0653_sp05_c.scd"
+size = 188256
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster7/se_vfx_monster_m0653_sp07_c.scd"
+size = 136736
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster7/se_vfx_monster_m0667_gim10_c.scd"
+size = 68192
+via = ["avfx"]
+
+[[file]]
+path = "sound/vfx/monster7/se_vfx_monster_m0676_mon02.scd"
+size = 209904
+via = ["avfx"]
+
+[[file]]
+path = "sound/vfx/monster7/se_vfx_monster_m0684_gim05.scd"
+size = 124544
+via = ["avfx"]
+
+[[file]]
+path = "sound/vfx/monster7/se_vfx_monster_m0708_hide_sp01.scd"
+size = 49168
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster7/se_vfx_monster_m0708_hide_sp02.scd"
+size = 53104
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster7/se_vfx_monster_m0708_hide_sp03.scd"
+size = 46784
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster7/se_vfx_monster_m0708_hide_sp04.scd"
+size = 49152
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster7/se_vfx_monster_m0708_hide_sp05.scd"
+size = 104288
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster7/se_vfx_monster_m0708_hide_sp06.scd"
+size = 31168
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster7/se_vfx_monster_m0708_hide_sp07.scd"
+size = 39360
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster7/se_vfx_monster_ranjit_thunder_t.scd"
+size = 39712
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster7/se_vfx_monster_rubyweapon_bomb_exp_c.scd"
+size = 36624
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster7/se_vfx_monster_rubyweapon_bomb_failureexp_c.scd"
+size = 92496
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster7/se_vfx_monster_rubyweapon_bomb_misstake_c.scd"
+size = 46576
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster7/se_vfx_monster_siegfried_actmove_c.scd"
+size = 73312
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster7/se_vfx_monster_ultalex_avatar_ch.scd"
+size = 106208
+via = ["avfx"]
+
+[[file]]
+path = "sound/vfx/monster7/se_vfx_monster_ultalex_charmpenalty_c.scd"
+size = 79888
+via = ["avfx"]
+
+[[file]]
+path = "sound/vfx/monster7/se_vfx_monster_ultalex_karijudge_c.scd"
+size = 106208
+via = ["avfx"]
+
+[[file]]
+path = "sound/vfx/monster7/se_vfx_monster_ultalex_referee_omen.scd"
+size = 109856
+via = ["avfx"]
+
+[[file]]
+path = "sound/vfx/monster7/se_vfx_monster_ultalex_timeprison_cast_c.scd"
+size = 760144
+via = ["avfx"]
+
+[[file]]
+path = "sound/vfx/monster7/se_vfx_monster_ultalex_timeprison_loop_c.scd"
+size = 201408
+via = ["avfx"]
+
+[[file]]
+path = "sound/vfx/monster7/se_vfx_monster_ultalex_unpopularpenalty_c.scd"
+size = 72672
+via = ["avfx"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_c0501_ch01.scd"
+size = 120000
+via = ["avfx"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_c0501_hide_sp07_c.scd"
+size = 23952
+via = ["avfx"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_c0501_hide_sp07_t.scd"
+size = 118816
+via = ["avfx"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_c0501_sp130.scd"
+size = 141488
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_c0501_sp131.scd"
+size = 154512
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_d1053_gim10.scd"
+size = 34480
+via = ["avfx"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_d1053_gim34.scd"
+size = 120928
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_d1053_hide_sp01.scd"
+size = 230256
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_d1053_hide_sp012.scd"
+size = 1655728
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_d1053_hide_sp01_2.scd"
+size = 981904
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_d1053_hide_sp01_3.scd"
+size = 336096
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_d1053_sp07.scd"
+size = 261472
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_d1053_sp11.scd"
+size = 99216
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_d1053_sp14.scd"
+size = 65536
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_d1053_sp18.scd"
+size = 151984
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_d1054_gim01.scd"
+size = 152976
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_d1054_gim02.scd"
+size = 94848
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_d1054_gim03.scd"
+size = 77088
+via = ["avfx"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_d1054_gim11.scd"
+size = 56096
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_d1054_gim12.scd"
+size = 111536
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_d1054_gim13.scd"
+size = 119648
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_d1054_gim14.scd"
+size = 119648
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_d1054_gim15.scd"
+size = 149184
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_d1054_gim18.scd"
+size = 51824
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_d1054_gim19.scd"
+size = 50064
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_d1054_gim31.scd"
+size = 138544
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_d1054_gim32.scd"
+size = 56224
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_d1054_gim33.scd"
+size = 39072
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_d1054_hide_sp02.scd"
+size = 68064
+via = ["avfx"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_d1054_hide_sp03.scd"
+size = 58464
+via = ["avfx"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_d1054_show_sp01.scd"
+size = 91632
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_d1054_show_sp02.scd"
+size = 156384
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_d1054_show_sp03.scd"
+size = 105648
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_d1054_sp01.scd"
+size = 52896
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_d1054_sp02.scd"
+size = 139424
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_d1054_sp03.scd"
+size = 64208
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_d1054_sp04_c.scd"
+size = 45936
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_d1054_sp04_t.scd"
+size = 49712
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_d1054_sp05.scd"
+size = 160624
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_d1054_sp06.scd"
+size = 81216
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_d1054_sp07.scd"
+size = 91216
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_d1054_sp08.scd"
+size = 104816
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_d1054_sp09.scd"
+size = 135744
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_d1054_sp10_c.scd"
+size = 59232
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_d1054_sp10_t.scd"
+size = 98112
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_d1054_sp11.scd"
+size = 223200
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_d1054_sp12.scd"
+size = 97664
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_d1054_sp13_c.scd"
+size = 139952
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_d1054_sp13_t.scd"
+size = 293248
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_d1054_sp14.scd"
+size = 156608
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_d1054_sp15.scd"
+size = 72672
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_d1054_sp20_c.scd"
+size = 102432
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_d1054_sp20_t.scd"
+size = 92912
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_d1054_sp25.scd"
+size = 149616
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_etc_if_deathsentence.scd"
+size = 112576
+via = ["avfx"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_etc_ifh_lock01.scd"
+size = 112656
+via = ["avfx"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_etc_ifh_lock03.scd"
+size = 183488
+via = ["avfx"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_etc_ifh_lock04.scd"
+size = 185024
+via = ["avfx"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_etc_ifh_lock05.scd"
+size = 146704
+via = ["avfx"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_etc_ifh_lock06.scd"
+size = 228112
+via = ["avfx"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_etc_ifh_omen01.scd"
+size = 180416
+via = ["avfx"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_etc_ifh_omen02.scd"
+size = 234176
+via = ["avfx"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_m0060_hide_sp02.scd"
+size = 82976
+via = ["avfx"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_m0060_show_sp01.scd"
+size = 102576
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_m0063_hide_sp01.scd"
+size = 239072
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_m0063_hide_sp02.scd"
+size = 97456
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_m0063_show_sp03.scd"
+size = 82688
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_m0063_sp30.scd"
+size = 88352
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_m0105_hide_sp04.scd"
+size = 66864
+via = ["avfx"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_m0105_hide_sp05.scd"
+size = 99072
+via = ["avfx"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_m0105_hide_sp06.scd"
+size = 107328
+via = ["avfx"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_m0105_sp24.scd"
+size = 81632
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_m0105_sp25_c.scd"
+size = 44192
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_m0105_sp25_t.scd"
+size = 37264
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_m0105_sp27.scd"
+size = 147792
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_m0105_sp30.scd"
+size = 99072
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_m0106_hide_sp09.scd"
+size = 60640
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_m0106_hide_sp12.scd"
+size = 129728
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_m0106_sp07.scd"
+size = 117696
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_m0119_hide_sp06.scd"
+size = 260208
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_m0119_show_sp02.scd"
+size = 234304
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_m0163_gim20.scd"
+size = 75472
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_m0163_sp14.scd"
+size = 145408
+via = ["avfx"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_m0653_show_sp01.scd"
+size = 45728
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_m0653_show_sp02.scd"
+size = 34736
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_m0653_sp13.scd"
+size = 75360
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_m0653_sp14.scd"
+size = 42112
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_m0653_sp15.scd"
+size = 73888
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_m0653_sp16.scd"
+size = 47840
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_m0653_sp17.scd"
+size = 46096
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_m0653_sp18.scd"
+size = 46928
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_m0653_sp19_1.scd"
+size = 52736
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_m0678_gim04.scd"
+size = 227584
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_m0678_gim05.scd"
+size = 41856
+via = ["avfx"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_m0678_gim06.scd"
+size = 174384
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_m0678_gim07.scd"
+size = 63872
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_m0678_gim08.scd"
+size = 43648
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_m0678_gim09.scd"
+size = 48608
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_m0678_omen01.scd"
+size = 628544
+via = ["avfx"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_m0678_omen03.scd"
+size = 650512
+via = ["avfx"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_m0678_sp01.scd"
+size = 200016
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_m0678_sp02.scd"
+size = 72976
+via = ["avfx"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_m0678_sp03.scd"
+size = 105504
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_m0678_sp04.scd"
+size = 169344
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_m0678_sp05.scd"
+size = 203088
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_m0708_hide_sp16.scd"
+size = 49152
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_m0708_sp01.scd"
+size = 69296
+via = ["avfx"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_m0708_sp02.scd"
+size = 111952
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_m0708_sp03.scd"
+size = 253632
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_m0708_sp04.scd"
+size = 225904
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_m0708_sp05.scd"
+size = 148352
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_m0711_hide_sp01.scd"
+size = 51328
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_m0711_hide_sp02.scd"
+size = 48112
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_m0711_hide_sp03.scd"
+size = 362272
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_m0711_show_sp01.scd"
+size = 376128
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_m0711_show_sp02.scd"
+size = 79824
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_m0711_show_sp03.scd"
+size = 84368
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_m0711_show_sp04.scd"
+size = 86464
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_m0711_show_sp05.scd"
+size = 89968
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_m0711_sp05.scd"
+size = 132256
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_m0711_sp07.scd"
+size = 207712
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_m0711_sp09.scd"
+size = 51408
+via = ["avfx"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_m0711_sp10.scd"
+size = 178304
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_m0733_ch01.scd"
+size = 165456
+via = ["avfx"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_m0755_cst01.scd"
+size = 261328
+via = ["avfx"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_m0755_cst02.scd"
+size = 287936
+via = ["avfx"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_m0755_cst03.scd"
+size = 261328
+via = ["avfx"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_m0755_dead.scd"
+size = 116496
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_m0755_gim21.scd"
+size = 100400
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_m0755_gim22.scd"
+size = 82752
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_m0755_gim23.scd"
+size = 208272
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_m0755_gim24.scd"
+size = 84368
+via = ["avfx"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_m0755_gim25.scd"
+size = 98752
+via = ["avfx"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_m0755_gim26.scd"
+size = 70656
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_m0755_gim27.scd"
+size = 90448
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_m0755_gim28.scd"
+size = 90672
+via = ["avfx"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_m0755_gim29.scd"
+size = 98784
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_m0755_sp01.scd"
+size = 183776
+via = ["avfx"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_m0755_sp02.scd"
+size = 177744
+via = ["avfx"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_m0755_sp03_c.scd"
+size = 45312
+via = ["avfx"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_m0755_sp03_t.scd"
+size = 37200
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_m0755_sp04.scd"
+size = 216672
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_m0755_sp05.scd"
+size = 188528
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_m0755_sp06_c.scd"
+size = 50000
+via = ["avfx"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_m0755_sp06_t.scd"
+size = 201696
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_m0755_sp10.scd"
+size = 208272
+via = ["avfx"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_m0755_sp13.scd"
+size = 253488
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_m0755_sp14.scd"
+size = 271552
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_m0755_sp15_c.scd"
+size = 64064
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_m0755_sp15_t.scd"
+size = 112512
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_m0755_sp16.scd"
+size = 211776
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_m0755_sp17_c.scd"
+size = 47904
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_m0755_sp17_t.scd"
+size = 25920
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_m0755_sp18.scd"
+size = 563088
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_m0755_sp19.scd"
+size = 370304
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_m0755_sp20.scd"
+size = 346912
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_m0755_sp21_c.scd"
+size = 271328
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_m0755_sp22.scd"
+size = 292464
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/se_vfx_common.scd"
+size = 4180544
+via = ["avfx"]
+
+[[tmb]]
+path = "chara/action/ability/swl_summon/abl013.tmb"
+
+[[tmb.c063]]
+delay = 1
+scd = "sound/vfx/ability/se_vfx_abi_energydrain_c.scd"
+raw_u32_28 = 1
+
+[[tmb.c063]]
+delay = 27
+scd = "sound/vfx/ability/se_vfx_abi_energydrain_t.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/human_sp/c0501/human_sp130.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster8/se_vfx_monster_c0501_sp130.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/human_sp/c0501/human_sp131.tmb"
+
+[[tmb.c063]]
+delay = 5
+scd = "sound/vfx/monster8/se_vfx_monster_c0501_sp131.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/magic/swl_summon/fieryblast.tmb"
+
+[[tmb.c063]]
+delay = 12
+scd = "sound/vfx/magic/se_vfx_magic_ruin_c.scd"
+raw_u32_28 = 1
+
+[[tmb.c063]]
+delay = 28
+scd = "sound/vfx/magic/se_vfx_magic_ruin_t.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/magic/swl_summon/ruinla.tmb"
+
+[[tmb.c063]]
+delay = 6
+scd = "sound/vfx/magic/se_vfx_magic_rnira_c.scd"
+raw_u32_28 = 1
+
+[[tmb.c063]]
+delay = 14
+scd = "sound/vfx/magic/se_vfx_magic_rnira_t.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/magic/thm_black/blizzard.tmb"
+
+[[tmb.c063]]
+delay = 1
+scd = "sound/vfx/magic/se_vfx_magic_brizard_lv1_t.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/d1053/hide/mon_sp003.tmb"
+
+[[tmb.c063]]
+delay = 14
+scd = "sound/vfx/monster3/se_vfx_monster_rounds_arthur_swordhide_c1.scd"
+raw_u32_28 = 1
+
+[[tmb.c063]]
+delay = 186
+scd = "sound/vfx/monster3/se_vfx_monster_rounds_arthur_swordhide_c2.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/d1053/hide/mon_sp004.tmb"
+
+[[tmb.c063]]
+delay = 1
+scd = "sound/vfx/monster8/se_vfx_monster_d1053_hide_sp01.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/d1053/mon_sp001.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster4/se_vfx_monster_rounds_blackfire_c.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/d1053/mon_sp002.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster3/se_vfx_monster_rounds_arthur_petrifaction_c.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/d1053/mon_sp003.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster3/se_vfx_monster_rounds_arthur_ultimateend_c.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/d1053/mon_sp004.tmb"
+
+[[tmb.c063]]
+delay = 11
+scd = "sound/vfx/monster3/se_vfx_monster_rounds_arthur_yakekuso_c.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/d1053/mon_sp007.tmb"
+
+[[tmb.c063]]
+delay = 18
+scd = "sound/vfx/monster8/se_vfx_monster_d1053_sp07.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/d1053/mon_sp008.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster3/se_vfx_monster_rounds_arthur_summonrounds_c.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/d1053/mon_sp009.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster3/se_vfx_monster_rounds_arthur_eyerelease_c.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/d1053/mon_sp010.tmb"
+
+[[tmb.c063]]
+delay = 5
+scd = "sound/vfx/monster7/se_vfx_monster_siegfried_actmove_c.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/d1053/mon_sp011.tmb"
+
+[[tmb.c063]]
+delay = 16
+scd = "sound/vfx/monster8/se_vfx_monster_d1053_sp11.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/d1053/mon_sp012.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster3/se_vfx_monster_rounds_arthur_quaga_c1.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/d1053/mon_sp013.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster4/se_vfx_monster_rounds_arthur_trample_c.scd"
+raw_u32_28 = 1
+
+[[tmb.c063]]
+delay = 22
+scd = "sound/vfx/monster4/se_vfx_monster_rounds_arthur_trample_t.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/d1053/mon_sp014.tmb"
+
+[[tmb.c063]]
+delay = 4
+scd = "sound/vfx/monster8/se_vfx_monster_d1053_sp14.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/d1053/mon_sp015.tmb"
+
+[[tmb.c063]]
+delay = 7
+scd = "sound/vfx/monster3/se_vfx_monster_rounds_arthur_generalpose_c.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/d1053/mon_sp016.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster3/se_vfx_monster_rounds_arthur_aa_c.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/d1053/mon_sp018.tmb"
+
+[[tmb.c063]]
+delay = 1
+scd = "sound/vfx/monster8/se_vfx_monster_d1053_sp18.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/d1053/show/mon_sp002.tmb"
+
+[[tmb.c063]]
+delay = 1
+scd = "sound/vfx/monster3/se_vfx_monster_rounds_arthur_swordappear_c1.scd"
+raw_u32_28 = 1
+
+[[tmb.c063]]
+delay = 133
+scd = "sound/vfx/monster3/se_vfx_monster_rounds_arthur_swordappear_c2.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/d1054/mon_sp001.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster8/se_vfx_monster_d1054_sp01.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/d1054/mon_sp002.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster8/se_vfx_monster_d1054_sp02.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/d1054/mon_sp003.tmb"
+
+[[tmb.c063]]
+delay = 11
+scd = "sound/vfx/monster8/se_vfx_monster_d1054_sp03.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/d1054/mon_sp004.tmb"
+
+[[tmb.c063]]
+delay = 8
+scd = "sound/vfx/monster8/se_vfx_monster_d1054_sp04_c.scd"
+raw_u32_28 = 18181
+
+[[tmb.c063]]
+delay = 14
+scd = "sound/vfx/monster8/se_vfx_monster_d1054_sp04_t.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/d1054/mon_sp005.tmb"
+
+[[tmb.c063]]
+delay = 6
+scd = "sound/vfx/monster8/se_vfx_monster_d1054_sp05.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/d1054/mon_sp006.tmb"
+
+[[tmb.c063]]
+delay = 6
+scd = "sound/vfx/monster8/se_vfx_monster_d1054_sp06.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/d1054/mon_sp007.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster8/se_vfx_monster_d1054_sp07.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/d1054/mon_sp008.tmb"
+
+[[tmb.c063]]
+delay = 12
+scd = "sound/vfx/monster8/se_vfx_monster_d1054_sp08.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/d1054/mon_sp009.tmb"
+
+[[tmb.c063]]
+delay = 5
+scd = "sound/vfx/monster8/se_vfx_monster_d1054_sp09.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/d1054/mon_sp010.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster8/se_vfx_monster_d1054_sp10_c.scd"
+raw_u32_28 = 18181
+
+[[tmb.c063]]
+delay = 19
+scd = "sound/vfx/monster8/se_vfx_monster_d1054_sp10_t.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/d1054/mon_sp011.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster8/se_vfx_monster_d1054_sp11.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/d1054/mon_sp012.tmb"
+
+[[tmb.c063]]
+delay = 16
+scd = "sound/vfx/monster8/se_vfx_monster_d1054_sp12.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/d1054/mon_sp013.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster8/se_vfx_monster_d1054_sp13_c.scd"
+raw_u32_28 = 18181
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster8/se_vfx_monster_d1054_sp13_t.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/d1054/mon_sp014.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster8/se_vfx_monster_d1054_sp15.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/d1054/mon_sp015.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster8/se_vfx_monster_d1054_sp14.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/d1054/mon_sp016.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster3/se_vfx_monster_rounds_shoutofvictory_c.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/d1054/mon_sp017.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster3/se_vfx_monster_rounds_heavystrike_c.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/d1054/mon_sp018.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster3/se_vfx_monster_rounds_dimension_c.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/d1054/mon_sp019.tmb"
+
+[[tmb.c063]]
+delay = 1
+scd = "sound/vfx/monster3/se_vfx_monster_rounds_diffusionatkpose_c.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/d1054/mon_sp020.tmb"
+
+[[tmb.c063]]
+delay = 10
+scd = "sound/vfx/monster8/se_vfx_monster_d1054_sp20_c.scd"
+raw_u32_28 = 18181
+
+[[tmb.c063]]
+delay = 15
+scd = "sound/vfx/monster8/se_vfx_monster_d1054_sp20_t.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/d1054/mon_sp021.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster3/se_vfx_monster_rounds_icemagic_c.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/d1054/mon_sp022.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster3/se_vfx_monster_rounds_summonmeteor_c.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/d1054/mon_sp023.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster3/se_vfx_monster_etc_gtmove_c.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/d1054/mon_sp025.tmb"
+
+[[tmb.c063]]
+delay = 16
+scd = "sound/vfx/monster8/se_vfx_monster_d1054_sp25.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/d1054/show/mon_sp001.tmb"
+
+[[tmb.c063]]
+delay = 10
+scd = "sound/vfx/monster8/se_vfx_monster_d1054_show_sp01.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/d1054/show/mon_sp002.tmb"
+
+[[tmb.c063]]
+delay = 1
+scd = "sound/vfx/monster8/se_vfx_monster_d1054_show_sp02.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/d1054/show/mon_sp003.tmb"
+
+[[tmb.c063]]
+delay = 4
+scd = "sound/vfx/monster8/se_vfx_monster_d1054_show_sp03.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/gimmick/arthur_thunderstome_hit.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster3/se_vfx_monster_rounds_tunderstorm_subt.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/gimmick/baha_phenix_fuzinohono_kakusan_hit.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster2/se_vfx_monster_phoenix_fushikakusan_subt.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/gimmick/bahamut_wyvn_uchiagetatumaki.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster/se_vfx_monster_waibarn_utiagetornade_wibarn_c.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/gimmick/bahamut_wyvn_uchiagetatumaki_hit.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster/se_vfx_monster_waibarn_utiagetornade_wibarn_t.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/gimmick/crystal2_baha_jyuryoku_bakuhatu_hit.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster2/se_vfx_monster_bnael_juryokubakuhatsu_t.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/gimmick/crystal2_chein_kakusan.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster2/se_vfx_monster_colordragon_chainlkakusan_c.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/gimmick/crystal2_chein_kakusan_hit.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster2/se_vfx_monster_colordragon_chainlkakusan_t.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/gimmick/n4f3_boss_gimmick02.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster7/se_vfx_monster_ranjit_thunder_t.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/gimmick/n4r2_boss3_gimmick05.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster7/se_vfx_monster_m0410_gim05.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/gimmick/r1fz_boss_gimmick01.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster8/se_vfx_monster_d1054_gim01.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/gimmick/r1fz_boss_gimmick02.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster8/se_vfx_monster_d1054_gim02.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/gimmick/r1fz_boss_gimmick04.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster8/se_vfx_monster_m0678_gim04.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/gimmick/r1fz_boss_gimmick06.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster8/se_vfx_monster_m0678_gim06.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/gimmick/r1fz_boss_gimmick07.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster8/se_vfx_monster_m0678_gim07.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/gimmick/r1fz_boss_gimmick08.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster8/se_vfx_monster_m0678_gim08.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/gimmick/r1fz_boss_gimmick09.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster8/se_vfx_monster_m0678_gim09.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/gimmick/r1fz_boss_gimmick11.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster8/se_vfx_monster_d1054_gim11.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/gimmick/r1fz_boss_gimmick12.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster8/se_vfx_monster_d1054_gim12.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/gimmick/r1fz_boss_gimmick13.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster8/se_vfx_monster_d1054_gim13.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/gimmick/r1fz_boss_gimmick14.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster8/se_vfx_monster_d1054_gim14.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/gimmick/r1fz_boss_gimmick15.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster8/se_vfx_monster_d1054_gim15.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/gimmick/r1fz_boss_gimmick17.tmb"
+
+[[tmb.c063]]
+delay = 3
+scd = "sound/vfx/monster4/se_vfx_monster_rounds_blackfire_maint.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/gimmick/r1fz_boss_gimmick18.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster8/se_vfx_monster_d1054_gim18.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/gimmick/r1fz_boss_gimmick19.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster8/se_vfx_monster_d1054_gim19.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/gimmick/r1fz_boss_gimmick20.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster8/se_vfx_monster_m0163_gim20.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/gimmick/r1fz_boss_gimmick21.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster8/se_vfx_monster_m0755_gim21.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/gimmick/r1fz_boss_gimmick22.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster8/se_vfx_monster_m0755_gim22.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/gimmick/r1fz_boss_gimmick23.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster8/se_vfx_monster_m0755_gim23.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/gimmick/r1fz_boss_gimmick26.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster8/se_vfx_monster_m0755_gim26.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/gimmick/r1fz_boss_gimmick27.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster8/se_vfx_monster_m0755_gim27.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/gimmick/r1fz_boss_gimmick29.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster8/se_vfx_monster_m0755_gim29.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/gimmick/r1fz_boss_gimmick31.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster8/se_vfx_monster_d1054_gim31.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/gimmick/r1fz_boss_gimmick32.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster8/se_vfx_monster_d1054_gim32.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/gimmick/r1fz_boss_gimmick33.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster8/se_vfx_monster_d1054_gim33.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/gimmick/r1fz_boss_gimmick34.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster8/se_vfx_monster_d1053_gim34.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/gimmick/round_bunsansyouhani_hit.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster3/se_vfx_monster_rounds_diffusionatk_s_subt.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/gimmick/round_bunsanzentai_hit.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster3/se_vfx_monster_rounds_diffusionatk_l_subt.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/gimmick/round_honookusdari_mahoukougeki_hit.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster3/se_vfx_monster_rounds_firechain_t.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/gimmick/z3oa_boss_gimmick11.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster6/se_vfx_monster_oiiboss_towerexp_s_c.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/gimmick/z3oc_boss_gimmick01.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster6/se_vfx_monster_oiiiboss1_fire_c.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/gimmick/z3oc_boss_gimmick01_hit.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster6/se_vfx_monster_oiiiboss1_fire_t.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/m0060/hide/mon_sp001.tmb"
+
+[[tmb.c063]]
+delay = 9
+scd = "sound/vfx/monster2/se_vfx_monster_waibarn_divebomb2_c.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/m0060/mon_sp001.tmb"
+
+[[tmb.c063]]
+delay = 30
+scd = "sound/vfx/monster/se_vfx_monster_waibarn_dragonstomp_c.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/m0060/mon_sp002.tmb"
+
+[[tmb.c063]]
+delay = 10
+scd = "sound/vfx/monster/se_vfx_monster_waibarn_tailatk_c.scd"
+raw_u32_28 = 1
+
+[[tmb.c063]]
+delay = 22
+scd = "sound/vfx/monster/se_vfx_monster_waibarn_tailatk_t.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/m0060/mon_sp003.tmb"
+
+[[tmb.c063]]
+delay = 22
+scd = "sound/vfx/monster/se_vfx_monster_waibarn_typhoon_c.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/m0060/mon_sp005.tmb"
+
+[[tmb.c063]]
+delay = 22
+scd = "sound/vfx/monster/se_vfx_monster_waibarn_firebreath_c.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/m0060/mon_sp008.tmb"
+
+[[tmb.c063]]
+delay = 1
+scd = "sound/vfx/monster/se_vfx_monster_waibarn_cleave_c.scd"
+raw_u32_28 = 1
+
+[[tmb.c063]]
+delay = 30
+scd = "sound/vfx/monster/se_vfx_monster_waibarn_cleave_t.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/m0060/mon_sp009.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster/se_vfx_monster_waibarn_tailcrush1_c.scd"
+raw_u32_28 = 1
+
+[[tmb.c063]]
+delay = 21
+scd = "sound/vfx/monster/se_vfx_monster_waibarn_tailcrush1_t.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/m0060/mon_sp010.tmb"
+
+[[tmb.c063]]
+delay = 1
+scd = "sound/vfx/monster/se_vfx_monster_waibarn_tailcrush2_c.scd"
+raw_u32_28 = 1
+
+[[tmb.c063]]
+delay = 22
+scd = "sound/vfx/monster/se_vfx_monster_waibarn_tailcrush2_t.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/m0060/mon_sp011.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster/se_vfx_monster_waibarn_youganball_c.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/m0060/mon_sp013.tmb"
+
+[[tmb.c063]]
+delay = 1
+scd = "sound/vfx/monster/se_vfx_monster_waibarn_fireball_c.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/m0060/mon_sp015.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster/se_vfx_monster_waibarn_maryokubousou_c.scd"
+raw_u32_28 = 1
+
+[[tmb.c063]]
+delay = 20
+scd = "sound/vfx/monster/se_vfx_monster_waibarn_maryokubousou_t.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/m0060/mon_sp016.tmb"
+
+[[tmb.c063]]
+delay = 30
+scd = "sound/vfx/monster/se_vfx_monster_waibarn_utiagetornade_t.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/m0060/mon_sp017.tmb"
+
+[[tmb.c063]]
+delay = 1
+scd = "sound/vfx/monster/se_vfx_monster_waibarn_summonowrbear_c.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/m0060/mon_sp018.tmb"
+
+[[tmb.c063]]
+delay = 1
+scd = "sound/vfx/monster/se_vfx_monster_waibarn_inststan_c.scd"
+raw_u32_28 = 1
+
+[[tmb.c063]]
+delay = 26
+scd = "sound/vfx/monster/se_vfx_monster_waibarn_inststan_t.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/m0060/mon_sp019.tmb"
+
+[[tmb.c063]]
+delay = 1
+scd = "sound/vfx/monster/se_vfx_monster_waibarn_daisenpuu_c.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/m0060/mon_sp021.tmb"
+
+[[tmb.c063]]
+delay = 1
+scd = "sound/vfx/monster/se_vfx_monster_waibarn_maryokukyuu_c.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/m0060/mon_sp023.tmb"
+
+[[tmb.c063]]
+delay = 1
+scd = "sound/vfx/monster/se_vfx_monster_waibarn_roaring_c.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/m0060/mon_sp024.tmb"
+
+[[tmb.c063]]
+delay = 20
+scd = "sound/vfx/monster2/se_vfx_monster_zoo_aa_c.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/m0060/mon_sp025.tmb"
+
+[[tmb.c063]]
+delay = 20
+scd = "sound/vfx/monster2/se_vfx_monster_zoo_daisenpu_c.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/m0060/mon_sp027.tmb"
+
+[[tmb.c063]]
+delay = 22
+scd = "sound/vfx/monster2/se_vfx_monster_zoo_sonicboom_c.scd"
+raw_u32_28 = 1
+
+[[tmb.c063]]
+delay = 27
+scd = "sound/vfx/monster2/se_vfx_monster_zoo_sonicboom_t.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/m0060/show/mon_sp001.tmb"
+
+[[tmb.c063]]
+delay = 15
+scd = "sound/vfx/monster8/se_vfx_monster_m0060_show_sp01.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/m0060/show/mon_sp002.tmb"
+
+[[tmb.c063]]
+delay = 7
+scd = "sound/vfx/monster10/se_vfx_monster_m0060_show_sp02.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/m0063/hide/mon_sp001.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster8/se_vfx_monster_m0063_hide_sp01.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/m0063/hide/mon_sp002.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster8/se_vfx_monster_m0063_hide_sp02.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/m0063/hide/mon_sp003.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster10/se_vfx_monster_m0063_hide_sp03.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/m0063/hide/mon_sp004.tmb"
+
+[[tmb.c063]]
+delay = 4
+scd = "sound/vfx/monster10/se_vfx_monster_m0063_hide_sp04.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/m0063/hide/mon_sp005.tmb"
+
+[[tmb.c063]]
+delay = 20
+scd = "sound/vfx/monster10/se_vfx_monster_m0063_hide_sp05.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/m0063/hide/mon_sp006.tmb"
+
+[[tmb.c063]]
+delay = 20
+scd = "sound/vfx/monster10/se_vfx_monster_m0063_hide_sp06.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/m0063/mon_sp001.tmb"
+
+[[tmb.c063]]
+delay = 2
+scd = "sound/vfx/monster/se_vfx_monster_colordragon_kamitsuki_c.scd"
+raw_u32_28 = 1
+
+[[tmb.c063]]
+delay = 27
+scd = "sound/vfx/monster/se_vfx_monster_colordragon_kamitsuki_t.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/m0063/mon_sp002.tmb"
+
+[[tmb.c063]]
+delay = 1
+scd = "sound/vfx/monster/se_vfx_monster_colordragon_poisonbreath_c.scd"
+raw_u32_28 = 1
+
+[[tmb.c063]]
+delay = 25
+scd = "sound/vfx/monster/se_vfx_monster_colordragon_poisonbreath_t.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/m0063/mon_sp003.tmb"
+
+[[tmb.c063]]
+delay = 31
+scd = "sound/vfx/monster/se_vfx_monster_colordragon_fallstone_c.scd"
+raw_u32_28 = 1
+
+[[tmb.c063]]
+delay = 32
+scd = "sound/vfx/monster/se_vfx_monster_colordragon_fallstone_t.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/m0063/mon_sp004.tmb"
+
+[[tmb.c063]]
+delay = 1
+scd = "sound/vfx/monster/se_vfx_monster_colordragon_nentyaku_c.scd"
+raw_u32_28 = 1
+
+[[tmb.c063]]
+delay = 39
+scd = "sound/vfx/monster/se_vfx_monster_colordragon_nentyaku_t.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/m0063/mon_sp005.tmb"
+
+[[tmb.c063]]
+delay = 1
+scd = "sound/vfx/monster/se_vfx_monster_colordragon_appear_c.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/m0063/mon_sp007.tmb"
+
+[[tmb.c063]]
+delay = 12
+scd = "sound/vfx/monster2/se_vfx_monster_colordragon_shokibreath_c.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/m0063/mon_sp008.tmb"
+
+[[tmb.c063]]
+delay = 1
+scd = "sound/vfx/monster/se_vfx_monster_colordragon_darkpbae_c.scd"
+raw_u32_28 = 1
+
+[[tmb.c063]]
+delay = 29
+scd = "sound/vfx/monster/se_vfx_monster_colordragon_darkpbae_t.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/m0063/mon_sp009.tmb"
+
+[[tmb.c063]]
+delay = 25
+scd = "sound/vfx/monster/se_vfx_monster_colordragon_darktarget_t.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/m0063/mon_sp010.tmb"
+
+[[tmb.c063]]
+delay = 1
+scd = "sound/vfx/monster/se_vfx_monster_colordragon_jyashi_c.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/m0063/mon_sp010_hit.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster/se_vfx_monster_colordragon_jyashi_t.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/m0063/mon_sp011.tmb"
+
+[[tmb.c063]]
+delay = 1
+scd = "sound/vfx/monster/se_vfx_monster_colordragon_darkbreath_c.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/m0063/mon_sp013.tmb"
+
+[[tmb.c063]]
+delay = 30
+scd = "sound/vfx/monster/se_vfx_monster_colordragon_raiddmg_c.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/m0063/mon_sp015.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster/se_vfx_monster_colordragon_thunderball_c.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/m0063/mon_sp016.tmb"
+
+[[tmb.c063]]
+delay = 25
+scd = "sound/vfx/monster/se_vfx_monster_bluedragon_coldbreath_c.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/m0063/mon_sp018.tmb"
+
+[[tmb.c063]]
+delay = 17
+scd = "sound/vfx/monster/se_vfx_monster_bluedragon_coldraiddmg_c.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/m0063/mon_sp022.tmb"
+
+[[tmb.c063]]
+delay = 20
+scd = "sound/vfx/monster2/se_vfx_monster_colordragon_firebreath_c.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/m0063/mon_sp023.tmb"
+
+[[tmb.c063]]
+delay = 18
+scd = "sound/vfx/monster3/se_vfx_monster_colordragon_poisonusbreath_c.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/m0063/mon_sp024.tmb"
+
+[[tmb.c063]]
+delay = 29
+scd = "sound/vfx/monster3/se_vfx_monster_colordragon_firegt_c.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/m0063/mon_sp030.tmb"
+
+[[tmb.c063]]
+delay = 27
+scd = "sound/vfx/monster8/se_vfx_monster_m0063_sp30.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/m0063/show/mon_sp002.tmb"
+
+[[tmb.c063]]
+delay = 1
+scd = "sound/vfx/monster10/se_vfx_monster_m0063_show_sp02.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/m0063/show/mon_sp003.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster8/se_vfx_monster_m0063_show_sp03.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/m0063/show/mon_sp004.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster10/se_vfx_monster_m0063_show_sp04.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/m0105/hide/mon_sp002.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster7/se_vfx_monster_m0105_hide_sp02_c.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/m0105/mon_sp001.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster/se_vfx_monster_daragab_aa_c.scd"
+raw_u32_28 = 1
+
+[[tmb.c063]]
+delay = 20
+scd = "sound/vfx/monster/se_vfx_monster_daragab_aa_t.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/m0105/mon_sp002.tmb"
+
+[[tmb.c063]]
+delay = 1
+scd = "sound/vfx/monster/se_vfx_monster_daragab_daihouden_c.scd"
+raw_u32_28 = 1
+
+[[tmb.c063]]
+delay = 20
+scd = "sound/vfx/monster/se_vfx_monster_daragab_daihouden_t.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/m0105/mon_sp003.tmb"
+
+[[tmb.c063]]
+delay = 1
+scd = "sound/vfx/monster/se_vfx_monster_daragab_happa1_c.scd"
+raw_u32_28 = 1
+
+[[tmb.c063]]
+delay = 31
+scd = "sound/vfx/monster/se_vfx_monster_daragab_happa1_t.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/m0105/mon_sp004.tmb"
+
+[[tmb.c063]]
+delay = 1
+scd = "sound/vfx/monster/se_vfx_monster_daragab_virus_c.scd"
+raw_u32_28 = 1
+
+[[tmb.c063]]
+delay = 23
+scd = "sound/vfx/monster/se_vfx_monster_daragab_virus_t.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/m0105/mon_sp005.tmb"
+
+[[tmb.c063]]
+delay = 1
+scd = "sound/vfx/monster/se_vfx_monster_daragab_jyuryokuba_c.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/m0105/mon_sp007.tmb"
+
+[[tmb.c063]]
+delay = 1
+scd = "sound/vfx/monster/se_vfx_monster_daragab_thunderchain_c.scd"
+raw_u32_28 = 1
+
+[[tmb.c063]]
+delay = 26
+scd = "sound/vfx/monster/se_vfx_monster_daragab_thunderchain_t.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/m0105/mon_sp008.tmb"
+
+[[tmb.c063]]
+delay = 2
+scd = "sound/vfx/monster/se_vfx_monster_daragab_kasen_c.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/m0105/mon_sp009.tmb"
+
+[[tmb.c063]]
+delay = 2
+scd = "sound/vfx/monster/se_vfx_monster_daragab_kuchikulaser_c.scd"
+raw_u32_28 = 1
+
+[[tmb.c063]]
+delay = 30
+scd = "sound/vfx/monster/se_vfx_monster_daragab_kuchikulaser_t.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/m0105/mon_sp010.tmb"
+
+[[tmb.c063]]
+delay = 1
+scd = "sound/vfx/monster/se_vfx_monster_daragab_absorb_c.scd"
+raw_u32_28 = 1
+
+[[tmb.c063]]
+delay = 41
+scd = "sound/vfx/monster/se_vfx_monster_daragab_absorb_t.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/m0105/mon_sp011.tmb"
+
+[[tmb.c063]]
+delay = 1
+scd = "sound/vfx/monster/se_vfx_monster_daragab_prism_c.scd"
+raw_u32_28 = 1
+
+[[tmb.c063]]
+delay = 19
+scd = "sound/vfx/monster/se_vfx_monster_daragab_prism_t.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/m0105/mon_sp012.tmb"
+
+[[tmb.c063]]
+delay = 1
+scd = "sound/vfx/monster/se_vfx_monster_daragab_happa2_c.scd"
+raw_u32_28 = 1
+
+[[tmb.c063]]
+delay = 24
+scd = "sound/vfx/monster/se_vfx_monster_daragab_happa2_t.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/m0105/mon_sp013.tmb"
+
+[[tmb.c063]]
+delay = 20
+scd = "sound/vfx/monster7/se_vfx_monster_daragab_targetae_t.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/m0105/mon_sp019.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster7/se_vfx_monster_m0105_sp19.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/m0105/mon_sp020.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster7/se_vfx_monster_m0105_sp20.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/m0105/mon_sp021.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster7/se_vfx_monster_m0105_sp21.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/m0105/mon_sp022.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster7/se_vfx_monster_m0105_sp22.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/m0105/mon_sp023.tmb"
+
+[[tmb.c063]]
+delay = 12
+scd = "sound/vfx/monster7/se_vfx_monster_m0105_sp23.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/m0105/mon_sp024.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster8/se_vfx_monster_m0105_sp24.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/m0105/mon_sp025.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster8/se_vfx_monster_m0105_sp25_c.scd"
+raw_u32_28 = 18181
+
+[[tmb.c063]]
+delay = 18
+scd = "sound/vfx/monster8/se_vfx_monster_m0105_sp25_t.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/m0105/mon_sp027.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster8/se_vfx_monster_m0105_sp27.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/m0105/mon_sp030.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster8/se_vfx_monster_m0105_sp30.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/m0105/show/mon_sp001.tmb"
+
+[[tmb.c063]]
+delay = 8
+scd = "sound/vfx/monster10/se_vfx_monster_m0105_show_sp01.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/m0106/hide/mon_sp001.tmb"
+
+[[tmb.c063]]
+delay = 1
+scd = "sound/vfx/monster2/se_vfx_monster_comet_damagedexp_c.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/m0106/hide/mon_sp002.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster6/se_vfx_monster_tsukuyomi_moonstone_full_c.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/m0106/hide/mon_sp003.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster6/se_vfx_monster_tsukuyomi_moonstone_c.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/m0106/hide/mon_sp004.tmb"
+
+[[tmb.c063]]
+delay = 1
+scd = "sound/vfx/monster2/se_vfx_monster_comet_damagedexp_c.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/m0106/hide/mon_sp005.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster7/se_vfx_monster_rubyweapon_bomb_exp_c.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/m0106/hide/mon_sp006.tmb"
+
+[[tmb.c063]]
+delay = 14
+scd = "sound/vfx/monster7/se_vfx_monster_rubyweapon_bomb_failureexp_c.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/m0106/hide/mon_sp007.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster7/se_vfx_monster_rubyweapon_bomb_misstake_c.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/m0106/hide/mon_sp012.tmb"
+
+[[tmb.c063]]
+delay = 3
+scd = "sound/vfx/monster8/se_vfx_monster_m0106_hide_sp12.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/m0106/mon_sp001.tmb"
+
+[[tmb.c063]]
+delay = 3
+scd = "sound/vfx/monster2/se_vfx_monster_comet_comet_c.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/m0106/mon_sp002.tmb"
+
+[[tmb.c063]]
+delay = 1
+scd = "sound/vfx/monster2/se_vfx_monster_comet_damagedexp_c.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/m0106/mon_sp003.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster2/se_vfx_monster_comet_insekirakka_c.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/m0106/mon_sp004.tmb"
+
+[[tmb.c063]]
+delay = 17
+scd = "sound/vfx/monster2/se_vfx_monster_comet_hahenyubaku_c.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/m0106/mon_sp004_hit.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster2/se_vfx_monster_comet_hahenyubaku_t.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/m0106/mon_sp005.tmb"
+
+[[tmb.c063]]
+delay = 17
+scd = "sound/vfx/monster4/se_vfx_monster_comet_insekiyubaku_c.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/m0106/mon_sp006.tmb"
+
+[[tmb.c063]]
+delay = 1
+scd = "sound/vfx/monster2/se_vfx_monster_comet_damagedexp_c.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/m0106/mon_sp007.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster8/se_vfx_monster_m0106_sp07.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/m0106/mon_sp008.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster2/se_vfx_monster_comet_insekirakka_c.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/m0106/show/mon_sp002.tmb"
+
+[[tmb.c063]]
+delay = 1
+scd = "sound/vfx/monster8/se_vfx_monster_m0106_hide_sp09.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/m0106/show/mon_sp003.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster2/se_vfx_monster_comet_insekirakka_c.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/m0106/show/mon_sp004.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster2/se_vfx_monster_comet_insekirakka_c.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/m0119/hide/mon_sp006.tmb"
+
+[[tmb.c063]]
+delay = 50
+scd = "sound/vfx/monster8/se_vfx_monster_m0119_hide_sp06.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/m0119/mon_sp001.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster3/se_vfx_monster_nidhogg_frontconefire_c.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/m0119/mon_sp002.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster3/se_vfx_monster_nidhogg_fireball_c.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/m0119/mon_sp003.tmb"
+
+[[tmb.c063]]
+delay = 22
+scd = "sound/vfx/monster3/se_vfx_monster_nidhogg_roaring_c.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/m0119/mon_sp004.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster3/se_vfx_monster_nidhogg_darkfireball_c.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/m0119/mon_sp005.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster3/se_vfx_monster_nidhogg_zenryokubreath_c.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/m0119/mon_sp006.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster3/se_vfx_monster_nidhogg_zenryokubreathinst_c.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/m0119/mon_sp016.tmb"
+
+[[tmb.c063]]
+delay = 22
+scd = "sound/vfx/monster3/se_vfx_monster_nidhogg_roaring_c.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/m0119/show/mon_sp002.tmb"
+
+[[tmb.c063]]
+delay = 1
+scd = "sound/vfx/monster8/se_vfx_monster_m0119_show_sp02.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/m0119/show/mon_sp003.tmb"
+
+[[tmb.c063]]
+delay = 10
+scd = "sound/vfx/monster4/se_vfx_monster_nidhogg_touchdown_c.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/m0163/hide/mon_sp004_hit.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster5/se_vfx_monster_cdragon_black_flycauterize_t.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/m0163/hide/mon_sp005_hit.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster5/se_vfx_monster_cdragon_white_flycauterize_t.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/m0163/mon_sp001.tmb"
+
+[[tmb.c063]]
+delay = 23
+scd = "sound/vfx/monster/se_vfx_monster_bluedragon_coldball_c.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/m0163/mon_sp003.tmb"
+
+[[tmb.c063]]
+delay = 20
+scd = "sound/vfx/monster2/se_vfx_monster_colordragon_fireball_c.scd"
+raw_u32_28 = 1
+
+[[tmb.c063]]
+delay = 28
+scd = "sound/vfx/monster2/se_vfx_monster_colordragon_fireball_maint.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/m0163/mon_sp004.tmb"
+
+[[tmb.c063]]
+delay = 20
+scd = "sound/vfx/monster2/se_vfx_monster_colordragon_iceball_c.scd"
+raw_u32_28 = 1
+
+[[tmb.c063]]
+delay = 28
+scd = "sound/vfx/monster2/se_vfx_monster_colordragon_iceball_t.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/m0163/mon_sp005.tmb"
+
+[[tmb.c063]]
+delay = 20
+scd = "sound/vfx/monster2/se_vfx_monster_colordragon_chainlightning_c.scd"
+raw_u32_28 = 1
+
+[[tmb.c063]]
+delay = 20
+scd = "sound/vfx/monster2/se_vfx_monster_colordragon_chainlightning_t.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/m0163/mon_sp006.tmb"
+
+[[tmb.c063]]
+delay = 20
+scd = "sound/vfx/monster2/se_vfx_monster_colordragon_tosshinbreathfire_c.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/m0163/mon_sp007.tmb"
+
+[[tmb.c063]]
+delay = 20
+scd = "sound/vfx/monster2/se_vfx_monster_colordragon_tosshinbreaththunder_c.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/m0163/mon_sp008_hit.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster2/se_vfx_monster_colordragon_chainlightning_t.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/m0163/mon_sp009.tmb"
+
+[[tmb.c063]]
+delay = 18
+scd = "sound/vfx/monster3/se_vfx_monster_colordragon_icegt_c.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/m0163/mon_sp010.tmb"
+
+[[tmb.c063]]
+delay = 12
+scd = "sound/vfx/monster5/se_vfx_monster_cdragon_black_raiddoom_c.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/m0163/mon_sp010_hit.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster5/se_vfx_monster_cdragon_black_raiddoom_t.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/m0163/mon_sp011.tmb"
+
+[[tmb.c063]]
+delay = 18
+scd = "sound/vfx/monster5/se_vfx_monster_cdragon_white_holygt_c.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/m0213/mon_sp001.tmb"
+
+[[tmb.c063]]
+delay = 5
+scd = "sound/vfx/monster2/se_vfx_monster_xande_comethit_t.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/m0213/mon_sp002.tmb"
+
+[[tmb.c063]]
+delay = 1
+scd = "sound/vfx/monster2/se_vfx_monster_xande_meteorhit_t.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/m0653/hide/mon_sp001.tmb"
+
+[[tmb.c063]]
+delay = 9
+scd = "sound/vfx/monster7/se_vfx_monster_e2boss2_fire_suicide_c.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/m0653/hide/mon_sp002.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster7/se_vfx_monster_m0640_m0653_hide_sp02_c.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/m0653/hide/mon_sp003.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster7/se_vfx_monster_m0640_m0653_hide_sp03_c.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/m0653/hide/mon_sp004.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster7/se_vfx_monster_m0653_hide_sp04_c.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/m0653/hide/mon_sp007.tmb"
+
+[[tmb.c063]]
+delay = 5
+scd = "sound/vfx/monster7/se_vfx_monster_m0653_sp07_c.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/m0653/hide/mon_sp012.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster3/se_vfx_monster_rounds_lightballexp_c.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/m0653/hide/mon_sp014.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster3/se_vfx_monster_ravana_tokiballexp_c.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/m0653/mon_sp002.tmb"
+
+[[tmb.c063]]
+delay = 1
+scd = "sound/vfx/monster3/se_vfx_monster_quadrupedmachine_obja_raid_c.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/m0653/mon_sp004.tmb"
+
+[[tmb.c063]]
+delay = 6
+scd = "sound/vfx/monster7/se_vfx_monster_m0653_sp04_c.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/m0653/mon_sp005.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster7/se_vfx_monster_m0653_sp05_c.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/m0653/mon_sp006.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster7/se_vfx_monster_m0653_hide_sp09.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/m0653/mon_sp007.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster7/se_vfx_monster_m0653_hide_sp10.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/m0653/mon_sp013.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster8/se_vfx_monster_m0653_sp13.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/m0653/mon_sp014.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster8/se_vfx_monster_m0653_sp14.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/m0653/mon_sp015.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster8/se_vfx_monster_m0653_sp15.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/m0653/mon_sp016.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster8/se_vfx_monster_m0653_sp16.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/m0653/mon_sp017.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster8/se_vfx_monster_m0653_sp17.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/m0653/mon_sp018.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster8/se_vfx_monster_m0653_sp18.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/m0653/mon_sp019.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster8/se_vfx_monster_m0653_sp19_1.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/m0653/show/mon_sp001.tmb"
+
+[[tmb.c063]]
+delay = 2
+scd = "sound/vfx/monster8/se_vfx_monster_m0653_show_sp01.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/m0653/show/mon_sp002.tmb"
+
+[[tmb.c063]]
+delay = 1
+scd = "sound/vfx/monster8/se_vfx_monster_m0653_show_sp02.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/m0678/hide/mon_sp001.tmb"
+
+[[tmb.c063]]
+delay = 10
+scd = "sound/vfx/monster8/se_vfx_monster_d1053_hide_sp01_2.scd"
+raw_u32_28 = 18181
+
+[[tmb.c063]]
+delay = 10
+scd = "sound/vfx/monster8/se_vfx_monster_d1053_hide_sp012.scd"
+raw_u32_28 = 18181
+
+[[tmb.c063]]
+delay = 469
+scd = "sound/vfx/monster8/se_vfx_monster_d1053_hide_sp01_3.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/m0678/mon_sp001.tmb"
+
+[[tmb.c063]]
+delay = 20
+scd = "sound/vfx/monster8/se_vfx_monster_m0678_sp01.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/m0678/mon_sp003.tmb"
+
+[[tmb.c063]]
+delay = 25
+scd = "sound/vfx/monster8/se_vfx_monster_m0678_sp03.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/m0678/mon_sp004.tmb"
+
+[[tmb.c063]]
+delay = 6
+scd = "sound/vfx/monster8/se_vfx_monster_m0678_sp04.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/m0678/mon_sp005.tmb"
+
+[[tmb.c063]]
+delay = 2
+scd = "sound/vfx/monster8/se_vfx_monster_m0678_sp05.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/m0678/mon_sp007.tmb"
+
+[[tmb.c063]]
+delay = 20
+scd = "sound/vfx/monster8/se_vfx_monster_m0678_sp01.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/m0678/mon_sp008.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster10/se_vfx_monster_m0678_sp08.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/m0678/mon_sp013.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster10/se_vfx_monster_m0678_sp13.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/m0678/mon_sp015.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster10/se_vfx_monster_m0678_sp15.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/m0678/mon_sp020.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster10/se_vfx_monster_m0678_sp20.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/m0708/hide/mon_sp001.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster7/se_vfx_monster_m0708_hide_sp01.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/m0708/hide/mon_sp002.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster7/se_vfx_monster_m0708_hide_sp02.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/m0708/hide/mon_sp003.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster7/se_vfx_monster_m0708_hide_sp03.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/m0708/hide/mon_sp004.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster7/se_vfx_monster_m0708_hide_sp04.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/m0708/hide/mon_sp005.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster7/se_vfx_monster_m0708_hide_sp05.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/m0708/hide/mon_sp006.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster7/se_vfx_monster_m0708_hide_sp06.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/m0708/hide/mon_sp007.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster7/se_vfx_monster_m0708_hide_sp07.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/m0708/hide/mon_sp016.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster8/se_vfx_monster_m0708_hide_sp16.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/m0708/mon_sp002.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster8/se_vfx_monster_m0708_sp02.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/m0708/mon_sp003.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster8/se_vfx_monster_m0708_sp03.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/m0708/mon_sp004.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster8/se_vfx_monster_m0708_sp04.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/m0708/mon_sp005.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster8/se_vfx_monster_m0708_sp05.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/m0711/hide/mon_sp001.tmb"
+
+[[tmb.c063]]
+delay = 12
+scd = "sound/vfx/monster8/se_vfx_monster_m0711_hide_sp01.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/m0711/hide/mon_sp002.tmb"
+
+[[tmb.c063]]
+delay = 12
+scd = "sound/vfx/monster8/se_vfx_monster_m0711_hide_sp02.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/m0711/hide/mon_sp003.tmb"
+
+[[tmb.c063]]
+delay = 2
+scd = "sound/vfx/monster8/se_vfx_monster_m0711_hide_sp03.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/m0711/mon_sp001.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster4/se_vfx_monster_nidhogg_esttantaidd_c.scd"
+raw_u32_28 = 1
+
+[[tmb.c063]]
+delay = 8
+scd = "sound/vfx/monster4/se_vfx_monster_nidhogg_esttantaidd_t.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/m0711/mon_sp002.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster4/se_vfx_monster_nidhogg_esthmglaser_c.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/m0711/mon_sp003.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster4/se_vfx_monster_nidhogg_estgeirskogul_c.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/m0711/mon_sp004.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster4/se_vfx_monster_nidhogg_estshareae_c.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/m0711/mon_sp005.tmb"
+
+[[tmb.c063]]
+delay = 2
+scd = "sound/vfx/monster8/se_vfx_monster_m0711_sp05.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/m0711/mon_sp006.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster4/se_vfx_monster_nidhogg_estfrontcone_c.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/m0711/mon_sp007.tmb"
+
+[[tmb.c063]]
+delay = 2
+scd = "sound/vfx/monster8/se_vfx_monster_m0711_sp07.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/m0711/mon_sp008.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster4/se_vfx_monster_nidhogg_estgeneralpose_c.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/m0711/mon_sp010.tmb"
+
+[[tmb.c063]]
+delay = 18
+scd = "sound/vfx/monster8/se_vfx_monster_m0711_sp10.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/m0711/show/mon_sp001.tmb"
+
+[[tmb.c063]]
+delay = 1
+scd = "sound/vfx/monster8/se_vfx_monster_m0711_show_sp01.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/m0711/show/mon_sp002.tmb"
+
+[[tmb.c063]]
+delay = 1
+scd = "sound/vfx/monster8/se_vfx_monster_m0711_show_sp02.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/m0711/show/mon_sp003.tmb"
+
+[[tmb.c063]]
+delay = 1
+scd = "sound/vfx/monster8/se_vfx_monster_m0711_show_sp03.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/m0711/show/mon_sp004.tmb"
+
+[[tmb.c063]]
+delay = 1
+scd = "sound/vfx/monster8/se_vfx_monster_m0711_show_sp04.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/m0711/show/mon_sp005.tmb"
+
+[[tmb.c063]]
+delay = 1
+scd = "sound/vfx/monster8/se_vfx_monster_m0711_show_sp05.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/m0755/hide/mon_sp002.tmb"
+
+[[tmb.c063]]
+delay = 50
+scd = "sound/vfx/monster8/se_vfx_monster_m0119_hide_sp06.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/m0755/hide/mon_sp006.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster8/se_vfx_monster_m0755_dead.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/m0755/mon_sp003.tmb"
+
+[[tmb.c063]]
+delay = 20
+scd = "sound/vfx/monster8/se_vfx_monster_m0755_sp03_t.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/m0755/mon_sp004.tmb"
+
+[[tmb.c063]]
+delay = 6
+scd = "sound/vfx/monster8/se_vfx_monster_m0755_sp04.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/m0755/mon_sp005.tmb"
+
+[[tmb.c063]]
+delay = 25
+scd = "sound/vfx/monster8/se_vfx_monster_m0755_sp05.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/m0755/mon_sp006.tmb"
+
+[[tmb.c063]]
+delay = 32
+scd = "sound/vfx/monster8/se_vfx_monster_m0755_sp06_t.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/m0755/mon_sp009.tmb"
+
+[[tmb.c063]]
+delay = 22
+scd = "sound/vfx/monster3/se_vfx_monster_nidhogg_roaring_c.scd"
+raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/m0755/mon_sp013.tmb"
+
+[[tmb.c063]]
+delay = 14
+scd = "sound/vfx/monster8/se_vfx_monster_m0755_sp13.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/m0755/mon_sp014.tmb"
+
+[[tmb.c063]]
+delay = 14
+scd = "sound/vfx/monster8/se_vfx_monster_m0755_sp14.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/m0755/mon_sp015.tmb"
+
+[[tmb.c063]]
+delay = 22
+scd = "sound/vfx/monster8/se_vfx_monster_m0755_sp15_c.scd"
+raw_u32_28 = 18181
+
+[[tmb.c063]]
+delay = 26
+scd = "sound/vfx/monster8/se_vfx_monster_m0755_sp15_t.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/m0755/mon_sp016.tmb"
+
+[[tmb.c063]]
+delay = 5
+scd = "sound/vfx/monster8/se_vfx_monster_m0755_sp16.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/m0755/mon_sp017.tmb"
+
+[[tmb.c063]]
+delay = 5
+scd = "sound/vfx/monster8/se_vfx_monster_m0755_sp17_c.scd"
+raw_u32_28 = 18181
+
+[[tmb.c063]]
+delay = 20
+scd = "sound/vfx/monster8/se_vfx_monster_m0755_sp17_t.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/m0755/mon_sp018.tmb"
+
+[[tmb.c063]]
+delay = 4
+scd = "sound/vfx/monster8/se_vfx_monster_m0755_sp18.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/m0755/mon_sp019.tmb"
+
+[[tmb.c063]]
+delay = 5
+scd = "sound/vfx/monster8/se_vfx_monster_m0755_sp19.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/m0755/mon_sp020.tmb"
+
+[[tmb.c063]]
+delay = 1
+scd = "sound/vfx/monster8/se_vfx_monster_m0755_sp20.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/m0755/mon_sp021.tmb"
+
+[[tmb.c063]]
+delay = 14
+scd = "sound/vfx/monster8/se_vfx_monster_m0755_sp21_c.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/m0755/mon_sp022.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster8/se_vfx_monster_m0755_sp22.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/m0755/show/mon_sp001.tmb"
+
+[[tmb.c063]]
+delay = 10
+scd = "sound/vfx/monster4/se_vfx_monster_nidhogg_touchdown_c.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/action/mon_sp/m9994/mon_sp001.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster/se_vfx_monster_kuroshyogun_jyuujigiri_c.scd"
+raw_u32_28 = 1
+
+[[avfx]]
+path = "bg/ffxiv/roc_r1/common/vfx/eff/r1fe_thud1_y.avfx"
+
+[[avfx.emitter]]
+index = 3
+scd = "bgcommon/sound/roc/roc_spot_r1fe_nidhogg_weatherthunder.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "chara/monster/m0653/obj/body/b0001/vfx/eff/vm0006.avfx"
+
+[[avfx.emitter]]
+index = 3
+scd = "sound/vfx/monster7/se_vfx_monster_m0676_mon02.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "chara/monster/m0653/obj/body/b0001/vfx/eff/vm0008.avfx"
+
+[[avfx.emitter]]
+index = 1
+scd = "sound/vfx/monster4/se_vfx_monster_nidhogg_fball2pop_c.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "chara/monster/m0653/obj/body/b0001/vfx/eff/vm0015.avfx"
+
+[[avfx.emitter]]
+index = 1
+scd = "sound/vfx/monster2/se_vfx_monster_entitybhmt_spherestat_c.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "chara/monster/m0708/obj/body/b0001/vfx/eff/vm0014.avfx"
+
+[[avfx.emitter]]
+index = 4
+scd = "sound/vfx/monster3/se_vfx_monster_acunite_dimension_pop.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/channeling/eff/chn_eye_to_est01x.avfx"
+
+[[avfx.emitter]]
+index = 6
+scd = "sound/vfx/monster8/se_vfx_monster_c0501_ch01.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/channeling/eff/chn_eye_to_est02x.avfx"
+
+[[avfx.emitter]]
+index = 6
+scd = "sound/vfx/monster8/se_vfx_monster_c0501_ch01.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/channeling/eff/chn_m0598_0c.avfx"
+
+[[avfx.emitter]]
+index = 1
+scd = "sound/vfx/monster7/se_vfx_monster_ultalex_avatar_ch.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/channeling/eff/chn_m0733_0c.avfx"
+
+[[avfx.emitter]]
+index = 0
+scd = "sound/vfx/monster8/se_vfx_monster_m0733_ch01.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/common/eff/cmat_icect0c.avfx"
+
+[[avfx.emitter]]
+index = 0
+scd = "sound/vfx/se_vfx_common.scd"
+sound_no = 86
+lp_st_raw = 10
+lp_ed_raw = 30
+
+[[avfx]]
+path = "vfx/common/eff/cmat_ligct0c.avfx"
+
+[[avfx.emitter]]
+index = 0
+scd = "sound/vfx/se_vfx_common.scd"
+sound_no = 91
+lp_st_raw = 10
+lp_ed_raw = 30
+
+[[avfx]]
+path = "vfx/common/eff/cmma_shoot1c.avfx"
+
+[[avfx.emitter]]
+index = 1
+scd = "sound/vfx/se_vfx_common.scd"
+sound_no = 143
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/common/eff/cmml_castx2f.avfx"
+
+[[avfx.emitter]]
+index = 3
+scd = "sound/vfx/monster7/se_vfx_monster_etc_lbk_cast_melee.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/common/eff/cmml_shoot1s.avfx"
+
+[[avfx.emitter]]
+index = 0
+scd = "sound/vfx/se_vfx_common.scd"
+sound_no = 141
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx.emitter]]
+index = 4
+scd = "sound/vfx/lbk/se_vfx_lbk_melee_hatsudo.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/common/eff/cmpl_castx0c.avfx"
+
+[[avfx.emitter]]
+index = 0
+scd = "sound/vfx/se_vfx_common.scd"
+sound_no = 104
+lp_st_raw = 0
+lp_ed_raw = 10
+
+[[avfx]]
+path = "vfx/common/eff/cmsw_castx0s.avfx"
+
+[[avfx.emitter]]
+index = 1
+scd = "sound/vfx/magic/se_vfx_magic_hajyutsu_eisyou_c.scd"
+sound_no = 0
+lp_st_raw = 10
+lp_ed_raw = 20
+
+[[avfx]]
+path = "vfx/common/eff/cmth_castx0c.avfx"
+
+[[avfx.emitter]]
+index = 0
+scd = "sound/vfx/se_vfx_common.scd"
+sound_no = 102
+lp_st_raw = 0
+lp_ed_raw = 10
+
+[[avfx]]
+path = "vfx/common/eff/d1054_cast_spear_c0x.avfx"
+
+[[avfx.emitter]]
+index = 0
+scd = "sound/vfx/monster4/se_vfx_monster_rounds_piercinglasercast_c.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/common/eff/dk05ht_dth0t.avfx"
+
+[[avfx.emitter]]
+index = 2
+scd = "sound/vfx/se_vfx_common.scd"
+sound_no = 48
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/common/eff/dk05ht_grv0h.avfx"
+
+[[avfx.emitter]]
+index = 0
+scd = "sound/vfx/se_vfx_common.scd"
+sound_no = 41
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/common/eff/dk05ht_sta0h.avfx"
+
+[[avfx.emitter]]
+index = 2
+scd = "sound/vfx/se_vfx_common.scd"
+sound_no = 40
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/common/eff/dk05th_stdn0t.avfx"
+
+[[avfx.emitter]]
+index = 0
+scd = "sound/vfx/se_vfx_common.scd"
+sound_no = 58
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/common/eff/dk05th_stup0t.avfx"
+
+[[avfx.emitter]]
+index = 0
+scd = "sound/vfx/se_vfx_common.scd"
+sound_no = 57
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/common/eff/m0598_cst1_c0c.avfx"
+
+[[avfx.emitter]]
+index = 7
+scd = "sound/vfx/monster7/se_vfx_monster_ultalex_timeprison_cast_c.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/common/eff/m0598_stlp1c0c.avfx"
+
+[[avfx.emitter]]
+index = 0
+scd = "sound/vfx/monster7/se_vfx_monster_ultalex_charmpenalty_c.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/common/eff/m0598_stlp2c0c.avfx"
+
+[[avfx.emitter]]
+index = 0
+scd = "sound/vfx/monster7/se_vfx_monster_ultalex_unpopularpenalty_c.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/common/eff/m0598_stlp3c0c.avfx"
+
+[[avfx.emitter]]
+index = 1
+scd = "sound/vfx/monster7/se_vfx_monster_ultalex_timeprison_loop_c.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/common/eff/m0598_stlp5c0c.avfx"
+
+[[avfx.emitter]]
+index = 1
+scd = "sound/vfx/monster7/se_vfx_monster_ultalex_timeprison_loop_c.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/common/eff/m0598_stlp6c0c.avfx"
+
+[[avfx.emitter]]
+index = 0
+scd = "sound/vfx/monster7/se_vfx_monster_ultalex_karijudge_c.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/common/eff/m0598_stlp7c0c.avfx"
+
+[[avfx.emitter]]
+index = 0
+scd = "sound/vfx/monster7/se_vfx_monster_ultalex_karijudge_c.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/common/eff/m0598_stlp8c0c.avfx"
+
+[[avfx.emitter]]
+index = 0
+scd = "sound/vfx/monster7/se_vfx_monster_ultalex_karijudge_c.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/common/eff/m0598_stlp9c0c.avfx"
+
+[[avfx.emitter]]
+index = 0
+scd = "sound/vfx/monster7/se_vfx_monster_ultalex_karijudge_c.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/common/eff/m0653_sp16cast_c0x.avfx"
+
+[[avfx.emitter]]
+index = 2
+scd = "sound/vfx/monster4/se_vfx_monster_nidhogg_fball2xlaseromen_c.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/common/eff/m0755_b1_breath_cast_c0x.avfx"
+
+[[avfx.emitter]]
+index = 2
+scd = "sound/vfx/monster8/se_vfx_monster_m0755_cst02.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/common/eff/m0755_b1_hw_cast_c0x.avfx"
+
+[[avfx.emitter]]
+index = 2
+scd = "sound/vfx/monster8/se_vfx_monster_m0755_cst03.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/common/eff/m0755_b1_hw_cast_c1x.avfx"
+
+[[avfx.emitter]]
+index = 2
+scd = "sound/vfx/monster8/se_vfx_monster_m0755_cst03.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/common/eff/m0755_b2_breath_cast_c0x.avfx"
+
+[[avfx.emitter]]
+index = 2
+scd = "sound/vfx/monster8/se_vfx_monster_m0755_cst01.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/common/eff/mon_eisyo01et.avfx"
+
+[[avfx.emitter]]
+index = 0
+scd = "sound/vfx/monster3/se_vfx_monster_etc_gazecast_c.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/common/eff/sta_death01_x.avfx"
+
+[[avfx.emitter]]
+index = 0
+scd = "sound/vfx/monster8/se_vfx_monster_etc_if_deathsentence.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/lockon/eff/alex2_robo_ballistick1t.avfx"
+
+[[avfx.emitter]]
+index = 4
+scd = "sound/vfx/monster4/se_vfx_monster_5robotbody_ballisticii_3_lock.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/lockon/eff/alex2_robo_icemissile0t.avfx"
+
+[[avfx.emitter]]
+index = 6
+scd = "sound/vfx/monster4/se_vfx_monster_5robotbody_icemissile_5sec_lock.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/lockon/eff/com_share0c.avfx"
+
+[[avfx.emitter]]
+index = 3
+scd = "sound/vfx/monster4/se_vfx_monster_etc_lockon_share_5sec_lock.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/lockon/eff/com_share1f.avfx"
+
+[[avfx.emitter]]
+index = 2
+scd = "sound/vfx/monster4/se_vfx_monster_etc_lockon_share_5sec_lock.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/lockon/eff/lockon6_t0t.avfx"
+
+[[avfx.emitter]]
+index = 4
+scd = "sound/vfx/monster7/se_vfx_monster_etc_lockon_6sec_lock.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/lockon/eff/m0005sp_19o0t.avfx"
+
+[[avfx.emitter]]
+index = 5
+scd = "sound/vfx/monster2/se_vfx_monster_rafflesia_darkmatter_tm.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/lockon/eff/m0244trg_a1t.avfx"
+
+[[avfx.emitter]]
+index = 5
+scd = "sound/vfx/monster3/se_vfx_monster_ravana_swoad1_lock.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/lockon/eff/m0244trg_a2t.avfx"
+
+[[avfx.emitter]]
+index = 5
+scd = "sound/vfx/monster3/se_vfx_monster_ravana_swoad2_lock.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/lockon/eff/m0344trg_b0h.avfx"
+
+[[avfx.emitter]]
+index = 1
+scd = "sound/vfx/monster4/se_vfx_monster_sophia_svnt_darkcircle_lock.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/lockon/eff/m0361trg_a1t.avfx"
+
+[[avfx.emitter]]
+index = 4
+scd = "sound/vfx/monster4/se_vfx_monster_arc_marker1_lock.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/lockon/eff/m0361trg_a2t.avfx"
+
+[[avfx.emitter]]
+index = 4
+scd = "sound/vfx/monster4/se_vfx_monster_arc_marker2_lock.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/lockon/eff/m0361trg_a3t.avfx"
+
+[[avfx.emitter]]
+index = 4
+scd = "sound/vfx/monster4/se_vfx_monster_arc_marker3_lock.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/lockon/eff/m0361trg_a4t.avfx"
+
+[[avfx.emitter]]
+index = 4
+scd = "sound/vfx/monster4/se_vfx_monster_arc_marker4_lock.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/lockon/eff/m0361trg_a5t.avfx"
+
+[[avfx.emitter]]
+index = 4
+scd = "sound/vfx/monster4/se_vfx_monster_arc_marker5_lock.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/lockon/eff/m0361trg_a6t.avfx"
+
+[[avfx.emitter]]
+index = 4
+scd = "sound/vfx/monster4/se_vfx_monster_arc_marker6_lock.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/lockon/eff/m0361trg_a7t.avfx"
+
+[[avfx.emitter]]
+index = 4
+scd = "sound/vfx/monster4/se_vfx_monster_arc_marker7_lock.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/lockon/eff/m0361trg_a8t.avfx"
+
+[[avfx.emitter]]
+index = 4
+scd = "sound/vfx/monster4/se_vfx_monster_arc_marker8_lock.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/lockon/eff/m0361trg_b0t.avfx"
+
+[[avfx.emitter]]
+index = 1
+scd = "sound/vfx/monster4/se_vfx_monster_arc_allatk_lock.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/lockon/eff/r1fz_firechain_01x.avfx"
+
+[[avfx.emitter]]
+index = 4
+scd = "sound/vfx/monster8/se_vfx_monster_etc_ifh_lock01.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/lockon/eff/r1fz_firechain_02x.avfx"
+
+[[avfx.emitter]]
+index = 4
+scd = "sound/vfx/monster8/se_vfx_monster_etc_ifh_lock01.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/lockon/eff/r1fz_firechain_03x.avfx"
+
+[[avfx.emitter]]
+index = 4
+scd = "sound/vfx/monster8/se_vfx_monster_etc_ifh_lock01.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/lockon/eff/r1fz_firechain_04x.avfx"
+
+[[avfx.emitter]]
+index = 4
+scd = "sound/vfx/monster8/se_vfx_monster_etc_ifh_lock01.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/lockon/eff/r1fz_haurchefant_buff01x.avfx"
+
+[[avfx.emitter]]
+index = 6
+scd = "sound/vfx/monster8/se_vfx_monster_etc_ifh_lock03.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/lockon/eff/r1fz_holymeteo_s12x.avfx"
+
+[[avfx.emitter]]
+index = 4
+scd = "sound/vfx/monster8/se_vfx_monster_etc_ifh_lock05.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/lockon/eff/r1fz_lockon_num01_s5x.avfx"
+
+[[avfx.emitter]]
+index = 4
+scd = "sound/vfx/monster8/se_vfx_monster_etc_ifh_lock06.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/lockon/eff/r1fz_lockon_num02_s5x.avfx"
+
+[[avfx.emitter]]
+index = 4
+scd = "sound/vfx/monster8/se_vfx_monster_etc_ifh_lock06.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/lockon/eff/r1fz_lockon_num03_s5x.avfx"
+
+[[avfx.emitter]]
+index = 4
+scd = "sound/vfx/monster8/se_vfx_monster_etc_ifh_lock06.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/lockon/eff/r1fz_skywl_s9x.avfx"
+
+[[avfx.emitter]]
+index = 5
+scd = "sound/vfx/monster2/se_vfx_monster_rafflesia_darkmatter_tm.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/lockon/eff/r1fz_ysayle_buff01x.avfx"
+
+[[avfx.emitter]]
+index = 9
+scd = "sound/vfx/monster8/se_vfx_monster_etc_ifh_lock04.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/lockon/eff/target_ae_s5f.avfx"
+
+[[avfx.emitter]]
+index = 6
+scd = "sound/vfx/monster2/se_vfx_monster_etc_lockon_5sec_lock.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/monster/c0501/eff/c0501_hide_sp07_c0x.avfx"
+
+[[avfx.emitter]]
+index = 0
+scd = "sound/vfx/monster8/se_vfx_monster_c0501_hide_sp07_c.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/monster/c0501/eff/c0501_hide_sp07_t0x.avfx"
+
+[[avfx.emitter]]
+index = 9
+scd = "sound/vfx/monster8/se_vfx_monster_c0501_hide_sp07_t.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/monster/c0601/eff/c0601_hide_sp02_c0x.avfx"
+
+[[avfx.emitter]]
+index = 0
+scd = "sound/vfx/monster8/se_vfx_monster_c0501_hide_sp07_c.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/monster/c0601/eff/c0601_hide_sp02_t0x.avfx"
+
+[[avfx.emitter]]
+index = 9
+scd = "sound/vfx/monster8/se_vfx_monster_c0501_hide_sp07_t.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/monster/d1024/eff/arthur_thunderstorm_t0s.avfx"
+
+[[avfx.emitter]]
+index = 4
+scd = "sound/vfx/monster3/se_vfx_monster_rounds_tunderstorm_maint.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/monster/d1024/eff/d1024sp_05c2s.avfx"
+
+[[avfx.emitter]]
+index = 0
+scd = "sound/vfx/se_vfx_common.scd"
+sound_no = 141
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/monster/d1024/eff/d1024sp_07c1s.avfx"
+
+[[avfx.emitter]]
+index = 0
+scd = "sound/vfx/se_vfx_common.scd"
+sound_no = 141
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/monster/d1025/eff/d1025_sp12_bunsan_zentai_t0s.avfx"
+
+[[avfx.emitter]]
+index = 10
+scd = "sound/vfx/monster3/se_vfx_monster_rounds_diffusionatk_l_maint.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/monster/d1025/eff/d1025sp_09c6s.avfx"
+
+[[avfx.emitter]]
+index = 2
+scd = "sound/vfx/monster8/se_vfx_monster_d1054_hide_sp02.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/monster/d1025/eff/round_bunsanshouhani_t0s.avfx"
+
+[[avfx.emitter]]
+index = 4
+scd = "sound/vfx/monster3/se_vfx_monster_rounds_diffusionatk_s_maint.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/monster/d1053/eff/d1053sp_12c1x.avfx"
+
+[[avfx.emitter]]
+index = 2
+scd = "sound/vfx/monster3/se_vfx_monster_rounds_arthur_quaga_c2.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/monster/d1054/eff/d1054_hide_sp03c0x.avfx"
+
+[[avfx.emitter]]
+index = 2
+scd = "sound/vfx/monster8/se_vfx_monster_d1054_hide_sp03.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/monster/d1054/eff/d1054show_sp3c3w.avfx"
+
+[[avfx.emitter]]
+index = 0
+scd = "sound/vfx/monster2/se_vfx_monster_entitybhmt_sphereexp_c.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/monster/gimmick/eff/a2f2_al_flarestar_hatudou0t.avfx"
+
+[[avfx.emitter]]
+index = 5
+scd = "sound/vfx/monster3/se_vfx_monster_protoultima_flarestar_c.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/monster/gimmick/eff/a2fb_2_boss_gimmick01_t0t.avfx"
+
+[[avfx.emitter]]
+index = 0
+scd = "sound/vfx/monster3/se_vfx_monster_rounds_arthur_petrifaction_t.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/monster/gimmick/eff/baha_phenix_fuzinohono_kakusan0t.avfx"
+
+[[avfx.emitter]]
+index = 3
+scd = "sound/vfx/monster2/se_vfx_monster_phoenix_fushikakusan_maint.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/monster/gimmick/eff/bahamut_wyvn_uchiage_c0m.avfx"
+
+[[avfx.emitter]]
+index = 3
+scd = "sound/vfx/monster7/se_vfx_monster_m0667_gim10_c.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/monster/gimmick/eff/d2a6_boss_gimmick10_0t.avfx"
+
+[[avfx.emitter]]
+index = 11
+scd = "sound/vfx/monster4/se_vfx_roboleg_doubledrill_c.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/monster/gimmick4/eff/r1fz_b_g03c0x.avfx"
+
+[[avfx.emitter]]
+index = 6
+scd = "sound/vfx/monster8/se_vfx_monster_d1054_gim03.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/monster/gimmick4/eff/r1fz_b_g05c0x.avfx"
+
+[[avfx.emitter]]
+index = 1
+scd = "sound/vfx/monster8/se_vfx_monster_m0678_gim05.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/monster/gimmick4/eff/r1fz_b_g10c0x.avfx"
+
+[[avfx.emitter]]
+index = 5
+scd = "sound/vfx/monster8/se_vfx_monster_d1053_gim10.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/monster/gimmick4/eff/r1fz_b_g24c0x.avfx"
+
+[[avfx.emitter]]
+index = 3
+scd = "sound/vfx/monster8/se_vfx_monster_m0755_gim24.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/monster/gimmick4/eff/r1fz_b_g25c0x.avfx"
+
+[[avfx.emitter]]
+index = 3
+scd = "sound/vfx/monster8/se_vfx_monster_m0755_gim25.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/monster/gimmick4/eff/r1fz_b_g28c0x.avfx"
+
+[[avfx.emitter]]
+index = 3
+scd = "sound/vfx/monster8/se_vfx_monster_m0755_gim28.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/monster/gimmick4/eff/r1fz_b_g30c0x.avfx"
+
+[[avfx.emitter]]
+index = 3
+scd = "sound/vfx/monster/se_vfx_monster_ifrito_kouki_hashira.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/monster/gimmick4/eff/r1fz_b_g33c0w.avfx"
+
+[[avfx.emitter]]
+index = 2
+scd = "sound/vfx/monster3/se_vfx_monster_scaleliz_icegtae_maint.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/monster/m0060/eff/m060_hide_sp02_c0x.avfx"
+
+[[avfx.emitter]]
+index = 5
+scd = "sound/vfx/monster8/se_vfx_monster_m0060_hide_sp02.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/monster/m0096/eff/m0096sp_06c3s.avfx"
+
+[[avfx.emitter]]
+index = 3
+scd = "sound/vfx/monster/se_vfx_monster_ifrito_kouki_hashira.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/monster/m0105/eff/m0105_hide_sp04_c0x.avfx"
+
+[[avfx.emitter]]
+index = 9
+scd = "sound/vfx/monster8/se_vfx_monster_m0105_hide_sp04.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/monster/m0105/eff/m0105_hide_sp05_c0x.avfx"
+
+[[avfx.emitter]]
+index = 2
+scd = "sound/vfx/monster8/se_vfx_monster_m0105_hide_sp05.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/monster/m0105/eff/m0105_hide_sp06_c0x.avfx"
+
+[[avfx.emitter]]
+index = 2
+scd = "sound/vfx/monster8/se_vfx_monster_m0105_hide_sp06.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/monster/m0119/eff/m0119sp_08c0t.avfx"
+
+[[avfx.emitter]]
+index = 3
+scd = "sound/vfx/monster4/se_vfx_monster_nidhogg_generalpose_c.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/monster/m0163/eff/m0163hid_04c0h.avfx"
+
+[[avfx.emitter]]
+index = 10
+scd = "sound/vfx/monster5/se_vfx_monster_cdragon_black_flycauterize_c.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/monster/m0163/eff/m0163hid_05c0h.avfx"
+
+[[avfx.emitter]]
+index = 10
+scd = "sound/vfx/monster5/se_vfx_monster_cdragon_white_flycauterize_c.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/monster/m0163/eff/m0163sp14c0x.avfx"
+
+[[avfx.emitter]]
+index = 3
+scd = "sound/vfx/monster8/se_vfx_monster_m0163_sp14.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/monster/m0271/eff/m0271sp26c0h.avfx"
+
+[[avfx.emitter]]
+index = 0
+scd = "sound/vfx/monster2/se_vfx_monster_entitybhmt_sphereexp_c.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/monster/m0271/eff/m0271sp_25c0s.avfx"
+
+[[avfx.emitter]]
+index = 0
+scd = "sound/vfx/monster4/se_vfx_monster_ozma_ballexp_c.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx.emitter]]
+index = 2
+scd = "sound/vfx/monster2/se_vfx_monster_entitybhmt_sphereexp_c.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/monster/m0285/eff/m0285show_sp02t2t.avfx"
+
+[[avfx.emitter]]
+index = 4
+scd = "sound/vfx/monster4/se_vfx_monster_nidhogg_estddiveraid_maint.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/monster/m0285/eff/m0285sp_17t0t.avfx"
+
+[[avfx.emitter]]
+index = 4
+scd = "sound/vfx/monster4/se_vfx_monster_nidhogg_esthmglaser_maint.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/monster/m0285/eff/m0285sp_18t0t.avfx"
+
+[[avfx.emitter]]
+index = 2
+scd = "sound/vfx/monster4/se_vfx_monster_nidhogg_estshareae_maint.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/monster/m0653/eff/m0653hide_sp16c0x.avfx"
+
+[[avfx.emitter]]
+index = 1
+scd = "sound/vfx/monster4/se_vfx_monster_nidhogg_fball2xlaser_c.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/monster/m0678/eff/m0678sp_02c0x.avfx"
+
+[[avfx.emitter]]
+index = 17
+scd = "sound/vfx/monster8/se_vfx_monster_m0678_sp02.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/monster/m0708/eff/m0708_sp01c0g.avfx"
+
+[[avfx.emitter]]
+index = 9
+scd = "sound/vfx/monster8/se_vfx_monster_m0708_sp01.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/monster/m0711/eff/m0711_hide_01c0x.avfx"
+
+[[avfx.emitter]]
+index = 1
+scd = "sound/vfx/monster2/se_vfx_monster_bnael_bunshinjump_c.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/monster/m0711/eff/m0711sp_09c1x.avfx"
+
+[[avfx.emitter]]
+index = 5
+scd = "sound/vfx/monster8/se_vfx_monster_m0711_sp09.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/monster/m0755/eff/m0755hide_sp01c0x.avfx"
+
+[[avfx.emitter]]
+index = 7
+scd = "sound/vfx/monster4/se_vfx_monster_nidhogg_cauterize_c.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/monster/m0755/eff/m0755hide_sp03c0x.avfx"
+
+[[avfx.emitter]]
+index = 7
+scd = "sound/vfx/monster5/se_vfx_monster_cdragon_blue_flycauterize_c.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/monster/m0755/eff/m0755sp_01c0x.avfx"
+
+[[avfx.emitter]]
+index = 3
+scd = "sound/vfx/monster8/se_vfx_monster_m0755_sp01.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/monster/m0755/eff/m0755sp_02c0x.avfx"
+
+[[avfx.emitter]]
+index = 6
+scd = "sound/vfx/monster8/se_vfx_monster_m0755_sp02.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/monster/m0755/eff/m0755sp_03c0x.avfx"
+
+[[avfx.emitter]]
+index = 5
+scd = "sound/vfx/monster8/se_vfx_monster_m0755_sp03_c.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/monster/m0755/eff/m0755sp_06c0x.avfx"
+
+[[avfx.emitter]]
+index = 3
+scd = "sound/vfx/monster8/se_vfx_monster_m0755_sp06_c.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/monster/m0755/eff/m0755sp_08c0x.avfx"
+
+[[avfx.emitter]]
+index = 3
+scd = "sound/vfx/monster4/se_vfx_monster_nidhogg_darkakhmorn_c.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/monster/m0755/eff/m0755sp_08t0x.avfx"
+
+[[avfx.emitter]]
+index = 3
+scd = "sound/vfx/monster4/se_vfx_monster_nidhogg_darkakhmorn_maint.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/monster/m0755/eff/m0755sp_10c0x.avfx"
+
+[[avfx.emitter]]
+index = 3
+scd = "sound/vfx/monster8/se_vfx_monster_m0755_sp10.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/monster/m0755/eff/m0755sp_11c0x.avfx"
+
+[[avfx.emitter]]
+index = 6
+scd = "sound/vfx/monster8/se_vfx_monster_m0755_sp02.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/monster/m0755/eff/m0755sp_12c0x.avfx"
+
+[[avfx.emitter]]
+index = 0
+scd = "sound/vfx/monster7/se_vfx_monster_m0684_gim05.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/omen/eff/d1006_sp04o1m.avfx"
+
+[[avfx.emitter]]
+index = 1
+scd = "sound/vfx/monster2/se_vfx_monster_moogle_attacker_pbae_yocho.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/omen/eff/d1025_sp012_bunsan01s.avfx"
+
+[[avfx.emitter]]
+index = 1
+scd = "sound/vfx/monster3/se_vfx_monster_rounds_diffusionatk_omen.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/omen/eff/d1025_sp11_zignzan0c.avfx"
+
+[[avfx.emitter]]
+index = 1
+scd = "sound/vfx/monster3/se_vfx_monster_rounds_superdimention_omen.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/omen/eff/expan_circle_o0x.avfx"
+
+[[avfx.emitter]]
+index = 1
+scd = "sound/vfx/monster8/se_vfx_monster_etc_ifh_omen02.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/omen/eff/general_trap_o2x.avfx"
+
+[[avfx.emitter]]
+index = 3
+scd = "sound/vfx/monster2/se_vfx_monster_entitybhmt_ara_trapae_omen.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/omen/eff/general_trap_o3x.avfx"
+
+[[avfx.emitter]]
+index = 4
+scd = "sound/vfx/monster2/se_vfx_monster_entitybhmt_ara_trapae_omen.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/omen/eff/general_trap_o4x.avfx"
+
+[[avfx.emitter]]
+index = 5
+scd = "sound/vfx/monster2/se_vfx_monster_entitybhmt_ara_trapae_omen.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/omen/eff/m0119_trap_01t.avfx"
+
+[[avfx.emitter]]
+index = 1
+scd = "sound/vfx/monster2/se_vfx_monster_entitybhmt_ara_trapae_omen.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/omen/eff/m0163_holy01h.avfx"
+
+[[avfx.emitter]]
+index = 0
+scd = "sound/vfx/monster5/se_vfx_monster_cdragon_white_holybreath_omen.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/omen/eff/m0260sp03o0c.avfx"
+
+[[avfx.emitter]]
+index = 0
+scd = "sound/vfx/monster3/se_vfx_monster_liquidliquid_powerwave_omen.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/omen/eff/m0598cir1_o0c.avfx"
+
+[[avfx.emitter]]
+index = 0
+scd = "sound/vfx/monster7/se_vfx_monster_ultalex_referee_omen.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/omen/eff/m0678_akm2x.avfx"
+
+[[avfx.emitter]]
+index = 6
+scd = "sound/vfx/monster8/se_vfx_monster_m0678_omen01.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/omen/eff/m0678_akm3x.avfx"
+
+[[avfx.emitter]]
+index = 6
+scd = "sound/vfx/monster8/se_vfx_monster_m0678_omen01.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/omen/eff/m0678_maf1x.avfx"
+
+[[avfx.emitter]]
+index = 9
+scd = "sound/vfx/monster8/se_vfx_monster_m0678_omen03.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/omen/eff/yazirushi_3way_o0x.avfx"
+
+[[avfx.emitter]]
+index = 7
+scd = "sound/vfx/monster8/se_vfx_monster_etc_ifh_omen01.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+# ---- zone music (docs/tech/audio.md section 7) ----
+# Chain read from the tables: TerritoryType.BGM (raw) -> BGMSituation row (day / night / battle BGM ids) ; ContentFinderCondition (territory) -> InstanceContent (Content, link type 1)
+# -> BGM / WinBGM -> table BGM (File). `loop_*_byte`: the loop fields of the .scd entry (Vorbis: byte offsets in the stream, proven on the 5 music files of docs/tech/audio-re/scd-0x2003.md).
+# `proof`: table = read from a game table ; secondary = a note of ours from a replay-based source, NOT proven by the game files ; none = unknown.
+[music]
+territory = 968
+territory_bgm_raw = 1001
+territory_situation_bgm = [1, 1, 1]
+content_finder_condition = 788
+instance_content = 30106
+instance_bgm = 920
+win_bgm = 18
+
+[[music.track]]
+bgm = 18
+role = "win"
+path = "music/ffxiv/bgm_system_winloop.scd"
+size = 855232
+encoding = "0x2002"
+channels = 2
+frequency = 44100
+stream_bytes = 848577
+loop_start_byte = 182181
+loop_end_byte = 848577
+
+[[music.track]]
+bgm = 907
+role = "phase"
+path = "music/ex4/bgm_ex4_ban_06.scd"
+size = 4998432
+encoding = "0x2003"
+channels = 2
+frequency = 44100
+stream_bytes = 4983317
+loop_start_byte = 2327531
+loop_end_byte = 4983317
+
+[[music.track]]
+bgm = 920
+role = "instance"
+path = "music/ex4/bgm_ex4_event_soten.scd"
+size = 2001024
+encoding = "0x2003"
+channels = 2
+frequency = 44100
+stream_bytes = 1992225
+loop_start_byte = 159815
+loop_end_byte = 1992225
+
+[[music.track]]
+bgm = 921
+role = "phase"
+path = "music/ex4/bgm_ex4_boss02.scd"
+size = 2458880
+encoding = "0x2003"
+channels = 2
+frequency = 44100
+stream_bytes = 2449134
+loop_start_byte = 665048
+loop_end_byte = 2449134
+
+[[music.track]]
+bgm = 922
+role = "phase"
+path = "music/ex4/bgm_ex4_ban_nidhogg_02.scd"
+size = 2510848
+encoding = "0x2003"
+channels = 2
+frequency = 44100
+stream_bytes = 2500954
+loop_start_byte = 125537
+loop_end_byte = 2500954
+
+[[music.track]]
+bgm = 923
+role = "phase"
+path = "music/ex4/bgm_ex4_event_dragonwar.scd"
+size = 1938416
+encoding = "0x2003"
+channels = 2
+frequency = 44100
+stream_bytes = 1929322
+loop_start_byte = 388446
+loop_end_byte = 1929322
+
+[[music.track]]
+bgm = 925
+role = "phase"
+path = "music/ex4/bgm_ex4_event_27.scd"
+size = 5247616
+encoding = "0x2003"
+channels = 2
+frequency = 44100
+stream_bytes = 5232145
+loop_start_byte = 134250
+loop_end_byte = 5232145
+
+[[music.track]]
+bgm = 926
+role = "phase"
+path = "music/ex4/bgm_ex4_ban_nidhogg_01.scd"
+size = 6990272
+encoding = "0x2003"
+channels = 2
+frequency = 44100
+stream_bytes = 6970744
+loop_start_byte = 581643
+loop_end_byte = 6970744
+
+[[music.phase]]
+phase = "p1"
+bgm = 920
+proof = "table"
+source = "InstanceContent.BGM: the music of the instance when it starts"
+
+[[music.phase]]
+phase = "p2"
+bgm = 921
+proof = "secondary"
+source = "docs/tech/dsr-asumech.md table P2 to P7 (AsuMech scenario of the phase)"
+
+[[music.phase]]
+phase = "p3"
+bgm = 922
+proof = "secondary"
+source = "docs/tech/dsr-asumech.md table P2 to P7 (AsuMech scenario of the phase)"
+
+[[music.phase]]
+phase = "p4"
+bgm = 923
+proof = "secondary"
+source = "docs/tech/dsr-asumech.md table P2 to P7 (AsuMech scenario of the phase)"
+
+[[music.phase]]
+phase = "p5"
+bgm = 925
+proof = "secondary"
+source = "docs/tech/dsr-asumech.md table P2 to P7 (AsuMech scenario of the phase)"
+
+[[music.phase]]
+phase = "p6"
+bgm = 926
+proof = "secondary"
+source = "docs/tech/dsr-asumech.md table P2 to P7 (AsuMech scenario of the phase)"
+
+[[music.phase]]
+phase = "p7"
+bgm = 907
+proof = "secondary"
+source = "docs/tech/dsr-asumech.md table P2 to P7 (AsuMech scenario of the phase)"
+
+[[music.maprange]]
+layer = "planmap.lgb:LVD_maprange_01"
+chain = ""
+instance_id = 9274002
+bgm = 0
+bgm_enabled = false
+bgm_zone_in_only = false
+shape = 1
+priority = 100
+position = [100.0, -91.33105, 100.0]
+scale = [30.0, 131.8654, 30.0]
+
+[[music.maprange]]
+layer = "planmap.lgb:LVD_maprange_01"
+chain = ""
+instance_id = 9274003
+bgm = 0
+bgm_enabled = false
+bgm_zone_in_only = false
+shape = 1
+priority = 150
+position = [100.0, -300.0, 100.0]
+scale = [40.0, 10.0, 40.0]
+
+# ---- scenery ambience ----
+# [[ambience.object]]: a Sound instance (layout asset type 7) of an LGB layer, or inside a shared group the layer places (`chain` = path#instance id of each group, outermost first).
+# `position` = world position (local transform composed with the chain, same convention as crates/xivformats/src/layer.rs); `local_*` = the instance's own transform; `effect_type` = SEParam.SoundEffectType
+# (3 point, 4 point + direction, 5 line, 6 poly line, 7 surface, 8 to 12 obstruction, 13 line controller, 14 polygon; Lumina names); `param_hex` = SEParam.Binaries RAW (range / volume meaning NOT proven).
+# `phases` = phases of the pack whose layer list holds the layer (empty = always present).
+[ambience]
+objects = 33
+
+[[ambience.object]]
+layer = "bg.lgb:c00_knights_ultimate___gmc02"
+phases = ["p2"]
+chain = ["bg/ffxiv/roc_r1/shared/for_bg/sgbg_r1fz_a2_gimk2.sgb#8600160"]
+instance_id = 11
+name = ""
+scd = "bgcommon/sound/fst/placednpc_dra_eye_on.scd"
+position = [128.284, 7.0, 71.716]
+local_position = [0.0, 0.5, 0.0]
+local_rotation = [0.0, -0.0, 0.0]
+local_scale = [100.0, 5.0, 150.0]
+effect_type = 3
+auto_play = 0
+no_far_clip = 0
+point_selection_raw = 0
+param_hex = "800003010400000000000000000000000000803f0000803f0000803f0000803f000000000000003f000000000000803f0000c842000016430000a0400000a0400000803f6666663f0000803f0000803f00000000000000000000803f000000000000000000000000000000000000000000000000000000000000000000000000"
+
+[[ambience.object]]
+layer = "bg.lgb:c00_knights_ultimate___gmc02"
+phases = ["p2"]
+chain = ["bg/ffxiv/roc_r1/shared/for_bg/sgbg_r1fz_a2_gimk2.sgb#8600160"]
+instance_id = 12
+name = ""
+scd = "bgcommon/sound/fst/placednpc_dra_eye_flash.scd"
+position = [128.284, 7.0, 71.716]
+local_position = [0.0, 0.5, 0.0]
+local_rotation = [0.0, -0.0, 0.0]
+local_scale = [80.0, 5.0, 150.0]
+effect_type = 3
+auto_play = 0
+no_far_clip = 0
+point_selection_raw = 0
+param_hex = "800003010400000000000000000000000000803f0000803f0000803f0000803f000000000000003f000000000000803f0000a042000016430000a0400000a0400000803f0000803f0000803f0000803f00000000000000000000803f000000000000000000000000000000000000000000000000000000000000000000000000"
+
+[[ambience.object]]
+layer = "bg.lgb:c00_knights_ultimate___gmc02"
+phases = ["p2"]
+chain = ["bg/ffxiv/roc_r1/shared/for_bg/sgbg_r1fz_a2_gimk2.sgb#8600160"]
+instance_id = 13
+name = ""
+scd = "bgcommon/sound/fst/placednpc_dra_eye_off.scd"
+position = [128.284, 7.0, 71.716]
+local_position = [0.0, 0.5, 0.0]
+local_rotation = [0.0, -0.0, 0.0]
+local_scale = [60.0, 5.0, 150.0]
+effect_type = 3
+auto_play = 0
+no_far_clip = 0
+point_selection_raw = 0
+param_hex = "800003010400000000000000000000000000803f0000803f0000803f0000803f000000000000003f000000000000803f00007042000016430000a0400000a0400000803f6666663f0000803f0000803f00000000000000000000803f000000000000000000000000000000000000000000000000000000000000000000000000"
+
+[[ambience.object]]
+layer = "bg.lgb:c00_knights_ultimate___gmc02"
+phases = ["p2"]
+chain = ["bg/ffxiv/roc_r1/shared/for_bg/sgbg_r1fz_a2_gimk2.sgb#8600161"]
+instance_id = 11
+name = ""
+scd = "bgcommon/sound/fst/placednpc_dra_eye_on.scd"
+position = [140.0, 7.0, 100.0]
+local_position = [0.0, 0.5, 0.0]
+local_rotation = [0.0, -0.0, 0.0]
+local_scale = [100.0, 5.0, 150.0]
+effect_type = 3
+auto_play = 0
+no_far_clip = 0
+point_selection_raw = 0
+param_hex = "800003010400000000000000000000000000803f0000803f0000803f0000803f000000000000003f000000000000803f0000c842000016430000a0400000a0400000803f6666663f0000803f0000803f00000000000000000000803f000000000000000000000000000000000000000000000000000000000000000000000000"
+
+[[ambience.object]]
+layer = "bg.lgb:c00_knights_ultimate___gmc02"
+phases = ["p2"]
+chain = ["bg/ffxiv/roc_r1/shared/for_bg/sgbg_r1fz_a2_gimk2.sgb#8600161"]
+instance_id = 12
+name = ""
+scd = "bgcommon/sound/fst/placednpc_dra_eye_flash.scd"
+position = [140.0, 7.0, 100.0]
+local_position = [0.0, 0.5, 0.0]
+local_rotation = [0.0, -0.0, 0.0]
+local_scale = [80.0, 5.0, 150.0]
+effect_type = 3
+auto_play = 0
+no_far_clip = 0
+point_selection_raw = 0
+param_hex = "800003010400000000000000000000000000803f0000803f0000803f0000803f000000000000003f000000000000803f0000a042000016430000a0400000a0400000803f0000803f0000803f0000803f00000000000000000000803f000000000000000000000000000000000000000000000000000000000000000000000000"
+
+[[ambience.object]]
+layer = "bg.lgb:c00_knights_ultimate___gmc02"
+phases = ["p2"]
+chain = ["bg/ffxiv/roc_r1/shared/for_bg/sgbg_r1fz_a2_gimk2.sgb#8600161"]
+instance_id = 13
+name = ""
+scd = "bgcommon/sound/fst/placednpc_dra_eye_off.scd"
+position = [140.0, 7.0, 100.0]
+local_position = [0.0, 0.5, 0.0]
+local_rotation = [0.0, -0.0, 0.0]
+local_scale = [60.0, 5.0, 150.0]
+effect_type = 3
+auto_play = 0
+no_far_clip = 0
+point_selection_raw = 0
+param_hex = "800003010400000000000000000000000000803f0000803f0000803f0000803f000000000000003f000000000000803f00007042000016430000a0400000a0400000803f6666663f0000803f0000803f00000000000000000000803f000000000000000000000000000000000000000000000000000000000000000000000000"
+
+[[ambience.object]]
+layer = "bg.lgb:c00_knights_ultimate___gmc02"
+phases = ["p2"]
+chain = ["bg/ffxiv/roc_r1/shared/for_bg/sgbg_r1fz_a2_gimk2.sgb#8600162"]
+instance_id = 11
+name = ""
+scd = "bgcommon/sound/fst/placednpc_dra_eye_on.scd"
+position = [128.284, 7.0, 128.284]
+local_position = [0.0, 0.5, 0.0]
+local_rotation = [0.0, -0.0, 0.0]
+local_scale = [100.0, 5.0, 150.0]
+effect_type = 3
+auto_play = 0
+no_far_clip = 0
+point_selection_raw = 0
+param_hex = "800003010400000000000000000000000000803f0000803f0000803f0000803f000000000000003f000000000000803f0000c842000016430000a0400000a0400000803f6666663f0000803f0000803f00000000000000000000803f000000000000000000000000000000000000000000000000000000000000000000000000"
+
+[[ambience.object]]
+layer = "bg.lgb:c00_knights_ultimate___gmc02"
+phases = ["p2"]
+chain = ["bg/ffxiv/roc_r1/shared/for_bg/sgbg_r1fz_a2_gimk2.sgb#8600162"]
+instance_id = 12
+name = ""
+scd = "bgcommon/sound/fst/placednpc_dra_eye_flash.scd"
+position = [128.284, 7.0, 128.284]
+local_position = [0.0, 0.5, 0.0]
+local_rotation = [0.0, -0.0, 0.0]
+local_scale = [80.0, 5.0, 150.0]
+effect_type = 3
+auto_play = 0
+no_far_clip = 0
+point_selection_raw = 0
+param_hex = "800003010400000000000000000000000000803f0000803f0000803f0000803f000000000000003f000000000000803f0000a042000016430000a0400000a0400000803f0000803f0000803f0000803f00000000000000000000803f000000000000000000000000000000000000000000000000000000000000000000000000"
+
+[[ambience.object]]
+layer = "bg.lgb:c00_knights_ultimate___gmc02"
+phases = ["p2"]
+chain = ["bg/ffxiv/roc_r1/shared/for_bg/sgbg_r1fz_a2_gimk2.sgb#8600162"]
+instance_id = 13
+name = ""
+scd = "bgcommon/sound/fst/placednpc_dra_eye_off.scd"
+position = [128.284, 7.0, 128.284]
+local_position = [0.0, 0.5, 0.0]
+local_rotation = [0.0, -0.0, 0.0]
+local_scale = [60.0, 5.0, 150.0]
+effect_type = 3
+auto_play = 0
+no_far_clip = 0
+point_selection_raw = 0
+param_hex = "800003010400000000000000000000000000803f0000803f0000803f0000803f000000000000003f000000000000803f00007042000016430000a0400000a0400000803f6666663f0000803f0000803f00000000000000000000803f000000000000000000000000000000000000000000000000000000000000000000000000"
+
+[[ambience.object]]
+layer = "bg.lgb:c00_knights_ultimate___gmc02"
+phases = ["p2"]
+chain = ["bg/ffxiv/roc_r1/shared/for_bg/sgbg_r1fz_a2_gimk2.sgb#8600163"]
+instance_id = 11
+name = ""
+scd = "bgcommon/sound/fst/placednpc_dra_eye_on.scd"
+position = [99.99999, 7.0, 140.0]
+local_position = [0.0, 0.5, 0.0]
+local_rotation = [0.0, -0.0, 0.0]
+local_scale = [100.0, 5.0, 150.0]
+effect_type = 3
+auto_play = 0
+no_far_clip = 0
+point_selection_raw = 0
+param_hex = "800003010400000000000000000000000000803f0000803f0000803f0000803f000000000000003f000000000000803f0000c842000016430000a0400000a0400000803f6666663f0000803f0000803f00000000000000000000803f000000000000000000000000000000000000000000000000000000000000000000000000"
+
+[[ambience.object]]
+layer = "bg.lgb:c00_knights_ultimate___gmc02"
+phases = ["p2"]
+chain = ["bg/ffxiv/roc_r1/shared/for_bg/sgbg_r1fz_a2_gimk2.sgb#8600163"]
+instance_id = 12
+name = ""
+scd = "bgcommon/sound/fst/placednpc_dra_eye_flash.scd"
+position = [99.99999, 7.0, 140.0]
+local_position = [0.0, 0.5, 0.0]
+local_rotation = [0.0, -0.0, 0.0]
+local_scale = [80.0, 5.0, 150.0]
+effect_type = 3
+auto_play = 0
+no_far_clip = 0
+point_selection_raw = 0
+param_hex = "800003010400000000000000000000000000803f0000803f0000803f0000803f000000000000003f000000000000803f0000a042000016430000a0400000a0400000803f0000803f0000803f0000803f00000000000000000000803f000000000000000000000000000000000000000000000000000000000000000000000000"
+
+[[ambience.object]]
+layer = "bg.lgb:c00_knights_ultimate___gmc02"
+phases = ["p2"]
+chain = ["bg/ffxiv/roc_r1/shared/for_bg/sgbg_r1fz_a2_gimk2.sgb#8600163"]
+instance_id = 13
+name = ""
+scd = "bgcommon/sound/fst/placednpc_dra_eye_off.scd"
+position = [99.99999, 7.0, 140.0]
+local_position = [0.0, 0.5, 0.0]
+local_rotation = [0.0, -0.0, 0.0]
+local_scale = [60.0, 5.0, 150.0]
+effect_type = 3
+auto_play = 0
+no_far_clip = 0
+point_selection_raw = 0
+param_hex = "800003010400000000000000000000000000803f0000803f0000803f0000803f000000000000003f000000000000803f00007042000016430000a0400000a0400000803f6666663f0000803f0000803f00000000000000000000803f000000000000000000000000000000000000000000000000000000000000000000000000"
+
+[[ambience.object]]
+layer = "bg.lgb:c00_knights_ultimate___gmc02"
+phases = ["p2"]
+chain = ["bg/ffxiv/roc_r1/shared/for_bg/sgbg_r1fz_a2_gimk2.sgb#8600164"]
+instance_id = 11
+name = ""
+scd = "bgcommon/sound/fst/placednpc_dra_eye_on.scd"
+position = [71.716, 7.0, 128.284]
+local_position = [0.0, 0.5, 0.0]
+local_rotation = [0.0, -0.0, 0.0]
+local_scale = [100.0, 5.0, 150.0]
+effect_type = 3
+auto_play = 0
+no_far_clip = 0
+point_selection_raw = 0
+param_hex = "800003010400000000000000000000000000803f0000803f0000803f0000803f000000000000003f000000000000803f0000c842000016430000a0400000a0400000803f6666663f0000803f0000803f00000000000000000000803f000000000000000000000000000000000000000000000000000000000000000000000000"
+
+[[ambience.object]]
+layer = "bg.lgb:c00_knights_ultimate___gmc02"
+phases = ["p2"]
+chain = ["bg/ffxiv/roc_r1/shared/for_bg/sgbg_r1fz_a2_gimk2.sgb#8600164"]
+instance_id = 12
+name = ""
+scd = "bgcommon/sound/fst/placednpc_dra_eye_flash.scd"
+position = [71.716, 7.0, 128.284]
+local_position = [0.0, 0.5, 0.0]
+local_rotation = [0.0, -0.0, 0.0]
+local_scale = [80.0, 5.0, 150.0]
+effect_type = 3
+auto_play = 0
+no_far_clip = 0
+point_selection_raw = 0
+param_hex = "800003010400000000000000000000000000803f0000803f0000803f0000803f000000000000003f000000000000803f0000a042000016430000a0400000a0400000803f0000803f0000803f0000803f00000000000000000000803f000000000000000000000000000000000000000000000000000000000000000000000000"
+
+[[ambience.object]]
+layer = "bg.lgb:c00_knights_ultimate___gmc02"
+phases = ["p2"]
+chain = ["bg/ffxiv/roc_r1/shared/for_bg/sgbg_r1fz_a2_gimk2.sgb#8600164"]
+instance_id = 13
+name = ""
+scd = "bgcommon/sound/fst/placednpc_dra_eye_off.scd"
+position = [71.716, 7.0, 128.284]
+local_position = [0.0, 0.5, 0.0]
+local_rotation = [0.0, -0.0, 0.0]
+local_scale = [60.0, 5.0, 150.0]
+effect_type = 3
+auto_play = 0
+no_far_clip = 0
+point_selection_raw = 0
+param_hex = "800003010400000000000000000000000000803f0000803f0000803f0000803f000000000000003f000000000000803f00007042000016430000a0400000a0400000803f6666663f0000803f0000803f00000000000000000000803f000000000000000000000000000000000000000000000000000000000000000000000000"
+
+[[ambience.object]]
+layer = "bg.lgb:c00_knights_ultimate___gmc02"
+phases = ["p2"]
+chain = ["bg/ffxiv/roc_r1/shared/for_bg/sgbg_r1fz_a2_gimk2.sgb#8600165"]
+instance_id = 11
+name = ""
+scd = "bgcommon/sound/fst/placednpc_dra_eye_on.scd"
+position = [60.0, 7.0, 100.0]
+local_position = [0.0, 0.5, 0.0]
+local_rotation = [0.0, -0.0, 0.0]
+local_scale = [100.0, 5.0, 150.0]
+effect_type = 3
+auto_play = 0
+no_far_clip = 0
+point_selection_raw = 0
+param_hex = "800003010400000000000000000000000000803f0000803f0000803f0000803f000000000000003f000000000000803f0000c842000016430000a0400000a0400000803f6666663f0000803f0000803f00000000000000000000803f000000000000000000000000000000000000000000000000000000000000000000000000"
+
+[[ambience.object]]
+layer = "bg.lgb:c00_knights_ultimate___gmc02"
+phases = ["p2"]
+chain = ["bg/ffxiv/roc_r1/shared/for_bg/sgbg_r1fz_a2_gimk2.sgb#8600165"]
+instance_id = 12
+name = ""
+scd = "bgcommon/sound/fst/placednpc_dra_eye_flash.scd"
+position = [60.0, 7.0, 100.0]
+local_position = [0.0, 0.5, 0.0]
+local_rotation = [0.0, -0.0, 0.0]
+local_scale = [80.0, 5.0, 150.0]
+effect_type = 3
+auto_play = 0
+no_far_clip = 0
+point_selection_raw = 0
+param_hex = "800003010400000000000000000000000000803f0000803f0000803f0000803f000000000000003f000000000000803f0000a042000016430000a0400000a0400000803f0000803f0000803f0000803f00000000000000000000803f000000000000000000000000000000000000000000000000000000000000000000000000"
+
+[[ambience.object]]
+layer = "bg.lgb:c00_knights_ultimate___gmc02"
+phases = ["p2"]
+chain = ["bg/ffxiv/roc_r1/shared/for_bg/sgbg_r1fz_a2_gimk2.sgb#8600165"]
+instance_id = 13
+name = ""
+scd = "bgcommon/sound/fst/placednpc_dra_eye_off.scd"
+position = [60.0, 7.0, 100.0]
+local_position = [0.0, 0.5, 0.0]
+local_rotation = [0.0, -0.0, 0.0]
+local_scale = [60.0, 5.0, 150.0]
+effect_type = 3
+auto_play = 0
+no_far_clip = 0
+point_selection_raw = 0
+param_hex = "800003010400000000000000000000000000803f0000803f0000803f0000803f000000000000003f000000000000803f00007042000016430000a0400000a0400000803f6666663f0000803f0000803f00000000000000000000803f000000000000000000000000000000000000000000000000000000000000000000000000"
+
+[[ambience.object]]
+layer = "bg.lgb:c00_knights_ultimate___gmc02"
+phases = ["p2"]
+chain = ["bg/ffxiv/roc_r1/shared/for_bg/sgbg_r1fz_a2_gimk2.sgb#8600166"]
+instance_id = 11
+name = ""
+scd = "bgcommon/sound/fst/placednpc_dra_eye_on.scd"
+position = [71.716, 7.0, 71.716]
+local_position = [0.0, 0.5, 0.0]
+local_rotation = [0.0, -0.0, 0.0]
+local_scale = [100.0, 5.0, 150.0]
+effect_type = 3
+auto_play = 0
+no_far_clip = 0
+point_selection_raw = 0
+param_hex = "800003010400000000000000000000000000803f0000803f0000803f0000803f000000000000003f000000000000803f0000c842000016430000a0400000a0400000803f6666663f0000803f0000803f00000000000000000000803f000000000000000000000000000000000000000000000000000000000000000000000000"
+
+[[ambience.object]]
+layer = "bg.lgb:c00_knights_ultimate___gmc02"
+phases = ["p2"]
+chain = ["bg/ffxiv/roc_r1/shared/for_bg/sgbg_r1fz_a2_gimk2.sgb#8600166"]
+instance_id = 12
+name = ""
+scd = "bgcommon/sound/fst/placednpc_dra_eye_flash.scd"
+position = [71.716, 7.0, 71.716]
+local_position = [0.0, 0.5, 0.0]
+local_rotation = [0.0, -0.0, 0.0]
+local_scale = [80.0, 5.0, 150.0]
+effect_type = 3
+auto_play = 0
+no_far_clip = 0
+point_selection_raw = 0
+param_hex = "800003010400000000000000000000000000803f0000803f0000803f0000803f000000000000003f000000000000803f0000a042000016430000a0400000a0400000803f0000803f0000803f0000803f00000000000000000000803f000000000000000000000000000000000000000000000000000000000000000000000000"
+
+[[ambience.object]]
+layer = "bg.lgb:c00_knights_ultimate___gmc02"
+phases = ["p2"]
+chain = ["bg/ffxiv/roc_r1/shared/for_bg/sgbg_r1fz_a2_gimk2.sgb#8600166"]
+instance_id = 13
+name = ""
+scd = "bgcommon/sound/fst/placednpc_dra_eye_off.scd"
+position = [71.716, 7.0, 71.716]
+local_position = [0.0, 0.5, 0.0]
+local_rotation = [0.0, -0.0, 0.0]
+local_scale = [60.0, 5.0, 150.0]
+effect_type = 3
+auto_play = 0
+no_far_clip = 0
+point_selection_raw = 0
+param_hex = "800003010400000000000000000000000000803f0000803f0000803f0000803f000000000000003f000000000000803f00007042000016430000a0400000a0400000803f6666663f0000803f0000803f00000000000000000000803f000000000000000000000000000000000000000000000000000000000000000000000000"
+
+[[ambience.object]]
+layer = "bg.lgb:c00_knights_ultimate___gmc02"
+phases = ["p2"]
+chain = ["bg/ffxiv/roc_r1/shared/for_bg/sgbg_r1fz_a2_gimk2.sgb#8600159"]
+instance_id = 11
+name = ""
+scd = "bgcommon/sound/fst/placednpc_dra_eye_on.scd"
+position = [100.0, 7.0, 60.0]
+local_position = [0.0, 0.5, 0.0]
+local_rotation = [0.0, -0.0, 0.0]
+local_scale = [100.0, 5.0, 150.0]
+effect_type = 3
+auto_play = 0
+no_far_clip = 0
+point_selection_raw = 0
+param_hex = "800003010400000000000000000000000000803f0000803f0000803f0000803f000000000000003f000000000000803f0000c842000016430000a0400000a0400000803f6666663f0000803f0000803f00000000000000000000803f000000000000000000000000000000000000000000000000000000000000000000000000"
+
+[[ambience.object]]
+layer = "bg.lgb:c00_knights_ultimate___gmc02"
+phases = ["p2"]
+chain = ["bg/ffxiv/roc_r1/shared/for_bg/sgbg_r1fz_a2_gimk2.sgb#8600159"]
+instance_id = 12
+name = ""
+scd = "bgcommon/sound/fst/placednpc_dra_eye_flash.scd"
+position = [100.0, 7.0, 60.0]
+local_position = [0.0, 0.5, 0.0]
+local_rotation = [0.0, -0.0, 0.0]
+local_scale = [80.0, 5.0, 150.0]
+effect_type = 3
+auto_play = 0
+no_far_clip = 0
+point_selection_raw = 0
+param_hex = "800003010400000000000000000000000000803f0000803f0000803f0000803f000000000000003f000000000000803f0000a042000016430000a0400000a0400000803f0000803f0000803f0000803f00000000000000000000803f000000000000000000000000000000000000000000000000000000000000000000000000"
+
+[[ambience.object]]
+layer = "bg.lgb:c00_knights_ultimate___gmc02"
+phases = ["p2"]
+chain = ["bg/ffxiv/roc_r1/shared/for_bg/sgbg_r1fz_a2_gimk2.sgb#8600159"]
+instance_id = 13
+name = ""
+scd = "bgcommon/sound/fst/placednpc_dra_eye_off.scd"
+position = [100.0, 7.0, 60.0]
+local_position = [0.0, 0.5, 0.0]
+local_rotation = [0.0, -0.0, 0.0]
+local_scale = [60.0, 5.0, 150.0]
+effect_type = 3
+auto_play = 0
+no_far_clip = 0
+point_selection_raw = 0
+param_hex = "800003010400000000000000000000000000803f0000803f0000803f0000803f000000000000003f000000000000803f00007042000016430000a0400000a0400000803f6666663f0000803f0000803f00000000000000000000803f000000000000000000000000000000000000000000000000000000000000000000000000"
+
+[[ambience.object]]
+layer = "planmap.lgb:LVD_zone_01"
+phases = []
+chain = ["bgcommon/world/lvd/shared/for_vfx/sgvf_w_lvd_b0095.sgb#8870880"]
+instance_id = 13
+name = ""
+scd = "bgcommon/sound/fst/placednpc_start_wall_off.scd"
+position = [100.0, 2.384186E-07, 118.0]
+local_position = [0.0, 0.0, 0.0]
+local_rotation = [0.0, 0.0, 0.0]
+local_scale = [8.0, 5.0, 16.0]
+effect_type = 3
+auto_play = 0
+no_far_clip = 0
+point_selection_raw = 0
+param_hex = "800003010400000000000000000000000000803f0000803f0000803f0000803f0000000000000000000000000000803f00000041000080410000a0400000a0400000803f9a99593f0000803f0000803f00000000000000000000803f000000000000000000000000000000000000000000000000000000000000000000000000"
+
+[[ambience.object]]
+layer = "planmap.lgb:LVD_zone_01"
+phases = []
+chain = ["bgcommon/world/lvd/shared/for_vfx/sgvf_w_lvd_b0095.sgb#8870880"]
+instance_id = 14
+name = ""
+scd = "bgcommon/sound/fst/placednpc_start_wall_on_loop.scd"
+position = [99.98468, -0.015319581, 117.98468]
+local_position = [-0.01531982, -0.01531982, -0.01531982]
+local_rotation = [-4.7922134E-05, -4.7922134E-05, -4.7922134E-05]
+local_scale = [7.980469, 4.989685, 15.97614]
+effect_type = 3
+auto_play = 0
+no_far_clip = 0
+point_selection_raw = 0
+param_hex = "800003010400000000000000000000000000803f0000803f0000803f0000803ffbff7abcfbff7abcfbff7abc0000803f0160ff40459e7f4180ab9f4080ab9f400000803f9a99593f0000803f0000803f00000000000000000000803f000000000000000000000000000000000000000000000000000000000000000000000000"
+
+[[ambience.object]]
+layer = "sound.lgb:Spot"
+phases = []
+chain = []
+instance_id = 9280775
+name = ""
+scd = "bgcommon/sound/wil/wil_spot_w1b4_b0339_loop.scd"
+position = [100.0, 41.0, 100.0]
+local_position = [100.0, 41.0, 100.0]
+local_rotation = [0.0, -0.0, 0.0]
+local_scale = [185.0, 5.0, 1000.0]
+effect_type = 3
+auto_play = 1
+no_far_clip = 0
+point_selection_raw = 0
+param_hex = "800003010400000000000000000000000000803f0000803f0000803f0000803f0000c842000024420000c8420000803f0000394300007a440000a0400000a0400000803f9a99593f0000003f0000803f00000000000000000000803f000000000000000000000000000000000000000000000000000000000000000000000000"
+
+[[ambience.object]]
+layer = "sound.lgb:Spot"
+phases = []
+chain = []
+instance_id = 9280776
+name = ""
+scd = "bgcommon/sound/spot_elc/spot_elc_weather_thunder02.scd"
+position = [100.0, 50.0, 100.0]
+local_position = [100.0, 50.0, 100.0]
+local_rotation = [0.0, -0.0, 0.0]
+local_scale = [20.0, 5.0, 400.0]
+effect_type = 3
+auto_play = 1
+no_far_clip = 0
+point_selection_raw = 0
+param_hex = "800003010400000000000000000000000000803f0000803f0000803f0000803f0000c842000048420000c8420000803f0000a0410000c8430000a0400000a0400000803f9a99193f0000803f0000803f00000000000000000000803f000000000000000000000000000000000000000000000000000000000000000000000000"
+
+[[ambience.object]]
+layer = "sound.lgb:Spot"
+phases = []
+chain = []
+instance_id = 9281023
+name = ""
+scd = "bgcommon/sound/spot_fir/spot_fir_burn_rubble_l.scd"
+position = [124.0963, -1.907349E-06, 57.14348]
+local_position = [124.0963, -1.907349E-06, 57.14348]
+local_rotation = [0.0, 0.0, 0.0]
+local_scale = [10.0, 5.0, 72.0]
+effect_type = 5
+auto_play = 1
+no_far_clip = 0
+point_selection_raw = 0
+param_hex = "700005000400000000000000000000000000803f0000803f0000803f0000803f149fec4200000000e25559420000803fc4e10143ffff7fb6f4cf6f420000803f00002041000090420000a0400000a0400000803f9a99193f3333733f0000803f000000000000803f0000000000000000"
+
+[[ambience.object]]
+layer = "sound.lgb:Spot"
+phases = []
+chain = []
+instance_id = 9281024
+name = ""
+scd = "bgcommon/sound/spot_fir/spot_fir_burn_tree03.scd"
+position = [123.8105, -2.273737E-13, 144.6755]
+local_position = [123.8105, -2.273737E-13, 144.6755]
+local_rotation = [0.0, -0.0, 0.0]
+local_scale = [10.0, 5.0, 67.0]
+effect_type = 3
+auto_play = 1
+no_far_clip = 0
+point_selection_raw = 0
+param_hex = "800003010400000000000000000000000000803f0000803f0000803f0000803ffa9ef742010080aaeeac10430000803f00002041000086420000a0400000a0400000803fd7a3f03e6666663f0000803f00000000000000000000803f000000000000000000000000000000000000000000000000000000000000000000000000"
+
+[[ambience.object]]
+layer = "sound.lgb:Spot"
+phases = []
+chain = []
+instance_id = 9281026
+name = ""
+scd = "bgcommon/sound/spot_fir/spot_fir_burn_rubble_l.scd"
+position = [81.74667, -3.814697E-06, 148.4975]
+local_position = [81.74667, -3.814697E-06, 148.4975]
+local_rotation = [0.0, -0.0, 0.0]
+local_scale = [10.0, 5.0, 72.0]
+effect_type = 3
+auto_play = 1
+no_far_clip = 0
+point_selection_raw = 0
+param_hex = "800003010400000000000000000000000000803f0000803f0000803f0000803f4c7ea342ffff7fb65c7f14430000803f00002041000090420000a0400000a0400000803f9a99193f0000803f0000803f00000000000000000000803f000000000000000000000000000000000000000000000000000000000000000000000000"
+
+[[ambience.object]]
+layer = "sound.lgb:Spot"
+phases = []
+chain = []
+instance_id = 9281022
+name = ""
+scd = "bgcommon/sound/spot_fir/spot_fir_burn_glass.scd"
+position = [85.46319, 0.0, 39.98417]
+local_position = [85.46319, 0.0, 39.98417]
+local_rotation = [0.0, -0.0, 0.0]
+local_scale = [10.0, 5.0, 72.0]
+effect_type = 3
+auto_play = 1
+no_far_clip = 0
+point_selection_raw = 0
+param_hex = "800003010400000000000000000000000000803f0000803f0000803f0000803f27edaa4200000000caef1f420000803f00002041000090420000a0400000a0400000803f9a99193f6666663f0000803f00000000000000000000803f000000000000000000000000000000000000000000000000000000000000000000000000"
+
+[[ambience.object]]
+layer = "sound.lgb:Spot"
+phases = []
+chain = []
+instance_id = 9290617
+name = ""
+scd = "bgcommon/sound/spot_wnd/spot_wnd_weather_wind_4ch01.scd"
+position = [90.28346, -3.814697E-06, 93.86211]
+local_position = [90.28346, -3.814697E-06, 93.86211]
+local_rotation = [0.0, 0.0, 0.0]
+local_scale = [10.0, 5.0, 60.0]
+effect_type = 7
+auto_play = 1
+no_far_clip = 0
+point_selection_raw = 0
+param_hex = "a00007010400000000000000000000000000803f0000803f0000803f0000803f00009c42ffff7fb60000f4420000803f00009c42ffff7fb600009c420000803f0000f442ffff7fb600009c420000803f0000f442ffff7fb60000f4420000803f00002041000070420000a0400000a0400000803f48e13a3f0000803f0000803f000000000000803f000000000000000000000000000000000000000000000000"
+
+# ESSB of the territory (named by the LVB): one entry per weather id, 5 sound slots (strings; empty = unused). The slot meaning and the 3 floats (86400.0 = seconds of a day?, 0, 1) are NOT proven;
+# `pair_raw` = the 2 raw words of the entry's record header. Written as read.
+[ambience.essb]
+file = "bgcommon/env/sound/roc_r1/r1_fld/sound_r1fz.essb"
+
+[[ambience.essb.weather]]
+id = 1
+slots = [["bgcommon/sound/dra/dra_bg_dra_d_fine_waste_loop.scd", "bgcommon/sound/dra/dra_bg_dra_d_fine_waste_spot.scd", "", "", ""]]
+record_offsets_raw = [1852, 208, 2]
+tail_f32_raw = [86400.0, 0.0, 1.0]
+
+[[ambience.essb.weather]]
+id = 2
+slots = [["bgcommon/sound/dra/dra_bg_dra_d_fine_waste_loop.scd", "bgcommon/sound/dra/dra_bg_dra_d_fine_waste_spot.scd", "", "", ""]]
+record_offsets_raw = [280, 284, 2]
+tail_f32_raw = [86400.0, 0.0, 1.0]
+
+[[ambience.essb.weather]]
+id = 3
+slots = [["bgcommon/sound/roc/roc_bg_r1fb_loop.scd", "", "", "", ""]]
+record_offsets_raw = [356, 360, 2]
+tail_f32_raw = [86400.0, 0.0, 1.0]
+
+[[ambience.essb.weather]]
+id = 44
+slots = [["bgcommon/sound/abr/abr_bg_a2fb_lv3.scd", "", "", "", ""]]
+record_offsets_raw = [432, 436, 2]
+tail_f32_raw = [86400.0, 0.0, 1.0]
+
+[[ambience.essb.weather]]
+id = 45
+slots = [["bgcommon/sound/zon/zon_z1e9_white_loop.scd", "", "", "", ""]]
+record_offsets_raw = [508, 512, 2]
+tail_f32_raw = [86400.0, 0.0, 1.0]
+
+[[ambience.essb.weather]]
+id = 46
+slots = [["bgcommon/sound/roc/roc_bg_r1fb_loop.scd", "bgcommon/sound/sea/sea_bg_sea_d_thndstorm_inland_spot.scd", "", "", ""]]
+record_offsets_raw = [584, 588, 2]
+tail_f32_raw = [86400.0, 0.0, 1.0]
+
+[[ambience.essb.weather]]
+id = 47
+slots = [["bgcommon/sound/roc/roc_bg_roc_n_blizzard_loop.scd", "", "", "", ""]]
+record_offsets_raw = [660, 664, 2]
+tail_f32_raw = [86400.0, 0.0, 1.0]
+
+[[ambience.essb.weather]]
+id = 59
+slots = [["bgcommon/sound/dra/dra_bg_dra_d_fine_waste_loop.scd", "bgcommon/sound/dra/dra_bg_dra_d_fine_waste_spot.scd", "", "", ""]]
+record_offsets_raw = [736, 740, 2]
+tail_f32_raw = [86400.0, 0.0, 1.0]
+
+[[ambience.essb.weather]]
+id = 66
+slots = [["bgcommon/sound/roc/roc_bg_r1fb_loop.scd", "", "", "", ""]]
+record_offsets_raw = [812, 816, 2]
+tail_f32_raw = [86400.0, 0.0, 1.0]
+
+[[ambience.essb.weather]]
+id = 67
+slots = [["bgcommon/sound/roc/roc_bg_r1fb_loop.scd", "", "", "", ""]]
+record_offsets_raw = [888, 892, 2]
+tail_f32_raw = [86400.0, 0.0, 1.0]
+
+[[ambience.essb.weather]]
+id = 105
+slots = [["bgcommon/sound/dra/dra_bg_dra_d_fine_waste_loop.scd", "bgcommon/sound/dra/dra_bg_dra_d_fine_waste_spot.scd", "", "", ""]]
+record_offsets_raw = [964, 968, 2]
+tail_f32_raw = [86400.0, 0.0, 1.0]
+
+[[ambience.essb.weather]]
+id = 146
+slots = [["bgcommon/sound/roc/roc_bg_roc_n_blizzard_loop.scd", "", "", "", ""]]
+record_offsets_raw = [1040, 1044, 2]
+tail_f32_raw = [86400.0, 0.0, 1.0]
+
+[[ambience.essb.weather]]
+id = 170
+slots = [["bgcommon/sound/roc/roc_bg_garuda_loop.scd", "bgcommon/sound/bg_wth01/bg_wth01_n4g9_spot_thunder.scd", "", "", ""]]
+record_offsets_raw = [1116, 1120, 2]
+tail_f32_raw = [86400.0, 0.0, 1.0]
+
+# ---- cutscene and voice ----
+# [voice] says what the game files prove about voices. `cutscene`: InstanceContent.Cutscene -> Cutscene.Path -> cut/<path>.cutb, which cites the .scd listed (strings of the file).
+# Whether those tracks hold speech is NOT proven (their names are SE_NC_*, sound-effect tracks of the cutscene).
+[voice]
+npc_yell = "none"
+content_talk = "none"
+tmb = "none"
+
+[cutscene]
+row = 2866
+path = "ex4/bosnid/bosnid00210/bosnid00210"
+file = "cut/ex4/bosnid/bosnid00210/bosnid00210.cutb"
+scd = ["cut/ex4/sound/bosnid/bosnid00210/se_nc_bosnid00210.scd", "cut/ffxiv/sound/general/se_nc_generalse_nc_general_01_battle_in.scd", "sound/cut/boss/senc_gn_boss_touha_rogo.scd"]

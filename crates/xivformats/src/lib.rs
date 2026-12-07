@@ -3,7 +3,8 @@
 //! Scope (PLAN.md, "crates/xivformats"; docs/tech/xivformats.md): AVFX, TEX/ATEX, MDL, MTRL, EID, IMC, a small
 //! glTF reader, the Meddle player export loader, and the animation formats: SKLB, PAP (Havok tagfile, skeletons,
 //! spline-compressed clips, pose sampling in [`anim`]) and TMB action timelines; level files: LGB layouts and SGB
-//! shared groups ([`layer`], [`lgb`], [`sgb`]) and the `.amb` SH ambient ([`amb`]). The parsing code only sees byte slices, so it builds for
+//! shared groups ([`layer`], [`lgb`], [`sgb`]) and the `.amb` SH ambient ([`amb`]); `.scd` sound files ([`scd`]: sound list,
+//! Ogg Vorbis extraction, MS-ADPCM decoding). The parsing code only sees byte slices, so it builds for
 //! `wasm32-unknown-unknown`; the bytes come from a [`source::GameSource`] (a directory on native, memory in the browser
 //! and in tests).
 //!
@@ -29,6 +30,7 @@ pub mod mdl;
 pub mod meddle;
 pub mod mtrl;
 pub mod pap;
+pub mod scd;
 pub mod sgb;
 pub mod sklb;
 pub mod source;

@@ -41,14 +41,11 @@ pub struct PackReader {
 
 #[cfg(target_arch = "wasm32")]
 async fn fetch(url: &str) -> Result<Option<Vec<u8>>, String> {
-    use wasm_bindgen::JsCast;
     // inside an .xpk opened over Range requests
     if let Some(r) = xivsim_pack::xpk_remote::read_virtual(url).await {
         return r;
     }
-    let window = web_sys::window().ok_or("no window")?;
-    let resp = wasm_bindgen_futures::JsFuture::from(window.fetch_with_str(url)).await.map_err(|e| format!("{url}: {e:?}"))?;
-    let resp: web_sys::Response = resp.dyn_into().map_err(|_| format!("{url}: not a Response"))?;
+    let resp = crate::game::webio::fetch(url, None).await?;
     if resp.status() == 404 {
         return Ok(None);
     }

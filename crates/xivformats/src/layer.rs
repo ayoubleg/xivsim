@@ -25,6 +25,7 @@ pub mod asset_type {
     pub const POSITION_MARKER: u32 = 5;
     pub const SHARED_GROUP: u32 = 6;
     pub const SOUND: u32 = 7;
+    pub const MAP_RANGE: u32 = 43;
     pub const EVENT_OBJECT: u32 = 45;
     pub const ENV_LOCATION: u32 = 47;
     pub const COLLISION_BOX: u32 = 57;
@@ -259,6 +260,37 @@ pub struct EnvLocationInstance {
     pub env_map_asset_path: String,
 }
 
+/// `SoundInstanceObject` (asset type 7): a sound placed in the level. `SEParam` is a block the instance points at
+/// (`param_offset`, from the instance start): effect type, flags, and a binary blob (`binaries`) whose fields (range, volume)
+/// are not interpreted here (docs/tech/audio.md section 7).
+#[derive(Clone, Debug, PartialEq)]
+pub struct SoundInstance {
+    pub param_offset: i32,
+    pub asset_path: String,
+    /// `SoundEffectType`: 3 point, 4 point + direction, 5 line, 6 poly line, 7 surface, 8 to 12 obstruction, 13 line controller, 14 polygon.
+    pub effect_type: i32,
+    pub auto_play: u8,
+    pub is_no_far_clip: u8,
+    pub point_selection: u32,
+    pub binaries: Vec<u8>,
+}
+
+/// `MapRangeInstanceObject` (asset type 43): a trigger volume that sets the map, place name, weather and **BGM** of whoever stands in it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct MapRangeInstance {
+    /// `TriggerBoxShape`: 1 box, 2 sphere, 3 cylinder, 4 board, 5 mesh, 6 board both sides.
+    pub shape: i32,
+    pub priority: i16,
+    pub enabled: u8,
+    pub map: u32,
+    pub place_name_block: u32,
+    pub place_name_spot: u32,
+    pub weather: u32,
+    pub bgm: u32,
+    pub bgm_enabled: u8,
+    pub bgm_play_zone_in_only: u8,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum InstanceKind {
     Bg(BgInstance),
@@ -266,6 +298,8 @@ pub enum InstanceKind {
     Vfx(VfxInstance),
     SharedGroup(SharedGroupInstance),
     EnvLocation(EnvLocationInstance),
+    Sound(SoundInstance),
+    MapRange(MapRangeInstance),
     /// Any other asset type: only the common header is interpreted, the rest is in the raw file at `offset + 48`.
     Other,
 }
@@ -460,6 +494,41 @@ impl Instance {
             asset_type::ENV_LOCATION => InstanceKind::EnvLocation(EnvLocationInstance {
                 sh_ambient_light_asset_path: r.string_at(o, pos, "env location ambient path")?,
                 env_map_asset_path: r.string_at(o + 4, pos, "env location map path")?,
+            }),
+            asset_type::SOUND => {
+                // Lumina: SoundEffectParam (i32) at o, AssetPath (offset from the instance start) at o + 4, the SEParam block at
+                // instance start + SoundEffectParam: type i32, AutoPlay u8, IsNoFarClip u8, 2 padding, Binary (offset from the block)
+                // i32, BinaryCount i32, PointSelection u32.
+                let param_offset = r.i32(o, "sound effect param")?;
+                let p = r.rel(pos, param_offset, "sound effect param block")?;
+                let bin = r.i32(p + 8, "SEParam binary offset")?;
+                let count = r.i32(p + 12, "SEParam binary count")?;
+                if !(0..=1_000_000).contains(&count) {
+                    return Err(FormatError::invalid(r.format, format!("SEParam binary count {count}")));
+                }
+                let b = r.rel(p, bin, "SEParam binaries")?;
+                let binaries = r.d.get(b..b + count as usize).ok_or_else(|| short(r.format, "SEParam binaries", b, r.d.len()))?.to_vec();
+                InstanceKind::Sound(SoundInstance {
+                    param_offset,
+                    asset_path: r.string_at(o + 4, pos, "sound asset path")?,
+                    effect_type: r.i32(p, "SEParam type")?,
+                    auto_play: r.u8(p + 4, "SEParam auto play")?,
+                    is_no_far_clip: r.u8(p + 5, "SEParam no far clip")?,
+                    point_selection: r.u32(p + 16, "SEParam point selection")?,
+                    binaries,
+                })
+            }
+            asset_type::MAP_RANGE => InstanceKind::MapRange(MapRangeInstance {
+                shape: r.i32(o, "map range shape")?,
+                priority: r.u16(o + 4, "map range priority")? as i16,
+                enabled: r.u8(o + 6, "map range enabled")?,
+                map: r.u32(o + 12, "map range map")?,
+                place_name_block: r.u32(o + 16, "map range place name block")?,
+                place_name_spot: r.u32(o + 20, "map range place name spot")?,
+                weather: r.u32(o + 24, "map range weather")?,
+                bgm: r.u32(o + 28, "map range BGM")?,
+                bgm_enabled: r.u8(o + 48, "map range BGM enabled")?,
+                bgm_play_zone_in_only: r.u8(o + 51, "map range BGM zone in only")?,
             }),
             _ => InstanceKind::Other,
         };
