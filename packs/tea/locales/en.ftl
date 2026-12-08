@@ -44,8 +44,8 @@ tea-opt-west = West
 tea-opt-south = South
 tea-opt-east = East
 # P1:129 Global.ROLE_KEYS upper-cased
-tea-opt-role-t1 = T1
-tea-opt-role-t2 = T2
+tea-opt-role-t1 = MT
+tea-opt-role-t2 = OT
 tea-opt-role-h1 = H1
 tea-opt-role-h2 = H2
 tea-opt-role-m1 = M1

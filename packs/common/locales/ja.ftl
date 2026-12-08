@@ -1,5 +1,5 @@
 # シミュレーションの共通テキスト、日本語（06-i18n.md §3.1）。en.ftl と同じキーと変数。
-# 語彙: 零式の一般的な用語（頭割り、散開、タンク強攻撃、ワイプ）。MT/OT/H1/H2/M1/M2/R1/R2 は変えない。
+# 語彙: 零式の一般的な用語（頭割り、散開、タンク強攻撃、ワイプ）。MT/ST/H1/H2/D1/D2/D3/D4 を使う。
 
 ## 役割名
 role-t1 = タンク1
@@ -13,13 +13,13 @@ role-r2 = 遠隔2
 
 ## 役割の短い表記（選択肢のラベル）
 role-short-t1 = MT
-role-short-t2 = OT
+role-short-t2 = ST
 role-short-h1 = H1
 role-short-h2 = H2
-role-short-m1 = M1
-role-short-m2 = M2
-role-short-r1 = R1
-role-short-r2 = R2
+role-short-m1 = D1
+role-short-m2 = D2
+role-short-r1 = D3
+role-short-r2 = D4
 
 ## 失敗の一覧
 fail-death = 死亡: { $reason }

@@ -44,14 +44,14 @@ tea-opt-west = 西
 tea-opt-south = 南
 tea-opt-east = 東
 # P1:129 役割キー（大文字）
-tea-opt-role-t1 = T1
-tea-opt-role-t2 = T2
+tea-opt-role-t1 = MT
+tea-opt-role-t2 = ST
 tea-opt-role-h1 = H1
 tea-opt-role-h2 = H2
-tea-opt-role-m1 = M1
-tea-opt-role-m2 = M2
-tea-opt-role-r1 = R1
-tea-opt-role-r2 = R2
+tea-opt-role-m1 = D1
+tea-opt-role-m2 = D2
+tea-opt-role-r1 = D3
+tea-opt-role-r2 = D4
 
 ## NPC 名（表示名。ソースに BNpcName の ID はない）
 # P1:166
@@ -157,8 +157,8 @@ tea-choice-p2-water-healer = 1回目の水（ヒーラー）
 tea-choice-p2-chakram-axis = チャクラムの軸
 tea-choice-p2-chakram-t1 = チャクラム1の狙い
 tea-choice-p2-chakram-t2 = チャクラム2の狙い（他のプレイヤー）
-tea-choice-p2-ot-cleave = OT対スピンクラッシャー（範囲攻撃）
-tea-choice-p2-ot-shield = OT のプラズマシールドの向き
+tea-choice-p2-ot-cleave = ST対スピンクラッシャー（範囲攻撃）
+tea-choice-p2-ot-shield = ST のプラズマシールドの向き
 tea-choice-p2-ice-tank = Ice Missile（タンク）
 tea-choice-p2-enum = カウント（2 DPS）
 tea-choice-p2-water2 = 2回目の水（タンク以外）
@@ -181,14 +181,14 @@ tea-opt-p2-ot-shield-10 = 10°ずれ（OK）
 tea-opt-p2-ot-shield-35 = 35°ずれ（失敗）
 # P2:187
 tea-opt-p2-ice-mt = MT（BJ）
-tea-opt-p2-ice-ot = OT（CC）
+tea-opt-p2-ice-ot = ST（CC）
 # P2:188
-tea-opt-p2-enum-m1-m2 = M1+M2
-tea-opt-p2-enum-m1-r1 = M1+R1
-tea-opt-p2-enum-m1-r2 = M1+R2
-tea-opt-p2-enum-m2-r1 = M2+R1
-tea-opt-p2-enum-m2-r2 = M2+R2
-tea-opt-p2-enum-r1-r2 = R1+R2
+tea-opt-p2-enum-m1-m2 = D1+D2
+tea-opt-p2-enum-m1-r1 = D1+D3
+tea-opt-p2-enum-m1-r2 = D1+D4
+tea-opt-p2-enum-m2-r1 = D2+D3
+tea-opt-p2-enum-m2-r2 = D2+D4
+tea-opt-p2-enum-r1-r2 = D3+D4
 
 ## NPC 名（表示名。ソースに BNpcName の ID はない）
 # P2:358

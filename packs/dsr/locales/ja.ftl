@@ -29,8 +29,8 @@ dsr-opt-dash-cw = 時計回り
 dsr-opt-dash-ccw = 反時計回り
 dsr-opt-h1-cross = H1 ✕、H2 △
 dsr-opt-h2-cross = H2 ✕、H1 △
-dsr-opt-t1-cross = MT ✕、OT □
-dsr-opt-t2-cross = OT ✕、MT □
+dsr-opt-t1-cross = MT ✕、ST □
+dsr-opt-t2-cross = ST ✕、MT □
 dsr-opt-empty = エンプティディメンション
 dsr-opt-full = フルディメンション
 
