@@ -44,6 +44,7 @@ FINAL FANTASY XIV is (c) SQUARE ENIX. This project is not affiliated with SQUARE
 | File | Licence | Where |
 |---|---|---|
 | Chakra Petch, Barlow, Barlow Condensed, JetBrains Mono, Noto Sans JP, Noto Sans Symbols 2 (fonts) | SIL Open Font License 1.1 (each licence text is next to the fonts) | `crates/app/assets/fonts/` |
+| Windows, Apple and Linux logos (Font Awesome Free 7.3.1 brand icons, Fonticons, Inc., https://fontawesome.com) | CC BY 4.0 (icons); paths inlined, unchanged | `site/public/download.html` |
 | Game names by id (`packs/*/locales/game.<lang>.toml`) | Text (c) SQUARE ENIX. Read from the public XIVAPI v2 API / the public raw CSV by `tools/names`; committed by decision of the maintainer. Not covered by the GPL | `packs/*/locales/` |
 
 ## Not part of the repository
