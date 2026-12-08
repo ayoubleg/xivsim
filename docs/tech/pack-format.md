@@ -277,7 +277,9 @@ pas ; sans pack audio, il n'y a rien à charger, rien à signaler (silence). Ét
   Sections ajoutées (preuves : `docs/tech/audio.md` §7) :
   `[music]` (`territory`, `territory_bgm_raw`, `territory_situation_bgm`, `content_finder_condition`, `instance_content`, `instance_bgm`, `win_bgm`) avec `[[music.track]]` (`bgm`,
   `role` = instance / win / phase / maprange, `path`, `size`, `encoding` = `0x2002` / `0x2003`, `channels`, `frequency`, `stream_bytes`, `loop_start_byte`, `loop_end_byte` : octets du flux Ogg, début =
-  début de page), `[[music.phase]]` (`phase` = id de phase du pack, `bgm` (0 = inconnue), `proof` = `table` (lu dans une table du jeu) / `secondary` (source nommée dans `source`, **non prouvée par les fichiers**) / `none`),
+  début de page), `[[music.phase]]` (`phase` = id de phase du pack, `bgm` (0 = inconnue), `proof` = `replay` (lu dans les paquets de replays) / `table` (lu dans une table du jeu) / `secondary` (source nommée dans `source`, **non prouvée par les fichiers**) / `none`),
+  `[[music.event]]` (changement de musique dans une phase : `phase`, `at` = `call` d'une entrée du `timeline.toml` de la phase dans le pack de combat, `after` = secondes depuis cette entrée (négatif permis),
+  `bgm`, `silence` (la piste nulle du jeu : pas de `[[music.track]]`), `proof` (`replay` / `table` / `secondary`, jamais `none`), `source`),
   `[[music.maprange]]` (objets `MapRange` du décor : `bgm`, `bgm_enabled`, position, échelle, ...) ;
   `[ambience]` (`objects`) avec `[[ambience.object]]` (objet `Sound` du décor : `layer`, `phases` (vide = toujours), `chain` = `<sgb>#<id d'instance>` de chaque groupe, `scd`, `position` monde,
   `local_*`, `effect_type`, `auto_play`, `no_far_clip`, `point_selection_raw`, `param_hex` = `SEParam.Binaries` brut) et `[ambience.essb]` (`file`) avec `[[ambience.essb.weather]]` (`id` de météo, `slots` = tableaux

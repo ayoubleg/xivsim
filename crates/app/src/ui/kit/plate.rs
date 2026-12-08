@@ -109,6 +109,12 @@ pub enum Look {
     ActionCooling,
     /// disabled control
     Disabled,
+    /// A control that draws its own art in the game theme (slider, check box: `slider.rs`): in Strike the matching button
+    /// look (normal, hover, pressed, disabled), in the game theme an empty plate.
+    Bare,
+    BareHover,
+    BareDown,
+    BareOff,
 }
 
 /// Outline of a plate (shader `shape.x`).
@@ -123,12 +129,27 @@ pub enum Shape {
 }
 
 impl Look {
+    /// The look a `Bare*` look stands for in Strike (the other looks stand for themselves).
+    pub fn base(self) -> Look {
+        match self {
+            Look::Bare => Look::Button,
+            Look::BareHover => Look::ButtonHover,
+            Look::BareDown => Look::ButtonDown,
+            Look::BareOff => Look::Disabled,
+            l => l,
+        }
+    }
+
+    pub fn is_bare(self) -> bool {
+        self.base() != self
+    }
+
     /// Outline of this look in a theme: Strike's own, or rounded rectangles when the theme says so.
     pub fn shape(self, t: &Theme) -> Shape {
         if t.geo.round {
             Shape::Round
         } else {
-            self.strike_shape()
+            self.base().strike_shape()
         }
     }
 
@@ -159,7 +180,7 @@ impl Look {
     /// Room reserved for the shadow at the right and bottom of the node, px: the same for every state of a control,
     /// so a state change never moves the layout (a pressed button slides into its shadow instead).
     pub fn pad(self, t: &Theme) -> f32 {
-        let base = match self {
+        let base = match self.base() {
             Look::Panel | Look::Modal | Look::List => 5.0,
             Look::Hud | Look::Toast => 3.0,
             Look::Button | Look::ButtonHover | Look::ButtonDown | Look::Primary | Look::PrimaryHover | Look::On | Look::Disabled => 3.0,
@@ -172,7 +193,7 @@ impl Look {
 
     /// Hard offset shadow, px (Strike `--psx/--psy`): buttons 3 (1 pressed), big panels 5, HUD widgets 3.
     pub fn shadow(self, t: &Theme) -> f32 {
-        match self {
+        match self.base() {
             Look::ButtonDown => (1.0 * t.geo.shadow_scale).round().min(self.pad(t)),
             Look::Tab | Look::TabHover => 0.0,
             _ => self.pad(t),
@@ -181,7 +202,7 @@ impl Look {
 
     /// (fill top, fill bottom, edge bright, edge dim, vertical edge gradient, sheen)
     fn colors(self, t: &Theme) -> (Color, Color, Color, Color, bool, f32) {
-        match self {
+        match self.base() {
             Look::Panel => (t.panel_top, t.panel_bottom, t.panel_edge_bright, t.panel_edge_dim, true, 0.18),
             Look::Hud => (t.hud_fill, t.hud_fill_bottom, t.hud_edge, t.panel_edge_dim, true, 0.12),
             Look::Button => (t.btn_fill_h, t.btn_fill, t.btn_edge, t.btn_edge, true, 0.25),
@@ -216,6 +237,7 @@ impl Look {
             Look::ActionHover => (lighten(t.surface_3, 0.08), t.surface, t.accent, t.accent, false, 0.45),
             Look::ActionCooling => (t.surface, t.bg, t.edge, t.rule_soft, true, 0.0),
             Look::Disabled => (t.surface, t.surface, t.rule, t.rule, false, 0.0),
+            Look::Bare | Look::BareHover | Look::BareDown | Look::BareOff => unreachable!("`base` maps the bare looks away"),
         }
     }
 }
@@ -277,7 +299,8 @@ fn material(look: Look, theme: &Theme) -> PlateMaterial {
         Shape::Round => 3.0,
     };
     // the looks dressed with the game's own art (`gameskin`) leave the plate empty: the art is the surface
-    if theme.game.is_some() && super::gameskin::art_of(look).is_some() && super::gfx::available() {
+    // (so do the bare looks: their controls draw their own game art, `slider.rs`)
+    if theme.game.is_some() && (super::gameskin::art_of(look).is_some() || look.is_bare()) && super::gfx::available() {
         return PlateMaterial {
             fill_top: Vec4::ZERO,
             fill_bottom: Vec4::ZERO,

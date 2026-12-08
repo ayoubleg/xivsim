@@ -146,7 +146,10 @@ tea-p2-mech-pass-3-wl-3-gavel = 3rd pass + Water/Lightning 3 + Gavel
 tea-p2-mech-after-gavel = After Gavel (BPOG)
 
 ## Choices (P2:177-191)
-tea-choice-p2-lc-player = Limit Cut: your number
+tea-choice-p2-lc-low = Limit Cut: the four roles with 1 to 4
+tea-choice-p2-lc-low-order = Limit Cut: numbers 1 to 4 of those four roles (in role order)
+tea-choice-p2-lc-high-order = Limit Cut: numbers 5 to 8 of the four other roles (in role order)
+tea-choice-p2-lc-numbers = Limit Cut: number of each role
 tea-choice-p2-blaster-axis = Hawk Blaster: 1st axis
 tea-choice-p2-nisi-initial = Initial Nisi on
 tea-choice-p2-lightning-dps = 1st Lightning (DPS)
@@ -161,15 +164,6 @@ tea-choice-p2-enum = Enumerations (2 DPS)
 tea-choice-p2-water2 = 2nd Water (non-tank)
 tea-choice-p2-water3 = 3rd Water (non-tank)
 tea-choice-p2-water4 = 4th Water (non-tank)
-# P2:177
-tea-opt-num-1 = 1
-tea-opt-num-2 = 2
-tea-opt-num-3 = 3
-tea-opt-num-4 = 4
-tea-opt-num-5 = 5
-tea-opt-num-6 = 6
-tea-opt-num-7 = 7
-tea-opt-num-8 = 8
 # AXES P2:93
 tea-opt-axis-nw-se = NW-SE
 tea-opt-axis-n-s = N-S
@@ -326,7 +320,10 @@ tea-choice-p3-wh-bj = Wormhole: Brute Justice
 tea-choice-p3-chakram-t1 = Wormhole: chakram 1 aims at
 tea-choice-p3-chakram-t2 = Wormhole: chakram 2 aims at (another player)
 tea-choice-p3-wh-layout = Wormhole: holes
-tea-choice-p3-wh-player = Wormhole: your number
+tea-choice-p3-wh-low = Wormhole: the four roles with 1 to 4
+tea-choice-p3-wh-low-order = Wormhole: numbers 1 to 4 of those four roles (in role order)
+tea-choice-p3-wh-high-order = Wormhole: numbers 5 to 8 of the four other roles (in role order)
+tea-choice-p3-wh-numbers = Wormhole: number of each role
 tea-choice-p3-ih-target = Incinerating Heat target
 tea-choice-p3-enum = Enumerations (2 DPS)
 # P3:299
@@ -466,21 +463,23 @@ tea-p4-mech-temporal-interference-prison = Temporal Interference / Prison
 ## Choices (P4:298-326)
 tea-choice-p4-fw-light = Final Word: light beacon
 tea-choice-p4-fw-dark = Final Word: dark beacon
-tea-choice-p4-fw-player = Final Word: your debuff (if not a beacon)
+tea-choice-p4-fw-light-followers = Final Word: the three light followers (ranks among the six non-beacons, in role order)
 tea-choice-p4-fw-ordained = Final Word: Ordained order
 tea-choice-p4-opt-order = Optical Sight order
 tea-choice-p4-opt-t1 = Optical Sight: stack target 1
 tea-choice-p4-opt-t2 = Optical Sight: stack target 2 (other colour)
 tea-choice-p4-alpha-ss = Fate α: Shared Sentence
 tea-choice-p4-alpha-def = Fate α: Defamation
-tea-choice-p4-alpha-player = Fate α: your debuff (if not above)
+tea-choice-p4-alpha-assault = Fate α: the three with Aggravated Assault (ranks among the six others, in role order)
 tea-choice-p4-alpha-soak = Fate α: clones soaking the Shared Sentence (film)
 tea-choice-p4-alpha-safe = Fate α: safe clone
 tea-choice-p4-alpha-ord1 = Fate α: 1st Ordained
 tea-choice-p4-alpha-ord2 = Fate α: 2nd Ordained
 tea-choice-p4-beta-lb = Fate β: light beacon
 tea-choice-p4-beta-db = Fate β: dark beacon
-tea-choice-p4-beta-player = Fate β: your role (if not a beacon)
+tea-choice-p4-beta-light-ranks = Fate β: the three light followers (ranks among the six non-beacons, in role order)
+tea-choice-p4-beta-light-kinds = Fate β: tethers of the light followers (ranks among the three lights)
+tea-choice-p4-beta-dark-kinds = Fate β: tethers of the dark followers (ranks among the three darks)
 tea-choice-p4-beta-mech = Fate β: after the jumps
 tea-choice-p4-beta-jumper = Fate β: north clone that jumps
 tea-choice-p4-beta-donut = Fate β: donut clone
@@ -490,18 +489,12 @@ tea-choice-p4-beta-long = Fate β: clones' long tether pair after the march
 tea-choice-p4-beta-tap = Fate β: light beacon's tap on the last light attracted
 tea-choice-p4-aj1-order = Almighty Judgment 1: trine order
 tea-choice-p4-aj2-order = Almighty Judgment 2: trine order
-# P4:300
-tea-opt-p4-light-follower = Light follower
-tea-opt-p4-dark-follower = Dark follower
 # P4:301
 tea-opt-p4-still-motion = Stillness > Motion
 tea-opt-p4-motion-still = Motion > Stillness
 # P4:302
 tea-opt-p4-stack-spread = Stack > Spread
 tea-opt-p4-spread-stack = Spread > Stack
-# P4:307
-tea-opt-p4-aggravated-assault = Aggravated Assault
-tea-opt-p4-nothing = Nothing
 # P4:308-309
 tea-opt-p4-soak-0 = Nobody (Shared clone alone)
 tea-opt-p4-soak-1 = 1 clone
@@ -510,13 +503,9 @@ tea-opt-p4-soak-3 = 3 clones
 # P4:311-312
 tea-opt-p4-motion = Motion
 tea-opt-p4-stillness = Stillness
-# P4:315-316, in the order of the options (projection indices 3, 5, 7, 2, 4, 6)
-tea-opt-p4-beta-3 = Light, no tether (Shared Sentence)
-tea-opt-p4-beta-5 = Light short tether
-tea-opt-p4-beta-7 = Light long tether
-tea-opt-p4-beta-2 = Dark, no tether
-tea-opt-p4-beta-4 = Dark short tether
-tea-opt-p4-beta-6 = Dark long tether
+# P4:538-539: $a, $b, $c = the rank (among the lights / the darks, role order) of the role holding the projection 3, 5, 7 / 2, 4, 6
+tea-opt-p4-beta-light-kinds = Light, no tether (Shared Sentence) { $a } · Light short tether { $b } · Light long tether { $c }
+tea-opt-p4-beta-dark-kinds = Dark, no tether { $a } · Dark short tether { $b } · Dark long tether { $c }
 # P4:317
 tea-opt-p4-spread = Spread
 tea-opt-p4-stack = Stack

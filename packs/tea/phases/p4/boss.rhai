@@ -43,7 +43,7 @@ fn roll_choices() {
     let fixed = #{};
     fixed[b[0]] = "lb";
     fixed[b[1]] = "db";
-    let d = deal(fixed, [b[0], b[1]], ["lf", "lf", "lf", "df", "df", "df"], "p4_fw_player", ["lf", "df"]);
+    let d = deal(fixed, [b[0], b[1]], "p4_fw_light_followers", "lf", "df");
     this.fw = d[0];
     this.fw_keys = d[1];
     this.fw_order = if choice("p4_fw_ordained") == 0 { ["stillness", "motion"] } else { ["motion", "stillness"] };   // P4:517
@@ -70,7 +70,7 @@ fn roll_choices() {
     let fixed_a = #{};
     fixed_a[a[0]] = "ss";
     fixed_a[a[1]] = "def";
-    let da = deal(fixed_a, [a[0], a[1]], ["aa", "aa", "aa", "none", "none", "none"], "p4_alpha_player", ["aa", "none"]);
+    let da = deal(fixed_a, [a[0], a[1]], "p4_alpha_assault", "aa", "none");
     this.alpha = da[0];
     this.alpha_order = da[1];
     this.alpha_soak = choice("p4_alpha_soak");                                // P4:534 choice_or(.., 4, 0)
@@ -81,7 +81,7 @@ fn roll_choices() {
     let fixed_b = #{};
     fixed_b[bb[0]] = 0;
     fixed_b[bb[1]] = 1;
-    let db = deal(fixed_b, [bb[0], bb[1]], [2, 3, 4, 5, 6, 7], "p4_beta_player", [3, 5, 7, 2, 4, 6]);
+    let db = deal_beta(fixed_b, [bb[0], bb[1]]);
     this.beta = db[0];
     this.beta_order = db[1];
     this.beta_stack = choice("p4_beta_mech") == 1;                            // P4:540
@@ -112,30 +112,47 @@ fn two_roles(key_a, key_b) {
     [roles()[a], roles()[b]]
 }
 
-// P4:562-579 _deal: deals `labels` to the roles not in `fixed`; the player's label can be forced by `player_key`.
-// Returns [table, key order] (Godot dictionary insertion order: the fixed keys, then the others in ROLE_KEYS order).
-fn deal(fixed, fixed_keys, labels, player_key, player_options) {
-    let out = fixed;
+// The roles not in `fixed`, in role order (the six players who are not beacons / not marked).
+fn others_of(fixed) {
     let others = [];
     for r in roles() {
         if !(r in fixed) { others.push(r); }
     }
-    let pool = roll_shuffle("deal_" + player_key, labels);                    // P4:566-567
-    for i in 0..others.len() {                                                // P4:568-569
-        out[others[i]] = pool[i];
+    others
+}
+
+// P4:562-579 _deal: deals `label_a` to three of the roles not in `fixed` and `label_b` to the three others. The choice
+// `key` holds the ranks (1 to 6, role order, the fixed roles left out) of the three that get `label_a`; no role is the
+// player's. Returns [table, key order] (Godot dictionary insertion order: the fixed keys, then the others in ROLE_KEYS order).
+fn deal(fixed, fixed_keys, key, label_a, label_b) {
+    let out = fixed;
+    let others = others_of(fixed);
+    let ranks = choice_items(key);
+    for i in 0..others.len() {
+        out[others[i]] = if ranks.contains((i + 1).to_string()) { label_a } else { label_b };
     }
-    let me = focus_role();                                                    // P4:570 Global.player_role_key
-    if me in others {                                                         // P4:571-578
-        let want = player_options[choice(player_key)];
-        if out[me] != want {
-            for r in others {
-                if r != me && out[r] == want {
-                    out[r] = out[me];
-                    out[me] = want;
-                    break;
-                }
-            }
-        }
+    [out, fixed_keys + others]
+}
+
+// P4:538-539: the projection indices 2 to 7 of the six roles not in `fixed`. p4_beta_light_ranks gives the ranks (1 to 6,
+// role order) of the three light ones (odd indices 3, 5, 7), the three others are dark (2, 4, 6); p4_beta_light_kinds /
+// p4_beta_dark_kinds give, for the indices (3, 5, 7) / (2, 4, 6) in that order, the rank (1 to 3, role order) among the
+// lights / the darks of the role that holds it. Same return as `deal`.
+fn deal_beta(fixed, fixed_keys) {
+    let out = fixed;
+    let others = others_of(fixed);
+    let ranks = choice_items("p4_beta_light_ranks");
+    let lights = [];
+    let darks = [];
+    for i in 0..others.len() {
+        if ranks.contains((i + 1).to_string()) { lights.push(others[i]); } else { darks.push(others[i]); }
+        out[others[i]] = 0;                                                   // keeps the insertion order (role order)
+    }
+    let light_kinds = choice_items("p4_beta_light_kinds");
+    let dark_kinds = choice_items("p4_beta_dark_kinds");
+    for k in 0..3 {
+        out[lights[parse_int(light_kinds[k]) - 1]] = 3 + 2 * k;
+        out[darks[parse_int(dark_kinds[k]) - 1]] = 2 + 2 * k;
     }
     [out, fixed_keys + others]
 }

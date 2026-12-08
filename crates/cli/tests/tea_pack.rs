@@ -133,9 +133,10 @@ fn p2_human_walk(mechanic: &str, choices: &[(&str, u32)], who: Slot,
     sim.world.fails.iter().filter(|f| f.listed).map(|f| text.render("en", &f.text)).collect()
 }
 
-/// The menu choices of the oracle's seed-1 default run (header `draws`), hidden Limit Cut numbers included.
-const P2_DEFAULT: &[(&str, u32)] = &[("_p2_lc_numbers_7", 1), ("_p2_lc_numbers_6", 0), ("_p2_lc_numbers_5", 1),
-    ("_p2_lc_numbers_4", 3), ("_p2_lc_numbers_3", 1), ("_p2_lc_numbers_2", 2), ("_p2_lc_numbers_1", 1), ("p2_lc_player", 1),
+/// The menu choices of the oracle's seed-1 default run (header `draws`). The Limit Cut numbers are the attribution the
+/// Godot-era run gave with the player on T1 (the focus seat of `p2_human_walk`), written for every role
+/// (p2_lc_low / p2_lc_low_order / p2_lc_high_order).
+const P2_DEFAULT: &[(&str, u32)] = &[("p2_lc_low", 20), ("p2_lc_low_order", 9), ("p2_lc_high_order", 1),
     ("p2_blaster_axis", 3), ("p2_nisi_initial", 1), ("p2_chakram_axis", 1), ("p2_chakram_t1", 6), ("p2_chakram_t2", 2),
     ("p2_ice_tank", 1), ("p2_enum", 3), ("p2_lightning_dps", 1), ("p2_water_healer", 0)];
 
@@ -169,8 +170,7 @@ fn tea_p2_walking_into_the_liquid_rage_wipes() {
     assert_eq!(fails.iter().filter(|f| **f == wipe).count(), 1, "{fails:#?}");
 }
 
-/// Like `p2_human_walk`, for any phase; the human seat is also the focus seat (Godot `player_role_key`, the seat a
-/// "your ..." choice swaps onto, P3:524-529).
+/// Like `p2_human_walk`, for any phase; the human seat is also the focus seat (the seat of "you", Godot `player_role_key`).
 fn human_walk_in(phase: &str, mechanic: &str, choices: &[(&str, u32)], who: Slot,
     goal: impl Fn(&xivsim_sim_core::World) -> Option<xivsim_sim_core::Vec2>, until_s: f64) -> Vec<String> {
     use std::sync::Arc;
@@ -202,20 +202,27 @@ fn human_walk_in(phase: &str, mechanic: &str, choices: &[(&str, u32)], who: Slot
     sim.world.fails.iter().filter(|f| f.listed).map(|f| text.render("en", &f.text)).collect()
 }
 
-/// The menu choices of the P3 oracle's seed-1 default run (header `draws`), hidden Limit Cut numbers included.
+/// The menu choices of the P3 oracle's seed-1 default run (header `draws`), without the Wormhole numbers: the Godot run
+/// gave them around the player (a hidden shuffle, the player's number swapped onto the focus seat), so the same
+/// attribution is written for every role per test (`p3_choices`).
 const P3_DEFAULT: &[(&str, u32)] = &[("p3_stasis_cc", 1), ("p3_stasis_sup", 0), ("p3_stasis_dps", 13), ("p3_inc_alex", 0),
     ("p3_inc_tethers", 19), ("p3_inc_spheres", 17), ("p3_heart_dir", 5), ("p3_inc_descend", 1), ("p3_inc_tank", 1),
-    ("p3_inc_dps", 11), ("p3_wh_bj", 1), ("p3_wh_layout", 0), ("_p3_lc_numbers_7", 2), ("_p3_lc_numbers_6", 2),
-    ("_p3_lc_numbers_5", 3), ("_p3_lc_numbers_4", 3), ("_p3_lc_numbers_3", 2), ("_p3_lc_numbers_2", 0),
-    ("_p3_lc_numbers_1", 0), ("p3_wh_player", 5), ("p3_ih_target", 1), ("p3_enum", 2), ("p3_chakram_t1", 0),
+    ("p3_inc_dps", 11), ("p3_wh_bj", 1), ("p3_wh_layout", 0), ("p3_ih_target", 1), ("p3_enum", 2), ("p3_chakram_t1", 0),
     ("p3_chakram_t2", 0), ("_p3_chakram_t2_alt", 2)];
+
+/// `P3_DEFAULT` with the Wormhole numbers (p3_wh_low, p3_wh_low_order, p3_wh_high_order).
+fn p3_choices(wh: [u32; 3]) -> Vec<(&'static str, u32)> {
+    let mut out = P3_DEFAULT.to_vec();
+    out.extend([("p3_wh_low", wh[0]), ("p3_wh_low_order", wh[1]), ("p3_wh_high_order", wh[2])]);
+    out
+}
 
 #[test]
 fn tea_p3_restraining_order_too_short_kills_both() {
     // Temporal Stasis, default debuffs: Restraining Order on t1 (supports perm 0) and r1 (DPS perm 13), P3:492-498. A
     // human t1 never leaves its start spot (P_START 106.1, 114.0): the tether is under 30 y at Surety (18.5 s), both
     // die with the sentence of P3:820.
-    let fails = human_walk_in("p3", "temporal_stasis", P3_DEFAULT, Slot::T1, |_| None, 19.0);
+    let fails = human_walk_in("p3", "temporal_stasis", &p3_choices([62, 1, 6]), Slot::T1, |_| None, 19.0);
     for who in ["Tank 1", "Ranged 1"] {
         let p = format!("DEATH: {who}: Restraining Order tether too short (");
         assert_eq!(fails.iter().filter(|f| f.starts_with(&p) && f.ends_with(" y < 30).")).count(), 1, "{fails:#?}");
@@ -224,10 +231,10 @@ fn tea_p3_restraining_order_too_short_kills_both() {
 
 #[test]
 fn tea_p3_unsoaked_wormhole_is_a_confession_wipe() {
-    // Wormhole, default: the human r1 is number 6 (p3_wh_player = 5 swapped onto the focus seat, P3:524-529) and
-    // should soak the east hole at Repentance 1 (171.2 s, WH_SOAKERS P3:196). Standing still in the middle, nobody
-    // soaks it: the wipe line of P3:1777.
-    let fails = human_walk_in("p3", "wormhole", P3_DEFAULT, Slot::R1, |_| None, 171.5);
+    // Wormhole, default: the human r1 is number 6 (p3_wh_low = 23, p3_wh_low_order = 7, p3_wh_high_order = 3: the
+    // attribution of the Godot run with the player on r1) and should soak the east hole at Repentance 1 (171.2 s,
+    // WH_SOAKERS P3:196). Standing still in the middle, nobody soaks it: the wipe line of P3:1777.
+    let fails = human_walk_in("p3", "wormhole", &p3_choices([23, 7, 3]), Slot::R1, |_| None, 171.5);
     let wipe = "WIPE: Confession (wormhole east not soaked at Repentance 1).".to_string();
     assert_eq!(fails.iter().filter(|f| **f == wipe).count(), 1, "{fails:#?}");
 }
@@ -236,27 +243,29 @@ fn tea_p3_unsoaked_wormhole_is_a_confession_wipe() {
 fn tea_p3_incinerating_heat_alone_fails() {
     // Incinerating Heat on the OT (p3_ih_target = 1): a human t2 walks to the north edge, the 7 others stack in the
     // middle (P3:1905): 1/8 in the stack (P3:1921) and its own death (P3:1923).
-    let fails = human_walk_in("p3", "incinerating_heat_enumeration", P3_DEFAULT, Slot::T2,
+    let fails = human_walk_in("p3", "incinerating_heat_enumeration", &p3_choices([23, 7, 8]), Slot::T2,
         |_| Some(xivsim_sim_core::Vec2::new(100.0, 84.0)), 186.0);
     assert!(fails.contains(&"Incinerating Heat on Tank 2: 1/8 players in the stack.".to_string()), "{fails:#?}");
     assert!(fails.contains(&"DEATH: Tank 2: Incinerating Heat shared by only 1 players.".to_string()), "{fails:#?}");
 }
 
-/// The values of the P4 oracle's seed-1 default run (oracle/parity/p4_schema2 header `draws`), the hidden deals
-/// (roll_shuffle "deal_<choice>", P4:567) included.
-const P4_DEFAULT: &[(&str, u32)] = &[("p4_fw_light", 1), ("p4_fw_dark", 0), ("_deal_p4_fw_player_5", 1),
-    ("_deal_p4_fw_player_4", 3), ("_deal_p4_fw_player_3", 1), ("_deal_p4_fw_player_2", 2), ("_deal_p4_fw_player_1", 1),
+/// The values of the P4 oracle's seed-1 default run (oracle/parity/p4_schema2 header `draws`), without the three deals
+/// (Final Word, Fate alpha, Fate beta): the Godot run dealt them with a hidden shuffle and the player's role swapped in,
+/// so the same attribution is written for every role per test (`p4_choices`).
+const P4_DEFAULT: &[(&str, u32)] = &[("p4_fw_light", 1), ("p4_fw_dark", 0),
     ("p4_opt_order", 1), ("p4_opt_t1", 3), ("p4_opt_t2", 1), ("p4_alpha_ss", 6), ("p4_alpha_def", 2),
-    ("_deal_p4_alpha_player_5", 3), ("_deal_p4_alpha_player_4", 3), ("_deal_p4_alpha_player_3", 1),
-    ("_deal_p4_alpha_player_2", 0), ("_deal_p4_alpha_player_1", 0), ("p4_alpha_player", 0), ("p4_alpha_safe", 1),
-    ("p4_alpha_ord1", 1), ("p4_alpha_ord2", 0), ("p4_beta_db", 5), ("p4_beta_lb", 7), ("_deal_p4_beta_player_5", 0),
-    ("_deal_p4_beta_player_4", 0), ("_deal_p4_beta_player_3", 2), ("_deal_p4_beta_player_2", 2),
-    ("_deal_p4_beta_player_1", 0), ("p4_beta_player", 2), ("p4_beta_mech", 0), ("p4_beta_jumper", 1),
+    ("p4_alpha_safe", 1),
+    ("p4_alpha_ord1", 1), ("p4_alpha_ord2", 0), ("p4_beta_db", 5), ("p4_beta_lb", 7),
+    ("p4_beta_mech", 0), ("p4_beta_jumper", 1),
     ("p4_beta_donut", 2), ("p4_beta_light_arrow", 0), ("p4_aj1_order", 4), ("p4_aj2_order", 3)];
 
-fn p4_choices(extra: &[(&'static str, u32)]) -> Vec<(&'static str, u32)> {
+/// `P4_DEFAULT` with the deals `[p4_fw_light_followers, p4_alpha_assault, p4_beta_light_ranks, p4_beta_light_kinds,
+/// p4_beta_dark_kinds]` and the `extra` values (which replace the defaults).
+fn p4_choices(deals: [u32; 5], extra: &[(&'static str, u32)]) -> Vec<(&'static str, u32)> {
     let mut out: Vec<(&str, u32)> = P4_DEFAULT.iter().filter(|(k, _)| !extra.iter().any(|(e, _)| e == k)).copied().collect();
     out.extend_from_slice(extra);
+    out.extend([("p4_fw_light_followers", deals[0]), ("p4_alpha_assault", deals[1]), ("p4_beta_light_ranks", deals[2]),
+        ("p4_beta_light_kinds", deals[3]), ("p4_beta_dark_kinds", deals[4])]);
     out
 }
 
@@ -265,7 +274,7 @@ fn tea_p4_standing_still_under_ordained_motion_kills() {
     // Final Word, Motion first (p4_fw_ordained = 1): a human t1 (the dark beacon, p4_fw_dark = 0) never moves; the
     // check at 21.4 s (FW_SNAP, P4:362) finds its smoothed speed under 1 y/s (P4:743-756) and kills it with the
     // sentence of P4:755.
-    let fails = human_walk_in("p4", "final_word", &p4_choices(&[("p4_fw_ordained", 1)]), Slot::T1, |_| None, 22.0);
+    let fails = human_walk_in("p4", "final_word", &p4_choices([6, 4, 5, 5, 5], &[("p4_fw_ordained", 1)]), Slot::T1, |_| None, 22.0);
     let death = "DEATH: Tank 1 stood still during Final Word (Ordained Motion).".to_string();
     assert_eq!(fails.iter().filter(|f| **f == death).count(), 1, "{fails:#?}");
     assert_eq!(fails.len(), 1, "{fails:#?}");
@@ -273,10 +282,11 @@ fn tea_p4_standing_still_under_ordained_motion_kills() {
 
 #[test]
 fn tea_p4_light_follower_starting_on_the_beacon_dies() {
-    // Final Word, Stillness first: the human r1 is forced to a light follower (p4_fw_player = 0 swapped onto the focus
-    // seat, P4:570-578) and stands next to the light beacon (OT on FW_LB, 100, 83) instead of 18 y away: Divine
-    // Retribution at the forced march (25.6 s, P4:811-813).
-    let fails = human_walk_in("p4", "final_word", &p4_choices(&[("p4_fw_ordained", 0), ("p4_fw_player", 0)]), Slot::R1,
+    // Final Word, Stillness first: the human r1 is a light follower (p4_fw_light_followers = 18: ranks 3, 5, 6 of the six
+    // non-beacons, r1 is the 5th; the attribution of the Godot run with the player forced to a light follower) and
+    // stands next to the light beacon (OT on FW_LB, 100, 83) instead of 18 y away: Divine Retribution at the forced march
+    // (25.6 s, P4:811-813).
+    let fails = human_walk_in("p4", "final_word", &p4_choices([18, 10, 6, 0, 5], &[("p4_fw_ordained", 0)]), Slot::R1,
         |_| Some(xivsim_sim_core::Vec2::new(100.0, 85.0)), 26.0);
     let p = "DEATH: Ranged 1 started the forced march ";
     assert_eq!(fails.iter().filter(|f| f.starts_with(p) && f.ends_with(" y from the light beacon (>= 18 needed).")).count(), 1,
@@ -287,9 +297,143 @@ fn tea_p4_light_follower_starting_on_the_beacon_dies() {
 fn tea_p4_irresistible_grace_missed_fails() {
     // Almighty Judgment 1: a human r2 goes to the south edge and stays there; Irresistible Grace (250.7 s) is stacked on
     // the MT (P4:2267-2275): the fail line of P4:2275.
-    let fails = human_walk_in("p4", "almighty_judgment_1", &p4_choices(&[]), Slot::R2,
+    let fails = human_walk_in("p4", "almighty_judgment_1", &p4_choices([6, 17, 5, 0, 5], &[]), Slot::R2,
         |_| Some(xivsim_sim_core::Vec2::new(100.0, 117.0)), 251.0);
     assert!(fails.contains(&"Ranged 2 missed the Irresistible Grace stack 1.".to_string()), "{fails:#?}");
+}
+
+/// All-bot run of one mechanic with the listed choices fixed, stepped to phase time `until_s`; the sim is returned so the
+/// test can read the world (markers, statuses, projections).
+fn bots_until(phase: &str, mechanic: &str, choices: &[(&str, u32)], until_s: f64) -> xivsim_sim_core::Sim {
+    use std::sync::Arc;
+    use xivsim_sim_core::{ChoiceSetting, RunConfig, RunMode, Sim};
+    let pack = loc().load().unwrap_or_else(|d| panic!("{d:#?}"));
+    let mut cfg = RunConfig::new(RunMode::Mechanic { phase: phase.into(), mechanic: mechanic.into() }, "lpdu");
+    for (k, v) in choices {
+        cfg.choices.insert((*k).into(), ChoiceSetting::Fixed(*v));
+    }
+    let defs = Arc::new(pack.run_defs("lpdu").unwrap());
+    let mut host = ScriptHost::load(&pack, "lpdu").unwrap_or_else(|e| panic!("{e:#?}"));
+    let mut sim = Sim::start(defs, cfg, &mut host).unwrap();
+    while sim.world.now() < until_s {
+        let r = sim.step(&[], &mut host);
+        assert!(r.script_error.is_none(), "{:?}", r.script_error);
+        if r.ended {
+            break;
+        }
+    }
+    sim
+}
+
+/// The Limit Cut number shown on each seat (marker `limit_cut_<n>`), in role order; 0 = none.
+fn lc_markers_by_role(w: &xivsim_sim_core::World) -> Vec<u32> {
+    use xivsim_sim_core::EntityRef;
+    Slot::ALL.iter().map(|s| {
+        w.headmarkers.iter().filter(|m| m.tgt == EntityRef::Player(*s))
+            .filter_map(|m| m.marker.as_deref()?.strip_prefix("limit_cut_")?.parse::<u32>().ok()).next().unwrap_or(0)
+    }).collect()
+}
+
+/// The roles (role order) bearing the status `name`.
+fn bearers(w: &xivsim_sim_core::World, name: &str) -> Vec<&'static str> {
+    use xivsim_sim_core::EntityRef;
+    Slot::ALL.iter().filter(|s| w.has_status(EntityRef::Player(**s), name)).map(|s| s.key()).collect()
+}
+
+#[test]
+fn tea_p2_limit_cut_numbers_follow_the_fixed_attribution_of_every_role() {
+    // p2_lc_low = the four roles with 1 to 4 (combination 0 = t1 t2 h1 h2), p2_lc_low_order / p2_lc_high_order = their
+    // numbers in role order (permutation 0 = 1 2 3 4 / 5 6 7 8).
+    let ch = |low, lo, hi| -> Vec<(&'static str, u32)> {
+        let mut c: Vec<_> = P2_DEFAULT.iter().filter(|(k, _)| !k.starts_with("p2_lc_")).copied().collect();
+        c.extend([("p2_lc_low", low), ("p2_lc_low_order", lo), ("p2_lc_high_order", hi)]);
+        c
+    };
+    let sim = bots_until("p2", "limit_cut", &ch(0, 0, 0), 3.0);
+    assert_eq!(lc_markers_by_role(&sim.world), vec![1, 2, 3, 4, 5, 6, 7, 8]);
+    // the last combination (m1 m2 r1 r2 low) and the last permutations (4 3 2 1 / 8 7 6 5)
+    let sim = bots_until("p2", "limit_cut", &ch(69, 23, 23), 3.0);
+    assert_eq!(lc_markers_by_role(&sim.world), vec![8, 7, 6, 5, 4, 3, 2, 1]);
+}
+
+#[test]
+fn tea_p3_wormhole_numbers_follow_the_fixed_attribution_of_every_role() {
+    let ch = |low, lo, hi| p3_choices([low, lo, hi]);
+    let sim = bots_until("p3", "wormhole", &ch(0, 0, 0), 157.5);
+    assert_eq!(lc_markers_by_role(&sim.world), vec![1, 2, 3, 4, 5, 6, 7, 8]);
+    let sim = bots_until("p3", "wormhole", &ch(69, 23, 23), 157.5);
+    assert_eq!(lc_markers_by_role(&sim.world), vec![8, 7, 6, 5, 4, 3, 2, 1]);
+}
+
+#[test]
+fn tea_p4_final_word_debuffs_follow_the_fixed_attribution_of_every_role() {
+    // beacons: p4_fw_light = t1, p4_fw_dark = r2; the six others (t2 h1 h2 m1 m2 r1) are ranks 1 to 6, combination 0 =
+    // light followers 1 2 3 (t2 h1 h2).
+    let sim = bots_until("p4", "final_word", &p4_choices([0, 10, 6, 0, 5], &[("p4_fw_light", 0), ("p4_fw_dark", 7)]), 16.0);
+    assert_eq!(bearers(&sim.world, "contact_regulation"), vec!["t1"]);
+    assert_eq!(bearers(&sim.world, "escape_detection"), vec!["r2"]);
+    assert_eq!(bearers(&sim.world, "contact_prohibition"), vec!["t2", "h1", "h2"]);
+    assert_eq!(bearers(&sim.world, "escape_prohibition"), vec!["m1", "m2", "r1"]);
+    // beacons m1 / m2 (a second equal choice moves to the next role); last combination = ranks 4 5 6 of
+    // (t1 t2 h1 h2 r1 r2) = h2 r1 r2 light
+    let sim = bots_until("p4", "final_word", &p4_choices([19, 10, 6, 0, 5], &[("p4_fw_light", 4), ("p4_fw_dark", 4)]), 16.0);
+    assert_eq!(bearers(&sim.world, "contact_regulation"), vec!["m1"]);
+    assert_eq!(bearers(&sim.world, "escape_detection"), vec!["m2"]);
+    assert_eq!(bearers(&sim.world, "contact_prohibition"), vec!["h2", "r1", "r2"]);
+    assert_eq!(bearers(&sim.world, "escape_prohibition"), vec!["t1", "t2", "h1"]);
+}
+
+#[test]
+fn tea_p4_fate_alpha_assault_follows_the_fixed_attribution_of_every_role() {
+    // Shared Sentence t1, Defamation r2, Aggravated Assault = ranks 1 2 3 of the six others (t2 h1 h2): at 91 s the
+    // projections of the Shared Sentence and of the Assaults are gone (they all stand at 70 s, before the reveals), the
+    // others stand.
+    let alive = |sim: &xivsim_sim_core::Sim| -> Vec<&'static str> {
+        Slot::ALL.iter().filter(|s| sim.world.npc_by_key(&format!("proj_{}", s.key())).is_some()).map(|s| s.key()).collect()
+    };
+    let ch = p4_choices([6, 0, 5, 0, 5], &[("p4_alpha_ss", 0), ("p4_alpha_def", 7)]);
+    assert_eq!(alive(&bots_until("p4", "fate_calibration_alpha", &ch, 70.0)), Slot::ALL.map(|s| s.key()).to_vec());
+    assert_eq!(alive(&bots_until("p4", "fate_calibration_alpha", &ch, 91.5)), vec!["m1", "m2", "r1", "r2"]);
+    // last combination: ranks 4 5 6 of (t1 t2 h1 h2 r1 r2)... with ss = m1, def = m2: the assaults are h2 r1 r2
+    let ch = p4_choices([6, 19, 5, 0, 5], &[("p4_alpha_ss", 4), ("p4_alpha_def", 5)]);
+    assert_eq!(alive(&bots_until("p4", "fate_calibration_alpha", &ch, 91.5)), vec!["t1", "t2", "h1", "m2"]);
+}
+
+#[test]
+fn tea_p4_fate_beta_tethers_follow_the_fixed_attribution_of_every_role() {
+    // dark beacon t1 (index 0), light beacon r2 (index 1); light followers = ranks 1 2 3 of (t2 h1 h2) with the kinds
+    // 1 2 3 (indices 3 5 7 = t2 h1 h2), dark followers m1 m2 r1 with the kinds 3 2 1 (indices 2 4 6 = r1 m2 m1). The
+    // short pair (5 4) is h1 m2, the long pair (7 6) is h2 m1.
+    let ch = p4_choices([6, 4, 0, 0, 5], &[("p4_beta_db", 0), ("p4_beta_lb", 7)]);
+    let sim = bots_until("p4", "fate_calibration_beta", &ch, 183.0);
+    assert_eq!(bearers(&sim.world, "escape_detection_ordained"), vec!["t1"]);
+    assert_eq!(bearers(&sim.world, "contact_regulation_ordained"), vec!["r2"]);
+    assert_eq!(bearers(&sim.world, "contact_prohibition_ordained"), vec!["t2", "h1", "h2"]);
+    assert_eq!(bearers(&sim.world, "escape_prohibition_ordained"), vec!["m1", "m2", "r1"]);
+    assert_eq!(bearers(&sim.world, "house_arrest"), vec!["h1", "m2"]);
+    assert_eq!(bearers(&sim.world, "restraining_order"), vec!["h2", "m1"]);
+}
+
+#[test]
+fn tea_attribution_choices_cover_every_attribution_exactly_once() {
+    // The default (random) draw is uniform over the options of each choice (`draw_index`), so the attribution is uniform
+    // over all the full attributions when the product of the options of its choices is their number, each once: the
+    // numbers 1 to 8 on the 8 roles (4 + 4 split: 70 * 24 * 24 = 8!), the 3 / 3 splits of the six non-beacons (20), the
+    // six indices of the Fate beta (20 * 6 * 6 = 6!).
+    let pack = loc().load().unwrap_or_else(|d| panic!("{d:#?}"));
+    let n = |k: &str| {
+        let items = &pack.choice_info[k].items;
+        let mut sorted = items.clone();
+        sorted.sort();
+        sorted.dedup();
+        assert_eq!(sorted.len(), items.len(), "{k}: duplicate options");
+        items.len()
+    };
+    assert_eq!(n("p2_lc_low") * n("p2_lc_low_order") * n("p2_lc_high_order"), 40320);
+    assert_eq!(n("p3_wh_low") * n("p3_wh_low_order") * n("p3_wh_high_order"), 40320);
+    assert_eq!(n("p4_fw_light_followers"), 20);
+    assert_eq!(n("p4_alpha_assault"), 20);
+    assert_eq!(n("p4_beta_light_ranks") * n("p4_beta_light_kinds") * n("p4_beta_dark_kinds"), 720);
 }
 
 #[test]

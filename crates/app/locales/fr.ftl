@@ -3,6 +3,10 @@
 
 ui-game-loading = Chargement du pack...
 ui-game-error = Impossible de démarrer : { $detail }
+ui-game-pack-needs-newer = Ce pack demande au moins la version { $version } du sim. Mettez le sim à jour.
+ui-game-pack-needs-newer-any = Ce pack demande une version plus récente du sim. Mettez le sim à jour.
+ui-game-pack-outdated = Ce pack est à mettre à jour : ce sim lit le format de pack { $format } et suivants.
+ui-game-pack-degraded = Ce pack est prévu pour la version { $version } du sim ou plus : certaines fonctions manquent.
 ui-game-waiting = Démarrage du run...
 ui-game-title = xivsim (calque de debug, provisoire)
 ui-game-phase = { $phase } - { $mechanic }
@@ -341,7 +345,9 @@ ui-vid-plate-icon = Icône de job
 ui-vid-plate-role = Rôle
 ui-vid-sound = Sons d'effets
 ui-vid-volume = Volume des effets
-ui-vid-pct = { $n } %
+ui-vid-music = Musique
+ui-vid-music-volume = Volume de la musique
+ui-set-audio = Audio
 ui-vid-theme = Thème
 ui-theme-strike = Strike (plaques inclinées)
 ui-theme-ffxiv = FFXIV (fenêtres ardoise)

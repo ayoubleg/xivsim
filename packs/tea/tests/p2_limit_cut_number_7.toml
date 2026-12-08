@@ -3,7 +3,7 @@
 phase = "p2"
 mechanic = "limit_cut"
 strat = "lpdu"
-choices = { _p2_lc_numbers_7 = 1, _p2_lc_numbers_6 = 0, _p2_lc_numbers_5 = 1, _p2_lc_numbers_4 = 3, _p2_lc_numbers_3 = 1, _p2_lc_numbers_2 = 2, _p2_lc_numbers_1 = 1, p2_lc_player = 6, p2_blaster_axis = 3, p2_nisi_initial = 1, p2_chakram_axis = 3, p2_chakram_t1 = 3, p2_chakram_t2 = 1, p2_ice_tank = 0, p2_enum = 2, p2_lightning_dps = 3, p2_water_healer = 1 }
+choices = { p2_lc_low = 21, p2_lc_low_order = 3, p2_lc_high_order = 1, p2_blaster_axis = 3, p2_nisi_initial = 1, p2_chakram_axis = 3, p2_chakram_t1 = 3, p2_chakram_t2 = 1, p2_ice_tank = 0, p2_enum = 2, p2_lightning_dps = 3, p2_water_healer = 1 }
 pilots = "bots"
 focus = "r1"
 

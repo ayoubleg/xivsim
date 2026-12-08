@@ -16,15 +16,15 @@ use std::collections::BTreeMap;
 use bevy::input::mouse::{MouseScrollUnit, MouseWheel};
 use bevy::prelude::*;
 use xivsim_pack::i18n::Localizer;
-use xivsim_pack::{ChoiceInfo, ItemLabel, Pack};
+use xivsim_pack::{AxisOn, ChoiceInfo, ItemLabel, Pack};
 use xivsim_session::HostCtl;
 use xivsim_sim_core::{ChoiceDecl, ChoiceSetting, MechanicDef, Slot, Text as Msg, TextArg};
 
 use super::super::kit::gfx::GameGfx;
-use super::super::kit::input::{Disabled, Focus, Focusable, Hit, Interact};
-use super::super::kit::plate::Look;
+use super::super::kit::input::{Disabled, Focus, Hit};
+use super::super::kit::slider::Checkbox;
 use super::super::kit::text::Style;
-use super::super::kit::widgets::{cut, ControlLabel, InkSet, LookSet, Selected, Title, Tooltip};
+use super::super::kit::widgets::{Selected, Title, Tooltip};
 use super::super::kit::{Activate, Choices, DropState, Kit, NavMsg, PickMsg, StepMsg};
 use crate::game::{Outbox, Shown, Static};
 
@@ -183,6 +183,80 @@ pub fn assign(tuples: &[Vec<String>], cur: usize, pos: usize, item: &str) -> Opt
     tuples.iter().position(|x| *x == t)
 }
 
+/// The choices shown as ONE roles x ranks grid with `key` (`numbers_grid` in the pack): `key` and its rank choices, when all
+/// of them are in the window; else `key` alone.
+fn group(pack: &Pack, key: &str, keys: &[String]) -> Vec<String> {
+    match pack.choice_info.get(key).and_then(|i| i.numbers.as_ref()) {
+        Some(n) if n.ranks.iter().all(|r| keys.contains(r)) => std::iter::once(key.to_string()).chain(n.ranks.iter().cloned()).collect(),
+        _ => vec![key.to_string()],
+    }
+}
+
+/// Is the option `i` of `key` the one a choice it must differ from (`differs_from`) is fixed to?
+fn taken(pack: &Pack, setting: &dyn Fn(&str) -> ChoiceSetting, key: &str, i: u32) -> bool {
+    xivsim_pack::differs_peers(&pack.choice_info, key).iter().any(|p| setting(p) == ChoiceSetting::Fixed(i))
+}
+
+/// Is `key` one of the rank choices a numbers grid of the window swallows?
+fn is_swallowed(pack: &Pack, key: &str, keys: &[String]) -> bool {
+    keys.iter().any(|k| k != key && group(pack, k, keys).len() > 1 && pack.choice_info.get(k).and_then(|i| i.numbers.as_ref()).is_some_and(|n| n.ranks.iter().any(|r| r == key)))
+}
+
+/// The rank of each role (in `Slot::ALL` order) for the options `opts` of the choices of a numbers grid (the roles holding
+/// the first ranks, the order of those ranks, then the order of the others, the roles of each group in role order).
+pub fn numbers_of(pack: &Pack, key: &str, opts: &[usize]) -> Option<Vec<usize>> {
+    let info = pack.choice_info.get(key)?;
+    let ranks = &info.numbers.as_ref()?.ranks;
+    if opts.len() != ranks.len() + 1 {
+        return None;
+    }
+    let first = info.items.get(opts[0])?;
+    let orders: Vec<&Vec<String>> = ranks.iter().zip(&opts[1..]).map(|(r, o)| pack.choice_info.get(r)?.items.get(*o)).collect::<Option<_>>()?;
+    let mut rest = 0;
+    let mut out = Vec::new();
+    for s in Slot::ALL {
+        match first.iter().position(|r| r == s.key()) {
+            Some(j) => out.push(orders[0].get(j)?.parse().ok()?),
+            None => {
+                out.push(orders[1].get(rest)?.parse().ok()?);
+                rest += 1;
+            }
+        }
+    }
+    Some(out)
+}
+
+/// The options of the choices of a numbers grid that give each role (in `Slot::ALL` order) its rank: the inverse of [`numbers_of`].
+pub fn numbers_options(pack: &Pack, key: &str, nums: &[usize]) -> Option<Vec<usize>> {
+    let info = pack.choice_info.get(key)?;
+    let ranks = &info.numbers.as_ref()?.ranks;
+    let k = info.items.first()?.len();
+    let roles = |low: bool| -> Vec<(String, usize)> { Slot::ALL.iter().zip(nums).filter(|(_, n)| (**n <= k) == low).map(|(s, n)| (s.key().to_string(), *n)).collect() };
+    let (low, high) = (roles(true), roles(false));
+    let first = info.items.iter().position(|t| t.iter().eq(low.iter().map(|(r, _)| r)))?;
+    let order = |r: &String, g: &[(String, usize)]| pack.choice_info.get(r)?.items.iter().position(|t| t.iter().eq(g.iter().map(|(_, n)| n.to_string()).collect::<Vec<_>>().iter()));
+    Some(vec![first, order(ranks.first()?, &low)?, order(ranks.get(1)?, &high)?])
+}
+
+/// The options after a click on the cell (role index, rank) of a numbers grid: the role takes the rank and the role that
+/// held it takes the rank the role leaves.
+pub fn numbers_click(pack: &Pack, key: &str, cur: &[usize], role: usize, rank: usize) -> Option<Vec<usize>> {
+    let mut nums = numbers_of(pack, key, cur)?;
+    let holder = nums.iter().position(|n| *n == rank)?;
+    if role >= nums.len() {
+        return None;
+    }
+    nums.swap(role, holder);
+    numbers_options(pack, key, &nums)
+}
+
+/// The ranks of a numbers grid as a line, by rank: "1 MT · 2 H1 ...".
+fn numbers_text(loc: &Localizer, lang: &str, nums: &[usize]) -> String {
+    let mut by_rank: Vec<(usize, &str)> = nums.iter().copied().zip(Slot::ALL.iter().map(|s| s.key())).collect();
+    by_rank.sort();
+    by_rank.iter().map(|(n, r)| format!("{n} {}", item_text(loc, lang, r))).collect::<Vec<_>>().join(" \u{B7} ")
+}
+
 /// A role key as its short label (MT, H1...), anything else as it is.
 fn item_text(loc: &Localizer, lang: &str, it: &str) -> String {
     if Slot::from_key(it).is_some() {
@@ -213,9 +287,35 @@ pub fn slot_names(loc: &Localizer, info: &ChoiceInfo, lang: &str, slots: usize) 
     Some(out)
 }
 
-/// Label of the value `i` of a choice (a value no draw gives, only a hand, is marked).
-fn option_text(st: &Static, lang: &str, decl: &ChoiceDecl, i: u32) -> String {
-    let l = st.loc.option_label(&st.pack, lang, &decl.key, i as usize).unwrap_or_else(|| format!("{i}"));
+/// The roles the ranks (the items 1..n) of a choice stand for now, when the pack says so (`axis_from`, `axis_on =
+/// "items"`): what its parents are set to, else what this attempt drew for them. None when a parent has no value yet.
+fn rank_roles(pack: &Pack, key: &str, value: &dyn Fn(&str) -> Option<usize>) -> Option<Vec<String>> {
+    let on = pack.choice_info.get(key)?.axis.as_ref()?.on;
+    if on != AxisOn::Items {
+        return None;
+    }
+    xivsim_pack::axis_roles(&pack.choice_info, key, value)
+}
+
+/// What labels one head of a grid: the position of a slot (a column) or a value (a row), by its role when the pack names
+/// the roles of the axis and the choices it depends on have a value, else `fallback`.
+fn head_text(loc: &Localizer, lang: &str, roles: Option<&[String]>, slot: Option<usize>, item: &str, fallback: &str) -> String {
+    let at = match slot {
+        Some(j) => Some(j),
+        None => item.parse::<usize>().ok().and_then(|r| r.checked_sub(1)),
+    };
+    match at.and_then(|i| roles?.get(i)) {
+        Some(role) => item_text(loc, lang, role),
+        None => fallback.to_string(),
+    }
+}
+
+/// Label of the value `i` of a choice (a value no draw gives, only a hand, is marked); `roles`: see [`rank_roles`].
+fn option_text(st: &Static, lang: &str, decl: &ChoiceDecl, i: u32, roles: Option<&[String]>) -> String {
+    let l = roles
+        .and_then(|r| st.loc.generated_label_in(lang, &decl.key, i as usize, Some(r)))
+        .or_else(|| st.loc.option_label(&st.pack, lang, &decl.key, i as usize))
+        .unwrap_or_else(|| format!("{i}"));
     if decl.never_rolled.contains(&i) {
         format!("\u{270B}{l}")
     } else {
@@ -240,8 +340,8 @@ fn base_option(setting: ChoiceSetting, resolved: Option<u32>, default: ChoiceSet
 }
 
 /// The current value as the window says it.
-fn current_text(kit_tr: &super::super::kit::Tr, st: &Static, lang: &str, decl: &ChoiceDecl, setting: ChoiceSetting, kept: bool, resolved: Option<u32>) -> String {
-    let arg = |i: u32| vec![("v", TextArg::Raw(option_text(st, lang, decl, i)))];
+fn current_text(kit_tr: &super::super::kit::Tr, st: &Static, lang: &str, decl: &ChoiceDecl, setting: ChoiceSetting, kept: bool, resolved: Option<u32>, roles: Option<&[String]>) -> String {
+    let arg = |i: u32| vec![("v", TextArg::Raw(option_text(st, lang, decl, i, roles)))];
     match setting {
         ChoiceSetting::Random => match resolved {
             Some(r) => kit_tr.ta("ui-choice-cur-random-now", arg(r)),
@@ -277,6 +377,8 @@ pub enum Ctl {
     Val(String, u32),
     /// grid cell: choice, slot, value
     Cell(String, usize, String),
+    /// cell of a numbers grid: its choice, role index (`Slot::ALL` order), rank
+    Num(String, usize, usize),
     AllRandom,
     AllDefault,
     Close,
@@ -296,8 +398,10 @@ pub enum Live {
     Cur(String),
     /// the shown value of a list selector
     Sel(String),
-    /// the mark of a grid cell
-    Cell(String, usize, String),
+    /// the current value of a numbers grid (its choice and the rank choices it swallows)
+    Nums(String),
+    /// a head of a grid named by a role of the choice's axis: (choice, slot or None for a row, row value, text without roles)
+    Head(String, Option<usize>, String, String),
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -309,7 +413,7 @@ pub fn update(
     roots: Query<Entity, With<ChoiceRoot>>,
     (mut acts, mut steps, mut picks, mut nav): (MessageReader<Activate>, MessageReader<StepMsg>, MessageReader<PickMsg>, MessageReader<NavMsg>),
     (ctls, openers): (Query<&Ctl>, Query<&OpensChoices>),
-    (mut sels, mut selected, mut lives): (Query<(&Sel, &mut Choices)>, Query<(&Ctl, &mut Selected)>, Query<(&Live, &mut Text)>),
+    (mut sels, mut selected, mut lives, mut boxes, vals): (Query<(&Sel, &mut Choices)>, Query<(&Ctl, &mut Selected)>, Query<(&Live, &mut Text)>, Query<(&Ctl, &mut Checkbox)>, Query<(Entity, &Ctl, Has<Disabled>)>),
     mut outbox: ResMut<Outbox>,
     mut focus: ResMut<Focus>,
     mut gfx: ResMut<GameGfx>,
@@ -342,15 +446,38 @@ pub fn update(
             continue;
         }
         match c.clone() {
-            Ctl::Die(k) => ui.set(&mut outbox, &k, ChoiceSetting::Random, false),
-            Ctl::Lock(k) => match (ui.setting(&shown, defs, &k), ui.kept(&k)) {
-                (ChoiceSetting::Fixed(_), true) => ui.set(&mut outbox, &k, ChoiceSetting::Random, false),
-                (ChoiceSetting::Fixed(i), false) => ui.set(&mut outbox, &k, ChoiceSetting::Fixed(i), true),
-                (ChoiceSetting::Random, _) => {
-                    let i = base_option(ChoiceSetting::Random, resolved(&k), default_of(&k)) as u32;
-                    ui.set(&mut outbox, &k, ChoiceSetting::Fixed(i), true)
+            Ctl::Die(k) => {
+                for g in group(&st.pack, &k, &keys) {
+                    ui.set(&mut outbox, &g, ChoiceSetting::Random, false);
                 }
-            },
+            }
+            Ctl::Lock(k) => {
+                let g = group(&st.pack, &k, &keys);
+                let all_kept = g.iter().all(|x| ui.kept(x) && matches!(ui.setting(&shown, defs, x), ChoiceSetting::Fixed(_)));
+                for x in &g {
+                    match (ui.setting(&shown, defs, x), all_kept) {
+                        (_, true) => ui.set(&mut outbox, x, ChoiceSetting::Random, false),
+                        (ChoiceSetting::Fixed(i), false) => ui.set(&mut outbox, x, ChoiceSetting::Fixed(i), true),
+                        (ChoiceSetting::Random, false) => {
+                            let i = base_option(ChoiceSetting::Random, resolved(x), default_of(x)) as u32;
+                            // the draw of this attempt may be what the other choice is fixed to: no lock then
+                            if taken(&st.pack, &|y: &str| ui.setting(&shown, defs, y), x, i) {
+                                continue;
+                            }
+                            ui.set(&mut outbox, x, ChoiceSetting::Fixed(i), true)
+                        }
+                    }
+                }
+            }
+            Ctl::Num(k, role, rank) => {
+                let g = group(&st.pack, &k, &keys);
+                let cur: Vec<usize> = g.iter().map(|x| base_option(ui.setting(&shown, defs, x), resolved(x), default_of(x))).collect();
+                if let Some(next) = numbers_click(&st.pack, &k, &cur, role, rank) {
+                    for (x, i) in g.iter().zip(next) {
+                        ui.set(&mut outbox, x, ChoiceSetting::Fixed(i as u32), true);
+                    }
+                }
+            }
             // a value set by hand is kept from one attempt to the next: the lock goes on with it
             Ctl::Val(k, i) => ui.set(&mut outbox, &k, ChoiceSetting::Fixed(i), true),
             Ctl::Cell(k, pos, item) => {
@@ -423,23 +550,77 @@ pub fn update(
     // what the controls say now
     for (c, mut s) in &mut selected {
         let on = match c {
-            Ctl::Die(k) => ui.setting(&shown, defs, k) == ChoiceSetting::Random,
-            Ctl::Lock(k) => ui.kept(k) && matches!(ui.setting(&shown, defs, k), ChoiceSetting::Fixed(_)),
+            Ctl::Die(k) => group(&st.pack, k, &keys).iter().all(|x| ui.setting(&shown, defs, x) == ChoiceSetting::Random),
+            Ctl::Lock(k) => group(&st.pack, k, &keys).iter().all(|x| ui.kept(x) && matches!(ui.setting(&shown, defs, x), ChoiceSetting::Fixed(_))),
             Ctl::Val(k, i) => ui.setting(&shown, defs, k) == ChoiceSetting::Fixed(*i),
-            Ctl::Cell(k, pos, item) => cell_on(&st.pack, ui.setting(&shown, defs, k), k, *pos, item),
             _ => continue,
         };
         if s.0 != on {
             s.0 = on;
         }
     }
+    // the check boxes of the grids show what is set (a click flips a box by itself: this puts it back to the setting)
+    // a value another choice fixed to the same thing cannot be fixed (`differs_from`): its button is greyed out
+    if host {
+        for (e, c, off) in &vals {
+            let Ctl::Val(k, i) = c else { continue };
+            let clash = taken(&st.pack, &|x: &str| ui.setting(&shown, defs, x), k, *i);
+            if clash && !off {
+                kit.commands.entity(e).insert(Disabled);
+            } else if !clash && off {
+                kit.commands.entity(e).remove::<Disabled>();
+            }
+        }
+    }
+    // (a choice left to chance shows what this attempt drew)
+    let drawn = |k: &str| match ui.setting(&shown, defs, k) {
+        ChoiceSetting::Random => resolved(k).map(ChoiceSetting::Fixed).unwrap_or(ChoiceSetting::Random),
+        s => s,
+    };
+    for (c, mut b) in &mut boxes {
+        let on = match c {
+            Ctl::Cell(k, pos, item) => cell_on(&st.pack, drawn(k), k, *pos, item),
+            Ctl::Num(k, role, rank) => {
+                let g = group(&st.pack, k, &keys);
+                let opts: Vec<usize> = g.iter().filter_map(|x| if let ChoiceSetting::Fixed(i) = drawn(x) { Some(i as usize) } else { None }).collect();
+                opts.len() == g.len() && numbers_of(&st.pack, k, &opts).is_some_and(|n| n.get(*role) == Some(rank))
+            }
+            _ => continue,
+        };
+        if b.on != on {
+            b.on = on;
+        }
+    }
+    // the option each choice has now (what is set, else what this attempt drew): the roles the axes stand for follow it
+    let value = |k: &str| match ui.setting(&shown, defs, k) {
+        ChoiceSetting::Fixed(i) => Some(i as usize),
+        ChoiceSetting::Random => resolved(k).map(|r| r as usize),
+    };
     for (l, mut t) in &mut lives {
         let s = match l {
             Live::Cur(k) | Live::Sel(k) => {
                 let Some(decl) = defs.iter().find(|c| &c.key == k) else { continue };
-                current_text(&kit.tr, &st, &lang, decl, ui.setting(&shown, defs, k), ui.kept(k), resolved(k))
+                let roles = rank_roles(&st.pack, k, &value);
+                current_text(&kit.tr, &st, &lang, decl, ui.setting(&shown, defs, k), ui.kept(k), resolved(k), roles.as_deref())
             }
-            Live::Cell(k, pos, item) => (if cell_on(&st.pack, ui.setting(&shown, defs, k), k, *pos, item) { "\u{25CF}" } else { "\u{25CB}" }).to_string(),
+            Live::Head(k, slot, item, fallback) => {
+                let roles = xivsim_pack::axis_roles(&st.pack.choice_info, k, &value);
+                head_text(&st.loc, &lang, roles.as_deref(), *slot, item, fallback)
+            }
+            Live::Nums(k) => {
+                let g = group(&st.pack, k, &keys);
+                let settings: Vec<ChoiceSetting> = g.iter().map(|x| ui.setting(&shown, defs, x)).collect();
+                let opts: Vec<usize> = g.iter().zip(&settings).map(|(x, s)| base_option(*s, resolved(x), default_of(x))).collect();
+                let v = numbers_of(&st.pack, k, &opts).map(|n| numbers_text(&st.loc, &lang, &n)).unwrap_or_default();
+                let arg = vec![("v", TextArg::Raw(v))];
+                if !settings.iter().any(|s| matches!(s, ChoiceSetting::Fixed(_))) {
+                    if g.iter().all(|x| resolved(x).is_some()) { kit.tr.ta("ui-choice-cur-random-now", arg) } else { kit.tr.t("ui-choice-cur-random") }
+                } else if g.iter().all(|x| ui.kept(x) && matches!(ui.setting(&shown, defs, x), ChoiceSetting::Fixed(_))) {
+                    kit.tr.ta("ui-choice-cur-kept", arg)
+                } else {
+                    kit.tr.ta("ui-choice-cur-fixed", arg)
+                }
+            }
         };
         if t.0 != s {
             t.0 = s;
@@ -450,7 +631,60 @@ pub fn update(
             ChoiceSetting::Fixed(i) => i as usize,
             ChoiceSetting::Random => resolved(&s.key).unwrap_or(0) as usize,
         };
-        Choices::set(&mut c, s.items.clone(), cur);
+        // a list whose ranks stand for roles says them
+        let items = match (rank_roles(&st.pack, &s.key, &value), defs.iter().find(|d| d.key == s.key)) {
+            (Some(roles), Some(decl)) => (0..decl.options.len() as u32).map(|i| option_text(&st, &lang, decl, i, Some(&roles))).collect(),
+            _ => s.items.clone(),
+        };
+        Choices::set(&mut c, items, cur);
+    }
+}
+
+/// A head of a grid: its text, and what keeps it up to date when it is named by roles.
+struct Head {
+    text: String,
+    live: Option<Live>,
+}
+
+/// A grid of check boxes: `cols` heads over the columns, `rows` heads at the left, a check box per cell carrying
+/// `ctl(row, col)`. The columns are as wide as a check box, or as a short head wrapped on a few lines when a column is
+/// named with words (`short_heads`: the heads are roles, said by `Live::Head` once they are known, so no room for words).
+fn build_grid(kit: &mut Kit, parent: Entity, cols: Vec<Head>, rows: Vec<Head>, short_heads: bool, ctl: &dyn Fn(usize, usize) -> Ctl, host: bool, first: &mut Option<Entity>) {
+    let th = kit.theme.clone();
+    let long = |h: &[Head]| h.iter().any(|h| h.text.chars().count() > 4);
+    let col_w = if !short_heads && long(&cols) { th.grid_cell_w * 0.7 } else { 36.0 };
+    let corner = if long(&rows) { th.grid_cell_w * 0.5 } else { 30.0 };
+    let gap = px(th.gap * 0.25);
+    let n_cols = cols.len();
+    let grid =kit.node(parent, Node { flex_direction: FlexDirection::Column, row_gap: gap, ..default() });
+    let head_row = kit.node(grid, Node { column_gap: gap, align_items: AlignItems::FlexEnd, padding: UiRect::bottom(px(th.gap * 0.5)), flex_shrink: 0.0, ..default() });
+    kit.node(head_row, Node { width: px(corner), flex_shrink: 0.0, ..default() });
+    for h in cols {
+        let c = kit.node(head_row, Node { width: px(col_w), flex_shrink: 0.0, justify_content: JustifyContent::Center, ..default() });
+        let t = kit.text(c, h.text, Style::Tiny, th.head_ink);
+        // the head is as wide as its column (a text whose width is left to its content has none to wrap or centre in once
+        // the game's fonts draw it: the bitmap would start at the middle of the column, and a long head never wraps)
+        kit.commands.entity(t).insert(TextLayout::justify(Justify::Center)).entry::<Node>().and_modify(|mut n| n.width = percent(100));
+        if let Some(l) = h.live {
+            kit.commands.entity(t).insert(l);
+        }
+    }
+    for (r, h) in rows.into_iter().enumerate() {
+        let line = kit.node(grid, Node { column_gap: gap, align_items: AlignItems::Center, ..default() });
+        let l = kit.node(line, Node { width: px(corner), flex_shrink: 0.0, ..default() });
+        let t = kit.text(l, h.text, Style::Body, th.ink);
+        if let Some(live) = h.live {
+            kit.commands.entity(t).insert(live);
+        }
+        for c in 0..n_cols {
+            let cell = kit.node(line, Node { width: px(col_w), flex_shrink: 0.0, justify_content: JustifyContent::Center, ..default() });
+            let b = kit.checkbox(cell, false, LAYER);
+            kit.commands.entity(b).insert(ctl(r, c));
+            if !host {
+                kit.commands.entity(b).insert(Disabled);
+            }
+            first.get_or_insert(b);
+        }
     }
 }
 
@@ -468,14 +702,28 @@ fn build(kit: &mut Kit, focus: &mut Focus, gfx: &mut GameGfx, st: &Static, targe
     let mut first: Option<Entity> = None;
     for key in &target.keys {
         let Some(decl) = st.defs.choices.iter().find(|c| &c.key == key) else { continue };
-        let row = kit.node(scroll, Node { flex_direction: FlexDirection::Column, row_gap: px(th.gap * 0.5), padding: UiRect::axes(px(th.gap), px(th.gap * 0.75)), border: UiRect::bottom(px(1)), flex_shrink: 0.0, ..default() });
+        // the rank choices of a numbers grid are part of its grid
+        if is_swallowed(&st.pack, key, &target.keys) {
+            continue;
+        }
+        let numbers = (group(&st.pack, key, &target.keys).len() > 1).then(|| st.pack.choice_info.get(key).and_then(|i| i.numbers.clone())).flatten();
+        let row =kit.node(scroll, Node { flex_direction: FlexDirection::Column, row_gap: px(th.gap * 0.5), padding: UiRect::axes(px(th.gap), px(th.gap * 0.75)), border: UiRect::bottom(px(1)), flex_shrink: 0.0, ..default() });
         kit.commands.entity(row).insert(BorderColor::all(th.rule_soft));
         // label, current value, die, lock
         let head = kit.node(row, Node { align_items: AlignItems::Center, column_gap: px(th.gap), ..default() });
-        let text = kit.node(head, Node { flex_grow: 1.0, flex_basis: px(0), flex_wrap: FlexWrap::Wrap, align_items: AlignItems::Center, column_gap: px(th.gap), ..default() });
-        kit.text(text, super::pack_text(st, lang, &decl.label), Style::Body, th.ink);
+        let text = kit.node(head, Node { flex_grow: 1.0, flex_basis: px(0), min_width: px(0), flex_wrap: FlexWrap::Wrap, align_items: AlignItems::Center, column_gap: px(th.gap), ..default() });
+        kit.text(text, super::pack_text(st, lang, numbers.as_ref().map(|n| n.label.as_str()).unwrap_or(&decl.label)), Style::Body, th.ink);
         let cur = kit.text(text, "", Style::Num, th.accent_text);
-        kit.commands.entity(cur).insert(Live::Cur(key.clone()));
+        kit.commands.entity(cur).insert(if numbers.is_some() { Live::Nums(key.clone()) } else { Live::Cur(key.clone()) });
+        // a text whose width is left to its content has no width to wrap in (with the game's fonts its layout probe is
+        // 0 wide: the bitmap stays on one line and pushes the die and the lock out of the window; with the other
+        // faces a long value runs under them): the value takes the room left in its zone, at least half of it, else
+        // it goes under the label
+        kit.commands.entity(cur).insert(TextLayout::default()).entry::<Node>().and_modify(|mut n| {
+            n.flex_grow = 1.0;
+            n.flex_basis = percent(50);
+            n.min_width = px(0);
+        });
         // the glyph before the word only where the theme's font draws it (the game's fonts have neither)
         let (die_g, lock_g) = (if gfx.draws(&th, Style::Button, '\u{2684}') { "\u{2684} " } else { "" }, if gfx.draws(&th, Style::Button, '\u{1F512}') { "\u{1F512} " } else { "" });
         // (U+1F512 is in the bundled Noto Sans Symbols 2, the fallback of the strike and base faces; U+21BA was in none of them)
@@ -489,11 +737,22 @@ fn build(kit: &mut Kit, focus: &mut Focus, gfx: &mut GameGfx, st: &Static, targe
             kit.commands.entity(lock).insert(Disabled);
         }
         // the values
+        if numbers.is_some() {
+            // roles in columns, ranks in rows: one cell per (role, rank)
+            let cols: Vec<Head> = Slot::ALL.iter().map(|s| Head { text: item_text(&st.loc, lang, s.key()), live: None }).collect();
+            let ranks = group(&st.pack, key, &target.keys)[1..].iter().filter_map(|r| st.pack.choice_info.get(r)).flat_map(|i| i.items.first().cloned().unwrap_or_default()).collect::<Vec<String>>();
+            let mut ranks: Vec<usize> = ranks.iter().filter_map(|r| r.parse().ok()).collect();
+            ranks.sort();
+            let rows: Vec<Head> = ranks.iter().map(|r| Head { text: r.to_string(), live: None }).collect();
+            let (k, ranks) = (key.clone(), ranks.clone());
+            build_grid(kit, row, cols, rows, false, &|r, c| Ctl::Num(k.clone(), c, ranks[r]), host, &mut first);
+            continue;
+        }
         match kind(&st.pack, decl) {
             Kind::Values => {
                 let line = kit.node(row, Node { flex_wrap: FlexWrap::Wrap, column_gap: px(th.gap * 0.5), row_gap: px(th.gap * 0.5), ..default() });
                 for i in 0..decl.options.len() as u32 {
-                    let b = kit.button_ex(line, None, Some(&option_text(st, lang, decl, i)), false, LAYER);
+                    let b = kit.button_ex(line, None, Some(&option_text(st, lang, decl, i, None)), false, LAYER);
                     let min = th.cell_min;
                     kit.commands.entity(b).insert(Ctl::Val(key.clone(), i)).entry::<Node>().and_modify(move |mut n| {
                         n.min_width = px(min);
@@ -506,7 +765,7 @@ fn build(kit: &mut Kit, focus: &mut Focus, gfx: &mut GameGfx, st: &Static, targe
                 }
             }
             Kind::List => {
-                let items: Vec<String> = (0..decl.options.len() as u32).map(|i| option_text(st, lang, decl, i)).collect();
+                let items: Vec<String> = (0..decl.options.len() as u32).map(|i| option_text(st, lang, decl, i, None)).collect();
                 let (s, v) = kit.selector(row, "", LAYER, th.sel_w);
                 kit.commands.entity(s).insert(Sel { key: key.clone(), items });
                 kit.commands.entity(v).insert(Live::Sel(key.clone()));
@@ -517,40 +776,25 @@ fn build(kit: &mut Kit, focus: &mut Focus, gfx: &mut GameGfx, st: &Static, targe
             }
             Kind::Grid { vals, slots, .. } => {
                 let names = st.pack.choice_info.get(key).and_then(|i| slot_names(&st.loc, i, lang, slots));
-                let grid = kit.node(row, Node { flex_direction: FlexDirection::Column, row_gap: px(th.gap * 0.25), ..default() });
-                let corner = th.grid_cell_w * 0.5;
-                let head_row = kit.node(grid, Node { column_gap: px(th.gap * 0.25), align_items: AlignItems::Center, ..default() });
-                kit.node(head_row, Node { width: px(corner), flex_shrink: 0.0, ..default() });
-                for j in 0..slots {
-                    let c = kit.node(head_row, Node { width: px(th.grid_cell_w), flex_shrink: 0.0, justify_content: JustifyContent::Center, ..default() });
-                    let name = names.as_ref().map(|n| n[j].clone()).unwrap_or_else(|| kit.tr.ta("ui-choice-slot", vec![("n", TextArg::Int(j as i64 + 1))]));
-                    kit.text(c, name, Style::Tiny, th.head_ink);
-                }
-                for v in &vals {
-                    let r = kit.node(grid, Node { column_gap: px(th.gap * 0.25), align_items: AlignItems::Center, ..default() });
-                    let l = kit.node(r, Node { width: px(corner), flex_shrink: 0.0, ..default() });
-                    kit.text(l, item_text(&st.loc, lang, v), Style::Body, th.ink);
-                    for j in 0..slots {
-                        let ink = th.btn_ink;
-                        let cell = kit.plate(Some(r), Look::Button, cut::CHIP, Node { width: px(th.grid_cell_w), flex_shrink: 0.0, padding: UiRect::axes(px(th.pad), px(th.gap * 0.5)), justify_content: JustifyContent::Center, align_items: AlignItems::Center, ..default() });
-                        let mark = kit.text(cell, "\u{25CB}", Style::Num, ink);
-                        kit.commands.entity(mark).insert(Live::Cell(key.clone(), j, v.clone()));
-                        kit.commands.entity(cell).insert((
-                            Hit,
-                            Focusable { layer: LAYER },
-                            Interact::default(),
-                            Selected(false),
-                            LookSet { normal: Look::Button, hover: Look::ButtonHover, down: Look::ButtonDown, on: Look::On },
-                            InkSet { normal: ink, on: th.on_sel, disabled: th.ink_3 },
-                            ControlLabel(mark),
-                            Ctl::Cell(key.clone(), j, v.clone()),
-                        ));
-                        if !host {
-                            kit.commands.entity(cell).insert(Disabled);
-                        }
-                        first.get_or_insert(cell);
-                    }
-                }
+                // the roles of the axis label the columns or the rows, as the pack says
+                let axis_on = st.pack.choice_info.get(key).and_then(|i| i.axis.as_ref()).map(|a| a.on);
+                let cols: Vec<Head> = (0..slots)
+                    .map(|j| {
+                        let name = names.as_ref().map(|n| n[j].clone()).unwrap_or_else(|| kit.tr.ta("ui-choice-slot", vec![("n", TextArg::Int(j as i64 + 1))]));
+                        let live = (axis_on == Some(AxisOn::Slots)).then(|| Live::Head(key.clone(), Some(j), String::new(), name.clone()));
+                        Head { text: name, live }
+                    })
+                    .collect();
+                let rows: Vec<Head> = vals
+                    .iter()
+                    .map(|v| {
+                        let text = item_text(&st.loc, lang, v);
+                        let live = (axis_on == Some(AxisOn::Items)).then(|| Live::Head(key.clone(), None, v.clone(), text.clone()));
+                        Head { text, live }
+                    })
+                    .collect();
+                let k = key.clone();
+                build_grid(kit, row, cols, rows, axis_on == Some(AxisOn::Slots), &|r, c| Ctl::Cell(k.clone(), c, vals[r].clone()), host, &mut first);
             }
         }
     }
@@ -669,6 +913,47 @@ mod tests {
         let pairs = xivsim_pack::choices::ordered_pairs(&["m1", "m2", "r1", "r2"].iter().map(|s| s.to_string()).collect::<Vec<_>>());
         let a = assign(&pairs, 0, 1, "r2").unwrap(); // (m1, m2) -> (m1, r2)
         assert_eq!(pairs[a], ["m1", "r2"]);
+    }
+
+    #[test]
+    fn the_numbers_grid_is_a_permutation_of_eight_and_a_click_swaps_two_roles() {
+        let Some((pack, _)) = tea() else { return };
+        for key in ["p2_lc_low", "p3_wh_low"] {
+            let n = pack.choice_info[key].numbers.clone().expect("numbers_grid");
+            let sizes = [pack.choice_info[key].items.len(), pack.choice_info[&n.ranks[0]].items.len(), pack.choice_info[&n.ranks[1]].items.len()];
+            assert_eq!(sizes[0] * sizes[1] * sizes[2], 40320, "70 x 24 x 24 = 8!");
+            // every option triple gives a permutation of 1..8 and back (sampled over the whole space)
+            for (a, b, c) in (0..sizes[0]).step_by(7).flat_map(|a| (0..sizes[1]).step_by(5).flat_map(move |b| (0..sizes[2]).step_by(11).map(move |c| (a, b, c)))) {
+                let nums = numbers_of(&pack, key, &[a, b, c]).expect("numbers");
+                let mut sorted = nums.clone();
+                sorted.sort();
+                assert_eq!(sorted, (1..=8).collect::<Vec<_>>());
+                assert_eq!(numbers_options(&pack, key, &nums), Some(vec![a, b, c]));
+            }
+            // a click gives the role the rank and the holder the rank it leaves
+            let cur = [3, 7, 12];
+            let before = numbers_of(&pack, key, &cur).unwrap();
+            for (role, rank) in [(0, 8), (5, 1), (7, 4), (2, before[2])] {
+                let after = numbers_of(&pack, key, &numbers_click(&pack, key, &cur, role, rank).expect("click")).unwrap();
+                assert_eq!(after[role], rank);
+                let holder = before.iter().position(|n| *n == rank).unwrap();
+                assert_eq!(after[holder], before[role]);
+                assert_eq!(after.iter().zip(&before).filter(|(x, y)| x != y).count(), if holder == role { 0 } else { 2 });
+            }
+        }
+    }
+
+    #[test]
+    fn a_value_the_other_choice_is_fixed_to_cannot_be_fixed() {
+        let Some((pack, _)) = tea() else { return };
+        let set = |a: ChoiceSetting| move |k: &str| if k == "p4_beta_db" { a } else { ChoiceSetting::Random };
+        // both ways: the declared peer and the one declaring it
+        assert!(taken(&pack, &set(ChoiceSetting::Fixed(3)), "p4_beta_lb", 3));
+        assert!(!taken(&pack, &set(ChoiceSetting::Fixed(3)), "p4_beta_lb", 2));
+        assert!(!taken(&pack, &set(ChoiceSetting::Random), "p4_beta_lb", 3));
+        let set_lb = |k: &str| if k == "p4_beta_lb" { ChoiceSetting::Fixed(5) } else { ChoiceSetting::Random };
+        assert!(taken(&pack, &set_lb, "p4_beta_db", 5));
+        assert!(!taken(&pack, &set_lb, "p4_beta_light_ranks", 5));
     }
 
     #[test]

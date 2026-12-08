@@ -508,13 +508,20 @@ pub fn mount_xpk(path: impl AsRef<std::path::Path>) -> Result<crate::Pack, Vec<c
     let loc = path.to_string_lossy().replace('\\', "/");
     let fight = a.layer(PREFIX_FIGHT, &a.meta.id);
     let fight = WithExtracted::new(&fight, &loc, &a.meta.id);
-    match &a.meta.base {
+    let mounted = match &a.meta.base {
         Some(b) => {
             let base = a.layer(PREFIX_BASE, b);
             crate::mount(Some(&WithExtracted::new(&base, &loc, b)), &fight)
         }
         None => crate::mount(None, &fight),
-    }
+    };
+    // the audio pack of the fight (`<id>-audio.xpk` next to it or next to the program, or a folder `<id>-audio`); none = nothing to say
+    mounted.map(|mut p| {
+        let (audio, diags) = crate::audio::for_combat_loc(&loc, p.id());
+        p.audio = audio;
+        p.mount_warnings.extend(diags);
+        p
+    })
 }
 
 /// True for a location that names an archive (`.xpk`, case-insensitive; a URL may carry a query).
@@ -674,7 +681,7 @@ pub fn discover(dir: &std::path::Path) -> Vec<(std::path::PathBuf, XpkMeta)> {
         .flatten()
         .map(|e| e.path())
         .filter(|p| p.is_file() && is_xpk_location(&p.to_string_lossy()))
-        .filter_map(|p| open_cached(&p.to_string_lossy()).ok().map(|a| (p, a.meta.clone())))
+        .filter_map(|p| open_cached(&p.to_string_lossy()).ok().filter(|a| !crate::audio::is_audio_archive(a)).map(|a| (p, a.meta.clone())))
         .collect();
     v.sort_by(|a, b| a.0.cmp(&b.0));
     v

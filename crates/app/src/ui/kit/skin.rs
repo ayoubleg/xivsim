@@ -54,6 +54,12 @@ impl Remap {
 }
 
 /// Keeps the `Theme` resource at the theme the settings name (hot switch from the settings selector).
+/// Spread of the focus frame's shadow: none at all when the theme has no shadow (offset 0 would leave a dark box of the
+/// frame's size drawn over the focused control; the game theme has no shadow).
+pub fn reticle_spread(theme: &Theme) -> Val {
+    if theme.geo.shadow_scale > 0.0 { px(0) } else { px(-1000) }
+}
+
 pub fn pick(s: Option<Res<UiSettings>>, mut theme: ResMut<Theme>) {
     let Some(s) = s else { return };
     if !s.is_changed() {
@@ -136,6 +142,7 @@ pub fn retheme(
             s.color = map.color(s.color);
             s.x_offset = px(3.0 * theme.geo.shadow_scale);
             s.y_offset = px(3.0 * theme.geo.shadow_scale);
+            s.spread_radius = reticle_spread(&theme);
         }
     }
     for mut i in &mut sets {

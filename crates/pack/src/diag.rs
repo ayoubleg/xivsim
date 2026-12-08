@@ -31,6 +31,11 @@ impl Diagnostic {
     pub fn info(code: &'static str, file: impl Into<String>, message: impl Into<String>) -> Diagnostic {
         Diagnostic { severity: Severity::Info, code, file: file.into(), line: 0, col: 0, message: message.into() }
     }
+    /// The same diagnostic as a warning.
+    pub fn into_warning(mut self) -> Diagnostic {
+        self.severity = Severity::Warn;
+        self
+    }
     pub fn at(mut self, line: u32, col: u32) -> Diagnostic {
         self.line = line;
         self.col = col;

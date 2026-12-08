@@ -3,6 +3,10 @@
 
 ui-game-loading = Pack wird geladen...
 ui-game-error = Start nicht möglich: { $detail }
+ui-game-pack-needs-newer = Dieses Pack benötigt mindestens Sim-Version { $version }. Bitte den Sim aktualisieren.
+ui-game-pack-needs-newer-any = Dieses Pack benötigt eine neuere Version des Sims. Bitte den Sim aktualisieren.
+ui-game-pack-outdated = Dieses Pack muss aktualisiert werden: dieser Sim liest Pack-Format { $format } und neuer.
+ui-game-pack-degraded = Dieses Pack ist für Sim-Version { $version } oder neuer gedacht: einige Funktionen fehlen.
 ui-game-waiting = Lauf wird gestartet...
 ui-game-title = xivsim (Debug-Overlay, vorläufig)
 ui-game-phase = { $phase } - { $mechanic }
@@ -340,7 +344,9 @@ ui-vid-plate-icon = Berufssymbol
 ui-vid-plate-role = Rolle
 ui-vid-sound = Soundeffekte
 ui-vid-volume = Effektlautstärke
-ui-vid-pct = { $n } %
+ui-vid-music = Musik
+ui-vid-music-volume = Musiklautstärke
+ui-set-audio = Audio
 ui-vid-theme = Thema
 ui-theme-strike = Strike (schräge Platten)
 ui-theme-ffxiv = FFXIV (Schieferfenster)

@@ -41,6 +41,20 @@ fn errors_with(changes: &[(&str, &str)]) -> Vec<Diagnostic> {
     }
 }
 
+/// Warnings of a modified fixture (the pack must mount).
+fn warnings_with(changes: &[(&str, &str)]) -> Vec<Diagnostic> {
+    let c = dir_mem("common");
+    let mut f = dir_mem("fight");
+    for (p, t) in changes {
+        f.insert(p, t);
+    }
+    // a later error of the fixture (the replaced file may drop what others name) leaves the warnings in the list too
+    match mount_mem(&c, &f) {
+        Ok(p) => p.mount_warnings,
+        Err(d) => d,
+    }
+}
+
 fn find<'a>(d: &'a [Diagnostic], code: &str) -> &'a Diagnostic {
     d.iter().find(|x| x.code == code).unwrap_or_else(|| panic!("{code} expected in {d:#?}"))
 }
@@ -199,7 +213,8 @@ fn p001_p002_p003_p010_p011() {
     assert_eq!(mount_mem(&c, &f).unwrap_err()[0].code, "P001");
 
     let d = errors_with(&[("pack.toml", "format = 2\n[pack]\nid = \"fight\"\nversion = \"1.0.0\"\nengine = \"^0.1\"\n")]);
-    assert_eq!(find(&d, "P001").line, 1);
+    // a format newer than the sim reads is "this pack needs a newer sim" (P020)
+    assert_eq!(find(&d, "P020").line, 1);
 
     let d = errors_with(&[("pack.toml", "format = 1\n[pack]\nid = \"other\"\nversion = \"1.0.0\"\nengine = \"^0.1\"\nbase = \"common\"\n")]);
     assert_eq!(find(&d, "P002").line, 3);
@@ -215,10 +230,10 @@ fn p001_p002_p003_p010_p011() {
     c2.insert("Theme.toml", "");
     assert_eq!(mount_mem(&c2, &dir_mem("fight")).unwrap_err()[0].code, "P010");
 
-    // unknown key, with its line and column
-    let d = errors_with(&[("ids.toml", "[action]\nA = 1\n\n[npc.boss]\noid = 1\nhitbox = 1.0\nname = \"fight-boss\"\nhitbx = 2.0\n")]);
-    let e = find(&d, "P011");
-    assert_eq!((e.file.as_str(), e.line, e.col), ("fight:ids.toml", 8, 1), "{e:?}");
+    // unknown key: a warning (P014, two-way compatibility), with its line and column
+    let d = warnings_with(&[("ids.toml", "[action]\nA = 1\n\n[npc.boss]\noid = 1\nhitbox = 1.0\nname = \"fight-boss\"\nhitbx = 2.0\n")]);
+    let e = find(&d, "P014");
+    assert_eq!((e.file.as_str(), e.line, e.col, e.is_error()), ("fight:ids.toml", 8, 1, false), "{e:?}");
     // invalid TOML
     let d = errors_with(&[("choices.toml", "[[choice]\nkey = 1\n")]);
     assert_eq!(find(&d, "P011").line, 1);
@@ -262,8 +277,8 @@ fn hud_timeline_loads_sorted_and_reports_errors() {
     assert_eq!((rows[0].cast_s, rows[0].name.as_deref()), (0.0, Some("Fallback")));
     assert_eq!(p.logic_hash, h0, "display data is not logic");
     // an unknown key, a cast longer than the time it ends at, a bad type: errors carry the file and the line
-    let d = errors_with(&[("phases/p1/hud_timeline.toml", "row = [\n  { t = 1.0, aid = 7, bogus = 1 },\n]\n")]);
-    assert_eq!(find(&d, "P011").line, 2);
+    let d = warnings_with(&[("phases/p1/hud_timeline.toml", "row = [\n  { t = 1.0, aid = 7, bogus = 1 },\n]\n")]);
+    assert_eq!(find(&d, "P014").line, 2);
     let d = errors_with(&[("phases/p1/hud_timeline.toml", "row = [\n  { t = 1.0, aid = 7 },\n  { t = 2.0, aid = 8, cast_s = 5.0 },\n]\n")]);
     let e = find(&d, "H001");
     assert_eq!(e.line, 3);

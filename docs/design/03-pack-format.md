@@ -177,8 +177,10 @@ key = "p1_tornado1"                # unique in the pack ; "_" prefix reserved to
 label = "tea-choice-p1-tornado1"   # i18n key
 options = ["compass-n", "compass-ne", "compass-e", "compass-se", "compass-s", "compass-sw", "compass-w", "compass-nw"]
 default = "random"                 # "random" | integer index (choice_or default, SEQ:658-666)
-player_dependent = false           # true: "your …" choices (p2_lc_player, P2:334-339) ; UI shows them per focus slot
 ```
+Rule: an attribution choice covers every role, never the player alone (ranks in role order, a combination, a
+permutation). The former `player_dependent` key is refused (C003), and `check` refuses `focus_role()` in a mechanics
+script (S012).
 `options = "roles"` est un raccourci pour les 8 clés `role-t1` … `role-r2`. Les tirages cachés (`roll`,
 `roll_shuffle`) ne sont pas déclarés ; ils apparaissent dans la liste des tirages du run (`01` §13.2).
 
@@ -581,6 +583,7 @@ Chaque diagnostic : `sévérité code fichier:ligne:col message`. `error` fait �
 | I002 | error | `[npc.*]` sans `oid`, ou `name_id = 0` sans `name` |
 | C001 | error | clé de choix en double, `_` en tête, moins de 2 options, `default` hors plage |
 | C002 | error | générateur d'options invalide (`k` hors plage, liste vide, `item_label` inconnu) |
+| C003 | error | `player_dependent` : un choix d'attribution porte sur tous les rôles, jamais sur le joueur |
 | T001 | error | premier `[[start]]` avec `t != 0` ; `start` d'une mécanique inconnu ; `end <= t` du départ ; `reach` inconnu |
 | T010 | error | `call` défini ni dans les Mécaniques de la phase, ni dans la Strat (vérifié **pour chaque strat** de `strats`) |
 | T011 | error | nombre d'`args` différent du nombre de paramètres de la fonction appelée |
@@ -601,6 +604,7 @@ Chaque diagnostic : `sévérité code fichier:ligne:col message`. `error` fait �
 | S009 | error | premier argument littéral de `after()`, `bait_*` (noms), `slide_to` (`on_done`) : fonction absente de l'ensemble, ou arité différente de la longueur du tableau d'arguments littéral |
 | S010 | error | propriété `this.x` lue quelque part dans l'ensemble mais jamais affectée dans `setup()` (ni dans une fonction appelée en méthode depuis `setup()`, transitivement) |
 | S011 | warn | itération sur `.keys()` / `.values()` d'une map, ou `for x in <map>` : ordre trié (pas l'ordre d'insertion Godot, `02` §9 règle 3) ; muet avec le commentaire `// sorted-ok` sur la ligne |
+| S012 | error | `focus_role()` dans un script de mécanique : un choix d'attribution porte sur tous les rôles, jamais sur le joueur |
 | G001 | error | `strat.toml` : table à clés de rôle sans ses 8 rôles (ou sans la liste `roles`) ; table à `keys` dont les clés diffèrent ; cadre inconnu ; nom de point inconnu dans une table |
 | G002 | warn | phase listée dans `pack.toml` sans `strats/<s>/bots/<p>.rhai` pour une strat déclarée |
 | G003 | error | un nom de `values` (`strat_value`) non défini dans l'ensemble Strat d'une des strats |

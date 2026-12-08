@@ -307,6 +307,12 @@ fn check_set(files: &[&FileInfo], target: ScriptTarget, en: &BTreeSet<String>, d
             if target == ScriptTarget::Strat && !c.method && MECH_ONLY.contains(&c.name.as_str()) {
                 diags.push(f.diag(Diagnostic::error("S005", &f.origin, format!("{} is reserved to the mechanics scripts", c.name)), c.pos));
             }
+            // S012: a mechanic never reads the seat of "the player": every attribution covers all the roles
+            if target == ScriptTarget::Mechanics && !c.method && c.name == "focus_role" {
+                diags.push(f.diag(Diagnostic::error("S012", &f.origin,
+                    "focus_role() in a mechanics script: an attribution (numbers, debuffs, targets) is drawn for every role, \
+                     never around the player (choices.toml, docs/PACK_GUIDE.md section 7)"), c.pos));
+            }
             // S008 / S009
             let named_args: &[(usize, usize)] = match (c.name.as_str(), c.nargs) {
                 ("after", 2) => &[(1, usize::MAX)],
@@ -535,5 +541,7 @@ pub fn check(pack: &Pack) -> Vec<Diagnostic> {
             }
         }
     }
+    // S012 and the other rules newer than the pack's declared version are warnings for it (`RULES_SINCE`)
+    pack.relax(&mut diags);
     diags
 }

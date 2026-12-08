@@ -7,6 +7,8 @@ id = "tpl"                         # DOIT etre egal au nom du dossier (P002) ; u
 name = "tpl-pack-name"             # cle de texte (locales/en.ftl)
 version = "0.1.0"                  # semver du contenu
 engine = "^0.1"                    # exigence semver sur l'API de scripts (ENGINE_API_VERSION, P003)
+# engine_min = "0.1.4"             # facultatif : plus ancien sim capable de lire le pack (en dessous : refus clair, P020)
+engine_best = "0.1.4"              # facultatif : sim pour lequel le pack est écrit (en dessous : mode dégradé, P022) ; fixe aussi la rigueur de `check`
 base = "common"                    # couche de base : packs/common (dossier frere)
 # territory = 968                  # id TerritoryType du jeu (lu par tools/collect pack et par les noms du jeu) ; absent = pas de decor
 default_strat = "default"

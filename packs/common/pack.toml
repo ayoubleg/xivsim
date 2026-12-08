@@ -5,3 +5,5 @@ format = 1
 id = "common"
 version = "0.1.0"
 engine = "^0.1"        # script API of sim-script (xivsim_pack::ENGINE_API_VERSION = 0.1.0)
+engine_min = "0.1.4"   # first sim that reads the two thresholds below (a 0.1.3 sim refuses any pack.toml that holds them)
+engine_best = "0.1.4"  # the sim this pack is written for

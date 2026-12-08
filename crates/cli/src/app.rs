@@ -114,6 +114,9 @@ struct RunArgs {
     /// t1|t2|h1|h2|m1|m2|r1|r2 (mt / ot accepted)
     #[arg(long)]
     seat: Option<String>,
+    /// the "you" seat of the run (`RunConfig::focus`, default t1; `--seat` also sets it): t1|t2|h1|h2|m1|m2|r1|r2
+    #[arg(long)]
+    focus: Option<String>,
     /// practice setting (R10 / R12): deaths of the human-piloted seats are recorded but prevented (the seat stays
     /// alive); `--immortal` is the old name
     #[arg(long, alias = "immortal")]
@@ -433,6 +436,12 @@ fn cmd_run(a: RunArgs) -> i32 {
         match xivsim_sim_core::Slot::from_key(&key) {
             Some(slot) => spec.still_seat = Some(slot),
             None => return usage_err(format!("--seat {s:?}: expected t1|t2|h1|h2|m1|m2|r1|r2 (or mt|ot)")),
+        }
+    }
+    if let Some(f) = &a.focus {
+        match xivsim_sim_core::Slot::from_key(&f.to_ascii_lowercase()) {
+            Some(slot) => spec.focus = Some(slot),
+            None => return usage_err(format!("--focus {f:?}: expected t1|t2|h1|h2|m1|m2|r1|r2")),
         }
     }
     spec.args = std::env::args().skip(1).collect();

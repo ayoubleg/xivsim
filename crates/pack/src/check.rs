@@ -74,6 +74,9 @@ pub fn referenced_keys(pack: &Pack) -> Vec<(String, String)> {
                 out.push((o.clone(), cf.clone()));
             }
         }
+        if let Some(n) = info.and_then(|i| i.numbers.as_ref()) {
+            out.push((n.label.clone(), cf.clone()));
+        }
         if let Some(i) = info {
             match &i.item_label {
                 Some(ItemLabel::Message { key }) => out.push((key.clone(), cf.clone())),
@@ -291,6 +294,7 @@ pub fn check_static(pack: &Pack) -> Vec<Diagnostic> {
             }
         }
     }
+    pack.relax(&mut d);
     d
 }
 

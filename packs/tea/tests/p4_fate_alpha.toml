@@ -6,7 +6,7 @@
 phase = "p4"
 mechanic = "fate_calibration_alpha"
 strat = "lpdu"
-choices = { p4_fw_light = 1, p4_fw_dark = 0, _deal_p4_fw_player_5 = 1, _deal_p4_fw_player_4 = 3, _deal_p4_fw_player_3 = 1, _deal_p4_fw_player_2 = 2, _deal_p4_fw_player_1 = 1, p4_fw_ordained = 1, p4_opt_order = 1, p4_opt_t1 = 3, p4_opt_t2 = 1, p4_alpha_ss = 1, p4_alpha_def = 4, _deal_p4_alpha_player_5 = 4, _deal_p4_alpha_player_4 = 3, _deal_p4_alpha_player_3 = 3, _deal_p4_alpha_player_2 = 0, _deal_p4_alpha_player_1 = 1, p4_alpha_player = 1, p4_alpha_soak = 0, p4_alpha_safe = 1, p4_alpha_ord1 = 0, p4_alpha_ord2 = 1, p4_beta_db = 2, p4_beta_lb = 2, _deal_p4_beta_player_5 = 2, _deal_p4_beta_player_4 = 3, _deal_p4_beta_player_3 = 1, _deal_p4_beta_player_2 = 2, _deal_p4_beta_player_1 = 1, p4_beta_player = 1, p4_beta_mech = 0, p4_beta_jumper = 1, p4_beta_donut = 0, p4_beta_light_arrow = 1, p4_aj1_order = 4, p4_aj2_order = 2, _p4_alpha_octagon_7 = 2, _p4_alpha_octagon_6 = 1, _p4_alpha_octagon_5 = 0, _p4_alpha_octagon_4 = 4, _p4_alpha_octagon_3 = 2, _p4_alpha_octagon_2 = 0, _p4_alpha_octagon_1 = 1 }
+choices = { p4_fw_light = 1, p4_fw_dark = 0, p4_fw_light_followers = 6,p4_fw_ordained = 1, p4_opt_order = 1, p4_opt_t1 = 3, p4_opt_t2 = 1, p4_alpha_ss = 1, p4_alpha_def = 4, p4_alpha_assault = 10,p4_alpha_soak = 0, p4_alpha_safe = 1, p4_alpha_ord1 = 0, p4_alpha_ord2 = 1, p4_beta_db = 2, p4_beta_lb = 2, p4_beta_light_ranks = 4, p4_beta_light_kinds = 4, p4_beta_dark_kinds = 3,p4_beta_mech = 0, p4_beta_jumper = 1, p4_beta_donut = 0, p4_beta_light_arrow = 1, p4_aj1_order = 4, p4_aj2_order = 2, _p4_alpha_octagon_7 = 2, _p4_alpha_octagon_6 = 1, _p4_alpha_octagon_5 = 0, _p4_alpha_octagon_4 = 4, _p4_alpha_octagon_3 = 2, _p4_alpha_octagon_2 = 0, _p4_alpha_octagon_1 = 1 }
 pilots = "bots"
 focus = "t1"
 

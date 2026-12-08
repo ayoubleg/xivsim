@@ -3,7 +3,7 @@
 //! `.scd` files themselves are the game's own bytes under `game/sound/...` (private, never in git, never in a public archive).
 //!
 //! The combat pack never depends on it: without an audio pack there is nothing to load, nothing to report. This module only
-//! loads and validates; nothing plays the sound yet.
+//! loads and validates (and decodes the parameter block of the scenery sounds, [`SoundParam`]); the playing is the app's.
 
 use std::collections::BTreeSet;
 
@@ -66,8 +66,34 @@ pub struct Music {
     pub track: Vec<MusicTrack>,
     #[serde(default)]
     pub phase: Vec<MusicPhase>,
+    /// changes of music inside a phase, dated by an entry of the phase's timeline
+    #[serde(default)]
+    pub event: Vec<MusicEvent>,
     #[serde(default)]
     pub maprange: Vec<MapRangeBgm>,
+}
+
+/// The proof levels of a music assignment, best first: `replay` (read in the packets of recorded runs), `table` (a game table),
+/// `secondary` (a note or a public source, named in `source`), `none` (unknown: nothing is played for it).
+pub const MUSIC_PROOFS: [&str; 4] = ["replay", "table", "secondary", "none"];
+
+/// A change of music inside a phase: at the moment of the phase's timeline entry `at` (its `call`, read from the combat pack, which this
+/// index does not copy) plus `after` seconds (may be negative: before the entry, so possibly before the phase's own start), the music
+/// becomes `bgm`, or goes silent (`silence`: the game's null track, BGM row with no sound). Replaces what the phase's own row set.
+#[derive(Clone, Debug, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct MusicEvent {
+    pub phase: String,
+    /// `call` of an entry of the phase's `timeline.toml`
+    pub at: String,
+    /// seconds from that entry
+    pub after: f64,
+    /// BGM row id (the track must be in `[[music.track]]` unless `silence`)
+    pub bgm: u32,
+    #[serde(default)]
+    pub silence: bool,
+    pub proof: String,
+    pub source: String,
 }
 
 /// A music file and the fields of its `.scd` entry that a player needs (Vorbis: loop = byte offsets in the stream).
@@ -87,8 +113,8 @@ pub struct MusicTrack {
     pub loop_end_byte: u64,
 }
 
-/// The music of a phase of the combat pack. `proof`: "table" (read from a game table), "secondary" (a note of ours, not proven by the
-/// game files; `source` names it), "none" (unknown, `bgm` = 0).
+/// The music of a phase of the combat pack, from the start of the phase. `proof`: "replay" (read in recorded runs), "table" (read from a
+/// game table), "secondary" (a note of ours or a public source, not proven by the game files; `source` names it), "none" (unknown, `bgm` = 0).
 #[derive(Clone, Debug, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct MusicPhase {
@@ -145,6 +171,91 @@ pub struct AmbienceObject {
     pub no_far_clip: u8,
     pub point_selection_raw: u32,
     pub param_hex: String,
+}
+
+/// Shape of a scenery sound (`SEParam` type, docs/tech/audio-re/separam.md §1, §2.3).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SoundShape {
+    Point,
+    Line,
+    PolyLine,
+    Surface,
+    Polygon,
+}
+
+/// The parameters of a scenery sound that the client's attenuation reads, decoded from `SEParam` and its `Binaries`
+/// (docs/tech/audio-re/separam.md, proven in the client for the point: `r0`, `r1`, `range_volume`, `volume`; same offsets
+/// per shape in §2.3). The raw hex stays in the index; this is the one decoder.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SoundParam {
+    pub shape: SoundShape,
+    /// starts on its own when the instance is placed (the trigger of the others is unknown)
+    pub auto_play: bool,
+    /// `IsNoFarClip`: effect not followed
+    pub no_far_clip: bool,
+    /// inner radius: full volume up to it
+    pub r0: f32,
+    /// outer radius: silence beyond (the value for `d >= r1` is not written by the client's function: not proven)
+    pub r1: f32,
+    /// gain at the inner radius ("RangeVolume", RV)
+    pub range_volume: f32,
+    /// final multiplier of the object
+    pub volume: f32,
+}
+
+impl SoundParam {
+    /// Gain at distance `d` (yalms), the client's law of the point (`0x141ee2530`, separam.md §3 items 3 and 4):
+    /// `d < r0`: `RV + (1 - RV) (1 - d / r0)`; `r0 <= d < r1`: `RV (1 - (d - r0) / (r1 - r0))`; then times the volume.
+    /// `d >= r1`: **0, an engine choice, not proven** (the function writes nothing there). Not applied here, not proven:
+    /// proximity fade (inactive in all 66 objects), occlusion, slope limiter, the `k` factor of item 2 (taken as 1).
+    pub fn gain(&self, d: f32) -> f32 {
+        if d >= self.r1 {
+            return 0.0;
+        }
+        let rv = self.range_volume;
+        let g = if d < self.r0 { rv + (1.0 - rv) * (1.0 - d / self.r0) } else { rv * (1.0 - (d - self.r0) / (self.r1 - self.r0)) };
+        g * self.volume
+    }
+}
+
+fn hex_bytes(s: &str) -> Result<Vec<u8>, String> {
+    if s.len() % 2 != 0 || !s.is_ascii() {
+        return Err("param_hex: odd length or not ASCII".into());
+    }
+    (0..s.len() / 2).map(|i| u8::from_str_radix(&s[2 * i..2 * i + 2], 16).map_err(|_| format!("param_hex: bad digit at {}", 2 * i))).collect()
+}
+
+impl AmbienceObject {
+    /// Decodes `param_hex` (the `Binaries`) with `effect_type`, `auto_play` and `no_far_clip` of the object.
+    pub fn param(&self) -> Result<SoundParam, String> {
+        let b = hex_bytes(&self.param_hex)?;
+        // (shape, size of the entry, offsets of r0, r1, range volume, volume), separam.md §2.2 / §2.3
+        let (shape, size, r0, rv): (SoundShape, usize, usize, usize) = match self.effect_type {
+            3 => (SoundShape::Point, 0x80, 0x30, 0x40),
+            5 => (SoundShape::Line, 0x70, 0x40, 0x50),
+            6 => (SoundShape::PolyLine, 0x150, 0x120, 0x130),
+            7 => (SoundShape::Surface, 0xa0, 0x60, 0x70),
+            14 => (SoundShape::Polygon, 0x260, 0x20, 0x30),
+            t => return Err(format!("effect type {t}: not a shape of separam.md")),
+        };
+        if b.len() != size || u16::from_le_bytes([b[0], b[1]]) as usize != size {
+            return Err(format!("Binaries: {} bytes, header says {}, shape {shape:?} has {size}", b.len(), u16::from_le_bytes([b[0], b[1]])));
+        }
+        let f = |at: usize| f32::from_le_bytes([b[at], b[at + 1], b[at + 2], b[at + 3]]);
+        let p = SoundParam {
+            shape,
+            auto_play: self.auto_play != 0,
+            no_far_clip: self.no_far_clip != 0,
+            r0: f(r0),
+            r1: f(r0 + 4),
+            range_volume: f(rv),
+            volume: f(rv + 4),
+        };
+        if !(p.r0.is_finite() && p.r1.is_finite() && p.range_volume.is_finite() && p.volume.is_finite()) || p.r0 < 0.0 || p.r1 < p.r0 {
+            return Err(format!("Binaries: radii {} / {} are not 0 <= r0 <= r1", p.r0, p.r1));
+        }
+        Ok(p)
+    }
 }
 
 /// The ESSB the territory's LVB names: one entry per weather id, sound arrays of 5 string slots.
@@ -244,6 +355,9 @@ pub struct AudioPack {
     pub present: BTreeSet<String>,
     /// non-fatal findings (a pack whose files are not shipped, for example)
     pub notes: Vec<Diagnostic>,
+    /// Where the `.scd` files are read from: `<root>/game/<path>`, for `xpk::read_file` (native) or `xpk_remote::read_virtual`
+    /// (web). A folder, or `<archive>#xpk/fight` for an archive. Empty when the pack was loaded from a bare source.
+    pub root: String,
 }
 
 impl AudioPack {
@@ -294,26 +408,15 @@ pub fn is_audio_dir(dir: impl AsRef<std::path::Path>) -> bool {
 /// Loads and validates an audio pack folder (`xivsim-cli check` on it).
 #[cfg(not(target_arch = "wasm32"))]
 pub fn load_dir(dir: impl AsRef<std::path::Path>) -> Result<AudioPack, Vec<Diagnostic>> {
-    load(&crate::DirSource::new(dir.as_ref()))
+    let mut p = load(&crate::DirSource::new(dir.as_ref()))?;
+    p.root = dir.as_ref().to_string_lossy().replace('\\', "/");
+    Ok(p)
 }
 
-/// The audio pack of a combat pack: the sibling folder `<id>-audio` of `dir`, when it exists. `None` when there is none
-/// (no message of any kind); an audio pack that does not load is reported in the second part and left out.
+/// The audio pack of a combat pack folder (see [`for_combat_loc`]).
 #[cfg(not(target_arch = "wasm32"))]
 pub fn for_combat_dir(dir: &std::path::Path, combat_id: &str) -> (Option<AudioPack>, Vec<Diagnostic>) {
-    let adir = dir.parent().unwrap_or(dir).join(format!("{combat_id}-audio"));
-    if !adir.join("pack.toml").is_file() {
-        return (None, Vec::new());
-    }
-    match load_dir(&adir) {
-        Ok(a) if a.for_pack == combat_id => (Some(a), Vec::new()),
-        Ok(a) => (None, vec![Diagnostic::warn("P013", format!("{}:pack.toml", a.id), format!("audio pack ignored: it is for {:?}, not {combat_id:?}", a.for_pack))]),
-        Err(d) => (None, d.into_iter().map(|mut x| {
-            x.severity = crate::Severity::Warn;
-            x.message = format!("audio pack ignored: {}", x.message);
-            x
-        }).collect()),
-    }
+    for_combat_loc(&dir.to_string_lossy(), combat_id)
 }
 
 /// Loads and validates an audio pack: `pack.toml` (`kind = "audio"`, `for`, no combat content) and `game/index.toml`.
@@ -335,6 +438,10 @@ pub fn load(src: &dyn PackSource) -> Result<AudioPack, Vec<Diagnostic>> {
         Ok(b) => String::from_utf8_lossy(&b).into_owned(),
         Err(e) => return Err(vec![Diagnostic::error("P001", file, format!("cannot read pack.toml: {e}"))]),
     };
+    // version gate (same as a combat pack): a pack for a newer sim is refused here, the callers turn that into "no sound"
+    if !crate::gate::check(&file, &text, &mut diags) {
+        return Err(diags);
+    }
     let manifest: PackManifest = match toml::from_str(&text) {
         Ok(m) => m,
         Err(e) => return Err(vec![toml_error("P011", &file, &text, &e)]),
@@ -408,14 +515,25 @@ pub fn load(src: &dyn PackSource) -> Result<AudioPack, Vec<Diagnostic>> {
         if let Some(m) = &i.music {
             cited.extend(m.track.iter().map(|t| t.path.as_str()));
             for p in &m.phase {
-                if !matches!(p.proof.as_str(), "table" | "secondary" | "none") {
-                    diags.push(Diagnostic::error("P013", &ifile, format!("[[music.phase]] {:?}: proof {:?} is not table, secondary or none", p.phase, p.proof)));
+                if !MUSIC_PROOFS.contains(&p.proof.as_str()) {
+                    diags.push(Diagnostic::error("P013", &ifile, format!("[[music.phase]] {:?}: proof {:?} is not replay, table, secondary or none", p.phase, p.proof)));
                 }
                 if (p.proof == "none") != (p.bgm == 0) {
                     diags.push(Diagnostic::error("P013", &ifile, format!("[[music.phase]] {:?}: proof {:?} and bgm {} disagree (none <=> 0)", p.phase, p.proof, p.bgm)));
                 }
                 if p.bgm != 0 && !m.track.iter().any(|t| t.bgm == p.bgm) {
                     diags.push(Diagnostic::error("P013", &ifile, format!("[[music.phase]] {:?}: bgm {} has no [[music.track]]", p.phase, p.bgm)));
+                }
+            }
+            for e in &m.event {
+                if !MUSIC_PROOFS.contains(&e.proof.as_str()) || e.proof == "none" {
+                    diags.push(Diagnostic::error("P013", &ifile, format!("[[music.event]] {:?} at {:?}: proof {:?} is not replay, table or secondary", e.phase, e.at, e.proof)));
+                }
+                if e.silence == m.track.iter().any(|t| t.bgm == e.bgm) {
+                    diags.push(Diagnostic::error("P013", &ifile, format!("[[music.event]] {:?} at {:?}: bgm {} must be a [[music.track]] unless silence = true (and not both)", e.phase, e.at, e.bgm)));
+                }
+                if !e.after.is_finite() || e.at.is_empty() || e.source.is_empty() {
+                    diags.push(Diagnostic::error("P013", &ifile, format!("[[music.event]] {:?} at {:?}: needs a finite `after`, an `at` entry and a `source`", e.phase, e.at)));
                 }
             }
             for t in &m.track {
@@ -471,5 +589,90 @@ pub fn load(src: &dyn PackSource) -> Result<AudioPack, Vec<Diagnostic>> {
         diags.extend(notes);
         return Err(diags);
     }
-    Ok(AudioPack { id: p.id.clone(), version: p.version.clone(), for_pack, index: index.expect("index loaded when no error"), present, notes })
+    Ok(AudioPack { id: p.id.clone(), version: p.version.clone(), for_pack, index: index.expect("index loaded when no error"), present, notes, root: String::new() })
+}
+
+/// True when the archive is the archive of an audio pack (its `pack.toml` says `kind = "audio"`): such an archive is not a fight.
+pub fn is_audio_archive(a: &crate::xpk::Archive) -> bool {
+    a.read(&format!("{}/pack.toml", crate::xpk::PREFIX_FIGHT)).ok().and_then(|b| String::from_utf8(b).ok()).is_some_and(|t| is_audio_manifest(&t))
+}
+
+/// Loads the audio pack of an `.xpk` (native): the archive built by `xivsim-cli pack build <audio pack folder>`, its files read one
+/// at a time from the archive (`root` = `<archive>#xpk/fight`).
+#[cfg(not(target_arch = "wasm32"))]
+pub fn load_xpk(path: impl AsRef<std::path::Path>) -> Result<AudioPack, Vec<Diagnostic>> {
+    let loc = path.as_ref().to_string_lossy().replace('\\', "/");
+    let a = crate::xpk::open_cached(&loc).map_err(|e| vec![Diagnostic::error("P001", loc.clone(), e)])?;
+    let mut p = load(&a.layer(crate::xpk::PREFIX_FIGHT, &a.meta.id))?;
+    p.root = format!("{loc}{}{}", crate::xpk::VIRTUAL_MARK, crate::xpk::PREFIX_FIGHT);
+    Ok(p)
+}
+
+/// Loads the audio pack of an archive read over HTTP (web): `pack.toml` and `game/index.toml` are downloaded, the `.scd` files are
+/// only listed by name (they are read later, one by one, from `root` = `<url>#xpk/fight`, which must be [`xpk_remote::register`]ed).
+pub async fn load_remote(a: &crate::xpk_remote::RemoteArchive) -> Result<AudioPack, String> {
+    let fight = format!("{}/", crate::xpk::PREFIX_FIGHT);
+    let mut src = crate::MemorySource::new(a.meta.id.clone());
+    for name in ["pack.toml", "game/index.toml"] {
+        src.insert(name, a.read(&format!("{fight}{name}")).await?);
+    }
+    for (name, _) in a.dir.names() {
+        if let Some(rel) = name.strip_prefix(&fight).filter(|r| r.starts_with("game/") && r.ends_with(".scd")) {
+            if crate::PackPath::new(rel).is_some() {
+                src.insert(rel, []);
+            }
+        }
+    }
+    let mut p = load(&src).map_err(|d| d.iter().map(|x| x.to_string()).collect::<Vec<_>>().join("\n"))?;
+    p.root = format!("{}{}{}", a.url, crate::xpk::VIRTUAL_MARK, crate::xpk::PREFIX_FIGHT);
+    Ok(p)
+}
+
+/// Where the audio pack of the combat pack at `loc` (a folder or an `.xpk`) is looked for, best first (native): next to the combat
+/// pack, then (archives) next to the program. A folder `<id>-audio` and an archive `<id>-audio.xpk` are both found; the
+/// development folder comes first beside a folder pack, the archive first beside an archive.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn candidates(loc: &str, combat_id: &str) -> Vec<String> {
+    let l = loc.trim_end_matches(['/', '\\']);
+    let parent = match l.rfind(['/', '\\']) {
+        Some(i) => l[..i].to_string(),
+        None => ".".to_string(),
+    };
+    let exe = std::env::current_exe().ok().and_then(|e| e.parent().map(|p| p.to_string_lossy().replace('\\', "/")));
+    let folder = format!("{parent}/{combat_id}-audio");
+    let mut v = Vec::new();
+    if crate::xpk::is_xpk_location(l) {
+        v.push(format!("{folder}.xpk"));
+        v.extend(exe.map(|e| format!("{e}/{combat_id}-audio.xpk")));
+        v.push(folder);
+    } else {
+        v.push(folder.clone());
+        v.push(format!("{folder}.xpk"));
+        v.extend(exe.map(|e| format!("{e}/{combat_id}-audio.xpk")));
+    }
+    v
+}
+
+/// The audio pack of the combat pack at `loc` (folder or archive): the first of [`candidates`] that exists. `None` when there is
+/// none (no message of any kind); an audio pack that does not load is reported in the second part and left out.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn for_combat_loc(loc: &str, combat_id: &str) -> (Option<AudioPack>, Vec<Diagnostic>) {
+    for c in candidates(loc, combat_id) {
+        let p = std::path::Path::new(&c);
+        let found = if crate::xpk::is_xpk_location(&c) { p.is_file() } else { p.join("pack.toml").is_file() };
+        if !found {
+            continue;
+        }
+        let r = if crate::xpk::is_xpk_location(&c) { load_xpk(p) } else { load_dir(p) };
+        return match r {
+            Ok(a) if a.for_pack == combat_id => (Some(a), Vec::new()),
+            Ok(a) => (None, vec![Diagnostic::warn("P013", format!("{}:pack.toml", a.id), format!("audio pack ignored: it is for {:?}, not {combat_id:?}", a.for_pack))]),
+            Err(d) => (None, d.into_iter().map(|mut x| {
+                x.severity = crate::Severity::Warn;
+                x.message = format!("audio pack ignored: {}", x.message);
+                x
+            }).collect()),
+        };
+    }
+    (None, Vec::new())
 }

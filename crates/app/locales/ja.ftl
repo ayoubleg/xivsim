@@ -3,6 +3,10 @@
 
 ui-game-loading = パックを読み込み中...
 ui-game-error = 開始できません: { $detail }
+ui-game-pack-needs-newer = このパックにはシムのバージョン { $version } 以降が必要です。シムを更新してください。
+ui-game-pack-needs-newer-any = このパックにはより新しいバージョンのシムが必要です。シムを更新してください。
+ui-game-pack-outdated = このパックは更新が必要です。このシムはパック形式 { $format } 以降を読み込みます。
+ui-game-pack-degraded = このパックはシムのバージョン { $version } 以降向けです。一部の機能が使えません。
 ui-game-waiting = ランを開始中...
 ui-game-title = xivsim（デバッグ用オーバーレイ、暫定）
 ui-game-phase = { $phase } - { $mechanic }
@@ -334,7 +338,9 @@ ui-vid-plate-icon = ジョブアイコン
 ui-vid-plate-role = ロール
 ui-vid-sound = 効果音
 ui-vid-volume = 効果音の音量
-ui-vid-pct = { $n } %
+ui-vid-music = 音楽
+ui-vid-music-volume = 音楽の音量
+ui-set-audio = オーディオ
 ui-vid-theme = テーマ
 ui-theme-strike = Strike（斜めのプレート）
 ui-theme-ffxiv = FFXIV（スレートのウィンドウ）

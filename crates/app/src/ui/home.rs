@@ -21,8 +21,9 @@ use crate::shell::{Goto, Next};
 use super::kit::input::{Focus, KeyboardOwner};
 use super::kit::plate::Look;
 use super::kit::text::{Style, Tr, LANGS};
+use super::kit::slider::Checkbox;
 use super::kit::widgets::cut;
-use super::kit::{self, Activate, Choices, Hint, Hints, Kit, NavMsg, PickMsg, StepMsg};
+use super::kit::{self, Activate, CheckMsg, Choices, Hint, Hints, Kit, NavMsg, PickMsg, StepMsg};
 use super::settings::{self, Dirty, UiSettings};
 use super::video::{self, Vid};
 
@@ -198,6 +199,28 @@ pub(crate) fn reset_for(pick: &mut Pick, p: &Pack) {
     pick.mech = 0;
     pick.start = 0;
     pick.strat = p.manifest.pack.default_strat.as_ref().and_then(|d| p.strats.keys().position(|k| k == d)).unwrap_or(0);
+}
+
+impl Sel {
+    /// The on / off settings: a check box, not a selector (the check boxes carry their `Sel`).
+    pub(crate) fn is_toggle(self) -> bool {
+        match self {
+            Sel::ImmPlayers | Sel::ImmBots | Sel::Opt(_) => true,
+            Sel::Vid(v) => video::is_toggle(v),
+            _ => false,
+        }
+    }
+}
+
+/// The value of an on / off setting of the board (None for a selector).
+fn toggle_value(sel: Sel, p: &Pack, s: &UiSettings) -> Option<bool> {
+    match sel {
+        Sel::ImmPlayers => Some(s.immortal_players),
+        Sel::ImmBots => Some(s.immortal_bots),
+        Sel::Opt(i) => Some(opt_value(p, s, i)),
+        Sel::Vid(v) => video::toggled(v, s),
+        _ => None,
+    }
 }
 
 /// Text of a pack option's name (from the pack's own texts, redrawn when the language changes).
@@ -631,6 +654,12 @@ fn row(kit: &mut Kit, parent: Entity, label: &str, sel: Sel, sel_w: f32) -> Enti
     let r = kit.node(parent, Node { column_gap: px(12), row_gap: px(4), flex_wrap: FlexWrap::Wrap, align_items: AlignItems::Center, justify_content: JustifyContent::SpaceBetween, ..default() });
     let ink = kit.theme.ink_2;
     kit.label(r, label, true, Style::Label, ink);
+    if sel.is_toggle() {
+        // an on / off setting is a check box (the board's react system fills in its state)
+        let b = kit.toggle_cell(r, false, 0, sel_w);
+        kit.commands.entity(b).insert(sel);
+        return b;
+    }
     let (s, v) = kit.selector(r, "", 0, sel_w);
     kit.commands.entity(s).insert(sel);
     kit.commands.entity(v).insert(SelValue(sel));
@@ -656,6 +685,8 @@ fn build(mut kit: Kit, mut packs: ResMut<Packs>, mut focus: ResMut<Focus>, set: 
     }
     pick.pack = pick.pack.min(packs.list.len() - 1);
     let th = kit.theme.clone();
+    // (`set` is the settings card below)
+    let ui_set: UiSettings = (*set).clone();
     let page = kit
         .commands
         .spawn((
@@ -756,17 +787,13 @@ fn build(mut kit: Kit, mut packs: ResMut<Packs>, mut focus: ResMut<Focus>, set: 
                 let ink = kit.theme.ink_2;
                 let l = kit.text(r, "", Style::Label, ink);
                 kit.commands.entity(l).insert(OptLabel(i));
-                let (s, v) = kit.selector(r, "", 0, 120.0);
-                kit.commands.entity(s).insert(Sel::Opt(i));
-                kit.commands.entity(v).insert(SelValue(Sel::Opt(i)));
+                let b = kit.toggle_cell(r, false, 0, 120.0);
+                kit.commands.entity(b).insert(Sel::Opt(i));
             }
         }
     }
     // player labels are an interface setting: they stay with the game's ones
     row(&mut kit, set, Vid::PlateLabel.label(), Sel::Vid(Vid::PlateLabel), 240.0);
-    // sound effects (only heard when an audio pack sits next to the fight's pack)
-    row(&mut kit, set, Vid::Sound.label(), Sel::Vid(Vid::Sound), 240.0);
-    row(&mut kit, set, Vid::SoundVolume.label(), Sel::Vid(Vid::SoundVolume), 240.0);
     kit.label(set, "ui-set-keys", true, Style::Label, th.accent);
     for k in ["ui-key-move", "ui-key-actions", "ui-key-target", "ui-key-time", "ui-key-timeline", "ui-key-camera", "ui-key-freecam", "ui-key-seat", "ui-key-interface"] {
         // the key lines are sentences: they wrap inside the panel; they name the keys as bound now (`help_sync`)
@@ -777,12 +804,18 @@ fn build(mut kit: Kit, mut packs: ResMut<Packs>, mut focus: ResMut<Focus>, set: 
     let b = kit.button(set, "ui-set-keys-open", false);
     kit.commands.entity(b).insert(super::keys::screen::OpenKeys);
     // graphical settings: their own card, beside the settings
+    let cn_audio = cn.clone();
     let (gfxc, gfx) = kit.panel(Some(cols), Some("ui-set-video"), Look::Panel, cn);
     kit.commands.entity(gfxc).insert(Card);
     kit.commands.entity(gfx).insert(Node { flex_direction: FlexDirection::Column, padding: UiRect::all(px(14)), row_gap: px(10), ..default() });
     for v in Vid::graphics() {
         row(&mut kit, gfx, v.label(), Sel::Vid(v), 240.0);
     }
+    // audio settings: their own card too (sound is only heard when an audio pack sits next to the fight's pack)
+    let (audc, aud) = kit.panel(Some(cols), Some("ui-set-audio"), Look::Panel, cn_audio);
+    kit.commands.entity(audc).insert(Card);
+    kit.commands.entity(aud).insert(Node { flex_direction: FlexDirection::Column, padding: UiRect::all(px(14)), row_gap: px(10), ..default() });
+    super::audiomenu::rows(&mut kit, aud, &ui_set, 0, 240.0);
     focus.request = Some(mode_sel);
 }
 
@@ -819,16 +852,20 @@ fn react(
     (time, mut exit, mut goto, mut keys_window, mut lobby): (Res<Time<Real>>, MessageWriter<AppExit>, ResMut<Goto>, ResMut<super::keys::screen::HomeModal>, ResMut<super::lobby::Lobby>),
     mut prog: Query<&mut Text, With<ProgressLine>>,
     mut labels: Query<(&OptLabel, &mut Text), (Without<ProgressLine>, Without<SelValue>)>,
-    (mut meta, mut cleared, mut rows): (
+    (mut meta, mut cleared, mut rows, mut checks, mut boxes): (
         Query<&mut Text, (With<PackMeta>, Without<PackProgress>, Without<ProgressLine>, Without<SelValue>, Without<OptLabel>)>,
         Query<&mut Text, (With<PackProgress>, Without<PackMeta>, Without<ProgressLine>, Without<SelValue>, Without<OptLabel>)>,
         Query<(&OptRow, &mut Node)>,
+        MessageReader<CheckMsg>,
+        Query<(&Sel, &mut Checkbox)>,
     ),
 ) {
     let Some((_, p, _)) = packs.list.get(pick.pack) else { return };
     // an arrow / Left / Right steps by one; a pick in the list jumps to its choice
     let mut moves: Vec<(Sel, i32)> = steps.read().filter_map(|m| sels.get(m.entity).ok().map(|(s, _)| (*s, m.dir))).collect();
     moves.extend(picks.read().filter_map(|m| sels.get(m.entity).ok().map(|(s, c)| (*s, m.index as i32 - c.current as i32))));
+    // a check box flipped by the player: the setting flips with it
+    moves.extend(checks.read().filter_map(|m| boxes.get(m.entity).ok().map(|(s, _)| (*s, 1))));
     moves.retain(|(_, d)| *d != 0);
     let mut go = false;
     for a in acts.read() {
@@ -902,6 +939,16 @@ fn react(
             }
         }
         changed = true;
+    }
+    // the check boxes show the settings (the fight may have changed: its options are the ones shown)
+    if let Some((_, p, _)) = packs.list.get(pick.pack) {
+        for (sel, mut b) in &mut boxes {
+            if let Some(on) = toggle_value(*sel, p, &s) {
+                if b.on != on {
+                    b.on = on;
+                }
+            }
+        }
     }
     if before != (pick.pack, pick.phase, pick.mech, pick.start, pick.strat, pick.seat, pick.chain) {
         info!("XIVSIM_INPUT home pick pack={} phase={} mech={} start={} strat={} seat={} chain={}", pick.pack, pick.phase, pick.mech, pick.start, pick.strat, pick.seat, pick.chain);

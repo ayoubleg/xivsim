@@ -21,6 +21,8 @@ fluent-syntax = "0.12"
 unic-langid = "0.9"
 sha2 = "0.10"
 semver = "1"
+# tolerant.rs: where a schema refuses a key or a variant (path of the error in the document)
+serde_path_to_error = "0.1"
 # remote.rs: manifest.json of the HTTP download (browser build)
 serde_json = { workspace = true }
 # .xpk archives (src/xpk*.rs): ZIP container, zstd (method 93) per entry. Reading is pure Rust and wasm-compatible.

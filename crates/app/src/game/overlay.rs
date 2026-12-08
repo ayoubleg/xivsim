@@ -73,12 +73,33 @@ fn num(v: f64, d: u8) -> TextArg {
     TextArg::Num { value: v, decimals: d }
 }
 
+/// The text key and arguments that say why the run cannot start: the clear "newer sim" / "pack to update" messages when the
+/// pack's version gate refused it (`xivsim_pack::gate`), else the generic error with the detail. Pure.
+pub fn failure_text(e: &str) -> (&'static str, Vec<(&'static str, TextArg)>) {
+    if let Some(v) = xivsim_pack::gate::needs_newer_sim(e) {
+        return if v.is_empty() {
+            ("ui-game-pack-needs-newer-any", vec![])
+        } else {
+            ("ui-game-pack-needs-newer", vec![("version", TextArg::Raw(v.to_string()))])
+        };
+    }
+    if let Some(f) = xivsim_pack::gate::pack_outdated(e) {
+        return ("ui-game-pack-outdated", vec![("format", TextArg::Raw(f.to_string()))]);
+    }
+    ("ui-game-error", vec![("detail", TextArg::Raw(e.to_string()))])
+}
+
 /// The overlay's lines (pure: unit-tested without a window).
 pub fn lines(st: &Static, shown: &Shown, keys_line: &str) -> Vec<String> {
     let mut out = vec![st.tr("ui-game-title", vec![])];
+    // a pack made for a newer sim plays in a degraded way (P022): said, not an error
+    if let Some(ver) = st.pack.mount_warnings.iter().find_map(|d| xivsim_pack::gate::degraded_for(&d.to_string()).map(str::to_string)) {
+        out.push(st.tr("ui-game-pack-degraded", vec![("version", TextArg::Raw(ver))]));
+    }
     let Some(v) = &shown.view else {
         if let Some(Stage::Failed(e)) = &shown.stage {
-            out.push(st.tr("ui-game-error", vec![("detail", TextArg::Raw(e.clone()))]));
+            let (key, args) = failure_text(e);
+            out.push(st.tr(key, args));
         } else {
             out.push(st.tr("ui-game-waiting", vec![]));
         }
@@ -247,6 +268,29 @@ mod tests {
         let e = loc.render("en", &Text_::with("ui-game-error", vec![("detail", TextArg::Raw("x".into()))]));
         assert_eq!(e, "Cannot start: x");
     }
+
+    /// A pack the version gate refused shows one clear translated sentence in every language, never the list of errors.
+    #[test]
+    fn version_gate_messages_are_translated() {
+        let mut set = LocaleSet::default();
+        set.add("en", "app:locales/en.ftl", super::super::UI_FTL_EN);
+        set.add("fr", "app:locales/fr.ftl", crate::ui::kit::text::UI_FTL_FR);
+        set.add("de", "app:locales/de.ftl", crate::ui::kit::text::UI_FTL_DE);
+        set.add("ja", "app:locales/ja.ftl", crate::ui::kit::text::UI_FTL_JA);
+        let loc = Localizer::from_parts(&set, Default::default()).unwrap();
+        let newer = "error P020 tea:pack.toml:9:1 this pack needs sim version 9.0.0 or later (this sim is 0.1.4) [needs-sim=9.0.0]";
+        let outdated = "error P021 tea:pack.toml:1:1 this pack must be updated [pack-outdated-below-format=3]";
+        for lang in ["en", "fr", "de", "ja"] {
+            let (k, a) = failure_text(newer);
+            let s = loc.render(lang, &Text_::with(k, a));
+            assert!(s.contains("9.0.0") && !s.contains("P020"), "{lang}: {s}");
+            let (k, a) = failure_text(outdated);
+            let s = loc.render(lang, &Text_::with(k, a));
+            assert!(s.contains('3') && !s.contains("P021"), "{lang}: {s}");
+        }
+        assert_eq!(failure_text("error C001 x").0, "ui-game-error");
+        assert_eq!(failure_text("[needs-sim=]").0, "ui-game-pack-needs-newer-any");
+    }
 }
 
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
@@ -315,7 +359,10 @@ pub fn update(
                 Localizer::from_parts(&set, Default::default()).expect("crates/app/locales/*.ftl parse (unit test)")
             });
             match &boot.error {
-                Some(e) => loc.render(&tr.lang, &Text_::with("ui-game-error", vec![("detail", TextArg::Raw(e.clone()))])),
+                Some(e) => {
+                    let (key, args) = failure_text(e);
+                    loc.render(&tr.lang, &Text_::with(key, args))
+                }
                 None => loc.render(&tr.lang, &Text_::key("ui-game-loading")),
             }
         }

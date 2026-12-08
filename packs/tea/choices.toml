@@ -47,19 +47,40 @@ default = "random"
 [[choice]]
 key = "p1_throttle_b"              # P1:136, read P1:162 (re-drawn by the hidden roll p1_throttle_b2 on a clash, P1:163-164)
 label = "tea-choice-p1-throttle-b" # "Throttle: spared player 2"
+differs_from = "p1_throttle_a"     # two different players: a clash is re-drawn by the hidden roll p1_throttle_b2 (P1:163-164)
 options = ["tea-opt-role-t1", "tea-opt-role-t2", "tea-opt-role-h1", "tea-opt-role-h2",
            "tea-opt-role-m1", "tea-opt-role-m2", "tea-opt-role-r1", "tea-opt-role-r2"]   # ROLE_KEYS upper-cased, P1:129
 default = "random"
 
 # --- P2 (choices() P2:174-192; option order = Godot index) ---
 
+# Limit Cut numbers: one permutation of 1..8 over the eight roles (P2:331-341), written in three choices so that every
+# combination is a valid attribution (and the draw stays uniform: 70 x 24 x 24 = 8!): the four roles holding 1 to 4, then
+# the order of the numbers inside each group (the roles of a group taken in role order T1 T2 H1 H2 M1 M2 R1 R2).
 [[choice]]
-key = "p2_lc_player"               # P2:177, read P2:334 (the player's number; the others come from the hidden roll_shuffle p2_lc_numbers)
-label = "tea-choice-p2-lc-player"  # "Limit Cut: your number"
-options = ["tea-opt-num-1", "tea-opt-num-2", "tea-opt-num-3", "tea-opt-num-4",
-           "tea-opt-num-5", "tea-opt-num-6", "tea-opt-num-7", "tea-opt-num-8"]
+key = "p2_lc_low"
+label = "tea-choice-p2-lc-low"     # "Limit Cut: the four roles with 1 to 4"
+options = { combinations = { of = "roles", k = 4 } }
+item_label = { join = "+", item = "role-short" }
+numbers_grid = { label = "tea-choice-p2-lc-numbers", ranks = ["p2_lc_low_order", "p2_lc_high_order"] }   # the window shows the three as one 8 x 8 grid
 default = "random"
-player_dependent = true            # P2:334-339: swapped onto Global.player_role_key
+
+[[choice]]
+key = "p2_lc_low_order"
+label = "tea-choice-p2-lc-low-order"   # "Limit Cut: numbers 1 to 4 of those four roles (role order)"
+options = { permutations = ["1", "2", "3", "4"] }
+item_label = { join = ", ", item = "raw" }
+axis_from = "p2_lc_low"    # the window names the four roles of the slots
+default = "random"
+
+[[choice]]
+key = "p2_lc_high_order"
+label = "tea-choice-p2-lc-high-order"  # "Limit Cut: numbers 5 to 8 of the four other roles (role order)"
+options = { permutations = ["5", "6", "7", "8"] }
+item_label = { join = ", ", item = "raw" }
+axis_from = "p2_lc_low"
+axis_rest = true           # the four other roles
+default = "random"
 
 [[choice]]
 key = "p2_blaster_axis"            # P2:178, read P2:342
@@ -101,6 +122,7 @@ default = "random"
 [[choice]]
 key = "p2_chakram_t2"              # P2:184, read P2:345 (a clash is re-drawn by the hidden roll p2_chakram_t2_alt, SEQ:697-698)
 label = "tea-choice-p2-chakram-t2" # "Chakram 2 aims at (another player)"
+differs_from = "p2_chakram_t1"     # _two_random_roles: a clash is re-drawn (SEQ:697-698)
 options = ["tea-opt-role-t1", "tea-opt-role-t2", "tea-opt-role-h1", "tea-opt-role-h2",
            "tea-opt-role-m1", "tea-opt-role-m2", "tea-opt-role-r1", "tea-opt-role-r2"]
 default = "random"
@@ -197,6 +219,7 @@ key = "p3_inc_spheres"             # P3:302, read P3:503 _perms(["WN", "WF", "EN
 label = "tea-choice-p3-inc-spheres"   # "Inception: spheres of the tethered (role order; N = Alex side)"
 options = { permutations = ["WN", "WF", "EN", "EF"] }
 item_label = { join = ", ", item = "raw" }   # P3:289-290
+axis_from = "p3_inc_tethers"       # the four tethered roles, in role order
 default = "random"
 
 [[choice]]
@@ -240,6 +263,7 @@ default = "random"
 [[choice]]
 key = "p3_chakram_t2"              # P3:309, read P3:1485 (a clash is re-drawn by the hidden roll p3_chakram_t2_alt, SEQ:697-698)
 label = "tea-choice-p3-chakram-t2" # "Wormhole: chakram 2 aims at (another player)"
+differs_from = "p3_chakram_t1"     # _two_random_roles: a clash is re-drawn (SEQ:697-698)
 options = ["tea-opt-role-t1", "tea-opt-role-t2", "tea-opt-role-h1", "tea-opt-role-h2",
            "tea-opt-role-m1", "tea-opt-role-m2", "tea-opt-role-r1", "tea-opt-role-r2"]
 default = "random"
@@ -250,13 +274,31 @@ label = "tea-choice-p3-wh-layout"  # "Wormhole: holes"
 options = ["tea-opt-p3-wh-layout-0", "tea-opt-p3-wh-layout-1"]
 default = "random"
 
+# Wormhole numbers (P3:522-531): the same three-choice permutation as Limit Cut (p2_lc_*).
 [[choice]]
-key = "p3_wh_player"               # P3:311, read P3:524 (the player's number; the others come from the hidden roll_shuffle p3_lc_numbers)
-label = "tea-choice-p3-wh-player"  # "Wormhole: your number"
-options = ["tea-opt-num-1", "tea-opt-num-2", "tea-opt-num-3", "tea-opt-num-4",
-           "tea-opt-num-5", "tea-opt-num-6", "tea-opt-num-7", "tea-opt-num-8"]
+key = "p3_wh_low"
+label = "tea-choice-p3-wh-low"     # "Wormhole: the four roles with 1 to 4"
+options = { combinations = { of = "roles", k = 4 } }
+item_label = { join = "+", item = "role-short" }
+numbers_grid = { label = "tea-choice-p3-wh-numbers", ranks = ["p3_wh_low_order", "p3_wh_high_order"] }
 default = "random"
-player_dependent = true            # P3:524-529: swapped onto Global.player_role_key
+
+[[choice]]
+key = "p3_wh_low_order"
+label = "tea-choice-p3-wh-low-order"   # "Wormhole: numbers 1 to 4 of those four roles (role order)"
+options = { permutations = ["1", "2", "3", "4"] }
+item_label = { join = ", ", item = "raw" }
+axis_from = "p3_wh_low"
+default = "random"
+
+[[choice]]
+key = "p3_wh_high_order"
+label = "tea-choice-p3-wh-high-order"  # "Wormhole: numbers 5 to 8 of the four other roles (role order)"
+options = { permutations = ["5", "6", "7", "8"] }
+item_label = { join = ", ", item = "raw" }
+axis_from = "p3_wh_low"
+axis_rest = true
+default = "random"
 
 [[choice]]
 key = "p3_ih_target"               # P3:312, read P3:532
@@ -286,16 +328,22 @@ default = "random"
 [[choice]]
 key = "p4_fw_dark"                 # P4:299, read P4:515 _two_roles (2nd: next role when equal, P4:554-559)
 label = "tea-choice-p4-fw-dark"    # "Final Word: dark beacon"
+differs_from = "p4_fw_light"       # two different players: the next role when equal (P4:554-559)
 options = ["role-short-t1", "role-short-t2", "role-short-h1", "role-short-h2",
            "role-short-m1", "role-short-m2", "role-short-r1", "role-short-r2"]
 default = "random"
 
+# The six players who are not beacons get 3 light and 3 dark followers (P4:562-579 _deal): the ranks (1 to 6, role order,
+# the two beacons left out) of the light followers; the three others are dark. 20 = C(6,3) options, uniform.
 [[choice]]
-key = "p4_fw_player"               # P4:300, read P4:572 _deal (only when the player is not a beacon)
-label = "tea-choice-p4-fw-player"  # "Final Word: your debuff (if not a beacon)"
-options = ["tea-opt-p4-light-follower", "tea-opt-p4-dark-follower"]
+key = "p4_fw_light_followers"
+label = "tea-choice-p4-fw-light-followers"   # "Final Word: light followers (ranks among the six non-beacons)"
+options = { combinations = { of = ["1", "2", "3", "4", "5", "6"], k = 3 } }
+item_label = { join = "+", item = "raw" }
+axis_from = ["p4_fw_light", "p4_fw_dark"]   # the ranks stand for the six roles that are not beacons
+axis_rest = true
+axis_on = "items"
 default = "random"
-player_dependent = true            # P4:570-578: swapped onto Global.player_role_key
 
 [[choice]]
 key = "p4_fw_ordained"             # P4:301, read P4:517
@@ -333,16 +381,22 @@ default = "random"
 [[choice]]
 key = "p4_alpha_def"               # P4:306, read P4:532 _two_roles (2nd)
 label = "tea-choice-p4-alpha-def"  # "Fate α: Defamation"
+differs_from = "p4_alpha_ss"       # _two_roles (P4:532): two different players
 options = ["role-short-t1", "role-short-t2", "role-short-h1", "role-short-h2",
            "role-short-m1", "role-short-m2", "role-short-r1", "role-short-r2"]
 default = "random"
 
+# Same deal as Final Word: 3 Aggravated Assault and 3 nothing among the six players who are neither Shared Sentence nor
+# Defamation: the ranks (1 to 6, role order) of the three with Aggravated Assault.
 [[choice]]
-key = "p4_alpha_player"            # P4:307, read P4:572 _deal
-label = "tea-choice-p4-alpha-player"   # "Fate α: your debuff (if not above)"
-options = ["tea-opt-p4-aggravated-assault", "tea-opt-p4-nothing"]
+key = "p4_alpha_assault"
+label = "tea-choice-p4-alpha-assault"   # "Fate α: Aggravated Assault (ranks among the six others)"
+options = { combinations = { of = ["1", "2", "3", "4", "5", "6"], k = 3 } }
+item_label = { join = "+", item = "raw" }
+axis_from = ["p4_alpha_ss", "p4_alpha_def"]
+axis_rest = true
+axis_on = "items"
 default = "random"
-player_dependent = true            # P4:570-578
 
 [[choice]]
 key = "p4_alpha_soak"              # P4:308-309, read P4:534
@@ -371,6 +425,7 @@ default = "random"
 [[choice]]
 key = "p4_beta_lb"                 # P4:313, read P4:538 _two_roles (2nd: the dark beacon is drawn first)
 label = "tea-choice-p4-beta-lb"    # "Fate β: light beacon"
+differs_from = "p4_beta_db"        # _two_roles (P4:538): two different players
 options = ["role-short-t1", "role-short-t2", "role-short-h1", "role-short-h2",
            "role-short-m1", "role-short-m2", "role-short-r1", "role-short-r2"]
 default = "random"
@@ -382,13 +437,37 @@ options = ["role-short-t1", "role-short-t2", "role-short-h1", "role-short-h2",
            "role-short-m1", "role-short-m2", "role-short-r1", "role-short-r2"]
 default = "random"
 
+# The six players who are not beacons get the projection indices 2 to 7 (P4:538-539, 562-579 _deal): 3 light (3 no tether,
+# 5 short tether, 7 long tether) and 3 dark (2, 4, 6). 20 x 6 x 6 = 720 = 6!, uniform. Ranks are 1 to 6 in role order
+# (the two beacons left out), then 1 to 3 in role order among the lights / the darks.
 [[choice]]
-key = "p4_beta_player"             # P4:315-316, read P4:572 _deal (player_options [3, 5, 7, 2, 4, 6], P4:539)
-label = "tea-choice-p4-beta-player"   # "Fate β: your role (if not a beacon)"
-options = ["tea-opt-p4-beta-3", "tea-opt-p4-beta-5", "tea-opt-p4-beta-7",
-           "tea-opt-p4-beta-2", "tea-opt-p4-beta-4", "tea-opt-p4-beta-6"]
+key = "p4_beta_light_ranks"
+label = "tea-choice-p4-beta-light-ranks"   # "Fate β: light followers (ranks among the six non-beacons)"
+options = { combinations = { of = ["1", "2", "3", "4", "5", "6"], k = 3 } }
+item_label = { join = "+", item = "raw" }
+axis_from = ["p4_beta_lb", "p4_beta_db"]
+axis_rest = true
+axis_on = "items"
 default = "random"
-player_dependent = true            # P4:570-578
+
+[[choice]]
+key = "p4_beta_light_kinds"
+label = "tea-choice-p4-beta-light-kinds"   # "Fate β: light followers by tether (ranks among the lights)"
+options = { permutations = ["1", "2", "3"] }   # (rank with 3, rank with 5, rank with 7)
+item_label = { message = "tea-opt-p4-beta-light-kinds" }
+axis_from = "p4_beta_light_ranks"          # the rows are the three light followers
+axis_on = "items"
+default = "random"
+
+[[choice]]
+key = "p4_beta_dark_kinds"
+label = "tea-choice-p4-beta-dark-kinds"    # "Fate β: dark followers by tether (ranks among the darks)"
+options = { permutations = ["1", "2", "3"] }   # (rank with 2, rank with 4, rank with 6)
+item_label = { message = "tea-opt-p4-beta-dark-kinds" }
+axis_from = "p4_beta_light_ranks"
+axis_rest = true                           # the three dark followers
+axis_on = "items"
+default = "random"
 
 [[choice]]
 key = "p4_beta_mech"               # P4:317, read P4:540 (1 = stack)

@@ -10,7 +10,8 @@
 //! - [`input`]: pointer hit test, focus, keyboard / pad navigation, reticle;
 //! - [`widgets`]: spawn helpers (panel, button, tab, row, bar, token, chip, glyph, selector, modal), tooltip, toast,
 //!   hint bar;
-//! - [`dropdown`]: the selector's arrows and the list of its choices.
+//! - [`dropdown`]: the selector's arrows and the list of its choices;
+//! - [`slider`]: the slider (drag, click, keys) and the check box.
 
 pub mod dropdown;
 pub mod field;
@@ -19,6 +20,7 @@ pub mod gfx;
 pub mod input;
 pub mod plate;
 pub mod skin;
+pub mod slider;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod script;
 pub mod text;
@@ -33,6 +35,7 @@ pub use plate::Look;
 pub use text::{Style, Tr};
 pub use theme::Theme;
 pub use dropdown::{Choices, DropState, PickMsg};
+pub use slider::{CheckMsg, SliderMsg};
 // `Selected` is read by the optional extension panel only (feature `ext`)
 #[allow(unused_imports)]
 pub use widgets::{Hint, Hints, Kit, Selected, ToastMsg, Tooltip};
@@ -86,6 +89,8 @@ impl Plugin for KitPlugin {
             .init_resource::<Hints>()
             .add_message::<ToastMsg>()
             .add_message::<PickMsg>()
+            .add_message::<SliderMsg>()
+            .add_message::<CheckMsg>()
             .init_resource::<DropState>()
             .add_systems(Startup, (widgets::spawn_tooltip, widgets::spawn_hint_bar))
             .add_systems(
@@ -105,6 +110,7 @@ impl Plugin for KitPlugin {
                     .before(bevy::ui::UiSystems::Prepare),
             )
             .add_systems(Update, (widgets::toasts, widgets::hint_bar, (field::edit, field::focus_look, field::show).chain()))
-            .add_systems(Update, (dropdown::selector_click, dropdown::drop_input, dropdown::drop_place, dropdown::selector_inks).chain());
+            .add_systems(Update, (slider::slider_input, slider::checkbox_flip, slider::slider_visuals, slider::checkbox_visuals, slider::checkbox_game).chain())
+            .add_systems(Update, (dropdown::selector_click,dropdown::drop_input, dropdown::drop_place, dropdown::selector_inks).chain());
     }
 }

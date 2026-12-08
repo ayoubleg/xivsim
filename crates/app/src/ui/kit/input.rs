@@ -652,7 +652,7 @@ fn spawn_reticle(mut commands: Commands, theme: Res<super::theme::Theme>) {
             ..default()
         },
         BorderColor::all(theme.accent),
-        BoxShadow::new(theme.shadow, px(3.0 * theme.geo.shadow_scale), px(3.0 * theme.geo.shadow_scale), px(0), px(0)),
+        BoxShadow::new(theme.shadow, px(3.0 * theme.geo.shadow_scale), px(3.0 * theme.geo.shadow_scale), super::skin::reticle_spread(&theme), px(0)),
         ReticleFrame,
         ChildOf(root),
     ));

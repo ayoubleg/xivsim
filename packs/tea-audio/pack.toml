@@ -6,5 +6,7 @@ format = 1
 id = "tea-audio"
 version = "0.1.0"
 engine = "^0.1"
+engine_min = "0.1.4"   # audio packs exist from 0.1.4 (kind = "audio")
+engine_best = "0.1.4"
 kind = "audio"
 for = "tea"

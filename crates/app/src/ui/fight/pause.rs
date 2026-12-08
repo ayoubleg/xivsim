@@ -16,7 +16,8 @@ use crate::game::net::Peer;
 
 use super::super::kit::input::{Disabled, KeyboardOwner};
 use super::super::kit::text::{Tr, LANGS};
-use super::super::kit::{Activate, Choices, Focus, Hint, Hints, Kit, PickMsg, StepMsg, Style};
+use super::super::kit::slider::Checkbox;
+use super::super::kit::{Activate, CheckMsg, Choices, Focus, Hint, Hints, Kit, PickMsg, StepMsg, Style};
 use super::super::home::{self, Packs, Pick};
 use super::super::settings::{self, Dirty, UiSettings};
 use super::super::video::{self, Vid};
@@ -33,6 +34,8 @@ pub enum Page {
     Settings,
     /// video and graphics (`ui::video`), reached from the settings page
     Video,
+    /// audio: sound effects and music, switches and volumes (`ui::audiomenu`), next to the video page
+    Audio,
     /// the key bindings (`ui::keys::screen`), reached from the settings page
     Keys,
     /// the players of a relay session (who sits where; the host's kick / seat actions)
@@ -73,7 +76,7 @@ impl PauseMenu {
             }
             (true, Page::Keys) => self.page = Page::Settings,
             (true, Page::Players) if self.rename.is_some() => self.rename = None,
-            (true, Page::Settings | Page::Video | Page::Players | Page::Change) => self.page = Page::Main,
+            (true, Page::Settings | Page::Video | Page::Audio | Page::Players | Page::Change) => self.page = Page::Main,
             (true, Page::Main) => self.open = false,
         }
     }
@@ -96,6 +99,8 @@ pub enum Btn {
     Back,
     /// the video page of the settings
     Video,
+    /// the audio page
+    Audio,
     /// the key bindings page of the settings
     Keys,
     /// the players page (relay sessions)
@@ -144,6 +149,42 @@ pub struct SelValue(Sel);
 /// Text of a pack option's name (the pack's own texts, redrawn when the language changes).
 #[derive(Component)]
 pub struct OptLabel(usize);
+
+impl Sel {
+    /// The on / off settings: check boxes, not selectors (the check boxes carry their `Sel`).
+    fn is_toggle(self) -> bool {
+        match self {
+            Sel::Debug | Sel::ImmPlayers | Sel::ImmBots | Sel::Opt(_) => true,
+            Sel::Vid(v) => video::is_toggle(v),
+            _ => false,
+        }
+    }
+}
+
+/// The control at the right of a settings row: a check box for an on / off setting, else a selector (which also gets its
+/// value text). Returns the control, with `sel` on it.
+fn sel_control(kit: &mut Kit, row: Entity, sel: Sel) -> Entity {
+    if sel.is_toggle() {
+        let b = kit.toggle_cell(row, false, LAYER, SEL_WIDTH);
+        kit.commands.entity(b).insert(sel);
+        return b;
+    }
+    let (s, v) = kit.selector(row, "", LAYER, SEL_WIDTH);
+    kit.commands.entity(s).insert(sel);
+    kit.commands.entity(v).insert(SelValue(sel));
+    s
+}
+
+/// The state an on / off setting shows: the debug text's, the lobby's for the next attempt's session settings, the
+/// settings file's for the video ones.
+fn toggle_value(sel: Sel, s: &UiSettings, debug: bool, next: bool) -> Option<bool> {
+    match sel {
+        Sel::Debug => Some(debug),
+        Sel::ImmPlayers | Sel::ImmBots | Sel::Opt(_) => Some(next),
+        Sel::Vid(v) => video::toggled(v, s),
+        _ => None,
+    }
+}
 
 /// What the lobby says the next attempt uses for a session setting (on / off).
 fn next_value(sel: Sel, shown: &Shown, st: Option<&Static>) -> bool {
@@ -206,7 +247,7 @@ pub fn update(
     roots: Query<Entity, With<PauseRoot>>,
     btns: Query<&Btn>,
     mut sels: Query<(&Sel, &mut Choices)>,
-    (mut vals, mut labels): (Query<(&SelValue, &mut Text)>, Query<(&OptLabel, &mut Text), Without<SelValue>>),
+    (mut vals, mut labels, mut checks, mut boxes): (Query<(&SelValue, &mut Text)>, Query<(&OptLabel, &mut Text), Without<SelValue>>, MessageReader<CheckMsg>, Query<(&Sel, &mut Checkbox)>),
     (mut acts, mut steps, mut picks): (MessageReader<Activate>, MessageReader<StepMsg>, MessageReader<PickMsg>),
     mut outbox: ResMut<Outbox>,
     mut focus: ResMut<Focus>,
@@ -231,6 +272,8 @@ pub fn update(
     // an arrow / Left / Right steps by one; a pick in the list jumps to its choice
     let mut moves: Vec<(Sel, i32)> = steps.read().filter_map(|m| sels.get(m.entity).ok().map(|(s, _)| (*s, m.dir))).collect();
     moves.extend(picks.read().filter_map(|m| sels.get(m.entity).ok().map(|(s, c)| (*s, m.index as i32 - c.current as i32))));
+    // a check box flipped by the player: the setting flips with it
+    moves.extend(checks.read().filter_map(|m| boxes.get(m.entity).ok().map(|(s, _)| (*s, 1))));
     moves.retain(|(_, d)| *d != 0);
     for a in acts.read() {
         let Ok(b) = btns.get(a.0) else { continue };
@@ -245,6 +288,7 @@ pub fn update(
             Btn::Settings => menu.page = Page::Settings,
             Btn::Back => menu.back(),
             Btn::Video => menu.page = Page::Video,
+            Btn::Audio => menu.page = Page::Audio,
             Btn::Keys => menu.page = Page::Keys,
             Btn::Players => menu.page = Page::Players,
             Btn::Change if may_pause => {
@@ -431,14 +475,14 @@ pub fn update(
                 rename: menu.rename,
                 rename_bad: menu.rename_bad,
             };
-            build(&mut kit, &mut focus, page, has_seat, may, n, fights, &ctx);
+            build(&mut kit, &mut focus, &s, page, has_seat, may, n, fights, &ctx);
         }
     }
     let wanted_hints = match (menu.open, menu.page) {
         (false, _) if choices.is_open() => vec![Hint::Navigate, Hint::Confirm, Hint::Back],
         (false, _) => super::hints_for(&shown, rig.free),
         (true, Page::Main | Page::Players) => vec![Hint::Navigate, Hint::Confirm, Hint::Back],
-        (true, Page::Settings | Page::Video | Page::Change) => vec![Hint::Navigate, Hint::Step, Hint::Confirm, Hint::Back],
+        (true, Page::Settings | Page::Video | Page::Audio | Page::Change) =>vec![Hint::Navigate, Hint::Step, Hint::Confirm, Hint::Back],
         (true, Page::Keys) => vec![Hint::Navigate, Hint::Confirm, Hint::Back],
     };
     if hints.0 != wanted_hints {
@@ -460,6 +504,13 @@ pub fn update(
         for (sel, mut c) in &mut sels {
             let (items, cur) = choose(*sel);
             Choices::set(&mut c, items, cur);
+        }
+        for (sel, mut b) in &mut boxes {
+            if let Some(on) = toggle_value(*sel, &s, debug.0, next_value(*sel, &shown, st.as_deref())) {
+                if b.on != on {
+                    b.on = on;
+                }
+            }
         }
         if let Some(st) = &st {
             for (l, mut t) in &mut labels {
@@ -496,9 +547,7 @@ fn sel_row(kit: &mut Kit, body: Entity, label: Option<&str>, opt: Option<usize>,
         }
         _ => {}
     }
-    let (s, v) = kit.selector(r, "", LAYER, SEL_WIDTH);
-    kit.commands.entity(s).insert(sel);
-    kit.commands.entity(v).insert(SelValue(sel));
+    let s = sel_control(kit, r, sel);
     if !enabled {
         kit.commands.entity(s).insert(Disabled);
     }
@@ -714,7 +763,7 @@ fn button_small(kit: &mut Kit, parent: Entity, key: &str, b: Btn) -> Entity {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn build(kit: &mut Kit, focus: &mut Focus, page: Page, has_seat: bool, may_pause: bool, n_opts: usize, fights: usize, players: &PlayersCtx) {
+fn build(kit: &mut Kit, focus: &mut Focus, settings: &UiSettings, page: Page, has_seat: bool, may_pause: bool, n_opts: usize, fights: usize, players: &PlayersCtx) {
     let th = kit.theme.clone();
     let (root, body) = match page {
         Page::Players => kit.modal_ex(super::super::kit::widgets::Title::Key("ui-players-title"), LAYER, Node { min_width: px(th.players_w), max_width: percent(96), ..default() }),
@@ -726,6 +775,7 @@ fn build(kit: &mut Kit, focus: &mut Focus, page: Page, has_seat: bool, may_pause
                 Page::Main => "ui-pause-title",
                 Page::Settings => "ui-pause-settings",
                 Page::Video => "ui-set-video",
+                Page::Audio => "ui-set-audio",
                 Page::Players | Page::Change | Page::Keys => unreachable!(),
             },
             LAYER,
@@ -777,6 +827,7 @@ fn build(kit: &mut Kit, focus: &mut Focus, page: Page, has_seat: bool, may_pause
             }
             button(kit, body, "ui-pause-settings", Btn::Settings, false, true);
             button(kit, body, "ui-set-video", Btn::Video, false, true);
+            button(kit, body, "ui-set-audio", Btn::Audio, false, true);
             if players.in_session {
                 button(kit, body, "ui-pause-players", Btn::Players, false, true);
             }
@@ -791,9 +842,7 @@ fn build(kit: &mut Kit, focus: &mut Focus, page: Page, has_seat: bool, may_pause
             for (key, sel) in rows {
                 let r = kit.node(body, Node { column_gap: px(th.gap), align_items: AlignItems::Center, justify_content: JustifyContent::SpaceBetween, ..default() });
                 kit.label(r, key, true, Style::Label, th.ink_2);
-                let (s, v) = kit.selector(r, "", LAYER, SEL_WIDTH);
-                kit.commands.entity(s).insert(sel);
-                kit.commands.entity(v).insert(SelValue(sel));
+                let s = sel_control(kit, r, sel);
                 first.get_or_insert(s);
             }
             // the next attempt's training settings and the pack's options: the host's to change, read-only for a guest
@@ -819,11 +868,13 @@ fn build(kit: &mut Kit, focus: &mut Focus, page: Page, has_seat: bool, may_pause
             for v in Vid::graphics() {
                 let r = kit.node(body, Node { column_gap: px(th.gap), align_items: AlignItems::Center, justify_content: JustifyContent::SpaceBetween, ..default() });
                 kit.label(r, v.label(), true, Style::Label, th.ink_2);
-                let (s, val) = kit.selector(r, "", LAYER, SEL_WIDTH);
-                kit.commands.entity(s).insert(Sel::Vid(v));
-                kit.commands.entity(val).insert(SelValue(Sel::Vid(v)));
+                let s = sel_control(kit, r, Sel::Vid(v));
                 first.get_or_insert(s);
             }
+            button(kit, body, "ui-pause-back", Btn::Back, false, true);
+        }
+        Page::Audio => {
+            first = super::super::audiomenu::rows(kit, body, settings, LAYER, SEL_WIDTH + 30.0);
             button(kit, body, "ui-pause-back", Btn::Back, false, true);
         }
     }
@@ -845,8 +896,8 @@ pub fn aid(shown: Res<Shown>, mut menu: ResMut<PauseMenu>, mut done: Local<bool>
     }
     let raw = crate::game::args::raw_args();
     let get = |k: &str| raw.iter().position(|a| a == k).and_then(|i| raw.get(i + 1)).and_then(|v| v.parse::<f64>().ok());
-    let (main, settings, players, video, keys) = (get("--ui-menu-at"), get("--ui-menu-settings-at"), get("--ui-menu-players-at"), get("--ui-menu-video-at"), get("--ui-menu-keys-at"));
-    let Some(at) = main.or(settings).or(players).or(video).or(keys) else {
+    let (main, settings, players, video, keys, audio) = (get("--ui-menu-at"), get("--ui-menu-settings-at"), get("--ui-menu-players-at"), get("--ui-menu-video-at"), get("--ui-menu-keys-at"), get("--ui-menu-audio-at"));
+    let Some(at) = main.or(settings).or(players).or(video).or(keys).or(audio) else {
         *done = true;
         return;
     };
@@ -854,7 +905,9 @@ pub fn aid(shown: Res<Shown>, mut menu: ResMut<PauseMenu>, mut done: Local<bool>
         *done = true;
         menu.no_pause = raw.iter().any(|a| a == "--ui-menu-nopause");
         menu.open = true;
-        menu.page = if keys.is_some() && main.is_none() && settings.is_none() && players.is_none() && video.is_none() {
+        menu.page = if audio.is_some() && main.is_none() && settings.is_none() && players.is_none() && video.is_none() && keys.is_none() {
+            Page::Audio
+        } else if keys.is_some() && main.is_none() && settings.is_none() && players.is_none() && video.is_none() {
             Page::Keys
         } else if video.is_some() && main.is_none() && settings.is_none() && players.is_none() {
             Page::Video

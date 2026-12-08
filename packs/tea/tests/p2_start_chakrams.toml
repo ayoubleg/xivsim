@@ -4,6 +4,7 @@
 phase = "p2"
 start = "chakrams"
 strat = "lpdu"
+choices = { p2_lc_low = 27, p2_lc_low_order = 5, p2_lc_high_order = 16 }
 pilots = "bots"
 focus = "r1"
 

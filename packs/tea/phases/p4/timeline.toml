@@ -71,7 +71,7 @@ key = "final_word"
 label = "tea-p4-mech-final-word"            # "Final Word"
 start = "final_word"                        # start index 0
 end = 36.0
-choices = ["p4_fw_light", "p4_fw_dark", "p4_fw_player", "p4_fw_ordained"]
+choices = ["p4_fw_light", "p4_fw_dark", "p4_fw_light_followers", "p4_fw_ordained"]
 
 [[mechanic]]
 key = "optical_sight"
@@ -85,7 +85,7 @@ key = "fate_calibration_alpha"
 label = "tea-p4-mech-fate-alpha"            # "Fate Calibration α"
 start = "fate_calibration_alpha"            # start index 2
 end = 104.0
-choices = ["p4_alpha_ss", "p4_alpha_def", "p4_alpha_player", "p4_alpha_soak", "p4_alpha_safe", "p4_alpha_ord1",
+choices = ["p4_alpha_ss", "p4_alpha_def", "p4_alpha_assault", "p4_alpha_soak", "p4_alpha_safe", "p4_alpha_ord1",
            "p4_alpha_ord2"]
 
 [[mechanic]]
@@ -100,7 +100,7 @@ key = "fate_calibration_beta"
 label = "tea-p4-mech-fate-beta"             # "Fate Calibration β"
 start = "fate_calibration_beta"             # start index 4
 end = 206.0
-choices = ["p4_beta_lb", "p4_beta_db", "p4_beta_player", "p4_beta_mech", "p4_beta_jumper", "p4_beta_donut",
+choices = ["p4_beta_lb", "p4_beta_db", "p4_beta_light_ranks", "p4_beta_light_kinds", "p4_beta_dark_kinds", "p4_beta_mech", "p4_beta_jumper", "p4_beta_donut",
            "p4_beta_light_arrow", "p4_beta_short", "p4_beta_long", "p4_beta_tap"]
 
 [[mechanic]]

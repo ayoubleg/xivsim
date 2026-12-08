@@ -172,6 +172,10 @@ pub fn site_archives(doc: &serde_json::Value) -> Vec<(String, String)> {
     let mut out: Vec<(String, String, bool)> = Vec::new();
     for p in doc.get("packs").and_then(|p| p.as_array()).into_iter().flatten() {
         let (Some(fight), Some(url)) = (p.get("fight").and_then(|f| f.as_str()), p.get("url").and_then(|u| u.as_str())) else { continue };
+        // the audio archive of a fight is not a fight (it is read by the sound, `site_audio_archive`)
+        if is_audio_entry(p) {
+            continue;
+        }
         if fight.is_empty() || url.is_empty() || !fight.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-') {
             continue;
         }
@@ -183,6 +187,47 @@ pub fn site_archives(doc: &serde_json::Value) -> Vec<(String, String)> {
         }
     }
     out.into_iter().map(|(f, u, _)| (f, u)).collect()
+}
+
+/// An entry of the site's `packs` list that is the audio archive of a fight (`audio: true`, or an archive named `<fight>-audio.xpk`).
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+fn is_audio_entry(p: &serde_json::Value) -> bool {
+    p.get("audio").and_then(|a| a.as_bool()).unwrap_or(false) || p.get("name").and_then(|n| n.as_str()).is_some_and(|n| n.to_ascii_lowercase().ends_with("-audio.xpk"))
+}
+
+/// The address of the audio archive of `fight` in the site's `/api/site` answer: the entry marked as audio whose `fight` is the one
+/// asked for, else `None` (the site has no sound for this fight: nothing is asked for). Pure.
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+pub fn site_audio_archive(doc: &serde_json::Value, fight: &str) -> Option<String> {
+    doc.get("packs")?
+        .as_array()?
+        .iter()
+        .filter(|p| is_audio_entry(p) && p.get("fight").and_then(|f| f.as_str()) == Some(fight))
+        .find_map(|p| p.get("url").and_then(|u| u.as_str()).filter(|u| !u.is_empty()).map(str::to_string))
+}
+
+/// The audio archive that sits beside the combat archive `loc` (an address of `<id>.xpk`, a query is dropped): `<id>-audio.xpk` in the same
+/// place. `None` for anything else (a folder, another file name: the public archive `<id>-public.xpk` has no sound). Pure.
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+pub fn sibling_audio_url(loc: &str, id: &str) -> Option<String> {
+    let l = loc.split(['?', '#']).next().unwrap_or(loc);
+    let (dir, file) = match l.rfind('/') {
+        Some(i) => (&l[..=i], &l[i + 1..]),
+        None => ("", l),
+    };
+    file.eq_ignore_ascii_case(&format!("{id}.xpk")).then(|| format!("{dir}{id}-audio.xpk"))
+}
+
+/// Where the audio archive of the fight at `loc` is (web). A combat archive served by the site (`/files/<name>`): the site's list
+/// decides (a fight it lists no audio for has none, and no request is made for one). Any other address of an archive: the archive
+/// beside it (`<id>-audio.xpk`), asked for as it is.
+#[cfg(target_arch = "wasm32")]
+pub async fn web_audio_url(loc: &str, id: &str) -> Option<String> {
+    if loc.split(['?', '#']).next().is_some_and(|l| l.starts_with("/files/")) {
+        let b = xivsim_pack::remote::Fetch::fetch(&WebFetch, "/api/site").await.ok()?;
+        return serde_json::from_slice::<serde_json::Value>(&b).ok().and_then(|v| site_audio_archive(&v, id));
+    }
+    sibling_audio_url(loc, id)
 }
 
 /// Where each fight of the home board is read from when the site lists its archives: the archive of each fight, except the
@@ -433,6 +478,26 @@ mod tests {
         let site = site_archives(&doc);
         assert_eq!(site_locations(&site, None), ["/files/tea.xpk", "/files/dsr-public.xpk"]);
         assert_eq!(site_locations(&site, Some(("/files/tea-public.xpk", "tea"))), ["/files/tea-public.xpk", "/files/dsr-public.xpk"]);
+    }
+
+    #[test]
+    fn the_audio_archive_of_a_fight_is_not_a_fight_and_is_found_by_the_site_list_or_beside_the_combat_archive() {
+        let doc = serde_json::json!({ "packs": [
+            { "name": "tea.xpk", "fight": "tea", "public": false, "url": "/files/tea.xpk" },
+            { "name": "tea-audio.xpk", "fight": "tea", "public": false, "audio": true, "url": "/files/tea-audio.xpk" },
+            { "name": "dsr-audio.xpk", "fight": "dsr", "public": false, "url": "/files/dsr-audio.xpk" },
+            { "name": "dsr.xpk", "fight": "dsr", "public": false, "url": "/files/dsr.xpk" },
+        ] });
+        let s = |a: &str, b: &str| (a.to_string(), b.to_string());
+        assert_eq!(site_archives(&doc), [s("tea", "/files/tea.xpk"), s("dsr", "/files/dsr.xpk")]);
+        assert_eq!(site_audio_archive(&doc, "tea").as_deref(), Some("/files/tea-audio.xpk"));
+        assert_eq!(site_audio_archive(&doc, "dsr").as_deref(), Some("/files/dsr-audio.xpk"), "an archive named <fight>-audio.xpk counts without the flag");
+        assert_eq!(site_audio_archive(&doc, "x"), None);
+        assert_eq!(site_audio_archive(&serde_json::json!({ "packs": [{ "name": "tea.xpk", "fight": "tea", "url": "/files/tea.xpk" }] }), "tea"), None);
+        assert_eq!(sibling_audio_url("/dist/tea.xpk", "tea").as_deref(), Some("/dist/tea-audio.xpk"));
+        assert_eq!(sibling_audio_url("https://h.example/f/tea.xpk?v=1", "tea").as_deref(), Some("https://h.example/f/tea-audio.xpk"));
+        assert_eq!(sibling_audio_url("/dist/tea-public.xpk", "tea"), None, "the public archive has no sound");
+        assert_eq!(sibling_audio_url("../packs/tea", "tea"), None);
     }
 
     #[test]

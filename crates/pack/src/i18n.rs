@@ -283,15 +283,30 @@ impl Localizer {
 
     /// Label of option `index` of a generated choice (see [`Localizer::option_label`]); None for a declared choice.
     pub fn generated_label(&self, lang: &str, key: &str, index: usize) -> Option<String> {
+        self.generated_label_in(lang, key, index, None)
+    }
+
+    /// [`Localizer::generated_label`] where the items are ranks 1..n into `axis` (the roles of the choice's `axis_from`):
+    /// each rank is shown as the role it stands for. A rank out of the axis stays as it is.
+    pub fn generated_label_in(&self, lang: &str, key: &str, index: usize, axis: Option<&[String]>) -> Option<String> {
         let (all, item_label) = self.generated.get(key)?;
         let items = all.get(index)?;
         let is_role = |s: &str| xivsim_sim_core::Slot::from_key(s).is_some();
+        let ranked: Vec<String>;
+        let (items, from_axis) = match axis {
+            Some(roles) => {
+                ranked = items.iter().map(|it| it.parse::<usize>().ok().and_then(|r| r.checked_sub(1)).and_then(|r| roles.get(r)).unwrap_or(it).clone()).collect();
+                (&ranked, true)
+            }
+            None => (items, false),
+        };
         Some(match item_label.as_ref() {
             Some(crate::choices::ItemLabel::Join { join, item }) => items
                 .iter()
                 .map(|it| match item.as_str() {
                     "role" => self.render(lang, &Text::key(format!("role-{it}"))),
                     "role-short" => self.render(lang, &Text::key(format!("role-short-{it}"))),
+                    _ if from_axis && is_role(it) => self.render(lang, &Text::key(format!("role-short-{it}"))),
                     _ => it.clone(),
                 })
                 .collect::<Vec<_>>()

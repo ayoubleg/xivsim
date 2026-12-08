@@ -140,6 +140,26 @@ size = 142352
 via = ["cutscene"]
 
 [[file]]
+path = "music/ex3/bgm_ex3_ban_05.scd"
+size = 4164144
+via = ["music"]
+
+[[file]]
+path = "music/ex3/bgm_ex3_ban_06.scd"
+size = 2196928
+via = ["music"]
+
+[[file]]
+path = "music/ex3/bgm_ex3_ban_07.scd"
+size = 8257536
+via = ["music"]
+
+[[file]]
+path = "music/ex3/bgm_ex3_ban_08.scd"
+size = 4605920
+via = ["music"]
+
+[[file]]
 path = "music/ex3/bgm_ex3_boss_battle02.scd"
 size = 4886048
 via = ["music"]
@@ -4185,29 +4205,107 @@ stream_bytes = 4871078
 loop_start_byte = 307277
 loop_end_byte = 4871078
 
+[[music.track]]
+bgm = 723
+role = "phase"
+path = "music/ex3/bgm_ex3_ban_05.scd"
+size = 4164144
+encoding = "0x2003"
+channels = 2
+frequency = 44100
+stream_bytes = 4150742
+loop_start_byte = 106249
+loop_end_byte = 4150742
+
+[[music.track]]
+bgm = 724
+role = "phase"
+path = "music/ex3/bgm_ex3_ban_06.scd"
+size = 2196928
+encoding = "0x2003"
+channels = 2
+frequency = 44100
+stream_bytes = 2186950
+loop_start_byte = 157614
+loop_end_byte = 2186950
+
+[[music.track]]
+bgm = 725
+role = "phase"
+path = "music/ex3/bgm_ex3_ban_07.scd"
+size = 8257536
+encoding = "0x2003"
+channels = 4
+frequency = 44100
+stream_bytes = 8245081
+loop_start_byte = 443731
+loop_end_byte = 8245081
+
+[[music.track]]
+bgm = 726
+role = "phase"
+path = "music/ex3/bgm_ex3_ban_08.scd"
+size = 4605920
+encoding = "0x2003"
+channels = 2
+frequency = 44100
+stream_bytes = 4591793
+loop_start_byte = 362971
+loop_end_byte = 4591793
+
 [[music.phase]]
 phase = "p1"
 bgm = 706
 proof = "table"
 source = "InstanceContent.BGM: the music of the instance when it starts"
 
-[[music.phase]]
+# `[[music.event]]`: a change of music inside a phase, `after` seconds from the entry `at` (a `call` of the phase's timeline.toml in the combat pack; negative = before it,
+# possibly before the phase starts: the state at a moment is the last assignment before it). `silence`: the game's null track. `proof`: replay = read in recorded runs.
+
+[[music.event]]
 phase = "p2"
-bgm = 0
-proof = "none"
-source = "no table or file of the game carries a music change; no secondary source in the docs"
+at = "j_kick"
+after = 0
+bgm = 723
+silence = false
+proof = "replay"
+source = "DirectorUpdate (ActorControl 0x6D, command 0x80000001, p1 = BGM row) of recorded runs (20 distinct TEA replay files): 18 of 18 pulls, at the J Kick hit, offset 0.000 s (same millisecond)"
 
-[[music.phase]]
+[[music.event]]
 phase = "p3"
-bgm = 0
-proof = "none"
-source = "no table or file of the game carries a music change; no secondary source in the docs"
+at = "stasis_cast"
+after = 7.98
+bgm = 724
+silence = false
+proof = "replay"
+source = "DirectorUpdate (ActorControl 0x6D, command 0x80000001, p1 = BGM row) of recorded runs (20 distinct TEA replay files): 13 of 13 pulls, Temporal Stasis cast + 7.94 to 8.05 s (median 7.98), 1.1 s before the time stop; Temporal Stasis has its own track"
 
-[[music.phase]]
+[[music.event]]
+phase = "p3"
+at = "stasis_cast"
+after = 18.08
+bgm = 725
+silence = false
+proof = "replay"
+source = "DirectorUpdate (ActorControl 0x6D, command 0x80000001, p1 = BGM row) of recorded runs (20 distinct TEA replay files): 13 of 13 pulls, Temporal Stasis cast + 18.04 to 18.10 s (median 18.08), when time resumes"
+
+[[music.event]]
 phase = "p4"
-bgm = 0
-proof = "none"
-source = "no table or file of the game carries a music change; no secondary source in the docs"
+at = "fw_cast"
+after = -64.97
+bgm = 713
+silence = true
+proof = "replay"
+source = "DirectorUpdate (ActorControl 0x6D, command 0x80000001, p1 = BGM row) of recorded runs (20 distinct TEA replay files): 7 of 7 pulls, Final Word cast - 65.02 to - 64.90 s (median - 64.97; null track: silence for 3 s), before the sim's P4 starts"
+
+[[music.event]]
+phase = "p4"
+at = "fw_cast"
+after = -61.95
+bgm = 726
+silence = false
+proof = "replay"
+source = "DirectorUpdate (ActorControl 0x6D, command 0x80000001, p1 = BGM row) of recorded runs (20 distinct TEA replay files): 7 of 7 pulls, Final Word cast - 62.02 to - 61.89 s (median - 61.95), before the sim's P4 starts"
 
 [[music.maprange]]
 layer = "planmap.lgb:LVD_maprange_01"

@@ -6,18 +6,22 @@
 // P2:328-365 (the detour_extra of P2:357 and the party placement of P2:365 are the strat's setup()).
 fn setup() {
     // P2:329-330 lockon_controller.pre_load: display only.
-    // P2:331-341 Limit Cut numbers: the player's number can be forced, the rest is shuffled.
-    let numbers = roll_shuffle("p2_lc_numbers", [1, 2, 3, 4, 5, 6, 7, 8]);   // P2:332-333
-    let forced = choice("p2_lc_player") + 1;                                  // P2:334
-    let idx = numbers.index_of(forced);                                       // P2:335
-    let my_idx = roles().index_of(focus_role());                              // P2:336 Global.player_role_key
-    if idx >= 0 && my_idx >= 0 {                                              // P2:337-339
-        numbers[idx] = numbers[my_idx];
-        numbers[my_idx] = forced;
-    }
+    // P2:331-341 Limit Cut numbers: a permutation of 1..8 over the eight roles, from three choices (the four roles with 1
+    // to 4, then the numbers of each group in role order); no role is the player's.
+    let low = choice_items("p2_lc_low");
+    let low_n = choice_items("p2_lc_low_order");
+    let high_n = choice_items("p2_lc_high_order");
     this.lc_number = #{};                                                     // P2:140
-    for i in 0..8 {                                                           // P2:340-341 (insertion order = ROLE_KEYS)
-        this.lc_number[roles()[i]] = numbers[i];
+    let li = 0;
+    let hi = 0;
+    for r in roles() {                                                        // P2:340-341 (insertion order = ROLE_KEYS)
+        if low.contains(r) {
+            this.lc_number[r] = parse_int(low_n[li]);
+            li += 1;
+        } else {
+            this.lc_number[r] = parse_int(high_n[hi]);
+            hi += 1;
+        }
     }
     this.blaster_start = p::AXIS_BEARING[choice("p2_blaster_axis")];          // P2:342
     this.nisi_on_dps = choice("p2_nisi_initial") == 0;                       // P2:343

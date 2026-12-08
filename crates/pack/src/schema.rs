@@ -162,6 +162,15 @@ pub struct PackSection {
     pub version: String,
     /// semver requirement on the script API version
     pub engine: String,
+    /// Oldest sim version that can read the pack (x.y.z). Below it the sim refuses the pack with a clear message (P020);
+    /// reserved to decided breaks. Absent: no threshold (docs/PACK_GUIDE.md, "Versions").
+    #[serde(default)]
+    pub engine_min: Option<String>,
+    /// Sim version the pack is made for (x.y.z). Between `engine_min` and this version the pack plays in a degraded way
+    /// (P022, a warning); from it on there is nothing to say. Absent: no threshold, and the check rules that appeared
+    /// after 0.1.3 are warnings for this pack (`Pack::relax`).
+    #[serde(default)]
+    pub engine_best: Option<String>,
     #[serde(default)]
     pub base: Option<String>,
     #[serde(default)]
@@ -342,11 +351,50 @@ pub struct ChoiceToml {
     pub item_label: Option<ItemLabelToml>,
     #[serde(default)]
     pub default: Option<DefaultToml>,
+    /// Refused (C003): an attribution choice covers every role, never "the player" (docs/PACK_GUIDE.md section 7). The
+    /// field stays declared so that an old pack gets that message instead of an unknown-field error.
     #[serde(default)]
     pub player_dependent: bool,
     /// Option indexes a die never lands on (only fixed by hand), e.g. a bot that fails on purpose.
     #[serde(default)]
     pub never_rolled: Vec<i64>,
+    /// The roles this choice's slots or ranks stand for, read from other choices (the four roles of `p2_lc_low`...):
+    /// one choice key or several. Each parent designates roles by its value (its role items, or its ranks into its own
+    /// axis, or its option when that is a role).
+    #[serde(default)]
+    pub axis_from: Option<AxisFromToml>,
+    /// The axis is the roles the parents do NOT designate (inside the axis of the first parent when it has one, else
+    /// among all the roles), in role order.
+    #[serde(default)]
+    pub axis_rest: bool,
+    /// What the axis labels: "slots" (default: the positions of each item tuple) or "items" (the items are ranks 1..n
+    /// into the axis).
+    #[serde(default)]
+    pub axis_on: Option<String>,
+    /// This choice (a combination of roles: the roles holding the first ranks) and the `ranks` choices (permutations of the
+    /// ranks over the roles, in role order: first the roles of this choice, then the others) are one attribution of the
+    /// ranks to the roles: the window may show them as ONE grid (roles x ranks) with `label` (an i18n key) as its title.
+    #[serde(default)]
+    pub numbers_grid: Option<NumbersGridToml>,
+    /// Another choice with the very same options (a declared list): the two cannot be the same option, the game or the
+    /// script draws the second again on a clash (`_two_roles`). The window refuses to fix a clash; `check` refuses defaults
+    /// that clash. Declare it on one of the two, it holds both ways.
+    #[serde(default)]
+    pub differs_from: Option<String>,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct NumbersGridToml {
+    pub label: String,
+    pub ranks: Vec<String>,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq)]
+#[serde(untagged)]
+pub enum AxisFromToml {
+    One(String),
+    Many(Vec<String>),
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq)]

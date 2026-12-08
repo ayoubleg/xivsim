@@ -10,7 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::Deserialize;
 use xivsim_sim_core::{Slot, TimelineEntry, Value, Vec2};
 
-use crate::diag::{toml_error, Diagnostic};
+use crate::diag::Diagnostic;
 use crate::schema::{NumOrRef, StepToml, StratHeaderToml, StratPhaseToml};
 use crate::source::PackPath;
 use crate::timeline::toml_to_value;
@@ -256,13 +256,8 @@ fn vec2_of(v: &toml::Value) -> Option<Vec2> {
 
 /// Reads one strat.toml (P011 on a schema error).
 pub fn parse_raw(file: &str, src: &str, diags: &mut Vec<Diagnostic>) -> Option<RawStrat> {
-    match toml::from_str::<StratFileToml>(src) {
-        Ok(d) => Some(RawStrat { file: file.to_string(), src: src.to_string(), header: d.strat, phases: d.phases }),
-        Err(e) => {
-            diags.push(toml_error("P011", file, src, &e));
-            None
-        }
-    }
+    let d = crate::tolerant::parse::<StratFileToml>(file, src, diags)?;
+    Some(RawStrat { file: file.to_string(), src: src.to_string(), header: d.strat, phases: d.phases })
 }
 
 /// Parses one strat.toml that has no base. `phase_params(p)` gives the p:: values of a phase (for `when`).

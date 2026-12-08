@@ -404,6 +404,28 @@ fn errors_carry_file_line_and_function() {
     assert_eq!(r.world.run_state, RunState::ScriptError);
 }
 
+/// Two-way compatibility: a function the sim does not have ends the run for a pack that says nothing, but only skips the
+/// mechanic that calls it for a pack declaring it is made for a newer sim (`engine_best` above the sim).
+#[test]
+fn unknown_function_skips_the_mechanic_of_a_pack_made_for_a_newer_sim() {
+    let mech = "fn setup() {}\nfn act() { function_of_the_future(1, 2); }\n";
+    let manifest = |best: &str| {
+        format!("format = 1\n[pack]\nid = \"mx\"\nversion = \"0.1.0\"\nengine = \"^0.1\"\n{best}base = \"common\"\n\
+            default_strat = \"s\"\nstrats = [\"s\"]\n[[phase]]\nid = \"p1\"\ndir = \"phases/p1\"\nlabel = \"mx-p1\"\n")
+    };
+    let mount_with = |best: &str| {
+        let mut f = mini(mech, STRAT_OK, "");
+        f.insert("pack.toml", manifest(best));
+        mount(Some(&common_mem() as &dyn PackSource), &f).unwrap_or_else(|d| panic!("{d:#?}"))
+    };
+    let r = run_mini(&mount_with(""));
+    assert_eq!(r.world.run_state, RunState::ScriptError, "no declaration: the error stays an error");
+    assert!(script_error(&r).message.contains("function_of_the_future"));
+    let r = run_mini(&mount_with("engine_best = \"9.0.0\"\n"));
+    assert!(!r.events.iter().any(|e| matches!(e, SimEvent::ScriptError { .. })), "skipped, the run goes on");
+    assert_ne!(r.world.run_state, RunState::ScriptError);
+}
+
 #[test]
 fn text_parameters_refuse_strings_and_floats() {
     let r = run_mini(&mount_mini("fn setup() {}\nfn act() { fail(\"hard coded\"); }\n", STRAT_OK));

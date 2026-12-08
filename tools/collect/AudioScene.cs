@@ -21,6 +21,8 @@ static class AudioScene
 {
     public sealed record Track(uint Bgm, string Role, string Path, long Size, string Encoding, uint Channels, uint Freq, uint LoopStart, uint LoopEnd, uint StreamBytes);
     public sealed record PhaseBgm(string Phase, uint Bgm, string Proof, string Source);
+    /// A change of music inside a phase, `After` seconds from the phase's timeline entry (`call`) `At`; Silence = the null track.
+    public sealed record MusicEvt(string Phase, string At, double After, uint Bgm, bool Silence, string Proof, string Source);
     public sealed record MapRangeBgm(string Layer, string Chain, uint InstanceId, uint Bgm, bool Enabled, bool ZoneInOnly, int Shape, int Priority, Vector3 Pos, Vector3 Scale);
     public sealed record SoundObj(string Layer, string[] Phases, string[] Chain, uint InstanceId, string Name, string Scd, Vector3 World, Vector3 LocalPos, Vector3 LocalRot, Vector3 LocalScale,
         int EffectType, int SoundEffectParamOffset, byte AutoPlay, byte NoFarClip, uint PointSelection, string ParamHex);
@@ -34,6 +36,7 @@ static class AudioScene
         public string Bg = "";
         public List<Track> Tracks = new();
         public List<PhaseBgm> PhaseBgms = new();
+        public List<MusicEvt> Events = new();
         public List<MapRangeBgm> MapRanges = new();
         public List<SoundObj> Sounds = new();
         public string Essb = "";
@@ -327,25 +330,48 @@ static class AudioScene
         },
     };
 
+    // Changes read in the packets of recorded runs (`replay`): the instance director's DirectorUpdate (ActorControl category 0x6D, command
+    // 0x80000001) whose first parameter is a row of the BGM table. 20 distinct TEA replay files (docs/tech/audio.md section 7.1 bis): the ids and their
+    // offsets from the combat pack's own timeline entries were the same in every pull (offset = median, observed range in the doc). The pack
+    // folder is read only: `At` is a `call` of the phase's timeline.toml. BGM 713 is the null track (row `BGM_EX3_Null.scd`): silence.
+    const string ReplaySrc = "DirectorUpdate (ActorControl 0x6D, command 0x80000001, p1 = BGM row) of recorded runs (20 distinct TEA replay files): ";
+    static readonly Dictionary<string, MusicEvt[]> Replay = new()
+    {
+        ["tea"] = new[]
+        {
+            new MusicEvt("p2", "j_kick", 0.0, 723, false, "replay", ReplaySrc + "18 of 18 pulls, at the J Kick hit, offset 0.000 s (same millisecond)"),
+            new MusicEvt("p3", "stasis_cast", 7.98, 724, false, "replay", ReplaySrc + "13 of 13 pulls, Temporal Stasis cast + 7.94 to 8.05 s (median 7.98), 1.1 s before the time stop; Temporal Stasis has its own track"),
+            new MusicEvt("p3", "stasis_cast", 18.08, 725, false, "replay", ReplaySrc + "13 of 13 pulls, Temporal Stasis cast + 18.04 to 18.10 s (median 18.08), when time resumes"),
+            new MusicEvt("p4", "fw_cast", -64.97, 713, true, "replay", ReplaySrc + "7 of 7 pulls, Final Word cast - 65.02 to - 64.90 s (median - 64.97; null track: silence for 3 s), before the sim's P4 starts"),
+            new MusicEvt("p4", "fw_cast", -61.95, 726, false, "replay", ReplaySrc + "7 of 7 pulls, Final Word cast - 62.02 to - 61.89 s (median - 61.95), before the sim's P4 starts"),
+        },
+    };
+
     public static void AssignPhases(GameData data, string packRoot, string fight, Scene s)
     {
         var view = ReadPack(packRoot, fight, s.Territory);
         var sec = Secondary.GetValueOrDefault(fight);
+        var rep = Replay.GetValueOrDefault(fight) ?? Array.Empty<MusicEvt>();
         var bgm = data.GetExcelSheet<BGM>()!;
         for (var i = 0; i < view.PhaseIds.Count; i++)
         {
             var ph = view.PhaseIds[i];
             if (i == 0) s.PhaseBgms.Add(new PhaseBgm(ph, s.InstanceBgm, "table", "InstanceContent.BGM: the music of the instance when it starts"));
             else if (sec != null && sec.TryGetValue(ph, out var x)) s.PhaseBgms.Add(new PhaseBgm(ph, x.Bgm, "secondary", x.Source));
+            else if (rep.Any(e => e.Phase == ph)) { /* the phase's music is set by its replay events */ }
             else s.PhaseBgms.Add(new PhaseBgm(ph, 0, "none", "no table or file of the game carries a music change; no secondary source in the docs"));
         }
-        foreach (var p in s.PhaseBgms.Where(p => p.Bgm != 0 && p.Proof == "secondary"))
-            if (s.Tracks.All(t => t.Bgm != p.Bgm))
+        s.Events.AddRange(rep.Where(e => view.PhaseIds.Contains(e.Phase)));
+        foreach (var bg in s.PhaseBgms.Where(p => p.Bgm != 0 && p.Proof == "secondary").Select(p => p.Bgm).Concat(s.Events.Where(e => !e.Silence).Select(e => e.Bgm)).Distinct())
+            if (s.Tracks.All(t => t.Bgm != bg))
             {
-                var row = bgm.GetRow(p.Bgm);
-                s.Tracks.Add(ScdTrack(data, p.Bgm, "phase", N(row.File.ToString())));
+                var row = bgm.GetRow(bg);
+                s.Tracks.Add(ScdTrack(data, bg, "phase", N(row.File.ToString())));
                 s.Need(N(row.File.ToString()), "music");
             }
+        foreach (var e in s.Events.Where(e => e.Silence))
+            if (!N(bgm.GetRow(e.Bgm).File.ToString()).Contains("_null", StringComparison.Ordinal))
+                throw new InvalidOperationException($"music event BGM {e.Bgm} is marked silence but its file is {bgm.GetRow(e.Bgm).File}");
     }
 
     // ---- TOML ----
@@ -369,6 +395,10 @@ static class AudioScene
         }
         foreach (var p in s.PhaseBgms)
             sb.Append($"\n[[music.phase]]\nphase = {Q(p.Phase)}\nbgm = {p.Bgm}\nproof = {Q(p.Proof)}\nsource = {Q(p.Source)}\n");
+        if (s.Events.Count > 0)
+            sb.Append("\n# `[[music.event]]`: a change of music inside a phase, `after` seconds from the entry `at` (a `call` of the phase's timeline.toml in the combat pack; negative = before it,\n# possibly before the phase starts: the state at a moment is the last assignment before it). `silence`: the game's null track. `proof`: replay = read in recorded runs.\n");
+        foreach (var e in s.Events)
+            sb.Append($"\n[[music.event]]\nphase = {Q(e.Phase)}\nat = {Q(e.At)}\nafter = {e.After.ToString("R", CultureInfo.InvariantCulture)}\nbgm = {e.Bgm}\nsilence = {(e.Silence ? "true" : "false")}\nproof = {Q(e.Proof)}\nsource = {Q(e.Source)}\n");
         foreach (var m in s.MapRanges.OrderBy(m => m.Layer, StringComparer.Ordinal).ThenBy(m => m.InstanceId))
             sb.Append($"\n[[music.maprange]]\nlayer = {Q(m.Layer)}\nchain = {Q(m.Chain)}\ninstance_id = {m.InstanceId}\nbgm = {m.Bgm}\nbgm_enabled = {(m.Enabled ? "true" : "false")}\nbgm_zone_in_only = {(m.ZoneInOnly ? "true" : "false")}\nshape = {m.Shape}\npriority = {m.Priority}\nposition = {V(m.Pos)}\nscale = {V(m.Scale)}\n");
 

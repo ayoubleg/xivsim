@@ -101,7 +101,7 @@ key = "wormhole"
 label = "tea-p3-mech-wormhole"              # "Wormhole"
 start = "wormhole"                          # start index 6
 end = 181.0
-choices = ["p3_wh_bj", "p3_wh_layout", "p3_wh_player", "p3_chakram_t1", "p3_chakram_t2"]
+choices = ["p3_wh_bj", "p3_wh_layout", "p3_wh_low", "p3_wh_low_order", "p3_wh_high_order", "p3_chakram_t1", "p3_chakram_t2"]
 
 [[mechanic]]
 key = "incinerating_heat_enumeration"

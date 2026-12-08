@@ -10,6 +10,7 @@ pub mod check;
 pub mod choices;
 pub mod diag;
 pub mod extracted;
+pub mod gate;
 pub mod i18n;
 pub mod merge;
 /// Download of a pack over HTTP from its `manifest.json` (browser), behind the `Fetch` trait.
@@ -18,6 +19,7 @@ pub mod schema;
 pub mod source;
 pub mod strat;
 pub mod timeline;
+pub mod tolerant;
 /// `.xpk`: a pack in one ZIP file (zstd per entry): directory, entries, layers as sources, virtual paths.
 pub mod xpk;
 /// Writing an `.xpk` (`xivsim-cli pack build`).
@@ -35,7 +37,7 @@ use xivsim_sim_core::{
     PartyDef, PhaseDef, RunDefs, StartPoint, StartReach, StatusDef, TimelineEntry, Value, Vec2, VulnSpec,
 };
 
-pub use choices::{ChoiceInfo, ItemLabel};
+pub use choices::{axis_roles, differs_peers, Axis, AxisOn, ChoiceInfo, ItemLabel, NumbersGrid};
 pub use diag::{Diagnostic, Severity};
 pub use schema::PackManifest;
 pub use source::{MemorySource, PackPath, PackSource};
@@ -53,6 +55,15 @@ use i18n::LocaleFiles;
 pub const ENGINE_API_VERSION: &str = "0.1.0";
 /// Pack formats this engine reads (03 §6).
 pub const SUPPORTED_FORMATS: &[u32] = &[1];
+/// Oldest pack format this engine still reads: below it a pack is refused with "pack to update" (P021). Only a decided
+/// break raises it; the formats evolve by addition (PACK_GUIDE section 0, point 12).
+pub const MIN_FORMAT: u32 = 1;
+/// Version of the sim the `[pack].engine_min` / `engine_best` thresholds are compared with (gate.rs). Raised at each
+/// release, together with the version announced on the site.
+pub const SIM_VERSION: &str = "0.1.4";
+/// Check rules that appeared after the first release (0.1.3), with the sim version that introduced them: for a pack
+/// whose `engine_best` is lower (or absent) they are warnings, not errors ([`Pack::relax`]).
+pub const RULES_SINCE: &[(&str, &str)] = &[("C003", "0.1.4"), ("S012", "0.1.4")];
 
 #[derive(Debug, thiserror::Error)]
 pub enum PackError {
@@ -247,18 +258,12 @@ fn load_layer(src: &dyn PackSource, diags: &mut Vec<Diagnostic>) -> Option<Layer
         }
     };
     let text = String::from_utf8_lossy(&bytes).into_owned();
-    let manifest: PackManifest = match toml::from_str(&text) {
-        Ok(m) => m,
-        Err(e) => {
-            diags.push(toml_error("P011", &file, &text, &e));
-            return None;
-        }
-    };
-    if !SUPPORTED_FORMATS.contains(&manifest.format) {
-        diags.push(Diagnostic::error("P001", &file, format!("format {} is not supported (known: {SUPPORTED_FORMATS:?})",
-            manifest.format)).near(&text, "format"));
+    // the version gate comes first: a pack that asks for a newer sim must get that message, not the list of what this
+    // sim does not understand in it
+    if !gate::check(&file, &text, diags) {
         return None;
     }
+    let manifest: PackManifest = tolerant::parse(&file, &text, diags)?;
     let id = manifest.pack.id.clone();
     if id != hint {
         diags.push(Diagnostic::error("P002", &file, format!("[pack].id {id:?} differs from the folder name {hint:?}"))
@@ -331,8 +336,9 @@ pub fn mount_dir(dir: impl AsRef<std::path::Path>) -> Result<Pack, Vec<Diagnosti
     let fight = DirSource::new(dir);
     let base_id = std::fs::read_to_string(dir.join("pack.toml"))
         .ok()
-        .and_then(|t| toml::from_str::<PackManifest>(&t).ok())
-        .and_then(|m| m.pack.base);
+        // read without the schema: a key this sim does not know in pack.toml must not hide the base
+        .and_then(|t| toml::from_str::<toml::Table>(&t).ok())
+        .and_then(|m| m.get("pack")?.get("base")?.as_str().map(str::to_string));
     // game files extracted next to a public pack folder count as files of their layer (extracted.rs)
     let loc = dir.to_string_lossy().replace('\\', "/");
     let fight_id = xpk::fight_id(&loc).unwrap_or_default();
@@ -365,13 +371,7 @@ fn parse_table(file: &str, text: &str, diags: &mut Vec<Diagnostic>) -> Option<to
 
 /// Validates one layer file against a schema with positions (P011).
 fn validate<T: serde::de::DeserializeOwned>(file: &str, text: &str, diags: &mut Vec<Diagnostic>) -> Option<T> {
-    match toml::from_str::<T>(text) {
-        Ok(v) => Some(v),
-        Err(e) => {
-            diags.push(toml_error("P011", file, text, &e));
-            None
-        }
-    }
+    tolerant::parse::<T>(file, text, diags)
 }
 
 /// `#rrggbb`.
@@ -513,6 +513,7 @@ fn assemble(base: Option<Layer>, fight: Layer, diags: &mut Vec<Diagnostic>) -> P
     // --- choices.toml ------------------------------------------------------------------------------------------------
     let mut choices = Vec::new();
     let mut choice_info = BTreeMap::new();
+    let strict_choices = gate::declares_at_least(fight.manifest.pack.engine_best.as_deref(), "0.1.4");
     if let Some(src) = text("choices.toml") {
         let file = origin("choices.toml");
         if let Some(ct) = validate::<schema::ChoicesToml>(&file, &src, diags) {
@@ -521,13 +522,22 @@ fn assemble(base: Option<Layer>, fight: Layer, diags: &mut Vec<Diagnostic>) -> P
                     diags.push(choices::diag("C001", &file, &src, &c.key, format!("duplicate choice key {:?}", c.key)));
                     continue;
                 }
-                match choices::build(c) {
+                match choices::build(c, strict_choices) {
                     Ok((d, i)) => {
+                        if c.player_dependent {
+                            diags.push(choices::diag("C003", &file, &src, &c.key, format!(
+                                "choice {}: player_dependent is refused from sim 0.1.4 on (an attribution choice covers every role, never the \
+                                 player alone); read as before because this pack does not declare engine_best >= 0.1.4", c.key)).into_warning());
+                        }
                         choices.push(d);
                         choice_info.insert(c.key.clone(), i);
                     }
                     Err((code, m)) => diags.push(choices::diag(code, &file, &src, &c.key, m)),
                 }
+            }
+            let lists = choices::check_numbers(&choice_info).into_iter().chain(choices::check_differs(&choice_info, &choices)).chain(choices::check_axes(&choice_info));
+            for (key, m) in lists {
+                diags.push(choices::diag("C002", &file, &src, &key, m));
             }
         }
     }
@@ -1171,6 +1181,31 @@ fn build_strat(s: &str, ctx: &mut StratCtx, manifest: &PackManifest, phases: &[P
 impl Pack {
     pub fn id(&self) -> &str {
         &self.manifest.pack.id
+    }
+
+    /// Does this pack follow the rules that appeared in sim version `since` (`[pack].engine_best` at least that)?
+    pub fn declares_at_least(&self, since: &str) -> bool {
+        gate::declares_at_least(self.manifest.pack.engine_best.as_deref(), since)
+    }
+
+    /// Is the pack made for a sim newer than this one (`engine_best` above [`SIM_VERSION`], P022)?
+    pub fn declares_newer_than_sim(&self) -> bool {
+        let sim = semver::Version::parse(SIM_VERSION).ok();
+        let best = self.manifest.pack.engine_best.as_deref().and_then(|b| semver::Version::parse(b.trim()).ok());
+        matches!((best, sim), (Some(b), Some(s)) if b > s)
+    }
+
+    /// Turns into warnings the errors of the check rules that appeared after this pack was written ([`RULES_SINCE`]):
+    /// a pack that does not declare `engine_best` at the version of the rule keeps working (two-way compatibility).
+    pub fn relax(&self, diags: &mut [Diagnostic]) {
+        for d in diags.iter_mut().filter(|d| d.is_error()) {
+            if let Some((_, since)) = RULES_SINCE.iter().find(|(c, _)| *c == d.code) {
+                if !self.declares_at_least(since) {
+                    d.severity = diag::Severity::Warn;
+                    d.message = format!("{} (a warning: this pack does not declare engine_best >= {since})", d.message);
+                }
+            }
+        }
     }
 
     pub fn file(&self, path: &str) -> Option<&ResolvedFile> {

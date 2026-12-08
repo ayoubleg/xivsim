@@ -7,6 +7,20 @@ game_phase = 1
 reason = "P1 removes its tethers without emitting tether_removed (tether_controller.gd:51-59 emits nothing; P1:650 drainage, P1:762 doll fed); xivsim always emits it (01-sim-core.md §20, 02 §5.5)."
 approved_by = ""
 
+# Attribution choices rewritten for every role (2026-12-07, BACKLOG "TEA random choices must cover every role"): Godot
+# drew them around the player (a hidden shuffle plus "your number" / "your debuff", swapped onto the focus seat), the pack
+# now draws one value per role. The oracle journals keep the Godot keys; the effective attribution of each test is the
+# same (checked journal against journal with the old and the new keys, 43 tests, identical but for the draws), only the
+# draws and the header choices of these keys differ. Every game event, position and status is still compared.
+[[ignore]]
+event = "rng_draw"
+key_prefixes = ["_p2_lc_numbers", "p2_lc_player", "p2_lc_low", "p2_lc_high",
+                "_p3_lc_numbers", "p3_wh_player", "p3_wh_low", "p3_wh_high",
+                "_deal_p4_", "p4_fw_player", "p4_fw_light_followers", "p4_alpha_player", "p4_alpha_assault",
+                "p4_beta_player", "p4_beta_light_ranks", "p4_beta_light_kinds", "p4_beta_dark_kinds"]
+reason = "TEA attribution choices rewritten for every role (the player is no longer special): Godot keys and pack keys are not comparable one to one; the resulting attribution of each oracle test is the same."
+approved_by = ""
+
 # ---------------------------------------------------------------------------------------------------------------------
 # Divergence CANDIDATES (parity batch of 02/12, oracle/parity/ALL.md, docs/night/parity.md): the measured cause of each
 # DIFF. The user accepted A, B, C, E and D (with a rule change) on 2026-12-02 (docs/night/user-rulings.md). A candidate

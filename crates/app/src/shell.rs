@@ -231,7 +231,7 @@ pub fn run(start: Start) {
         }),
         ..default()
     }))
-    .add_plugins((kit::KitPlugin { lang }, crate::ui::video::VideoPlugin))
+    .add_plugins((kit::KitPlugin { lang }, crate::ui::video::VideoPlugin, crate::ui::audiomenu::AudioMenuPlugin))
     .insert_resource(ClearColor(kit::theme::hex(0x0d0e11)))
     .insert_resource(s)
     .insert_resource(theme)

@@ -625,7 +625,10 @@ impl GameGfx {
             return None;
         }
         let lines = text.split('\n').count() as i32;
-        let (w, h) = (width.max(1), (fdt.line_height as i32 * lines).max(1));
+        // the pen's end is where the next glyph would start: a glyph whose `next_offset_x` is negative (the f's hook) reaches
+        // past it, so the bitmap is as wide as the ink, or the overhang is cut off
+        let ink = placed.iter().map(|p| p.x + fdt.glyphs[p.glyph].width as i32).max().unwrap_or(0);
+        let (w, h) = (width.max(ink).max(1), (fdt.line_height as i32 * lines).max(1));
         let mut cov = vec![0u8; (w * h) as usize];
         for p in &placed {
             let g = fdt.glyphs[p.glyph];

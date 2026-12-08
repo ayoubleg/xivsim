@@ -244,7 +244,7 @@ struct EffInfo {
     cone: bool,
     /// some item is bound to a Target binder or stretched by a Linear / Spline binder (PLAYER:705 `target_bound`)
     target_bound: bool,
-    /// the effect has no binder at all: it is not bound to an actor ([`hosted`])
+    /// the effect has no binder and its emitters sit in world coordinates: it is not bound to its actor ([`hosted`])
     unbound: bool,
 }
 
@@ -746,14 +746,23 @@ fn eff_info(def: &xivsim_xvfx::def::EffectDef, idx: usize) -> EffInfo {
             }
         }
     }
-    EffInfo { idx, cone, target_bound, unbound: def.binders.is_empty() }
+    // no binder AND emitters written in world coordinates (an emitter at the arena's centre): see [`hosted`]
+    let c = xivsim_sim_core::geom::CENTER;
+    let world_placed = def.binders.is_empty()
+        && def.emitters.iter().any(|e| {
+            let first = |a: usize| e.pos.k[a].v.first().copied();
+            matches!((first(0), first(2)), (Some(x), Some(z)) if (x - c.x).abs() < 1.0 && (z - c.z).abs() < 1.0)
+        });
+    EffInfo { idx, cone, target_bound, unbound: world_placed }
 }
 
-/// Where an effect started on an actor plays. An effect WITHOUT any binder (`BdCn` = 0) is not bound to its actor: its
-/// emitters are placed in the world's coordinates. Seen on `m0598_cst1_c0c` (cast effect of Temporal Prison 18583, the
-/// only actor effect of the pack without a binder): its eight emitters sit at (100, y, 100) = the arena's centre and
-/// its domes are 40 to 90 wide (file values). [Inferred] for the rule itself (the client code that hosts a binder-less
-/// effect was not read). The host is the world frame seen as every other host of this layer is (`level::engine_host`:
+/// Where an effect started on an actor plays. An effect WITHOUT any binder (`BdCn` = 0) whose emitters are written in
+/// the world's coordinates is not bound to its actor. Seen on `m0598_cst1_c0c` (cast effect of Temporal Prison 18583):
+/// its eight emitters sit at (100, y, 100) = the arena's centre and its domes are 40 to 90 wide (file values).
+/// Binder-less effects whose emitters sit at the local origin (the ground effects of event objects such as the
+/// Plasmasphere zone `b0993yuka1_o`, hit effects) are NOT world-placed: they play on their actor, as before this rule
+/// (it had moved every binder-less effect to the arena centre, so the Heavy zones of Inception drew under the boss).
+/// [Inferred] for the rule itself (the client code that hosts a binder-less effect was not read). The host is the world frame seen as every other host of this layer is (`level::engine_host`:
 /// local X flipped so the basis stays proper), with the flip taken about the arena's centre line so the emitters keep
 /// their place.
 fn hosted(info: EffInfo, attach: Attach) -> Attach {

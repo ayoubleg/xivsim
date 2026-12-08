@@ -95,6 +95,9 @@ pub struct Shared {
     pub log: Rc<RefCell<Vec<String>>>,
     pub strat: String,
     pub logic_hash: [u8; 32],
+    /// The pack declares `engine_best` above this sim: a function the sim does not have skips the mechanic that calls it
+    /// instead of ending the run (`ScriptHost::call`).
+    pub newer_pack: bool,
 }
 
 /// Engine with the settings of 02 §2, the natives of 02 §5 and the static modules `ids::`, `p::`, `sp::`.
@@ -310,6 +313,7 @@ impl ScriptHost {
             log,
             strat: strat.to_string(),
             logic_hash: pack.logic_hash,
+            newer_pack: pack.declares_newer_than_sim(),
         };
         Ok(ScriptHost { shared: Box::new(shared) })
     }
@@ -370,6 +374,22 @@ impl ScriptHost {
             set.engine.call_fn_with_options::<Dynamic>(opts, &mut Scope::new(), ast, name, dargs)
         };
         budget.account();
+        // A function the sim does not have, called by a pack written for a newer sim (two-way compatibility): the
+        // function that called it is skipped and said once in the script log; the run goes on without it.
+        if let Err(e) = &result {
+            // Only for a pack that declares it is made for a newer sim (`engine_best` above this sim): a registered function
+            // called with the wrong types gives the same Rhai error, and that stays an error for every other pack.
+            if let Some(missing) = unknown_host_fn(e)
+                .filter(|m| self.shared.newer_pack && !self.defines(ScriptTarget::Mechanics, m) && !self.defines(ScriptTarget::Strat, m))
+            {
+                let mut log = self.shared.log.borrow_mut();
+                let line = format!("skipped {name}: the sim has no function {missing} (pack made for a newer sim)");
+                if !log.contains(&line) {
+                    log.push(line);
+                }
+                return Ok(Value::Unit);
+            }
+        }
         let r = result.map_err(|e| error_info(&e, set, target, name))?;
         let state = from_dyn(&this).map_err(|m| ScriptErrorInfo {
             file: set.fn_files.get(&(target, name.to_string())).cloned().unwrap_or_default(),
@@ -526,6 +546,18 @@ pub fn strat_value(name: &str, args: Array) -> NativeResult<Dynamic> {
     let r = r.or_else(|e| err(format!("strat_value {name}: {}", error_info(&e, set, ScriptTarget::Strat, name).message)))?;
     from_dyn(&r).or_else(|m| err(format!("strat_value {name}: {m}")))?;
     Ok(r)
+}
+
+/// Name of the function a script called that no registered function or script function answers to (Rhai
+/// `ErrorFunctionNotFound`, the signature is "name (types)"); `None` for any other error and for operators.
+fn unknown_host_fn(e: &EvalAltResult) -> Option<String> {
+    let mut cur = e;
+    while let EvalAltResult::ErrorInFunctionCall(_, _, inner, _) = cur {
+        cur = inner;
+    }
+    let EvalAltResult::ErrorFunctionNotFound(sig, _) = cur else { return None };
+    let name = sig.split(" (").next().unwrap_or(sig).trim();
+    (name.chars().next().is_some_and(|c| c.is_alphabetic() || c == '_') && !name.contains(' ')).then(|| name.to_string())
 }
 
 /// Maps a Rhai error to `ScriptErrorInfo` (02 §7): innermost error, its position, the function and its file from the

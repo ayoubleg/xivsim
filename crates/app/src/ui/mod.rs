@@ -10,6 +10,7 @@
 //! - [`settings`]: local settings (language, scale, layout, timeline toggles, learned casts);
 //! - [`video`]: video settings (FPS counter and limit, vsync, window mode and size, graphics quality).
 
+pub mod audiomenu;
 pub mod fight;
 pub mod gallery;
 pub mod home;

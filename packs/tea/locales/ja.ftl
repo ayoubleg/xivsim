@@ -146,7 +146,10 @@ tea-p2-mech-pass-3-wl-3-gavel = 3回目の通過 + 水/雷 3 + 結審
 tea-p2-mech-after-gavel = 結審後（BPOG）
 
 ## 選択肢 (P2:177-191)
-tea-choice-p2-lc-player = リミッターカット：あなたの番号
+tea-choice-p2-lc-low = リミッターカット：1～4番の4つの役割
+tea-choice-p2-lc-low-order = リミッターカット：その4つの役割の1～4番の割り当て（役割順）
+tea-choice-p2-lc-high-order = リミッターカット：残り4つの役割の5～8番の割り当て（役割順）
+tea-choice-p2-lc-numbers = リミッターカット：各役割の番号
 tea-choice-p2-blaster-axis = ホークブラスター：1本目の軸
 tea-choice-p2-nisi-initial = 初期の Nisi 付与
 tea-choice-p2-lightning-dps = 1回目の雷（DPS）
@@ -161,15 +164,6 @@ tea-choice-p2-enum = カウント（2 DPS）
 tea-choice-p2-water2 = 2回目の水（タンク以外）
 tea-choice-p2-water3 = 3回目の水（タンク以外）
 tea-choice-p2-water4 = 4回目の水（タンク以外）
-# P2:177
-tea-opt-num-1 = 1
-tea-opt-num-2 = 2
-tea-opt-num-3 = 3
-tea-opt-num-4 = 4
-tea-opt-num-5 = 5
-tea-opt-num-6 = 6
-tea-opt-num-7 = 7
-tea-opt-num-8 = 8
 # 軸 P2:93
 tea-opt-axis-nw-se = 北西-南東
 tea-opt-axis-n-s = 北-南
@@ -326,7 +320,10 @@ tea-choice-p3-wh-bj = 次元断絶：ブルートジャスティス
 tea-choice-p3-chakram-t1 = 次元断絶：チャクラム1の狙い
 tea-choice-p3-chakram-t2 = 次元断絶：チャクラム2の狙い（他のプレイヤー）
 tea-choice-p3-wh-layout = 次元断絶：穴の配置
-tea-choice-p3-wh-player = 次元断絶：あなたの番号
+tea-choice-p3-wh-low = 次元断絶：1～4番の4つの役割
+tea-choice-p3-wh-low-order = 次元断絶：その4つの役割の1～4番の割り当て（役割順）
+tea-choice-p3-wh-high-order = 次元断絶：残り4つの役割の5～8番の割り当て（役割順）
+tea-choice-p3-wh-numbers = 次元断絶：各役割の番号
 tea-choice-p3-ih-target = 浄化の熱線：対象
 tea-choice-p3-enum = カウント（2 DPS）
 # P3:299
@@ -466,21 +463,23 @@ tea-p4-mech-temporal-interference-prison = 時空干渉 / 時の牢獄
 ## 選択肢 (P4:298-326)
 tea-choice-p4-fw-light = 確定判決：光の信標
 tea-choice-p4-fw-dark = 確定判決：闇の信標
-tea-choice-p4-fw-player = 確定判決：あなたのデバフ（信標でない場合）
+tea-choice-p4-fw-light-followers = 確定判決：光の追従者3人（信標でない6人の中の順位、役割順）
 tea-choice-p4-fw-ordained = 確定判決：命令の順番
 tea-choice-p4-opt-order = 照準の順番
 tea-choice-p4-opt-t1 = 照準：頭割り対象 1
 tea-choice-p4-opt-t2 = 照準：頭割り対象 2（別の色）
 tea-choice-p4-alpha-ss = 未来確定α：集団罰
 tea-choice-p4-alpha-def = 未来確定α：誹謗
-tea-choice-p4-alpha-player = 未来確定α：あなたのデバフ（上記以外）
+tea-choice-p4-alpha-assault = 未来確定α：加重罰の3人（他の6人の中の順位、役割順）
 tea-choice-p4-alpha-soak = 未来確定α：分身が集団罰を受け止める（フィルム）
 tea-choice-p4-alpha-safe = 未来確定α：安全な分身
 tea-choice-p4-alpha-ord1 = 未来確定α：1番目の命令
 tea-choice-p4-alpha-ord2 = 未来確定α：2番目の命令
 tea-choice-p4-beta-lb = 未来確定β：光の信標
 tea-choice-p4-beta-db = 未来確定β：闇の信標
-tea-choice-p4-beta-player = 未来確定β：あなたの役割（信標でない場合）
+tea-choice-p4-beta-light-ranks = 未来確定β：光の追従者3人（信標でない6人の中の順位、役割順）
+tea-choice-p4-beta-light-kinds = 未来確定β：光の追従者のテザー（光3人の中の順位）
+tea-choice-p4-beta-dark-kinds = 未来確定β：闇の追従者のテザー（闇3人の中の順位）
 tea-choice-p4-beta-mech = 未来確定β：ジャンプの後
 tea-choice-p4-beta-jumper = 未来確定β：ジャンプする北側の分身
 tea-choice-p4-beta-donut = 未来確定β：ドーナツの分身
@@ -490,18 +489,12 @@ tea-choice-p4-beta-long = 未来確定β：マーチ後の分身の長いテザ�
 tea-choice-p4-beta-tap = 未来確定β：光の信標が最後に引き寄せた光を叩く
 tea-choice-p4-aj1-order = 聖なる大審判 1：トリネの順番
 tea-choice-p4-aj2-order = 聖なる大審判 2：トリネの順番
-# P4:300
-tea-opt-p4-light-follower = 光の追従者
-tea-opt-p4-dark-follower = 闇の追従者
 # P4:301
 tea-opt-p4-still-motion = 静止 > 移動
 tea-opt-p4-motion-still = 移動 > 静止
 # P4:302
 tea-opt-p4-stack-spread = 頭割り > 散開
 tea-opt-p4-spread-stack = 散開 > 頭割り
-# P4:307
-tea-opt-p4-aggravated-assault = 加重罰
-tea-opt-p4-nothing = なし
 # P4:308-309
 tea-opt-p4-soak-0 = 誰もなし（共有の分身のみ）
 tea-opt-p4-soak-1 = 分身 1
@@ -510,13 +503,9 @@ tea-opt-p4-soak-3 = 分身 3
 # P4:311-312
 tea-opt-p4-motion = 移動
 tea-opt-p4-stillness = 静止
-# P4:315-316
-tea-opt-p4-beta-3 = 光、テザーなし（集団罰）
-tea-opt-p4-beta-5 = 光、短いテザー
-tea-opt-p4-beta-7 = 光、長いテザー
-tea-opt-p4-beta-2 = 闇、テザーなし
-tea-opt-p4-beta-4 = 闇、短いテザー
-tea-opt-p4-beta-6 = 闇、長いテザー
+# P4:538-539: $a, $b, $c = 光 / 闇の中の順位（役割順）：投影 3, 5, 7 / 2, 4, 6 を持つ役割
+tea-opt-p4-beta-light-kinds = 光、テザーなし（集団罰）{ $a } ・ 光、短いテザー { $b } ・ 光、長いテザー { $c }
+tea-opt-p4-beta-dark-kinds = 闇、テザーなし { $a } ・ 闇、短いテザー { $b } ・ 闇、長いテザー { $c }
 # P4:317
 tea-opt-p4-spread = 散開
 tea-opt-p4-stack = 頭割り

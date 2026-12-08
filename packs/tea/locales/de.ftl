@@ -146,7 +146,10 @@ tea-p2-mech-pass-3-wl-3-gavel = 3. Durchgang + Wasser/Blitz 3 + Prozessende
 tea-p2-mech-after-gavel = Nach dem Prozessende (BPOG)
 
 ## Auswahl (P2:177-191)
-tea-choice-p2-lc-player = Grenzwertüberschreitung: deine Nummer
+tea-choice-p2-lc-low = Grenzwertüberschreitung: die vier Rollen mit 1 bis 4
+tea-choice-p2-lc-low-order = Grenzwertüberschreitung: Nummern 1 bis 4 dieser vier Rollen (in Rollenreihenfolge)
+tea-choice-p2-lc-high-order = Grenzwertüberschreitung: Nummern 5 bis 8 der vier anderen Rollen (in Rollenreihenfolge)
+tea-choice-p2-lc-numbers = Grenzwertüberschreitung: Nummer jeder Rolle
 tea-choice-p2-blaster-axis = Jagdfalke: 1. Achse
 tea-choice-p2-nisi-initial = Anfängliches Nisi auf
 tea-choice-p2-lightning-dps = 1. Blitz (DPS)
@@ -161,15 +164,6 @@ tea-choice-p2-enum = Enumerationen (2 DPS)
 tea-choice-p2-water2 = 2. Wasser (kein Tank)
 tea-choice-p2-water3 = 3. Wasser (kein Tank)
 tea-choice-p2-water4 = 4. Wasser (kein Tank)
-# P2:177
-tea-opt-num-1 = 1
-tea-opt-num-2 = 2
-tea-opt-num-3 = 3
-tea-opt-num-4 = 4
-tea-opt-num-5 = 5
-tea-opt-num-6 = 6
-tea-opt-num-7 = 7
-tea-opt-num-8 = 8
 # Achsen P2:93
 tea-opt-axis-nw-se = NW-SO
 tea-opt-axis-n-s = N-S
@@ -326,7 +320,10 @@ tea-choice-p3-wh-bj = Dimensionsspaltung: Brutalus
 tea-choice-p3-chakram-t1 = Dimensionsspaltung: Chakram 1 zielt auf
 tea-choice-p3-chakram-t2 = Dimensionsspaltung: Chakram 2 zielt auf (anderer Spieler)
 tea-choice-p3-wh-layout = Dimensionsspaltung: Löcher
-tea-choice-p3-wh-player = Dimensionsspaltung: deine Nummer
+tea-choice-p3-wh-low = Dimensionsspaltung: die vier Rollen mit 1 bis 4
+tea-choice-p3-wh-low-order = Dimensionsspaltung: Nummern 1 bis 4 dieser vier Rollen (in Rollenreihenfolge)
+tea-choice-p3-wh-high-order = Dimensionsspaltung: Nummern 5 bis 8 der vier anderen Rollen (in Rollenreihenfolge)
+tea-choice-p3-wh-numbers = Dimensionsspaltung: Nummer jeder Rolle
 tea-choice-p3-ih-target = Sengende Hitze: Ziel
 tea-choice-p3-enum = Enumerationen (2 DPS)
 # P3:299
@@ -466,21 +463,23 @@ tea-p4-mech-temporal-interference-prison = Raumzeit-Manipulation / Zeitzelle
 ## Auswahl (P4:298-326)
 tea-choice-p4-fw-light = Strafzumessung: Lichtleuchtfeuer
 tea-choice-p4-fw-dark = Strafzumessung: Dunkelleuchtfeuer
-tea-choice-p4-fw-player = Strafzumessung: dein Debuff (wenn kein Leuchtfeuer)
+tea-choice-p4-fw-light-followers = Strafzumessung: die drei Lichtfolger (Ränge unter den sechs Nicht-Leuchtfeuern, in Rollenreihenfolge)
 tea-choice-p4-fw-ordained = Strafzumessung: angeordnete Reihenfolge
 tea-choice-p4-opt-order = Visier-Reihenfolge
 tea-choice-p4-opt-t1 = Visier: Sammelziel 1
 tea-choice-p4-opt-t2 = Visier: Sammelziel 2 (andere Farbe)
 tea-choice-p4-alpha-ss = Zukunftswahl α: Kollektivstrafe
 tea-choice-p4-alpha-def = Zukunftswahl α: Verleumdung
-tea-choice-p4-alpha-player = Zukunftswahl α: dein Debuff (wenn oben nicht)
+tea-choice-p4-alpha-assault = Zukunftswahl α: die drei mit Erschwerter Strafe (Ränge unter den sechs anderen, in Rollenreihenfolge)
 tea-choice-p4-alpha-soak = Zukunftswahl α: Klone nehmen die Kollektivstrafe auf (Film)
 tea-choice-p4-alpha-safe = Zukunftswahl α: sicherer Klon
 tea-choice-p4-alpha-ord1 = Zukunftswahl α: 1. Angeordneter
 tea-choice-p4-alpha-ord2 = Zukunftswahl α: 2. Angeordneter
 tea-choice-p4-beta-lb = Zukunftswahl β: Lichtleuchtfeuer
 tea-choice-p4-beta-db = Zukunftswahl β: Dunkelleuchtfeuer
-tea-choice-p4-beta-player = Zukunftswahl β: deine Rolle (wenn kein Leuchtfeuer)
+tea-choice-p4-beta-light-ranks = Zukunftswahl β: die drei Lichtfolger (Ränge unter den sechs Nicht-Leuchtfeuern, in Rollenreihenfolge)
+tea-choice-p4-beta-light-kinds = Zukunftswahl β: Verbindungen der Lichtfolger (Ränge unter den drei Lichtern)
+tea-choice-p4-beta-dark-kinds = Zukunftswahl β: Verbindungen der Dunkelfolger (Ränge unter den drei Dunkeln)
 tea-choice-p4-beta-mech = Zukunftswahl β: nach den Sprüngen
 tea-choice-p4-beta-jumper = Zukunftswahl β: nördlicher Klon, der springt
 tea-choice-p4-beta-donut = Zukunftswahl β: Donut-Klon
@@ -490,18 +489,12 @@ tea-choice-p4-beta-long = Zukunftswahl β: langes Verbindungspaar der Klone nach
 tea-choice-p4-beta-tap = Zukunftswahl β: Antippen des letzten angezogenen Lichts durch das Lichtleuchtfeuer
 tea-choice-p4-aj1-order = Göttliches Letzturteil 1: Reihenfolge der Dreiecke
 tea-choice-p4-aj2-order = Göttliches Letzturteil 2: Reihenfolge der Dreiecke
-# P4:300
-tea-opt-p4-light-follower = Lichtfolger
-tea-opt-p4-dark-follower = Dunkelfolger
 # P4:301
 tea-opt-p4-still-motion = Stillstand > Bewegung
 tea-opt-p4-motion-still = Bewegung > Stillstand
 # P4:302
 tea-opt-p4-stack-spread = Sammeln > Verteilen
 tea-opt-p4-spread-stack = Verteilen > Sammeln
-# P4:307
-tea-opt-p4-aggravated-assault = Erschwerte Strafe
-tea-opt-p4-nothing = Nichts
 # P4:308-309
 tea-opt-p4-soak-0 = Niemand (geteilter Klon allein)
 tea-opt-p4-soak-1 = 1 Klon
@@ -510,13 +503,9 @@ tea-opt-p4-soak-3 = 3 Klone
 # P4:311-312
 tea-opt-p4-motion = Bewegung
 tea-opt-p4-stillness = Stillstand
-# P4:315-316
-tea-opt-p4-beta-3 = Licht, keine Verbindung (Kollektivstrafe)
-tea-opt-p4-beta-5 = Licht, kurze Verbindung
-tea-opt-p4-beta-7 = Licht, lange Verbindung
-tea-opt-p4-beta-2 = Dunkel, keine Verbindung
-tea-opt-p4-beta-4 = Dunkel, kurze Verbindung
-tea-opt-p4-beta-6 = Dunkel, lange Verbindung
+# P4:538-539: $a, $b, $c = Rang (unter den Lichtern / Dunkeln, in Rollenreihenfolge) der Rolle mit der Projektion 3, 5, 7 / 2, 4, 6
+tea-opt-p4-beta-light-kinds = Licht, keine Verbindung (Kollektivstrafe) { $a } · Licht, kurze Verbindung { $b } · Licht, lange Verbindung { $c }
+tea-opt-p4-beta-dark-kinds = Dunkel, keine Verbindung { $a } · Dunkel, kurze Verbindung { $b } · Dunkel, lange Verbindung { $c }
 # P4:317
 tea-opt-p4-spread = Verteilen
 tea-opt-p4-stack = Sammeln

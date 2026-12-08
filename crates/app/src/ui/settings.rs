@@ -89,6 +89,9 @@ pub struct UiSettings {
     /// others; the same for every theme. Without an audio pack nothing plays whatever they say.
     pub sound_on: bool,
     pub sound_volume: u8,
+    /// music of the fights (`game::audio::music`): the switch and its own volume (percent), apart from the effects'
+    pub music_on: bool,
+    pub music_volume: u8,
 }
 
 fn lenient_string<'de, D: serde::Deserializer<'de>>(d: D) -> Result<String, D::Error> {
@@ -162,12 +165,16 @@ impl Default for UiSettings {
             kb_layout: String::new(),
             sound_on: true,
             sound_volume: DEFAULT_SOUND_VOLUME,
+            music_on: true,
+            music_volume: DEFAULT_MUSIC_VOLUME,
         }
     }
 }
 
 /// General volume of the sound effects when the file has none (percent; an engine choice).
 pub const DEFAULT_SOUND_VOLUME: u8 = 70;
+/// Volume of the music when nothing is saved (percent; an engine choice, below the effects so they stay audible).
+pub const DEFAULT_MUSIC_VOLUME: u8 = 50;
 
 /// Settings changed: write them at the end of the frame (at most every 0.5 s).
 #[derive(Resource, Default)]

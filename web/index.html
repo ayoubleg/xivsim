@@ -32,6 +32,26 @@
         o(...a);
       };
     }
+    // Sound (docs/tech/audio.md §5): the game's audio output makes a Web Audio context (rodio / cpal). The browser keeps a context that was
+    // made before any click or key "suspended" (autoplay policy): every context the page makes is remembered and resumed at the first
+    // click, touch or key. Its state is written to the console (XIVSIM_AUDIO web: ...) and kept in window.__xs.audio.
+    (() => {
+      const Base = window.AudioContext || window.webkitAudioContext;
+      if (!Base) return;
+      const all = [];
+      window.__xs.audio = all;
+      const say = (c, what) => console.log(`XIVSIM_AUDIO web: context #${all.indexOf(c)} ${what}, state ${c.state}, ${c.sampleRate} Hz`);
+      const resume = () => all.forEach((c) => c.state === 'suspended' && c.resume().catch(() => {}));
+      window.AudioContext = class extends Base {
+        constructor(...a) {
+          super(...a);
+          all.push(this);
+          this.addEventListener('statechange', () => say(this, 'changed'));
+          say(this, 'created');
+        }
+      };
+      for (const ev of ['pointerdown', 'keydown', 'touchend']) addEventListener(ev, resume, { capture: true });
+    })();
   </script>
   <script type="module">
     const status = document.getElementById('status');

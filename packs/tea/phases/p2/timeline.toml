@@ -69,7 +69,7 @@ key = "limit_cut"
 label = "tea-p2-mech-limit-cut"             # "Limit Cut"
 start = "limit_cut"                         # start index 0
 end = 33.0
-choices = ["p2_lc_player", "p2_blaster_axis"]
+choices = ["p2_lc_low", "p2_lc_low_order", "p2_lc_high_order", "p2_blaster_axis"]
 
 [[mechanic]]
 key = "nisi_chakrams_water_lightning_1"

@@ -36,9 +36,19 @@ pub struct IgnoreRule {
     pub approved_by: String,
     /// declared in a divergences file (true) or on the command line (false)
     pub declared: bool,
+    /// only for `rng_draw` / `config_read` (and the header `choices`): the rule covers the choices and rolls whose key
+    /// starts with one of these prefixes (e.g. the Godot-only attribution keys a pack rewrote for every role); empty =
+    /// every event of that name
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub key_prefixes: Vec<String>,
 }
 
 impl IgnoreRule {
+    /// Does the rule cover the draw / choice `key`? (a rule without `key_prefixes` covers every key)
+    pub fn covers_key(&self, key: &str) -> bool {
+        self.key_prefixes.is_empty() || self.key_prefixes.iter().any(|p| key.starts_with(p.as_str()))
+    }
+
     /// `tether_removed@1` -> event + game phase.
     pub fn parse_cli(s: &str) -> Result<IgnoreRule, String> {
         let (ev, ph) = match s.split_once('@') {
@@ -48,7 +58,7 @@ impl IgnoreRule {
         if ev.is_empty() {
             return Err(format!("empty event name in --ignore {s:?}"));
         }
-        Ok(IgnoreRule { event: ev.to_string(), game_phase: ph, reason: "command line".into(), approved_by: String::new(), declared: false })
+        Ok(IgnoreRule { event: ev.to_string(), game_phase: ph, reason: "command line".into(), approved_by: String::new(), declared: false, key_prefixes: Vec::new() })
     }
 
     pub fn label(&self) -> String {
@@ -69,6 +79,8 @@ pub fn parse_divergences(text: &str) -> Result<Vec<IgnoreRule>, String> {
         reason: String,
         #[serde(default)]
         approved_by: String,
+        #[serde(default)]
+        key_prefixes: Vec<String>,
     }
     #[derive(serde::Deserialize)]
     struct File {
@@ -79,7 +91,14 @@ pub fn parse_divergences(text: &str) -> Result<Vec<IgnoreRule>, String> {
     Ok(f
         .ignore
         .into_iter()
-        .map(|i| IgnoreRule { event: i.event, game_phase: i.game_phase, reason: i.reason, approved_by: i.approved_by, declared: true })
+        .map(|i| IgnoreRule {
+            event: i.event,
+            game_phase: i.game_phase,
+            reason: i.reason,
+            approved_by: i.approved_by,
+            declared: true,
+            key_prefixes: i.key_prefixes,
+        })
         .collect())
 }
 
@@ -715,7 +734,7 @@ impl<'a> Differ<'a> {
             return false;
         }
         for (i, r) in self.opt.ignore.iter().enumerate() {
-            if r.event == name && r.game_phase.map_or(true, |p| p == self.phase) {
+            if r.event == name && r.game_phase.map_or(true, |p| p == self.phase) && ev["key"].as_str().map_or(r.key_prefixes.is_empty(), |k| r.covers_key(k)) {
                 self.used_rules[i] = true;
                 *self.rep.ignored.entry(r.label()).or_insert(0) += 1;
                 return false;
@@ -1167,7 +1186,7 @@ fn same_identity(a: &Value, b: &Value) -> bool {
 // Entry point
 // ---------------------------------------------------------------------------------------------------------------------
 
-fn header_diffs(a: &Value, b: &Value) -> Vec<FieldDiff> {
+fn header_diffs(a: &Value, b: &Value, ignore: &[IgnoreRule]) -> Vec<FieldDiff> {
     let mut out = Vec::new();
     let mut cmp = |field: &str, x: Value, y: Value| {
         if x != y {
@@ -1186,6 +1205,11 @@ fn header_diffs(a: &Value, b: &Value) -> Vec<FieldDiff> {
     for k in keys {
         // a choice only the pack has (added after the Godot sim, e.g. R23 p1_hand2 / p1_embolus2) cannot be in the oracle header
         if !cb.contains_key(k) && ca.get(k).is_some_and(|v| !v.is_null()) && !k.starts_with('_') {
+            continue;
+        }
+        // a choice a declared rule covers by key prefix (the Godot-only keys of a rewritten attribution, and their
+        // replacements): not compared, like its draws
+        if ignore.iter().any(|r| r.event == "rng_draw" && !r.key_prefixes.is_empty() && r.covers_key(k)) {
             continue;
         }
         cmp(&format!("choices.{k}"), ca.get(k).cloned().unwrap_or(Value::Null), cb.get(k).cloned().unwrap_or(Value::Null));
@@ -1221,7 +1245,7 @@ pub fn diff(a: &mut Reader, b: &mut Reader, opt: &DiffOptions) -> Result<Report,
         exc,
     };
     if opt.check_header {
-        let hd = header_diffs(&a.header, &b.header);
+        let hd = header_diffs(&a.header, &b.header, &opt.ignore);
         if !hd.is_empty() {
             d.push(Divergence {
                 category: "header", kind: "changed", f: -1, t: None, line_a: Some(a.header_line), line_b: Some(b.header_line),

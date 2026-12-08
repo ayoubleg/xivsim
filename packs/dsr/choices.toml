@@ -221,6 +221,9 @@ key = "p3_line3"                   # [AS St] three of the five players left get 
 label = "dsr-choice-p3-line3"
 options = { combinations = { of = ["1", "2", "3", "4", "5"], k = 3 } }
 item_label = { join = "+", item = "raw" }
+axis_from = "p3_line1"     # the ranks stand for the five roles that did not get number 1
+axis_rest = true
+axis_on = "items"
 default = "random"
 
 [[choice]]
@@ -234,6 +237,7 @@ key = "p3_arrows_1"                # who has up / down / plant among the three p
 label = "dsr-choice-p3-arrows-1"
 options = { permutations = ["up", "down", "plant"] }
 item_label = { join = ",", item = "raw" }
+axis_from = "p3_line1"     # the slots are the three players with 1
 default = "random"
 
 [[choice]]
@@ -247,6 +251,7 @@ key = "p3_arrows_3"                # same for the three players with 3
 label = "dsr-choice-p3-arrows-3"
 options = { permutations = ["up", "down", "plant"] }
 item_label = { join = ",", item = "raw" }
+axis_from = "p3_line3"     # the slots are the three players with 3
 default = "random"
 
 [[choice]]
@@ -312,6 +317,8 @@ key = "p4_dive1"                   # [AS St:DivePicks] Mirage Dive 1: which two 
 label = "dsr-choice-p4-dive1"
 options = { combinations = { of = ["1", "2", "3", "4"], k = 2 } }
 item_label = { join = "+", item = "raw" }
+axis_from = "p4_red"       # the ranks stand for the four red holders
+axis_on = "items"
 default = "random"
 
 [[choice]]
@@ -319,6 +326,8 @@ key = "p4_dive2"                   # Mirage Dive 2, same rule
 label = "dsr-choice-p4-dive2"
 options = { combinations = { of = ["1", "2", "3", "4"], k = 2 } }
 item_label = { join = "+", item = "raw" }
+axis_from = "p4_red"
+axis_on = "items"
 default = "random"
 
 [[choice]]
@@ -326,6 +335,8 @@ key = "p4_dive3"                   # Mirage Dive 3, same rule
 label = "dsr-choice-p4-dive3"
 options = { combinations = { of = ["1", "2", "3", "4"], k = 2 } }
 item_label = { join = "+", item = "raw" }
+axis_from = "p4_red"
+axis_on = "items"
 default = "random"
 
 [[choice]]
@@ -333,6 +344,8 @@ key = "p4_dive4"                   # Mirage Dive 4, same rule (nobody takes this
 label = "dsr-choice-p4-dive4"
 options = { combinations = { of = ["1", "2", "3", "4"], k = 2 } }
 item_label = { join = "+", item = "raw" }
+axis_from = "p4_red"
+axis_on = "items"
 default = "random"
 
 # ---- Intermission (Rewind). The sim has no HP: does the party kill the Spear of the Fury before Pierce (11.0 s cast, BM) lands on Haurchefant? 0 = it does (FFL: Pierce begincast 58.29 in 5 of 5 kills and never completes), 1 = it does not:
@@ -502,6 +515,9 @@ key = "p6_wroth_stack"             # Wroth Flames: the two Entangled Flames (whi
 label = "dsr-choice-p6-wroth-stack"
 options = { combinations = { of = ["1", "2", "3", "4"], k = 2 } }
 item_label = { join = "+", item = "raw" }
+axis_from = "p6_wroth_spread"   # the ranks stand for the four roles without Spreading Flames
+axis_rest = true
+axis_on = "items"
 default = "random"
 
 [[choice]]

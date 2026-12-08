@@ -4,7 +4,7 @@
 phase = "p3"
 mechanic = "incinerating_heat_enumeration"
 strat = "lpdu"
-choices = { p3_stasis_cc = 1, p3_stasis_sup = 0, p3_stasis_dps = 13, p3_inc_alex = 0, p3_inc_tethers = 19, p3_inc_spheres = 17, p3_heart_dir = 5, p3_inc_descend = 1, p3_inc_tank = 1, p3_inc_dps = 11, p3_wh_bj = 1, p3_wh_layout = 0, _p3_lc_numbers_7 = 2, _p3_lc_numbers_6 = 2, _p3_lc_numbers_5 = 3, _p3_lc_numbers_4 = 3, _p3_lc_numbers_3 = 2, _p3_lc_numbers_2 = 0, _p3_lc_numbers_1 = 0, p3_wh_player = 5, p3_ih_target = 3, p3_enum = 4 }
+choices = { p3_stasis_cc = 1, p3_stasis_sup = 0, p3_stasis_dps = 13, p3_inc_alex = 0, p3_inc_tethers = 19, p3_inc_spheres = 17, p3_heart_dir = 5, p3_inc_descend = 1, p3_inc_tank = 1, p3_inc_dps = 11, p3_wh_bj = 1, p3_wh_layout = 0, p3_wh_low = 23, p3_wh_low_order = 7, p3_wh_high_order = 3, p3_ih_target = 3, p3_enum = 4 }
 pilots = "bots"
 focus = "r1"
 

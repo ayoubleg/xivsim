@@ -50,20 +50,22 @@ fn setup() {
     // Wormhole (P3:519-531)
     this.wh_bj_ne = choice("p3_wh_bj") == 1;                                  // P3:520
     this.wh_layout = choice("p3_wh_layout");                                  // P3:521
-    let numbers = roll_shuffle("p3_lc_numbers", [1, 2, 3, 4, 5, 6, 7, 8]);    // P3:522-523
-    let forced = choice("p3_wh_player") + 1;                                  // P3:524
-    let idx = numbers.index_of(forced);                                       // P3:525
-    let my_idx = -1;                                                          // P3:526 ROLE_KEYS.find(Global.player_role_key)
-    for i in 0..8 {
-        if roles()[i] == focus_role() { my_idx = i; }
-    }
-    if idx >= 0 && my_idx >= 0 {                                              // P3:527-529
-        numbers[idx] = numbers[my_idx];
-        numbers[my_idx] = forced;
-    }
+    // P3:522-531 numbers: a permutation of 1..8 over the eight roles, from three choices (the four roles with 1 to 4, then
+    // the numbers of each group in role order); no role is the player's.
+    let low = choice_items("p3_wh_low");
+    let low_n = choice_items("p3_wh_low_order");
+    let high_n = choice_items("p3_wh_high_order");
     this.lc_number = #{};                                                     // P3:214
-    for i in 0..8 {                                                           // P3:530-531 (insertion order = ROLE_KEYS)
-        this.lc_number[roles()[i]] = numbers[i];
+    let li = 0;
+    let hi = 0;
+    for r in roles() {                                                        // P3:530-531 (insertion order = ROLE_KEYS)
+        if low.contains(r) {
+            this.lc_number[r] = parse_int(low_n[li]);
+            li += 1;
+        } else {
+            this.lc_number[r] = parse_int(high_n[hi]);
+            hi += 1;
+        }
     }
     this.ih_target = roles()[choice("p3_ih_target")];                         // P3:532
     this.enum_holders = p::ENUM_PAIRS[choice("p3_enum")];                     // P3:533-534

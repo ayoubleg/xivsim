@@ -1,10 +1,10 @@
 # P4 #1 "Final Word" with Stillness first (bots stand still at 21.4, step back and forth for Motion at 32.5, P4:853-855),
-# OT light beacon, M1 dark beacon, the player (t1) forced to a dark follower (P4:571-578).
+# OT light beacon, M1 dark beacon, T1 a dark follower (p4_fw_light_followers: the light ones are chosen for every role).
 [run]
 phase = "p4"
 mechanic = "final_word"
 strat = "lpdu"
-choices = { p4_fw_light = 1, p4_fw_dark = 4, _deal_p4_fw_player_5 = 3, _deal_p4_fw_player_4 = 3, _deal_p4_fw_player_3 = 1, _deal_p4_fw_player_2 = 1, _deal_p4_fw_player_1 = 1, p4_fw_player = 1, p4_fw_ordained = 0, p4_opt_order = 1, p4_opt_t1 = 5, p4_opt_t2 = 1, p4_alpha_ss = 3, p4_alpha_def = 3, _deal_p4_alpha_player_5 = 1, _deal_p4_alpha_player_4 = 3, _deal_p4_alpha_player_3 = 2, _deal_p4_alpha_player_2 = 0, _deal_p4_alpha_player_1 = 1, p4_alpha_player = 1, p4_alpha_safe = 0, p4_alpha_ord1 = 0, p4_alpha_ord2 = 0, p4_beta_db = 5, p4_beta_lb = 1, _deal_p4_beta_player_5 = 2, _deal_p4_beta_player_4 = 4, _deal_p4_beta_player_3 = 3, _deal_p4_beta_player_2 = 0, _deal_p4_beta_player_1 = 1, p4_beta_player = 0, p4_beta_mech = 1, p4_beta_jumper = 0, p4_beta_donut = 2, p4_beta_light_arrow = 0, p4_aj1_order = 5, p4_aj2_order = 2 }
+choices = { p4_fw_light = 1, p4_fw_dark = 4, p4_fw_light_followers = 10,p4_fw_ordained = 0, p4_opt_order = 1, p4_opt_t1 = 5, p4_opt_t2 = 1, p4_alpha_ss = 3, p4_alpha_def = 3, p4_alpha_assault = 17,p4_alpha_safe = 0, p4_alpha_ord1 = 0, p4_alpha_ord2 = 0, p4_beta_db = 5, p4_beta_lb = 1, p4_beta_light_ranks = 1, p4_beta_light_kinds = 1, p4_beta_dark_kinds = 1,p4_beta_mech = 1, p4_beta_jumper = 0, p4_beta_donut = 2, p4_beta_light_arrow = 0, p4_aj1_order = 5, p4_aj2_order = 2 }
 pilots = "bots"
 focus = "t1"
 

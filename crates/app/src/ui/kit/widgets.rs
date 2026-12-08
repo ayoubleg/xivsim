@@ -476,7 +476,7 @@ pub fn control_looks(
     let _cost = super::Cost::start();
     for (i, sel, set, mut look, ink, lab, disabled) in &mut q {
         let l = if disabled {
-            Look::Disabled
+            if set.normal.is_bare() { Look::BareOff } else { Look::Disabled }
         } else if i.down {
             set.down
         } else if sel.0 {
