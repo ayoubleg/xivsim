@@ -55,10 +55,12 @@ pub(super) struct State {
 }
 
 /// The pass follows the effect scene's flag (set by the app from the pack index and the active weather).
-fn follow_scene(scene: Option<Res<crate::VfxScene>>, fog: Option<ResMut<ScreenFog>>, cameras: Query<&Projection, With<Camera3d>>) {
+fn follow_scene(scene: Option<Res<crate::VfxScene>>, gfx: Res<super::gfx::DecorGfx>, fog: Option<ResMut<ScreenFog>>, cameras: Query<&Projection, With<Camera3d>>) {
     if let (Some(scene), Some(mut fog)) = (scene, fog) {
-        if fog.enabled != scene.screen_fog {
-            fog.enabled = scene.screen_fog;
+        // the video setting "fog" off also stops the pass
+        let on = scene.screen_fog && gfx.fog.depth_passes();
+        if fog.enabled != on {
+            fog.enabled = on;
         }
         // the game's floor is near / far of its camera (1e-5 for a far plane <= 0); the sim camera's planes stand for them
         let floor = cameras

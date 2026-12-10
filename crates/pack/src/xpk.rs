@@ -238,14 +238,20 @@ pub fn decode_entry(e: &Entry, raw: &[u8]) -> Result<Vec<u8>, String> {
         }
         m => return Err(format!("{}: compression method {m} is not supported (stored and zstd only)", e.name)),
     };
+    check_entry(e, &out)?;
+    Ok(out)
+}
+
+/// Size and CRC-32 of the decompressed data against the directory.
+pub fn check_entry(e: &Entry, out: &[u8]) -> Result<(), String> {
     if out.len() as u64 != e.size {
         return Err(format!("{}: {} bytes after decompression, the directory says {}", e.name, out.len(), e.size));
     }
-    let crc = crc32fast::hash(&out);
+    let crc = crc32fast::hash(out);
     if crc != e.crc {
         return Err(format!("{}: CRC-32 {crc:08x}, the directory says {:08x} (corrupted archive)", e.name, e.crc));
     }
-    Ok(out)
+    Ok(())
 }
 
 /// Positional read access to the bytes of an archive. `&self`: reads from several threads at once are safe.
@@ -553,6 +559,7 @@ pub fn layer_roots(loc: &str, base_id: Option<&str>) -> Vec<String> {
         if base_id.is_some() {
             push(format!("{l}{VIRTUAL_MARK}{PREFIX_BASE}"), base_id);
         }
+        note_last(&v);
         return v;
     }
     push(l.to_string(), fight_id(l).as_deref());
@@ -563,7 +570,18 @@ pub fn layer_roots(loc: &str, base_id: Option<&str>) -> Vec<String> {
         };
         push(format!("{parent}/{b}"), Some(b));
     }
+    note_last(&v);
     v
+}
+
+/// The last root of a list is where a game file that no layer holds falls back to the installation ([`crate::fallback`]).
+fn note_last(_roots: &[String]) {
+    #[cfg(not(target_arch = "wasm32"))]
+    if let Some(r) = _roots.last() {
+        crate::fallback::note_last_root(r);
+        // every layer's manifest (`game/manifest.tsv`) tells what the installation is compared with
+        crate::fallback::note_roots(_roots);
+    }
 }
 
 /// Id of the fight layer of a pack location: `xpk.toml` of an archive (native), else the name of the folder or file.
@@ -664,13 +682,33 @@ pub fn forget(path: &str) {
 #[cfg(not(target_arch = "wasm32"))]
 pub fn read_file(path: &str) -> std::io::Result<Vec<u8>> {
     use std::io::{Error, ErrorKind};
-    let Some((loc, entry)) = virtual_split(path) else { return std::fs::read(path) };
-    let a = open_cached(loc).map_err(|e| Error::new(ErrorKind::Other, e))?;
-    let entry = entry.trim_start_matches('/');
-    if !a.has(entry) {
-        return Err(Error::new(ErrorKind::NotFound, format!("{entry}: not in {loc}")));
+    let found = match virtual_split(path) {
+        None => std::fs::read(path),
+        Some((loc, entry)) => {
+            let a = open_cached(loc).map_err(|e| Error::new(ErrorKind::Other, e))?;
+            let entry = entry.trim_start_matches('/');
+            if a.has(entry) {
+                a.read(entry).map_err(|e| Error::new(ErrorKind::InvalidData, e))
+            } else {
+                Err(Error::new(ErrorKind::NotFound, format!("{entry}: not in {loc}")))
+            }
+        }
+    };
+    match found {
+        // last rank: the installation answers for a game file the last layer does not hold (off unless installed)
+        Err(e) if e.kind() == ErrorKind::NotFound => crate::fallback::read(path).ok_or(e),
+        r => r,
     }
-    a.read(entry).map_err(|e| Error::new(ErrorKind::InvalidData, e))
+}
+
+/// Whether a file exists at a path that may be virtual (`<archive>#xpk/<entry>`), without reading it.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn file_exists(path: &str) -> bool {
+    let there = match virtual_split(path) {
+        None => std::path::Path::new(path).is_file(),
+        Some((loc, entry)) => open_cached(loc).is_ok_and(|a| a.has(entry.trim_start_matches('/'))),
+    };
+    there || crate::fallback::exists(path)
 }
 
 /// Archives found in a folder (`*.xpk`, not recursive), with their `xpk.toml`.

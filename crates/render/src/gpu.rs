@@ -26,15 +26,15 @@ use bevy::{
                 uniform_buffer_sized,
             },
             AddressMode, BindGroup, BindGroupEntries, BindGroupLayoutDescriptor, BindGroupLayoutEntries,
-            BlendComponent, BlendFactor, BlendOperation, BlendState, Buffer, BufferDescriptor, BufferUsages,
+            BlendComponent, BlendFactor, BlendOperation, BlendState, Buffer, BufferDescriptor, BufferId, BufferUsages,
             CachedComputePipelineId, CachedRenderPipelineId, ColorTargetState, ColorWrites, CompareFunction,
             ComputePassDescriptor, ComputePipelineDescriptor, DepthStencilState, Extent3d, Face, FilterMode,
             FragmentState, FrontFace, IndexFormat, LoadOp, MipmapFilterMode, Operations, PipelineCache,
             PrimitiveState, PrimitiveTopology, RenderPassColorAttachment, RenderPassDepthStencilAttachment,
             RenderPassDescriptor, RenderPipelineDescriptor, Sampler, SamplerBindingType, SamplerDescriptor,
             ShaderStages, StoreOp, TextureDataOrder, TextureDescriptor, TextureDimension, TextureFormat,
-            TextureSampleType, TextureUsages, TextureView, TextureViewDescriptor, VertexAttribute, VertexFormat,
-            VertexState, VertexStepMode,
+            TextureSampleType, TextureUsages, TextureView, TextureViewDescriptor, TextureViewId, VertexAttribute,
+            VertexFormat, VertexState, VertexStepMode,
         },
         renderer::{RenderContext, RenderDevice, RenderQueue, ViewQuery},
         view::{ExtractedView, ViewDepthStencilTexture, ViewTarget},
@@ -90,6 +90,9 @@ struct GpuModel {
     indices: Buffer,
 }
 
+/// Ids of the resources a view / post bind group binds: draws, view, post, adapt and partial buffers, scene depth copy.
+type GroupsKey = (BufferId, BufferId, BufferId, BufferId, BufferId, TextureViewId);
+
 /// Everything the passes need, created once and grown on demand.
 #[derive(Resource)]
 pub struct VfxGpu {
@@ -118,6 +121,11 @@ pub struct VfxGpu {
     adapt_buffer: Option<Buffer>,
     partial_buffer: Option<(Buffer, u64)>,
     view_bind_group: Option<BindGroup>,
+    /// Identity (buffer / view ids) the view bind group and `post_groups` were built from: both are kept from one frame
+    /// to the next while it is unchanged (a bind group costs a JS call and a descriptor per frame on the web).
+    groups_key: Option<GroupsKey>,
+    /// Post bind groups by source view (the target's two ping-pong views, the main view), valid for `groups_key`.
+    post_groups: HashMap<TextureViewId, BindGroup>,
     depth_copy: Option<(bevy::render::render_resource::Texture, TextureView, (u32, u32))>,
     /// sky volumes by weather id (None: the file did not parse / is not an uploadable volume), with their (w, h, d)
     sky_textures: HashMap<u32, Option<(bevy::render::render_resource::Texture, TextureView, (u32, u32, u32))>>,
@@ -222,6 +230,8 @@ pub fn init_gpu(mut commands: Commands, asset_server: Res<AssetServer>) {
         adapt_buffer: None,
         partial_buffer: None,
         view_bind_group: None,
+        groups_key: None,
+        post_groups: HashMap::default(),
         depth_copy: None,
         sky_textures: HashMap::default(),
         sky_buffer: None,
@@ -580,19 +590,31 @@ pub fn prepare_gpu(
             gpu.depth_copy = Some((t, v, (dsize.width, dsize.height)));
         }
 
-        // view bind group (cheap, rebuilt every frame: the draw buffer may have grown)
+        // view bind group: rebuilt only when a buffer it binds (the draw buffer may have grown) or the depth copy was replaced
         let _ = old_draw;
-        let layout = pipeline_cache.get_bind_group_layout(&gpu.view_layout);
-        gpu.view_bind_group = Some(device.create_bind_group(
-            "xivsim_vfx_view_bind_group",
-            &layout,
-            &BindGroupEntries::sequential((
-                gpu.view_buffer.as_ref().unwrap().as_entire_binding(),
-                gpu.draw_buffer.as_ref().unwrap().0.as_entire_binding(),
-                gpu.adapt_buffer.as_ref().unwrap().as_entire_binding(),
-                &gpu.depth_copy.as_ref().unwrap().1,
-            )),
-        ));
+        let key: GroupsKey = (
+            gpu.view_buffer.as_ref().unwrap().id(),
+            gpu.draw_buffer.as_ref().unwrap().0.id(),
+            gpu.adapt_buffer.as_ref().unwrap().id(),
+            gpu.post_buffer.as_ref().unwrap().id(),
+            gpu.partial_buffer.as_ref().unwrap().0.id(),
+            gpu.depth_copy.as_ref().unwrap().1.id(),
+        );
+        if gpu.groups_key != Some(key) || gpu.view_bind_group.is_none() {
+            let layout = pipeline_cache.get_bind_group_layout(&gpu.view_layout);
+            gpu.view_bind_group = Some(device.create_bind_group(
+                "xivsim_vfx_view_bind_group",
+                &layout,
+                &BindGroupEntries::sequential((
+                    gpu.view_buffer.as_ref().unwrap().as_entire_binding(),
+                    gpu.draw_buffer.as_ref().unwrap().0.as_entire_binding(),
+                    gpu.adapt_buffer.as_ref().unwrap().as_entire_binding(),
+                    &gpu.depth_copy.as_ref().unwrap().1,
+                )),
+            ));
+            gpu.post_groups.clear();
+            gpu.groups_key = Some(key);
+        }
 
         // sky behind the level: volume texture, cSkyParam (sky.rs `sky_params`), bind group for the encode pass
         gpu.sky_bind_group = None;
@@ -675,9 +697,13 @@ pub fn prepare_gpu(
     }
 }
 
-fn post_bind_group(gpu: &VfxGpu, cache: &PipelineCache, device: &RenderDevice, src: &TextureView) -> Option<BindGroup> {
+/// The post bind group reading `src`, kept while the buffers it binds are the ones of `groups_key` (see `prepare_gpu`).
+fn post_bind_group(gpu: &mut VfxGpu, cache: &PipelineCache, device: &RenderDevice, src: &TextureView) -> Option<BindGroup> {
+    if let Some(bg) = gpu.post_groups.get(&src.id()) {
+        return Some(bg.clone());
+    }
     let layout = cache.get_bind_group_layout(&gpu.post_layout);
-    Some(device.create_bind_group(
+    let bg = device.create_bind_group(
         "xivsim_post_bind_group",
         &layout,
         &BindGroupEntries::sequential((
@@ -686,7 +712,13 @@ fn post_bind_group(gpu: &VfxGpu, cache: &PipelineCache, device: &RenderDevice, s
             gpu.adapt_buffer.as_ref()?.as_entire_binding(),
             gpu.partial_buffer.as_ref()?.0.as_entire_binding(),
         )),
-    ))
+    );
+    // a resized target brings new views: forget the old ones (their textures stay alive while a group holds them)
+    if gpu.post_groups.len() >= 8 {
+        gpu.post_groups.clear();
+    }
+    gpu.post_groups.insert(src.id(), bg.clone());
+    Some(bg)
 }
 
 fn fullscreen(ctx: &mut RenderContext, label: &'static str, pipeline: &bevy::render::render_resource::RenderPipeline, groups: &[Option<&BindGroup>], dst: &TextureView) {
@@ -715,11 +747,11 @@ fn fullscreen(ctx: &mut RenderContext, label: &'static str, pipeline: &bevy::ren
 /// ENCODE: lit scene (linear) -> stored gamma-2 value.
 pub fn encode_pass(
     view: ViewQuery<(&ViewTarget, &ViewDepthStencilTexture), With<GamePostCamera>>,
-    gpu: Option<Res<VfxGpu>>,
+    gpu: Option<ResMut<VfxGpu>>,
     pipeline_cache: Res<PipelineCache>,
     mut ctx: RenderContext,
 ) {
-    let Some(gpu) = gpu else { return };
+    let Some(mut gpu) = gpu else { return };
     let (target, depth) = view.into_inner();
     if let Some((copy, _, (w, h))) = &gpu.depth_copy {
         let s = depth.texture().size();
@@ -734,7 +766,7 @@ pub fn encode_pass(
         return;
     };
     let pp = target.post_process_write();
-    let Some(bg) = post_bind_group(&gpu, &pipeline_cache, ctx.render_device(), pp.source) else { return };
+    let Some(bg) = post_bind_group(&mut gpu, &pipeline_cache, ctx.render_device(), pp.source) else { return };
     let diagnostics = ctx.diagnostic_recorder();
     let diagnostics = diagnostics.as_deref();
     let span = diagnostics.time_span(ctx.command_encoder(), "xivsim_encode");
@@ -837,15 +869,15 @@ pub fn vfx_pass(
 /// Luminance measure + AdaptLum (compute), on the stored image after the effects.
 pub fn adapt_pass(
     view: ViewQuery<&ViewTarget, With<GamePostCamera>>,
-    gpu: Option<Res<VfxGpu>>,
+    gpu: Option<ResMut<VfxGpu>>,
     pipeline_cache: Res<PipelineCache>,
     mut ctx: RenderContext,
 ) {
-    let Some(gpu) = gpu else { return };
+    let Some(mut gpu) = gpu else { return };
     let target = view.into_inner();
     let (Some(m), Some(a)) = (gpu.measure_pipeline, gpu.adapt_pipeline) else { return };
     let (Some(mp), Some(ap)) = (pipeline_cache.get_compute_pipeline(m), pipeline_cache.get_compute_pipeline(a)) else { return };
-    let Some(bg) = post_bind_group(&gpu, &pipeline_cache, ctx.render_device(), target.main_texture_view()) else { return };
+    let Some(bg) = post_bind_group(&mut gpu, &pipeline_cache, ctx.render_device(), target.main_texture_view()) else { return };
     let diagnostics = ctx.diagnostic_recorder();
     let diagnostics = diagnostics.as_deref();
     let span = diagnostics.time_span(ctx.command_encoder(), "xivsim_adapt");
@@ -863,17 +895,17 @@ pub fn adapt_pass(
 /// The game's tone map, output as the linear value whose sRGB encoding is the game's display value.
 pub fn tonemap_pass(
     view: ViewQuery<&ViewTarget, With<GamePostCamera>>,
-    gpu: Option<Res<VfxGpu>>,
+    gpu: Option<ResMut<VfxGpu>>,
     pipeline_cache: Res<PipelineCache>,
     mut ctx: RenderContext,
 ) {
-    let Some(gpu) = gpu else { return };
+    let Some(mut gpu) = gpu else { return };
     let target = view.into_inner();
     let Some(pipeline) = gpu.tonemap_pipeline.get(&target.main_texture_format()).and_then(|id| pipeline_cache.get_render_pipeline(*id)) else {
         return;
     };
     let pp = target.post_process_write();
-    let Some(bg) = post_bind_group(&gpu, &pipeline_cache, ctx.render_device(), pp.source) else { return };
+    let Some(bg) = post_bind_group(&mut gpu, &pipeline_cache, ctx.render_device(), pp.source) else { return };
     let diagnostics = ctx.diagnostic_recorder();
     let diagnostics = diagnostics.as_deref();
     let span = diagnostics.time_span(ctx.command_encoder(), "xivsim_tonemap");

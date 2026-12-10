@@ -86,8 +86,20 @@ fn invalid_audio_packs_are_errors() {
     assert!(audio::load(&src(MANIFEST, Some(&INDEX.replace("for = \"t\"", "for = \"u\"")), &[])).is_err());
     // a cited file that [[file]] does not list
     assert!(audio::load(&src(MANIFEST, Some(&INDEX.replace("path = \"sound/vfx/b.scd\"", "path = \"sound/vfx/c.scd\"")), &[])).is_err());
-    // an unknown key
-    assert!(audio::load(&src(MANIFEST, Some(&format!("{INDEX}\n[[file]]\npath = \"sound/vfx/z.scd\"\nsize = 1\nvia = []\nextra = 1\n")), &[])).is_err());
+}
+
+#[test]
+fn unknown_keys_are_a_warning_not_an_error() {
+    // an unknown key in the index (a newer collector) and in the manifest: P014 notes, the pack still loads
+    let idx = format!("{INDEX}\n[[file]]\npath = \"sound/vfx/z.scd\"\nsize = 1\nvia = []\nextra = 1\n");
+    let a = audio::load(&src(MANIFEST, Some(&idx), &["sound/vfx/a.scd", "sound/vfx/b.scd", "sound/vfx/z.scd"])).unwrap();
+    assert!(a.notes.iter().any(|d| d.code == "P014" && !d.is_error()), "{:?}", a.notes);
+    let m = format!("{MANIFEST}future_key = 1\n[future_table]\nx = 1\n");
+    let a = audio::load(&src(&m, Some(INDEX), &["sound/vfx/a.scd", "sound/vfx/b.scd"])).unwrap();
+    assert!(a.notes.iter().filter(|d| d.code == "P014").count() >= 2, "{:?}", a.notes);
+    // a real error stays an error
+    let bad = MANIFEST.replace("version = \"0.1.0\"", "version = 3");
+    assert!(audio::load(&src(&bad, Some(INDEX), &[])).is_err());
 }
 
 #[test]

@@ -17,7 +17,6 @@ use bevy::ecs::observer::Observer;
 use bevy::ecs::resource::IsResource;
 use bevy::prelude::*;
 use bevy::window::Monitor;
-use serde::Deserialize;
 use xivsim_pack::Pack;
 use xivsim_session::HostCtl;
 
@@ -29,57 +28,33 @@ use super::{actors, fx, Boot, Outbox, Shown, Static};
 use crate::shell::{self, SceneUpdate};
 use crate::ui::home::HomeCamera;
 
-/// `lobby.toml` of a pack.
-#[derive(Clone, Debug, Deserialize, PartialEq)]
-#[serde(deny_unknown_fields)]
-pub struct SceneFile {
-    pub scene: SceneSpec,
-    pub camera: CameraSpec,
-}
+pub use xivsim_pack::lobby::SceneFile;
 
-/// Which fight, which instant, what to leave out.
-#[derive(Clone, Debug, Deserialize, PartialEq)]
-#[serde(deny_unknown_fields)]
-pub struct SceneSpec {
-    /// phase id (`p3`) or game phase number
-    pub phase: String,
-    /// the mechanic to run (or `start`; neither = the phase from its first start point)
-    #[serde(default)]
-    pub mechanic: Option<String>,
-    #[serde(default)]
-    pub start: Option<String>,
-    /// default: the pack's default strat
-    #[serde(default)]
-    pub strat: Option<String>,
-    #[serde(default)]
-    pub seed: u64,
-    /// the instant to hold, in seconds of the phase's clock (the `t` of a timeline entry)
-    pub at: f64,
-    /// screen effects to leave out: `weather` (the colour filter of the weather change goes: the weather before it is
-    /// shown), `time_stop` (the freeze of the level and of the effects that a time stop of the rules asks for)
-    #[serde(default)]
-    pub cut: Vec<String>,
-}
-
-/// Camera pose, in the pack's world (the units of the rules: x, height, z) like the camera tool's `[camera]` block.
-#[derive(Clone, Debug, Deserialize, PartialEq)]
-#[serde(deny_unknown_fields)]
-pub struct CameraSpec {
-    pub pos: [f32; 3],
-    pub look_at: [f32; 3],
-    /// vertical field of view
-    pub fov_deg: f32,
-}
-
-impl SceneFile {
-    /// `lobby.toml` of the pack, if it has one: `Ok(None)` without the file, `Err` when it is wrong.
-    pub fn of_pack(pack: &Pack) -> Result<Option<SceneFile>, String> {
-        let Some(f) = pack.file("lobby.toml") else { return Ok(None) };
-        let s: SceneFile = toml::from_str(f.text()).map_err(|e| format!("lobby.toml: {e}"))?;
-        s.check(pack)?;
-        Ok(Some(s))
+/// `lobby.toml` of the pack, if it has one: `Ok(None)` without the file, `Err` when it is wrong. A key this sim does not
+/// know is a P014 warning (logged), the rest is read.
+pub fn scene_of_pack(pack: &Pack) -> Result<Option<SceneFile>, String> {
+    let Some(f) = pack.file("lobby.toml") else { return Ok(None) };
+    let mut diags = Vec::new();
+    let parsed = xivsim_pack::lobby::parse("lobby.toml", f.text(), &mut diags);
+    for d in diags.iter().filter(|d| !d.is_error()) {
+        warn!("{d}");
     }
+    if let Some(e) = diags.iter().find(|d| d.is_error()) {
+        return Err(e.to_string());
+    }
+    let Some(s) = parsed else { return Err("lobby.toml: unreadable".into()) };
+    s.check(pack)?;
+    Ok(Some(s))
+}
 
+/// What the app adds to the pack's `SceneFile`: the checks against the mounted pack and the launch options.
+trait SceneExt {
+    fn check(&self, pack: &Pack) -> Result<(), String>;
+    fn cuts(&self, what: &str) -> bool;
+    fn args(&self, dir: &str, lang: &str) -> Vec<String>;
+}
+
+impl SceneExt for SceneFile {
     fn check(&self, pack: &Pack) -> Result<(), String> {
         let sc = &self.scene;
         let ph = pack.phases.iter().find(|p| p.id == sc.phase || (p.index as usize + 1).to_string() == sc.phase).ok_or_else(|| format!("lobby.toml: no phase {:?}", sc.phase))?;
@@ -260,7 +235,7 @@ pub fn drive(world: &mut World) {
         match want {
             Some((dir, pack)) => {
                 if world.resource::<Backdrop>().skipped.as_deref() != Some(&dir) {
-                    match SceneFile::of_pack(&pack) {
+                    match scene_of_pack(&pack) {
                         Ok(Some(file)) => build(world, dir, pack, file),
                         Ok(None) => world.resource_mut::<Backdrop>().skipped = Some(dir),
                         Err(e) => {
@@ -493,7 +468,7 @@ mod tests {
     #[test]
     fn the_pack_declares_its_scene() {
         let Some(p) = tea() else { return };
-        let f = SceneFile::of_pack(&p).expect("lobby.toml is valid").expect("tea has a lobby scene");
+        let f = scene_of_pack(&p).expect("lobby.toml is valid").expect("tea has a lobby scene");
         assert_eq!(f.scene.phase, "p3");
         assert_eq!(f.scene.mechanic.as_deref(), Some("temporal_stasis"));
         assert!(f.cuts("weather"));
@@ -503,8 +478,12 @@ mod tests {
 
     #[test]
     fn a_wrong_file_is_named() {
-        let bad = |t: &str| toml::from_str::<SceneFile>(t).is_err();
-        assert!(bad("[scene]\nphase = \"p3\"\nat = 1.0\nbogus = 1\n[camera]\npos=[0,0,0]\nlook_at=[1,0,0]\nfov_deg=40\n"));
+        let bad = |t: &str| {
+            let mut d = Vec::new();
+            xivsim_pack::lobby::parse("lobby.toml", t, &mut d).is_none()
+        };
+        assert!(bad("[scene]\nphase = \"p3\"\nat = \"x\"\n[camera]\npos=[0,0,0]\nlook_at=[1,0,0]\nfov_deg=40\n"));
+        assert!(!bad("[scene]\nphase = \"p3\"\nat = 1.0\nbogus = 1\n[camera]\npos=[0,0,0]\nlook_at=[1,0,0]\nfov_deg=40\n"));
         assert!(!bad("[scene]\nphase = \"p3\"\nat = 1.0\n[camera]\npos=[0,0,0]\nlook_at=[1,0,0]\nfov_deg=40\n"));
     }
 }

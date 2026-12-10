@@ -26,6 +26,9 @@ pub mod script;
 pub mod text;
 pub mod theme;
 pub mod touch;
+pub mod uibatch;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod uidraws;
 pub mod widgets;
 
 use bevy::prelude::*;
@@ -79,10 +82,10 @@ pub struct KitPlugin {
 impl Plugin for KitPlugin {
     fn build(&self, app: &mut App) {
         #[cfg(not(target_arch = "wasm32"))]
-        app.add_plugins(script::ScriptPlugin);
+        app.add_plugins((script::ScriptPlugin, uidraws::UiDrawsPlugin));
         // the game's interface files (docs/tech/ui-game-assets.md): the "ffxiv" theme is offered only when they are there
         gfx::probe(&super::home::pack_root());
-        app.add_plugins((plate::PlatePlugin, input::InputPlugin, touch::TouchPlugin, gfx::GfxPlugin, gameskin::GameSkinPlugin))
+        app.add_plugins((uibatch::UiBatchPlugin, plate::PlatePlugin, input::InputPlugin, touch::TouchPlugin, gfx::GfxPlugin, gameskin::GameSkinPlugin))
             .init_resource::<gfx::GameGfx>()
             .init_resource::<Theme>()
             .insert_resource(Tr::new(&self.lang))

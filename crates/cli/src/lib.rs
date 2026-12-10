@@ -14,5 +14,7 @@ pub mod netcmd;
 pub mod netsim;
 pub mod oracle;
 pub mod par;
+pub mod replaylooks;
 pub mod run;
+pub mod skinindex;
 pub mod testrun;

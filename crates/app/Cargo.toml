@@ -32,6 +32,8 @@ xivsim-xvfx = { path = "../xvfx" }
 xivsim-sim-core = { path = "../sim-core" }
 xivsim-pack = { path = "../pack" }
 xivsim-session = { path = "../session", features = ["packs"] }
+# personal looks shared in a session: manifest, cache, transfer machines, HTTP transport (docs/tech/skin-share.md)
+xivsim-skinshare = { path = "../skinshare" }
 serde_json = { workspace = true }
 # Music (src/game/audio/music.rs): lewton, a pure Rust Ogg Vorbis decoder (no Ogg crate: the engine reads the pages itself, to resume a
 # loop at a page); deps: byteorder, tinyvec. Works the same natively and in wasm.
@@ -52,6 +54,8 @@ bevy = { workspace = true, features = [
     "bevy_render",
     "bevy_core_pipeline",
     "bevy_pbr",
+    "bevy_anti_alias",
+    "smaa_luts",
     "tonemapping_luts",
     "zstd_rust",
     "bevy_ui",
@@ -62,21 +66,22 @@ bevy = { workspace = true, features = [
 
 # Native only: PNG encoding for `--screenshot` (Screenshot + save_to_disk).
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+# Reads the installed game's archives (model viewer `--chara` / `--game-dir`, docs/tech/chara-import.md).
+xivsim-extract = { path = "../extract" }
 bevy = { workspace = true, features = ["png", "jpeg"] }
 # Native only: the relay WebSocket transport of the multiplayer screens (src/game/net.rs, docs/tech/multiplayer.md).
 xivsim-session = { path = "../session", features = ["packs", "ws"] }
+# Sound effects (src/game/audio): rodio, the output Bevy's audio would use, but opened by the engine itself when the first sound
+# plays (so nothing is opened without an audio pack). Playback only: no decoder, the samples come from `xivformats::scd`.
+# WASAPI (Windows), CoreAudio (macOS), ALSA (Linux, so PipeWire / PulseAudio through their ALSA layer; the Linux build links
+# libasound, see tools/linux-audio/README.md and docs/tech/audio.md).
+rodio = { version = "0.22", default-features = false, features = ["playback"] }
 
-# Linux only: window backends (no sound, no gamepad: alsa / udev are not needed). Windows and web builds are unchanged.
+# Linux only: window backends (no gamepad: udev is not needed; rodio above links libasound there). Windows and web builds are unchanged.
 [target.'cfg(target_os = "linux")'.dependencies]
 bevy = { workspace = true, features = ["x11", "wayland"] }
 # same winit as Bevy's: only turns on the runtime loading (dlopen) of libwayland, so no wayland dev package is needed to link.
 winit = { version = "0.30", default-features = false, features = ["wayland-dlopen"] }
-
-# Sound effects (src/game/audio): rodio, the output Bevy's audio would use, but opened by the engine itself when the first sound
-# plays (so nothing is opened without an audio pack). Playback only: no decoder, the samples come from `xivformats::scd`.
-# Not on Linux (alsa is not needed by that build: the module stays silent there).
-[target.'cfg(not(target_os = "linux"))'.dependencies]
-rodio = { version = "0.22", default-features = false, features = ["playback"] }
 
 # Browser build: WebGPU only (no WebGL2 fallback), plus browser APIs.
 [target.'cfg(target_arch = "wasm32")'.dependencies]

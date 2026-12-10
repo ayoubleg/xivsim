@@ -117,11 +117,13 @@ fn alpha_reveal_ord(i) {
     }
 }
 
-// P4:1378-1382 removes the projections of one group ("ss" / "aa") [ACT log alpha.md section 2: 90.41 / 90.87].
+// P4:1378-1382 removes the projections of one group ("ss" / "aa") [ACT log alpha.md section 2: 90.41 / 90.87]: the
+// actor is simply gone (the log has `261 Remove` only, no death record: p4_actlog/alpha.md section 5), also when it
+// froze earlier.
 fn alpha_proj_remove(group) {
     for role in roles() {
-        if this.alpha[role] == group && this.proj_alive(role) {
-            this.proj_die(role);
+        if this.alpha[role] == group {
+            this.proj_vanish(role);
         }
     }
 }
@@ -165,9 +167,9 @@ fn alpha_reveal_ss() {
     let soaked = n_soak >= p::ALPHA_STACK_MIN;                                // P4:1428
     for role in members {                                                     // P4:1434-1438
         if !soaked {
-            this.proj_die_later(role, p::ALPHA_SS_DEATH_DELAY_S);
+            this.proj_freeze_later(role, p::ALPHA_SS_DEATH_DELAY_S);
         } else if this.alpha[role] == "aa" {
-            this.proj_die_later(role, p::ALPHA_SS_DEATH_DELAY_S);
+            this.proj_freeze_later(role, p::ALPHA_SS_DEATH_DELAY_S);
         }
     }
 }
@@ -179,7 +181,7 @@ fn alpha_reveal_aa() {
         if this.alpha[role] == "aa" && this.proj_alive(role) {
             effect("pa", ids::AID_FCA_AA, ["proj_" + role]);
             this.proj_say(role, "tea-p4-word-aggravated");
-            this.proj_die_later(role, p::ALPHA_AA_DEATH_DELAY_S);
+            this.proj_freeze_later(role, p::ALPHA_AA_DEATH_DELAY_S);
         }
     }
 }
@@ -271,13 +273,29 @@ fn alpha_sacrament_fx(k) {
     let key = "clone" + this.unsafe_clones()[k];
     effect(key, ids::AID_FCA_SACRAMENT_FX);
     this.show_cross(pos(key), face(key), p::CROSS_HALF_W, p::CROSS_FX_S, "p4_sacrament_fx");
+    // The three blank lasers kill the projections still standing (user verdict 09/12): every projection inside the cross of
+    // this laser dies now (collapse clip, the body stays on the ground until its `261 Remove`).
+    let o = pos(key);
+    let b = face(key);
+    for role in roles() {
+        if this.proj_alive(role) && in_cross(pos("proj_" + role), o, b, p::CROSS_HALF_W) {
+            this.proj_freeze(role);
+        }
+    }
+    if k == 2 {
+        // [Déduit] the last laser takes what the first two did not reach: the user sees every projection dead after the three.
+        for role in roles() {
+            this.proj_freeze(role);
+        }
+    }
 }
 
-// P4:1564-1586 end of a Fate film. alpha (fall = true): the projections still alive die; beta: removed at once.
+// P4:1564-1586 end of a Fate film. alpha (fall = true): the projections still there are Removed at 92.56 (p4_actlog/alpha.md
+// section 2: `261 Remove` of the 3 NONE + DEF, no collapse clip, no lying time); beta: removed at once.
 fn fate_cast_end(fall) {
     if fall {
         for role in roles() {
-            if this.proj_alive(role) { this.proj_die(role); }
+            this.proj_vanish(role);
         }
     }
     for i in 0..4 {                                                           // P4:1572-1574

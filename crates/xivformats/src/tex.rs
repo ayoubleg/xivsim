@@ -105,9 +105,9 @@ impl TexFormat {
     /// Byte size of one 2D surface of `w` x `h` pixels.
     pub fn surface_size(&self, w: u32, h: u32) -> Option<usize> {
         let (b, bytes) = self.block()?;
-        let bw = w.max(1).div_ceil(b) as usize;
-        let bh = h.max(1).div_ceil(b) as usize;
-        Some(bw * bh * bytes)
+        // 64-bit arithmetic and a checked result: the size of a hostile header (65535 x 65535 x 16 bytes) overflows a 32-bit usize
+        let blocks = w.max(1).div_ceil(b) as u64 * h.max(1).div_ceil(b) as u64;
+        usize::try_from(blocks * bytes as u64).ok()
     }
 }
 
@@ -195,11 +195,13 @@ impl TexFile {
         if header.format.block().is_some() {
             let count = (header.mip_count as usize).clamp(1, MAX_MIPS);
             let mut next = HEADER_SIZE;
+            let mut copied = 0usize;
             for level in 0..count {
                 let w = (header.width as u32 >> level).max(1);
                 let h = (header.height as u32 >> level).max(1);
                 let d = (header.depth.max(1) as u32 >> level).max(1);
-                let size = header.format.surface_size(w, h).unwrap() * d as usize;
+                // a size that does not fit in memory is a size the file cannot hold: the level is then truncated (and so is refused when it is the first)
+                let size = header.format.surface_size(w, h).and_then(|s| s.checked_mul(d as usize)).unwrap_or(usize::MAX);
                 // Offsets of the header when set; else the level follows the previous one.
                 let off = match header.mip_offsets[level] {
                     0 if level > 0 => next,
@@ -208,7 +210,13 @@ impl TexFile {
                 if off >= bytes.len() {
                     break; // mip count larger than the stored chain
                 }
-                let end = (off + size).min(bytes.len());
+                let end = off.saturating_add(size).min(bytes.len());
+                // the levels of a real file do not overlap: the bytes kept never exceed the file's (offsets that all point at the start
+                // would otherwise copy the whole file once per level)
+                copied += end - off;
+                if copied > bytes.len() {
+                    break;
+                }
                 mips.push(MipLevel {
                     width: w,
                     height: h,
@@ -217,7 +225,7 @@ impl TexFile {
                     data: bytes[off..end].to_vec(),
                     complete: end - off == size,
                 });
-                next = off + size;
+                next = off.saturating_add(size);
             }
             if mips.first().map(|m| !m.complete).unwrap_or(true) {
                 return Err(FormatError::invalid("TEX", "the first mip level is truncated"));
@@ -289,6 +297,25 @@ impl TexFile {
         })
     }
 
+    /// Number of layers of a 2D array texture (the header's array size; 1 for a plain texture).
+    pub fn layers(&self) -> u32 {
+        self.header.array_size.max(1) as u32
+    }
+
+    /// Decodes layer `layer` of mip `level` of an array texture to RGBA8 (the game stores each level as all its layers one after
+    /// the other: `tile_orb_array.tex` 64 layers of 64 x 64 BC7, level 1 at the header offset 262224 = 80 + 64 x 4096). The
+    /// level offsets are the header's, as `chara/common/texture/{tile_orb,tile_norm,sphere_d}_array.tex` store them.
+    pub fn decode_array_rgba8(&self, level: usize, layer: u32) -> Result<Vec<u8>> {
+        let (w, h) = ((self.width() >> level).max(1), (self.height() >> level).max(1));
+        let size = self.header.format.surface_size(w, h).ok_or_else(|| FormatError::invalid("TEX", "format without a size"))?;
+        let off = match self.header.mip_offsets.get(level) {
+            Some(&o) if o != 0 || level == 0 => (if level == 0 && o == 0 { HEADER_SIZE } else { o as usize }) + layer as usize * size,
+            _ => return Err(FormatError::invalid("TEX", format!("no mip level {level}"))),
+        };
+        let src = self.bytes.get(off..off + size).ok_or_else(|| FormatError::invalid("TEX", format!("layer {layer} of level {level} is truncated")))?;
+        decode_surface(self.header.format, src, w, h)
+    }
+
     /// Decodes a mip level (first depth slice) to RGBA8, rows top to bottom.
     ///
     /// Channel meaning follows what the game samples: A8 -> (0, 0, 0, a) (H44 `a8_zero`; also what Lumina gives,
@@ -307,14 +334,15 @@ impl TexFile {
 
 /// Decodes one surface of `w` x `h` pixels to RGBA8.
 pub fn decode_surface(format: TexFormat, src: &[u8], w: u32, h: u32) -> Result<Vec<u8>> {
-    let (w, h) = (w as usize, h as usize);
-    let n = w * h;
     let need = format
-        .surface_size(w as u32, h as u32)
+        .surface_size(w, h)
         .ok_or_else(|| FormatError::unsupported("TEX", format!("format {:#x}", format.code())))?;
     if src.len() < need {
         return Err(FormatError::invalid("TEX", "surface data too short"));
     }
+    // the source holds at least `need` bytes, so the output is at most 8 times that (BC1: 8 bytes for 16 texels of 4 bytes): bounded by the file
+    let (w, h) = (w as usize, h as usize);
+    let n = w.checked_mul(h).filter(|n| n.checked_mul(4).is_some()).ok_or_else(|| FormatError::invalid("TEX", "surface too large"))?;
     let mut out = vec![0u8; n * 4];
     match format {
         TexFormat::A8 => {
@@ -348,7 +376,7 @@ pub fn decode_surface(format: TexFormat, src: &[u8], w: u32, h: u32) -> Result<V
                 out[i * 4..i * 4 + 4].copy_from_slice(&[c(10), c(5), c(0), if v & 0x8000 != 0 { 255 } else { 0 }]);
             }
         }
-        TexFormat::Bc1 | TexFormat::Bc2 | TexFormat::Bc3 | TexFormat::Bc4 | TexFormat::Bc5 => {
+        TexFormat::Bc1 | TexFormat::Bc2 | TexFormat::Bc3 | TexFormat::Bc4 | TexFormat::Bc5 | TexFormat::Bc7 => {
             let (_, bsize) = format.block().unwrap();
             let bw = w.div_ceil(4);
             let bh = h.div_ceil(4);
@@ -361,6 +389,7 @@ pub fn decode_surface(format: TexFormat, src: &[u8], w: u32, h: u32) -> Result<V
                         TexFormat::Bc2 => bc::decode_bc2(b, &mut block),
                         TexFormat::Bc3 => bc::decode_bc3(b, &mut block),
                         TexFormat::Bc4 => bc::decode_bc4(b, &mut block),
+                        TexFormat::Bc7 => crate::bc7::decode_bc7(b, &mut block),
                         _ => bc::decode_bc5(b, &mut block),
                     }
                     for py in 0..4 {
@@ -532,6 +561,22 @@ mod tests {
         assert_eq!(t.gpu_format(), Some(GpuFormat::R8Unorm));
         let px = t.decode_rgba8(0).unwrap();
         assert_eq!(&px[4..8], &[0, 0, 0, 10]);
+    }
+
+    /// An array texture stores each level as all its layers in a row, at the header's level offsets (`tile_orb_array.tex`).
+    #[test]
+    fn array_layers_are_read_at_the_level_offsets() {
+        let mut f = header(0x1131, 4, 2, 2);
+        f[15] = 3; // three layers
+        f[32..36].copy_from_slice(&((HEADER_SIZE + 24) as u32).to_le_bytes()); // level 1 after 3 x 8 bytes
+        f.extend((0..24).map(|i| i as u8)); // level 0: layers of 4 x 2
+        f.extend([100, 101, 102, 103]); // level 1: 2 x 1 = 2 bytes per layer
+        let t = TexFile::parse(&f).unwrap();
+        assert_eq!(t.layers(), 3);
+        assert_eq!(t.decode_array_rgba8(0, 2).unwrap()[3], 16); // alpha of layer 2, texel 0
+        assert_eq!(t.decode_array_rgba8(0, 1).unwrap()[7], 9);
+        assert_eq!(t.decode_array_rgba8(1, 1).unwrap()[3], 102);
+        assert!(t.decode_array_rgba8(0, 3).is_err());
     }
 
     #[test]

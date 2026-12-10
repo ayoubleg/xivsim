@@ -286,7 +286,9 @@ pub fn check_static(pack: &Pack) -> Vec<Diagnostic> {
         for (role, r) in &pack.party_roles {
             if let Some(p) = &r.player {
                 let prefix = format!("players/{p}/");
-                let found = pack.layer_paths.iter().any(|(_, all)| all.iter().any(|x| x.starts_with(&prefix)));
+                // the export folder, or the look file the assembled player is made from (the exports may be removed from a pack)
+                let look = format!("players/{p}.json");
+                let found = pack.layer_paths.iter().any(|(_, all)| all.iter().any(|x| x.starts_with(&prefix) || x.as_str() == look));
                 if !found {
                     d.push(Diagnostic::error("A003", pack.file("party.toml").map(|f| f.origin()).unwrap_or_default(),
                         format!("[role.{role}] player folder {p:?} is missing under players/")));

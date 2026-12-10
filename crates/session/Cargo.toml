@@ -19,6 +19,7 @@ ws = ["dep:tungstenite", "dep:rustls", "dep:webpki-roots", "dep:web-sys", "dep:j
 
 [dependencies]
 xivsim-sim-core = { path = "../sim-core" }
+xivsim-skinshare = { path = "../skinshare" }
 xivsim-pack = { path = "../pack", optional = true }
 xivsim-sim-script = { path = "../sim-script", optional = true }
 serde = { workspace = true }

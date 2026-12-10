@@ -136,6 +136,28 @@ impl Clip {
             .collect();
     }
 
+    /// For a skin whose rig reference was rebased onto the model's own bone lengths (`skinfit`, proportion-preserving mode):
+    /// every track's translation becomes the rig's (model) reference plus the clip's offset from the `original` (race)
+    /// reference, scaled by the ratio of the two bone lengths, so the clip never writes the race's bone lengths back (long
+    /// necks, stretched legs). Rotations are untouched.
+    pub fn keep_reference_lengths(&mut self, original: &[Transform], rig: &Rig) {
+        let len = |t: [f32; 3]| (t[0] * t[0] + t[1] * t[1] + t[2] * t[2]).sqrt();
+        let before = std::mem::take(&mut self.retarget);
+        self.retarget = (0..self.track_bone.len())
+            .map(|t| {
+                let b = self.track_bone[t]?;
+                let src = original.get(b)?.translation;
+                let (ls, lr) = (len(src), len(rig.reference.get(b)?.translation));
+                let k = if ls > 1e-4 && lr > 1e-4 { lr / ls } else { 1.0 };
+                // a pap borrowed from another race was already retargeted onto the race's rig: compose the two ratios
+                match before.get(t).copied().flatten() {
+                    Some((k1, s1)) => Some((k1 * k, s1)),
+                    None => Some((k, src)),
+                }
+            })
+            .collect();
+    }
+
     /// Binds `binding` (made for a skeleton whose bone names are `source_names`) to `rig` by bone name.
     pub fn new(name: &str, pap: &str, binding: Arc<AnimationBinding>, source_names: &[String], rig: &Rig) -> Result<Clip, String> {
         let Animation::SplineCompressed(a) = &binding.animation else {

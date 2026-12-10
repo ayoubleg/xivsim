@@ -87,6 +87,16 @@ pub mod ids {
 /// OPEN: threshold of the assumed alpha test (see [`ids::KEY_ALPHA`]).
 pub const ALPHA_TEST_THRESHOLD: f32 = 0.5;
 
+/// The mask texture of the plane lights, level 0 as RGBA8 (rows top to bottom).
+#[derive(Clone, Debug, PartialEq)]
+pub struct CpuLightMask {
+    /// game path (lower case), what `PlaneLight::texture` names
+    pub path: String,
+    pub width: u32,
+    pub height: u32,
+    pub rgba: Vec<u8>,
+}
+
 /// What to load for one phase.
 #[derive(Clone, Debug, Default)]
 pub struct ArenaPlan {
@@ -101,6 +111,9 @@ pub struct ArenaPlan {
     pub ambient: Vec<String>,
     /// the light attenuation LUT (`common/graphics/texture/-attenuation.tex`)
     pub attenuation_lut: Option<String>,
+    /// the Fresnel LUT of the water shader (`common/graphics/texture/-fresnel.tex`, A8 64 x 64): read only when a water
+    /// material is among the phase's materials
+    pub water_fresnel: Option<String>,
     /// the device takes BC1..BC7 textures as stored (`CompressedImageFormats::BC`)
     pub bc_supported: bool,
     /// models / materials / textures the app already holds (not read again)
@@ -161,8 +174,23 @@ pub struct CpuMaterial {
     /// `verticalfog.shpk` material: its `g_MaterialParameter` (cb0) with the `.shpk` defaults filled in
     /// ([`super::vfog`]); no texture is read (the default shader variant has none, docs/tech/decor-re/verticalfog.md S2)
     pub vfog: Option<super::vfog::VfogConsts>,
+    /// `water.shpk` material: its constants and its two wave maps ([`super::water`])
+    pub water: Option<WaterMtrl>,
+    /// `bguvscroll.shpk` material: its scroll constants ([`super::uvscroll`]); drawn by the bg shader
+    pub uvscroll: Option<super::uvscroll::UvScrollConsts>,
     /// not drawn, and why (shader package without a port)
     pub skip: Option<String>,
+}
+
+/// What a water material carries ([`super::water`]).
+#[derive(Clone, Debug, PartialEq)]
+pub struct WaterMtrl {
+    pub consts: super::water::WaterConsts,
+    /// constants the `.mtrl` lacks (CRC), read as 0
+    pub missing: Vec<u32>,
+    /// `g_SamplerWaveMap` / `g_SamplerWaveMap1`
+    pub wave0: Option<String>,
+    pub wave1: Option<String>,
 }
 
 /// What a light-shaft material carries ([`super::shaft`]).
@@ -249,6 +277,11 @@ pub struct CpuArena {
     pub env_cube: Option<CpuCube>,
     /// attenuation LUT, 0..1
     pub lut: Option<Vec<f32>>,
+    /// Fresnel LUT of the water (A8, 64 x 64 = 4096 bytes, row-major, as stored)
+    pub water_fresnel: Option<Vec<u8>>,
+    /// mask texture of the plane lights (`planelighting` PS 181), read from the first plane light that names one and whose
+    /// file loads; without it the plane lights use the variant without mask (PS 130)
+    pub light_mask: Option<CpuLightMask>,
     /// missing files, skipped materials, reader errors
     pub warnings: Vec<String>,
     pub bg_instances: usize,
@@ -421,12 +454,27 @@ pub async fn load_arena(files: &dyn GameFiles, plan: ArenaPlan) -> CpuArena {
         }
     }
 
+    // mask of the plane lights: one texture is bound for the whole level (docs/tech/decor.md S6.2: a second distinct mask
+    // would be left unmasked; no DSR / TEA layer has two)
+    if let Some(p) = out.lights.iter().find_map(|l| l.plane.as_ref().map(|p| p.texture.clone()).filter(|t| !t.is_empty())) {
+        match files.read(&p).await.and_then(|b| TexFile::parse(&b).map_err(|e| e.to_string())) {
+            Ok(t) => match t.decode_rgba8(0) {
+                Ok(px) => out.light_mask = Some(CpuLightMask { path: p, width: t.mips[0].width, height: t.mips[0].height, rgba: px }),
+                Err(e) => out.warnings.push(format!("{p}: {e}")),
+            },
+            // a missing file is the state before the texture loads in the game: PS 130
+            Err(e) => out.warnings.push(format!("{p}: {e} (plane lights without mask)")),
+        }
+    }
+
     // models
     let model_paths: BTreeSet<String> = out.nodes.iter().filter_map(|n| n.model.clone()).collect();
     let mut material_paths: BTreeSet<String> = BTreeSet::new();
     let wanted: Vec<&String> = model_paths.iter().filter(|p| !plan.have_models.contains(*p)).collect();
     let read = read_many(files, &wanted).await;
+    let mut slicer = crate::model::load::Slicer::new();
     for (p, bytes) in wanted.into_iter().zip(read) {
+        slicer.tick().await;
         let m = match bytes.and_then(|b| MdlFile::parse(&b).map_err(|e| e.to_string())) {
             Ok(m) => m,
             Err(e) => {
@@ -450,6 +498,7 @@ pub async fn load_arena(files: &dyn GameFiles, plan: ArenaPlan) -> CpuArena {
     let wanted: Vec<&String> = material_paths.iter().filter(|p| !plan.have_materials.contains(*p)).collect();
     let read = read_many(files, &wanted).await;
     for (p, bytes) in wanted.into_iter().zip(read) {
+        slicer.tick().await;
         match bytes.and_then(|b| MtrlFile::parse(&b).map_err(|e| e.to_string())) {
             Ok(f) => {
                 let m = material(p, &f);
@@ -461,10 +510,21 @@ pub async fn load_arena(files: &dyn GameFiles, plan: ArenaPlan) -> CpuArena {
                         tex_paths.extend(s.tex0.iter().cloned());
                         tex_paths.extend(s.tex1.iter().cloned());
                     }
+                    if let Some(w) = &m.water {
+                        tex_paths.extend(w.wave0.iter().cloned());
+                        tex_paths.extend(w.wave1.iter().cloned());
+                    }
                 }
                 out.materials.push(m);
             }
             Err(e) => out.warnings.push(format!("{p}: {e}")),
+        }
+    }
+    // the Fresnel LUT of the water shader: a game file outside the level's tree, read when a water material is in this phase
+    if let (Some(p), true) = (&plan.water_fresnel, out.materials.iter().any(|m| m.water.is_some())) {
+        match files.read(p).await.and_then(|b| TexFile::parse(&b).map_err(|e| e.to_string())).and_then(|t| fresnel_lut(&t)) {
+            Ok(b) => out.water_fresnel = Some(b),
+            Err(e) => out.warnings.push(format!("{p}: {e} (water drawn without its Fresnel term)")),
         }
     }
 
@@ -474,6 +534,7 @@ pub async fn load_arena(files: &dyn GameFiles, plan: ArenaPlan) -> CpuArena {
     let read = read_many(files, &wanted).await;
     crate::model::load::probe(&format!("arena: textures read ({:.1} MB raw)", read.iter().map(|b| b.as_ref().map_or(0, |b| b.len())).sum::<usize>() as f64 / 1048576.0));
     for (p, bytes) in wanted.into_iter().zip(read) {
+        slicer.tick().await;
         match bytes.and_then(|b| TexFile::parse(&b).map_err(|e| e.to_string())) {
             Ok(t) => match texture(p, &t, plan.bc_supported) {
                 Ok(t) => out.textures.push(t),
@@ -484,6 +545,19 @@ pub async fn load_arena(files: &dyn GameFiles, plan: ArenaPlan) -> CpuArena {
     }
     crate::model::load::probe(&format!("arena: textures parsed ({:.1} MB)", out.textures.iter().map(|t| t.mips.iter().map(|m| m.len()).sum::<usize>()).sum::<usize>() as f64 / 1048576.0));
     out
+}
+
+/// The Fresnel LUT of the water shader: A8, 64 x 64, the first mip as stored (the PS reads its alpha, `t3.wxyz` at l.437).
+pub fn fresnel_lut(t: &TexFile) -> Result<Vec<u8>, String> {
+    use xivsim_xivformats::tex::TexFormat;
+    if t.header.format != TexFormat::A8 || t.width() != 64 || t.height() != 64 || t.is_volume() {
+        return Err(format!("not the A8 64 x 64 Fresnel LUT ({:?} {}x{}x{})", t.header.format, t.width(), t.height(), t.depth()));
+    }
+    let b = t.mip(0).ok_or("no mip level")?;
+    if b.len() < 64 * 64 {
+        return Err("truncated".into());
+    }
+    Ok(b[..64 * 64].to_vec())
 }
 
 /// `XIVSIM_BG_UNSUPPORTED=draw|skip` (default `skip`): what to do with what the level port has no shader for
@@ -509,6 +583,15 @@ pub fn unsupported_ranges(m: &MdlFile) -> Vec<usize> {
     v
 }
 
+/// Mesh indices of the water range alone (`LodStruct.water_mesh_index / count` of LOD 0, docs/tech/decor-re/water.md S2.2:
+/// `d2a0_a3_wat02.mdl` has index 0, count 1).
+pub fn water_range(m: &MdlFile) -> Vec<usize> {
+    let l = &m.lods[0];
+    let mut v: Vec<usize> = (l.water_mesh_index as usize..l.water_mesh_index as usize + l.water_mesh_count as usize).collect();
+    v.retain(|&i| i < m.meshes.len());
+    v
+}
+
 /// Mesh indices of the light-shaft range alone (`ExtraLodStruct` values 0 and 1).
 pub fn shaft_range(m: &MdlFile) -> Vec<usize> {
     let mut v = Vec::new();
@@ -528,8 +611,9 @@ pub fn model_meshes(m: &MdlFile) -> Result<Vec<CpuMesh>, String> {
         return Ok(out);
     }
     let mut indices: Vec<usize> = m.lod_meshes(0).collect();
-    // the light-shaft range is drawn by its own material ([`super::shaft`]); water only in the debug mode
+    // the light-shaft range is drawn by its own material ([`super::shaft`]), the water range by [`super::water`]
     let mut extra = if draw_unsupported() { unsupported_ranges(m) } else { shaft_range(m) };
+    extra.extend(water_range(m));
     // the vertical-fog range ([`super::vfog`]): its own material, `verticalfog.shpk`
     extra.extend(m.vertical_fog_meshes(0));
     for i in extra {
@@ -571,7 +655,7 @@ pub fn model_meshes(m: &MdlFile) -> Result<Vec<CpuMesh>, String> {
 }
 
 /// Shader packages drawn with the bg shader. Others are left out with a warning (OPEN: lightshaft.shpk is an additive
-/// light volume, water.shpk a water surface; bguvscroll.shpk is drawn static, its UV scroll is not ported).
+/// light volume, water.shpk a water surface; bguvscroll.shpk is drawn by the bg shader with its UV scroll, [`super::uvscroll`]).
 pub const BG_PACKAGES: [&str; 2] = ["bg.shpk", "bguvscroll.shpk"];
 
 pub fn material(path: &str, f: &MtrlFile) -> CpuMaterial {
@@ -583,8 +667,14 @@ pub fn material(path: &str, f: &MtrlFile) -> CpuMaterial {
     let dm = c3(ids::CONST_DIFFUSE, 1.0);
     let is_shaft = f.shader_package_name == super::shaft::ids::PACKAGE;
     let is_vfog = f.shader_package_name == super::vfog::ids::PACKAGE;
+    let is_water = f.shader_package_name == super::water::ids::PACKAGE;
+    let uvscroll = (f.shader_package_name == super::uvscroll::ids::PACKAGE).then(|| super::uvscroll::UvScrollConsts::from_mtrl(|id| f.constant(id)));
     let vfog = is_vfog.then(|| super::vfog::VfogConsts::from_mtrl(|id| f.constant(id)));
-    let skip = (!BG_PACKAGES.contains(&f.shader_package_name.as_str()) && !is_shaft && !is_vfog && !draw_unsupported())
+    let water = is_water.then(|| {
+        let (consts, missing) = super::water::WaterConsts::from_mtrl(|id| f.constant(id));
+        WaterMtrl { consts, missing, wave0: tex(super::water::ids::SAMPLER_WAVE0), wave1: tex(super::water::ids::SAMPLER_WAVE1) }
+    });
+    let skip = (!BG_PACKAGES.contains(&f.shader_package_name.as_str()) && !is_shaft && !is_vfog && !is_water && !draw_unsupported())
         .then(|| format!("shader package {} not ported (XIVSIM_BG_UNSUPPORTED=draw draws it, wrong)", f.shader_package_name));
     let shaft = is_shaft.then(|| {
         use super::shaft::ids;
@@ -599,6 +689,8 @@ pub fn material(path: &str, f: &MtrlFile) -> CpuMaterial {
     CpuMaterial {
         shaft,
         vfog,
+        water,
+        uvscroll,
         path: path.to_string(),
         shader_package: f.shader_package_name.clone(),
         diffuse: tex(ids::SAMPLER_COLOR0),

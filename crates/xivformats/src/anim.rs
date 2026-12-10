@@ -105,10 +105,13 @@ impl<'a> Clip<'a> {
         let mut pose = skeleton.reference_pose.clone();
         for (i, s) in tracks.into_iter().enumerate() {
             let Some(b) = self.binding.bone_of_track(i, pose.len()) else { continue };
+            if b >= pose.len() {
+                continue;
+            }
             let mut t = QsTransform::from(s);
             t.rotation = quat_normalize(t.rotation);
             if b == 0 && root == RootMotion::RemoveHorizontal {
-                let rest = skeleton.reference_pose[0].translation;
+                let rest = skeleton.reference_pose.first().map_or([0.0; 3], |p| p.translation);
                 t.translation = [rest[0], t.translation[1], rest[2]];
             }
             pose[b] = t;
@@ -124,7 +127,9 @@ impl<'a> Clip<'a> {
             Animation::SplineCompressed(a) => a.number_of_transform_tracks,
             _ => 0,
         };
-        for t in 0..tracks {
+        // a track past the table (and past the skeleton, without a table) drives nothing: no loop to a count read from the file
+        let reach = if self.binding.track_to_bone.is_empty() { n } else { self.binding.track_to_bone.len() };
+        for t in 0..tracks.min(reach) {
             if let Some(b) = self.binding.bone_of_track(t, n) {
                 d[b] = true;
             }

@@ -14,6 +14,11 @@ use serde_json::Value;
 
 const F: &str = "glTF";
 
+/// Most values (`count` x components) of one accessor: 16 million, 64 MiB of f32. A skin's biggest (positions of 65 000 vertices, or the indices
+/// of 100 000 triangles) is 300 000; the load caps of `skinshare::skinload` (250 000 vertices) are far under it. Only an accessor without a
+/// buffer view (zero-filled) could ask for more than its buffer holds.
+const MAX_ACCESSOR_FLOATS: usize = 1 << 24;
+
 #[derive(Clone, Debug)]
 pub struct Gltf {
     pub json: Value,
@@ -33,25 +38,27 @@ pub struct AccessorData {
 }
 
 impl AccessorData {
+    /// The components of element `i` (empty when `i` is out of range: the fields are public, nothing here indexes without a check).
     pub fn get(&self, i: usize) -> &[f32] {
-        &self.data[i * self.components..(i + 1) * self.components]
+        let (a, b) = (i.checked_mul(self.components), i.checked_add(1).and_then(|n| n.checked_mul(self.components)));
+        a.zip(b).and_then(|(a, b)| self.data.get(a..b)).unwrap_or(&[])
     }
     pub fn vec3(&self) -> Vec<[f32; 3]> {
         (0..self.count).map(|i| {
             let g = self.get(i);
-            [g[0], *g.get(1).unwrap_or(&0.0), *g.get(2).unwrap_or(&0.0)]
+            [*g.first().unwrap_or(&0.0), *g.get(1).unwrap_or(&0.0), *g.get(2).unwrap_or(&0.0)]
         }).collect()
     }
     pub fn vec4(&self) -> Vec<[f32; 4]> {
         (0..self.count).map(|i| {
             let g = self.get(i);
-            [g[0], *g.get(1).unwrap_or(&0.0), *g.get(2).unwrap_or(&0.0), *g.get(3).unwrap_or(&0.0)]
+            [*g.first().unwrap_or(&0.0), *g.get(1).unwrap_or(&0.0), *g.get(2).unwrap_or(&0.0), *g.get(3).unwrap_or(&0.0)]
         }).collect()
     }
     pub fn vec2(&self) -> Vec<[f32; 2]> {
         (0..self.count).map(|i| {
             let g = self.get(i);
-            [g[0], *g.get(1).unwrap_or(&0.0)]
+            [*g.first().unwrap_or(&0.0), *g.get(1).unwrap_or(&0.0)]
         }).collect()
     }
 }
@@ -112,13 +119,13 @@ impl Gltf {
             return Err(FormatError::unsupported(F, format!("GLB version {version}")));
         }
         let total = (u32::from_le_bytes(bytes[8..12].try_into().unwrap()) as usize).min(bytes.len());
-        let mut pos = 12;
+        let mut pos = 12usize;
         let mut json = None;
         let mut bin = None;
-        while pos + 8 <= total {
+        while pos.saturating_add(8) <= total {
             let len = u32::from_le_bytes(bytes[pos..pos + 4].try_into().unwrap()) as usize;
             let ty = &bytes[pos + 4..pos + 8];
-            let data = bytes.get(pos + 8..pos + 8 + len).ok_or_else(|| bad("GLB chunk past the end"))?;
+            let data = (pos + 8).checked_add(len).and_then(|end| bytes.get(pos + 8..end)).ok_or_else(|| bad("GLB chunk past the end"))?;
             match ty {
                 b"JSON" => json = Some(data),
                 b"BIN\0" => bin = Some(data.to_vec()),
@@ -216,8 +223,9 @@ impl Gltf {
             _ => return Err(bad(format!("component type {ct}"))),
         };
         // dense part: from the buffer view, or zeros without one (spec)
+        let floats = count.checked_mul(components).filter(|&n| n <= MAX_ACCESSOR_FLOATS).ok_or_else(|| bad(format!("accessor {index}: {count} elements of {components} components (at most {MAX_ACCESSOR_FLOATS} values)")))?;
         let mut data = match uint(a, "bufferView") {
-            None => vec![0.0; count * components],
+            None => vec![0.0; floats],
             Some(view_index) => {
                 let off = uint(a, "byteOffset").unwrap_or(0);
                 self.read_elements(index, view_index, off, count, components, ct, csize, normalized, true)?
@@ -244,7 +252,10 @@ impl Gltf {
                 if i >= count {
                     return Err(bad(format!("accessor {index}: sparse index {i} >= count {count}")));
                 }
-                data[i * components..(i + 1) * components].copy_from_slice(&v[s * components..(s + 1) * components]);
+                // `i` < `count` and `s` < the sparse count, whose arrays were read with exactly that many elements: both ranges exist
+                if let (Some(dst), Some(src)) = (data.get_mut(i * components..(i + 1) * components), v.get(s * components..(s + 1) * components)) {
+                    dst.copy_from_slice(src);
+                }
             }
         }
         Ok(AccessorData { count, components, component_type: ct, normalized, data })
@@ -267,13 +278,28 @@ impl Gltf {
     ) -> Result<Vec<f32>> {
         let view = self.array("bufferViews").get(view_index).ok_or_else(|| bad(format!("buffer view {view_index}")))?;
         let buffer = self.buffers.get(uint(view, "buffer").unwrap_or(0)).ok_or_else(|| bad("buffer index"))?;
-        let base = uint(view, "byteOffset").unwrap_or(0) + byte_offset;
-        let stride = if strided { uint(view, "byteStride").filter(|&s| s > 0) } else { None }.unwrap_or(csize * components);
+        let tight = csize * components;
+        let stride = if strided { uint(view, "byteStride").filter(|&s| s > 0) } else { None }.unwrap_or(tight);
+        // Checked before anything is reserved (all in u64: a count, offset or stride of the file cannot wrap, even on a 32-bit target). The
+        // elements of an accessor are distinct bytes of the buffer (a stride under the element size is refused), so what is reserved
+        // never exceeds the buffer.
+        let past = || bad(format!("accessor {index} reads past its buffer"));
+        if stride < tight {
+            return Err(bad(format!("accessor {index}: stride {stride} under the element size {tight}")));
+        }
+        let first = (uint(view, "byteOffset").unwrap_or(0) as u64).checked_add(byte_offset as u64).ok_or_else(past)?;
+        if count > 0 {
+            let last = (count as u64 - 1).checked_mul(stride as u64).and_then(|d| d.checked_add(first)).and_then(|d| d.checked_add(tight as u64)).ok_or_else(past)?;
+            if last > buffer.len() as u64 {
+                return Err(past());
+            }
+        }
+        let base = first as usize;
         let mut data = Vec::with_capacity(count * components);
         for i in 0..count {
             for k in 0..components {
                 let o = base + i * stride + k * csize;
-                let b = buffer.get(o..o + csize).ok_or_else(|| bad(format!("accessor {index} reads past its buffer")))?;
+                let b = buffer.get(o..o + csize).ok_or_else(past)?;
                 let v = match ct {
                     5120 => {
                         let x = b[0] as i8 as f32;
@@ -306,18 +332,24 @@ impl Gltf {
             let n = p.attribute("POSITION").map(|a| self.accessor(a).map(|d| d.count)).transpose()?.unwrap_or(0);
             return Ok((0..n as u32).collect());
         };
-        let a = &self.accessors()[ix];
+        let a = self.accessors().get(ix).ok_or_else(|| bad(format!("indices accessor {ix} out of range")))?;
         let ct = uint(a, "componentType").unwrap_or(0);
         let count = uint(a, "count").unwrap_or(0);
         let view = self.array("bufferViews").get(uint(a, "bufferView").ok_or_else(|| bad("indices without view"))?).ok_or_else(|| bad("view"))?;
         let buffer = self.buffers.get(uint(view, "buffer").unwrap_or(0)).ok_or_else(|| bad("buffer index"))?;
-        let base = uint(view, "byteOffset").unwrap_or(0) + uint(a, "byteOffset").unwrap_or(0);
         let size = match ct {
             5121 => 1,
             5123 => 2,
             5125 => 4,
             _ => return Err(bad(format!("index component type {ct}"))),
         };
+        // the indices are distinct bytes of the buffer: the whole run is checked (in u64) before the first one is read
+        let first = (uint(view, "byteOffset").unwrap_or(0) as u64).saturating_add(uint(a, "byteOffset").unwrap_or(0) as u64);
+        let end = (count as u64).saturating_mul(size as u64).saturating_add(first);
+        if end > buffer.len() as u64 {
+            return Err(bad("indices past the buffer"));
+        }
+        let base = first as usize;
         (0..count)
             .map(|i| {
                 let o = base + i * size;

@@ -9,6 +9,9 @@
 # Game files and player exports: never committed, never published.
 /packs/*/game/**
 !/packs/*/game/index.toml
+# The list of the game files a layer uses (path, size, SHA-256, game version): no game data, 0.3 to 0.5 MiB a layer
+# (xivsim-cli pack game-manifest, docs/tech/game-dir-source.md)
+!/packs/*/game/manifest.tsv
 /packs/*/players/
 # Written by xivsim-extract next to a public pack (docs/tech/extract.md): game files, never committed.
 extracted/

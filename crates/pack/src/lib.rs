@@ -10,8 +10,16 @@ pub mod check;
 pub mod choices;
 pub mod diag;
 pub mod extracted;
+/// Last-rank source of the game files: the player's own installation (native, explicit option, off by default).
+#[cfg(not(target_arch = "wasm32"))]
+pub mod fallback;
+/// `game/manifest.tsv`: the game files a layer uses, with size and hash, and the game version they come from (native only: it
+/// serves the installation source and the pack tool).
+#[cfg(not(target_arch = "wasm32"))]
+pub mod gamemanifest;
 pub mod gate;
 pub mod i18n;
+pub mod lobby;
 pub mod merge;
 /// Download of a pack over HTTP from its `manifest.json` (browser), behind the `Fetch` trait.
 pub mod remote;

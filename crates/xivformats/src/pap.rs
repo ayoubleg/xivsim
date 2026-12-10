@@ -57,6 +57,10 @@ impl PapFile {
         let havok_offset = off(i32_at(18), "havok offset")?;
         let timeline_offset = off(i32_at(22), "timeline offset")?;
         let count = usize::try_from(count).map_err(|_| FormatError::invalid(F, format!("animation count {count}")))?;
+        // Untrusted count: the entries must fit in the file before anything is reserved.
+        if info_offset.saturating_add(count.saturating_mul(40)) > d.len() {
+            return Err(FormatError::invalid(F, format!("{count} animation entries cannot fit in {} bytes", d.len())));
+        }
         let mut animations = Vec::with_capacity(count);
         for i in 0..count {
             let at = info_offset + 40 * i;
@@ -163,5 +167,16 @@ mod tests {
         e.extend([0u8; 6]);
         let p = PapFile::parse(&e).unwrap();
         assert!(p.animations.is_empty() && p.container.bindings.is_empty() && p.timelines.len() == 6);
+    }
+
+    #[test]
+    fn an_overstated_animation_count_is_an_error() {
+        let mut d = vec![0u8; 26];
+        d[..4].copy_from_slice(b"pap ");
+        d[8..10].copy_from_slice(&i16::MAX.to_le_bytes());
+        d[14..18].copy_from_slice(&26i32.to_le_bytes());
+        d[18..22].copy_from_slice(&26i32.to_le_bytes());
+        d[22..26].copy_from_slice(&26i32.to_le_bytes());
+        assert!(PapFile::parse_header(&d).is_err());
     }
 }

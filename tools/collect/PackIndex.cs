@@ -75,6 +75,7 @@ sealed partial class PackJob
             if (n.Sgb != "") w.Str("sgb", n.Sgb);
             if (n.SgbVfx.Count > 0) w.Strs("vfx", n.SgbVfx.Select(v => v.path)).Raw("vfx_scale", Arr(n.SgbVfx.Select(v => v.scale)));
             if (n.Note != "") w.Str("note", n.Note);
+            if (n.Human != null) { WriteHuman(w, oid, n); continue; }
             w.Blank();
             // clip -> effects of its pap timeline (PackClipVfx.cs), played while that clip plays on the NPC
             if (n.ModelId != "" && clipVfxOids.Contains(oid) && modelClipVfx.TryGetValue(n.ModelId, out var clips))
@@ -124,6 +125,7 @@ sealed partial class PackJob
             w.Strs("ambient", layers.SelectMany(l => l.C.Amb).Distinct().OrderBy(x => x, StringComparer.Ordinal));
             w.Strs("env_map", layers.SelectMany(l => l.C.EnvMap).Distinct().OrderBy(x => x, StringComparer.Ordinal));
             if (terrAttenuation != "") w.Str("light_attenuation", terrAttenuation);
+            if (terrWaterFresnel != "") w.Str("water_fresnel", terrWaterFresnel);
             if (terrLvb != "") w.Comment("Scene file of the territory (format `bg/%s.lvb` of the exe) and the ENVB / ESSB / SVB / LCB paths it holds. It has no sky id: it only lists the weather ids (u16 at 0x13c..0x14e of d2az.lvb: 2, 105, 108, 132, 71, 72).").Str("lvb", terrLvb).Strs("lvb_refs", terrLvbRefs);
             if (terrSkyFiles.Count > 0) w.Comment("Star / moon textures and sky ambient of the exe tables (bgcommon/nature/star, moon, sky/ambient); which one a weather uses is not read from any data file (docs/tech/decor-re/skybox.md).").Strs("sky_files", terrSkyFiles);
             w.Lines(terrManagedSg);

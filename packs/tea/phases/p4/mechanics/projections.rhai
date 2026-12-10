@@ -15,6 +15,7 @@ fn spawn_projections(index_of) {
     this.roam = #{};                                                          // P4:1034 _roam.clear()
     this.roam_order = [];
     this.roam_pre = #{};
+    this.proj_frozen = #{};
     for role in order {
         let key = "proj_" + role;
         let spot = pos(role);
@@ -63,12 +64,35 @@ fn update_roam(dt) {
     this.roam_order = keep;
 }
 
-// P4:1219-1236 _proj_die: its tether(s) go at once, it collapses (display) and leaves the scripts' world now.
-fn proj_die(role) {
+// A projection that "dies" (alpha: Shared Sentence, Aggravated Assault; beta: the per-slot kills, the tap, the beacons)
+// leaves the scripts' world at the freeze (tether gone, no more walk, no longer counted) and plays its death clip now
+// (the user's verdict 09/12: they die with an animation); the body then lies on the ground until the replay's
+// `261 Remove` (ref p4_actlog/alpha.md section 5 and beta.md sections 1 + 6: the log has no death record, only Removes,
+// and "corpses stay ~10 s").
+fn proj_freeze(role) {
+    if !exists("proj_" + role) || this.proj_frozen.contains(role) {
+        return;
+    }
+    this.proj_leave_world(role);
+    this.proj_frozen[role] = true;
+    npc_fx("proj_" + role, "die", 0);                                        // docs/tech/animation.md 2.1: the clip plays now, the body stays down
+}
+
+// The replay's `261 Remove` of a projection: the (lying) actor is gone at once, no fade (animation.md 2.1).
+fn proj_vanish(role) {
     let key = "proj_" + role;
     if !exists(key) {
         return;
     }
+    if !this.proj_frozen.contains(role) {
+        this.proj_leave_world(role);
+    }
+    this.proj_frozen.remove(role);
+    remove_npc(key);
+}
+
+fn proj_leave_world(role) {
+    let key = "proj_" + role;
     untether(role, key);                                                      // P4:1226-1227 remove_tether(pc(role)) + tether_removed(pc(role), npc)
     let i = this.beta_tethers.len() - 1;                                      // P4:1228-1234, last pair first
     while i >= 0 {
@@ -82,19 +106,23 @@ fn proj_die(role) {
     }
     this.roam.remove(role);                                                   // P4:1235
     this.roam_order = this.roam_order.filter(|r| r != role);
-    // P4:1241-1262 _proj_fall: out of `npcs` at once (despawn), then the collapse clip on its player body and the node
-    // frees itself after the clip and the lying time (display only).
-    remove_npc(key, #{ fx: "die", linger: p::PROJ_DEAD_CLIP_S + p::PROJ_DEAD_HOLD_S });
 }
 
-// P4:1522-1523 _proj_die_later: a SceneTreeTimer (the reason string is a debug print only).
-fn proj_die_later(role, delay) {
-    after(delay, "proj_die", [role]);
+// Beta: a kill (the ability snapshot happens now): hit points zero = the freeze `delay` later, then the actor stays until
+// its Remove, BETA_REMOVE_AFTER_KILL_S after the snapshot (beta.md sections 1 + 6; see params.toml).
+fn proj_corpse_later(role, delay) {
+    after(delay, "proj_freeze", [role]);
+    after(p::BETA_REMOVE_AFTER_KILL_S, "proj_vanish", [role]);
+}
+
+// Alpha: the freeze at the Shared Sentence / Aggravated Assault (see proj_freeze).
+fn proj_freeze_later(role, delay) {
+    after(delay, "proj_freeze", [role]);
 }
 
 // P4:1331-1332
 fn proj_alive(role) {
-    exists("proj_" + role)
+    exists("proj_" + role) && !this.proj_frozen.contains(role)
 }
 
 // P4:1385-1392 _proj_remove: a projection that leaves the game without dying (tether away, actor removed).

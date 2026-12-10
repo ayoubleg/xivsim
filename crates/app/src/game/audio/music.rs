@@ -19,7 +19,7 @@
 //! - the loop resumes at the Ogg page the `.scd` names, from the sample position the page before it states (exact, see [`Track`]).
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, TryRecvError};
 use std::sync::{Arc, Mutex};
 
@@ -275,6 +275,96 @@ impl Stream {
         out.extend_from_slice(&samples[skip * ch..]);
         Ok(Step::Frames(frames - skip))
     }
+
+    /// Positions the stream so that the next output is frame `frame` of the file (a first play, no wrap): the same priming as a loop
+    /// wrap (see [`Track::open`]), from the packet whose output covers `frame`; the packet sizes are read without decoding. The samples
+    /// that follow are those of a continuous decode from `frame` (test `a_seek_resumes_exactly`).
+    pub fn seek(&mut self, frame: u64) -> Result<(), String> {
+        let t = &*self.track;
+        if frame >= t.end_frame {
+            return Err(format!("frame {frame} is past the end of the played region ({})", t.end_frame));
+        }
+        self.pwr = PreviousWindowRight::new();
+        self.skip_until = None;
+        self.loops = 0;
+        if frame == 0 {
+            self.next = t.first_audio;
+            self.pos = 0;
+            return Ok(());
+        }
+        let p = |i: usize| &t.arena[t.packets[i].0..t.packets[i].1];
+        // the decoder's position after each packet from the sizes alone (the first audio packet outputs nothing)
+        let mut cum = 0u64;
+        for i in t.first_audio + 1..t.end_packet {
+            let before = cum;
+            cum += lewton::audio::get_decoded_sample_count(&t.ident, &t.setup, p(i)).map_err(|e| format!("packet {i}: {e:?}"))? as u64;
+            if frame <= cum {
+                self.next = i - 1;
+                self.pos = before;
+                self.skip_until = Some(frame);
+                return Ok(());
+            }
+        }
+        Err(format!("frame {frame} is not covered by any packet"))
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------
+// Where the music stands: a pure function of the fight's clock
+// ---------------------------------------------------------------------------------------------------------------------------
+
+/// A music position that differs by less than this many seconds from the wanted one is kept after a jump of the fight's clock (a
+/// small jump, a pause and resume): no cut for nothing. An engine choice.
+pub const NEAR_SECS: f64 = 1.0;
+
+/// Where a track is `elapsed` frames after it began, in the file's own frames.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Place {
+    /// the next frame to play (before the end, or inside the loop region after one or more wraps)
+    At(u64),
+    /// no loop and the file is over: nothing plays
+    Over,
+}
+
+/// The position of a track `elapsed` frames after it began playing from frame 0: `end` is the end of the played region, `loop_start` the
+/// frame a wrap resumes from (both read from the file, `Info`). Played once, the position is `elapsed` until `end`; with a loop it
+/// then cycles through `loop_start..end` (what the stream does on its own, one wrap after the other).
+pub fn place_at(elapsed: u64, end: u64, loop_start: Option<u64>) -> Place {
+    if elapsed < end {
+        return Place::At(elapsed);
+    }
+    match loop_start {
+        Some(s) if s < end => Place::At(s + (elapsed - s) % (end - s)),
+        _ => Place::Over,
+    }
+}
+
+/// How far apart two positions are, frames; on a loop two positions in the loop region are also close across the wrap.
+pub fn gap_frames(have: Place, want: Place, end: u64, loop_start: Option<u64>) -> u64 {
+    match (have, want) {
+        (Place::Over, Place::Over) => 0,
+        (Place::At(a), Place::At(b)) => {
+            let d = a.abs_diff(b);
+            match loop_start {
+                Some(s) if s < end && a >= s && b >= s => d.min((end - s).saturating_sub(d)),
+                _ => d,
+            }
+        }
+        _ => u64::MAX,
+    }
+}
+
+/// Opens the stream of a track `from_secs` after it began (see [`place_at`]): `None` when the file is over by then (no loop).
+fn begin(track: &Arc<Track>, from_secs: f64) -> Result<Option<(Stream, u64)>, String> {
+    let elapsed = (from_secs.max(0.0) * track.rate as f64).round() as u64;
+    let mut s = Stream::new(track.clone(), true);
+    match place_at(elapsed, track.end_frame, track.loop_point.map(|l| l.start_frame)) {
+        Place::Over => Ok(None),
+        Place::At(f) => {
+            s.seek(f)?;
+            Ok(Some((s, f)))
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------
@@ -285,6 +375,8 @@ impl Stream {
 #[derive(Default)]
 pub struct Shared {
     pub loops: AtomicU32,
+    /// the file frame the stream began from (set with `info`: the wanted position, see [`place_at`])
+    pub start_frame: AtomicU64,
     /// frames of silence played because the decode thread was behind (the sound card asked, nothing was ready)
     pub underruns: AtomicU32,
     pub done: AtomicBool,
@@ -362,7 +454,6 @@ impl MusicSource {
     }
 }
 
-#[cfg(not(target_os = "linux"))]
 impl rodio::Source for MusicSource {
     fn current_span_len(&self) -> Option<usize> {
         None
@@ -430,10 +521,10 @@ pub type Pump = web::Decoder;
 
 /// Starts the decoding of the music file `path` on the page's single thread (web): the read of the file starts, [`Pump`] decodes.
 #[cfg(target_arch = "wasm32")]
-pub fn spawn(path: String, channels: u16, rate: u32) -> (MusicSource, Arc<Shared>, Pump) {
+pub fn spawn(path: String, channels: u16, rate: u32, from_secs: f64) -> (MusicSource, Arc<Shared>, Pump) {
     let (tx, rx) = std::sync::mpsc::sync_channel::<Msg>(AHEAD);
     let shared = Arc::new(Shared::default());
-    let dec = web::Decoder::new(path, channels, rate, tx, shared.clone());
+    let dec = web::Decoder::new(path, channels, rate, from_secs, tx, shared.clone());
     (MusicSource { rx, cur: Vec::new(), idx: 0, channels: out_channels(channels), rate, silence: 0, shared: shared.clone() }, shared, dec)
 }
 
@@ -465,10 +556,14 @@ pub mod web {
         shared: Arc<Shared>,
         channels: u16,
         rate: u32,
+        /// seconds into the track the stream is wanted at when the request was made, and when that was (the read of the file takes
+        /// time on a slow link: the stream begins that much later in the track)
+        from_secs: f64,
+        asked: bevy::platform::time::Instant,
     }
 
     impl Decoder {
-        pub(super) fn new(path: String, channels: u16, rate: u32, tx: SyncSender<Msg>, shared: Arc<Shared>) -> Decoder {
+        pub(super) fn new(path: String, channels: u16, rate: u32, from_secs: f64, tx: SyncSender<Msg>, shared: Arc<Shared>) -> Decoder {
             let inbox: Rc<RefCell<Option<Result<Vec<u8>, String>>>> = Default::default();
             let out = inbox.clone();
             wasm_bindgen_futures::spawn_local(async move {
@@ -480,7 +575,7 @@ pub mod web {
                 };
                 *out.borrow_mut() = Some(r);
             });
-            Decoder { state: State::Reading(inbox), tx, shared, channels, rate }
+            Decoder { state: State::Reading(inbox), tx, shared, channels, rate, from_secs, asked: bevy::platform::time::Instant::now() }
         }
 
         fn fail(&mut self, e: String) {
@@ -505,6 +600,18 @@ pub mod web {
                     let State::Opening(bytes) = std::mem::replace(&mut self.state, State::Done) else { return };
                     match open_scd(&bytes) {
                         Ok(t) if t.channels == self.channels && t.rate == self.rate => {
+                            let t = Arc::new(t);
+                            let started = match begin(&t, self.from_secs + self.asked.elapsed().as_secs_f64()) {
+                                Ok(s) => s,
+                                Err(e) => return self.fail(e),
+                            };
+                            let Some((stream, at)) = started else {
+                                // the file is over (no loop) at that point of the fight: nothing to play
+                                self.shared.done.store(true, Ordering::Relaxed);
+                                self.state = State::Done;
+                                return;
+                            };
+                            self.shared.start_frame.store(at, Ordering::Relaxed);
                             *self.shared.info.lock().unwrap() = Some(Info {
                                 frames: t.end_frame,
                                 loop_start_frame: t.loop_point.map(|l| l.start_frame),
@@ -513,7 +620,7 @@ pub mod web {
                                 loop_note: t.loop_note.clone(),
                             });
                             let buf = Vec::with_capacity(CHUNK_FRAMES * self.channels as usize * 2);
-                            self.state = State::Decoding { stream: Box::new(Stream::new(Arc::new(t), true)), buf, wrap: false, held: None };
+                            self.state = State::Decoding { stream: Box::new(stream), buf, wrap: false, held: None };
                         }
                         Ok(t) => self.fail(format!("the index says {} ch {} Hz, the stream is {} ch {} Hz", self.channels, self.rate, t.channels, t.rate)),
                         Err(e) => self.fail(e),
@@ -574,7 +681,7 @@ pub mod web {
 
 /// Starts the decoding of the music file `path` on its own thread. The source plays what it produces.
 #[cfg(not(target_arch = "wasm32"))]
-pub fn spawn(path: String, channels: u16, rate: u32) -> (MusicSource, Arc<Shared>, Pump) {
+pub fn spawn(path: String, channels: u16, rate: u32, from_secs: f64) -> (MusicSource, Arc<Shared>, Pump) {
     let (tx, rx) = std::sync::mpsc::sync_channel::<Msg>(AHEAD);
     let shared = Arc::new(Shared::default());
     let sh = shared.clone();
@@ -586,6 +693,11 @@ pub fn spawn(path: String, channels: u16, rate: u32) -> (MusicSource, Arc<Shared
             if track.channels != channels || track.rate != rate {
                 return Err(format!("{path}: the index says {channels} ch {rate} Hz, the stream is {} ch {} Hz", track.channels, track.rate));
             }
+            let Some((mut s, at)) = begin(&track, from_secs)? else {
+                // the file is over (no loop) at that point of the fight: nothing to play
+                return Ok(());
+            };
+            sh.start_frame.store(at, Ordering::Relaxed);
             *sh.info.lock().unwrap() = Some(Info {
                 frames: track.end_frame,
                 loop_start_frame: track.loop_point.map(|l| l.start_frame),
@@ -593,7 +705,6 @@ pub fn spawn(path: String, channels: u16, rate: u32) -> (MusicSource, Arc<Shared
                 loop_inside_packet: track.loop_point.is_some_and(|l| l.page_inside_packet),
                 loop_note: track.loop_note.clone(),
             });
-            let mut s = Stream::new(track, true);
             let mut buf: Vec<f32> = Vec::with_capacity(CHUNK_FRAMES * channels as usize * 2);
             let mut wrap = false;
             loop {
@@ -668,7 +779,7 @@ fn build_instants(m: &xivsim_pack::audio::Music, phases: &[PhaseTimes], tracks: 
             continue;
         }
         let assign = Assign { bgm: p.bgm, silence: false, proof: p.proof.clone(), source: p.source.clone(), what: format!("phase {} row", p.phase) };
-        v.push(Instant { phase: idx, t: f64::NEG_INFINITY, assign });
+        v.push(Instant { phase: idx, t: f64::NEG_INFINITY, g: phases[idx].pull_offset, assign });
     }
     for e in &m.event {
         let Some(idx) = phases.iter().position(|x| x.id == e.phase) else {
@@ -684,7 +795,7 @@ fn build_instants(m: &xivsim_pack::audio::Music, phases: &[PhaseTimes], tracks: 
             continue;
         }
         let assign = Assign { bgm: e.bgm, silence: e.silence, proof: e.proof.clone(), source: e.source.clone(), what: format!("event {} {:+} s in phase {}", e.at, e.after, e.phase) };
-        v.push(Instant { phase: idx, t: t0 + e.after, assign });
+        v.push(Instant { phase: idx, t: t0 + e.after, g: phases[idx].pull_offset + t0 + e.after, assign });
     }
     v.sort_by(|a, b| a.phase.cmp(&b.phase).then(a.t.total_cmp(&b.t)));
     v
@@ -695,12 +806,16 @@ fn build_instants(m: &xivsim_pack::audio::Music, phases: &[PhaseTimes], tracks: 
 struct Instant {
     phase: usize,
     t: f64,
+    /// the same moment on the fight's clock (the phase's `pull_offset` + its time: the pull time the view shows)
+    g: f64,
     assign: Assign,
 }
 
-/// What `MusicRt::arm` needs to know of each phase of the combat pack, in order: its id and the `call` of each timeline entry with its time.
+/// What `MusicRt::arm` needs to know of each phase of the combat pack, in order: its id, where it starts on the fight's clock
+/// (`pull_offset`) and the `call` of each timeline entry with its time.
 pub struct PhaseTimes {
     pub id: String,
+    pub pull_offset: f64,
     pub calls: Vec<(String, f64)>,
 }
 
@@ -720,12 +835,32 @@ struct Playing {
     underruns_seen: u32,
     info_seen: bool,
     failed_seen: bool,
+    /// seconds the stream has played (the main thread's clock, still while paused) since it began, from `shared.start_frame`
+    played: f64,
+    /// the file's sample rate
+    rate: u32,
     /// what the main thread runs each frame to feed the stream (web only; natively a thread does)
     #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
     pump: Pump,
 }
 
 impl Playing {
+    /// Seconds between where this stream is and where a track `elapsed` seconds after it began would be (the loop folded in, once the
+    /// file's end and loop are known; the file's rate is the stream's).
+    fn gap_secs(&self, elapsed: f64) -> f64 {
+        let rate = f64::from(self.rate);
+        let info = self.shared.info.lock().ok().and_then(|g| g.clone());
+        let (end, loop_start) = info.map(|i| (i.loop_end_frame.unwrap_or(i.frames), i.loop_start_frame)).unwrap_or((u64::MAX, None));
+        let have = self.shared.start_frame.load(Ordering::Relaxed) + (self.played * rate).round() as u64;
+        let want = (elapsed * rate).round() as u64;
+        let d = gap_frames(place_at(have, end, loop_start), place_at(want, end, loop_start), end, loop_start);
+        if d == u64::MAX {
+            f64::INFINITY
+        } else {
+            d as f64 / rate
+        }
+    }
+
     /// The stream produces sound: the fade-in counts from here. Natively at once; on the web the file has to be read and its Ogg
     /// opened first (seconds on a slow link), and the fade-in does not run over that silence.
     fn begun(&self) -> bool {
@@ -761,6 +896,10 @@ pub struct Ctx<'a> {
     pub phase_idx: usize,
     /// phase time, seconds (journal)
     pub t: f64,
+    /// the fight's clock: `pull_offset` of the view + `t` (the clock the assignments are placed on)
+    pub g: f64,
+    /// the fight's clock jumped since the last frame (a seek, a rewind, a retry: not the running of time)
+    pub jumped: bool,
     pub ended: bool,
     pub paused: bool,
     pub enabled: bool,
@@ -802,6 +941,18 @@ impl MusicRt {
     /// The assignment in force at `(phase, t)`: the last one at or before it. `None` before the first.
     fn state_at(&self, phase: usize, t: f64) -> Option<usize> {
         self.instants.iter().rposition(|i| i.phase < phase || (i.phase == phase && i.t <= t))
+    }
+
+    /// Seconds into the track in force (assignment `state`) at the fight's clock `g`: since the first of the assignments in a row that
+    /// name this same track (the track goes on through them, it is not restarted), at least 0. The file's loop is applied by
+    /// [`place_at`] once the file is open.
+    fn elapsed_at(&self, state: usize, g: f64) -> f64 {
+        let bgm = self.instants[state].assign.bgm;
+        let mut first = state;
+        while first > 0 && !self.instants[first - 1].assign.silence && self.instants[first - 1].assign.bgm == bgm {
+            first -= 1;
+        }
+        (g - self.instants[first].g).max(0.0)
     }
 
     /// True when a track is, or would be, playing at this moment (so the output device is worth opening).
@@ -853,8 +1004,13 @@ impl MusicRt {
         let playing = self.cur.as_ref().map(|p| p.bgm);
         match &want {
             Some(a) if !a.silence => {
+                // where the track stands at this moment of the fight, seconds since it began
+                let elapsed = state.map(|i| self.elapsed_at(i, c.g)).unwrap_or(0.0);
                 if playing != Some(a.bgm) {
-                    self.start(a, c, out);
+                    self.start(a, elapsed, c, out);
+                } else if c.jumped && self.cur.as_ref().is_some_and(|p| p.gap_secs(elapsed) > NEAR_SECS) {
+                    // the same track, but the jump put it elsewhere: it is repositioned (the old voice fades out)
+                    self.start(a, elapsed, c, out);
                 }
             }
             // silence, or nothing assigned (a rewind before the first assignment): what plays fades out, once
@@ -909,7 +1065,7 @@ impl MusicRt {
         }
     }
 
-    fn start(&mut self, a: &Assign, c: &Ctx, out: Option<&Out>) {
+    fn start(&mut self, a: &Assign, elapsed: f64, c: &Ctx, out: Option<&Out>) {
         let bgm = a.bgm;
         let Some(spec) = self.tracks.get(&bgm).cloned() else { return };
         let basis = match a.proof.as_str() {
@@ -931,26 +1087,36 @@ impl MusicRt {
             debug!("XIVSIM_AUDIO t={:.3} music bgm {bgm} {} not started: no output device", c.t, spec.path);
             return;
         }
-        let (src, shared, pump) = spawn(path, spec.channels, spec.rate);
+        let (src, shared, pump) = spawn(path, spec.channels, spec.rate, elapsed);
         let voice = if c.null_device {
             Voice::Null(src)
         } else {
             match out.and_then(|o| o.play_music(src, 0.0)) {
-                Some(v) => Voice::Device(v),
+                Some(v) => {
+                    // a voice made while the combat is paused starts paused (the pause is only applied on a change)
+                    if self.paused {
+                        v.pause(true);
+                    }
+                    Voice::Device(v)
+                }
                 None => return,
             }
         };
         match from {
-            Some(f) => track_line!("XIVSIM_AUDIO t={:.3} music crossfade bgm {f} -> {bgm} over {FADE_SECS} s (engine choice) in phase {}: {} -> {basis}", c.t, c.phase, spec.path),
-            None => track_line!("XIVSIM_AUDIO t={:.3} music start bgm {bgm} fade-in {FADE_SECS} s (engine choice) in phase {}: {} -> {basis}", c.t, c.phase, spec.path),
+            Some(f) if f == bgm => track_line!("XIVSIM_AUDIO t={:.3} music seek bgm {bgm}: restarts {elapsed:.3} s into the track (fight clock {:.3} s) in phase {}: {} -> {basis}", c.t, c.g, c.phase, spec.path),
+            Some(f) => track_line!("XIVSIM_AUDIO t={:.3} music crossfade bgm {f} -> {bgm} over {FADE_SECS} s (engine choice), {elapsed:.3} s into the track, in phase {}: {} -> {basis}", c.t, c.phase, spec.path),
+            None => track_line!("XIVSIM_AUDIO t={:.3} music start bgm {bgm} fade-in {FADE_SECS} s (engine choice), {elapsed:.3} s into the track, in phase {}: {} -> {basis}", c.t, c.phase, spec.path),
         }
-        self.cur = Some(Playing { bgm, voice, shared, gain: 0.0, target: c.volume, loops_seen: 0, underruns_seen: 0, info_seen: false, failed_seen: false, pump });
+        self.cur = Some(Playing { bgm, voice, shared, gain: 0.0, target: c.volume, loops_seen: 0, underruns_seen: 0, info_seen: false, failed_seen: false, played: 0.0, rate: spec.rate, pump });
     }
 
     /// Volume, null-output pacing, the web's decoding, and the journal lines from the decode thread.
     fn service(p: &mut Playing, c: &Ctx, dt: f32) {
         #[cfg(target_arch = "wasm32")]
         p.pump.pump();
+        if p.begun() {
+            p.played += f64::from(dt);
+        }
         let vol = (p.target * p.gain).clamp(0.0, 1.0);
         match &mut p.voice {
             Voice::Device(v) => v.set_volume(vol),
@@ -1120,7 +1286,7 @@ mod tests {
         let mut phases = Vec::new();
         for id in ids {
             let Some(calls) = combat_calls("tea", id) else { return };
-            phases.push(PhaseTimes { id: id.to_string(), calls });
+            phases.push(PhaseTimes { id: id.to_string(), pull_offset: 0.0, calls });
         }
         let m = pack.index.music.as_ref().unwrap();
         for e in &m.event {
@@ -1177,9 +1343,9 @@ mod tests {
             maprange: vec![],
         };
         let phases = vec![
-            PhaseTimes { id: "a".into(), calls: vec![] },
-            PhaseTimes { id: "b".into(), calls: vec![("go".into(), 30.0)] },
-            PhaseTimes { id: "c".into(), calls: vec![("go".into(), 1.0)] },
+            PhaseTimes { id: "a".into(), pull_offset: 0.0, calls: vec![] },
+            PhaseTimes { id: "b".into(), pull_offset: 100.0, calls: vec![("go".into(), 30.0)] },
+            PhaseTimes { id: "c".into(), pull_offset: 200.0, calls: vec![("go".into(), 1.0)] },
         ];
         let tracks: HashMap<u32, TrackSpec> = [1u32, 2, 3].iter().map(|b| (*b, TrackSpec { path: format!("music/{b}.scd"), channels: 2, rate: 44100 })).collect();
         let rt = MusicRt { instants: build_instants(&m, &phases, &tracks), tracks, ..Default::default() };
@@ -1196,6 +1362,151 @@ mod tests {
         // a rewind into an earlier phase: its state, not the later one
         assert_eq!(at(0, 500.0), Some((1, false)));
         assert!(rt.has_target(1, 0.0) && !rt.has_target(1, 20.0));
+    }
+
+    /// The position of a track in the file, from the time since it began: first play, after one and several loops, at the end, and
+    /// the file with no loop (over) or with a loop that is not before its end (nothing invented: no loop).
+    #[test]
+    fn place_follows_the_loop_of_the_file() {
+        // a 1000-frame file whose loop resumes at 400
+        let at = |e| place_at(e, 1000, Some(400));
+        assert_eq!(at(0), Place::At(0));
+        assert_eq!(at(250), Place::At(250));
+        assert_eq!(at(999), Place::At(999));
+        assert_eq!(at(1000), Place::At(400), "the end wraps to the loop start");
+        assert_eq!(at(1150), Place::At(550), "one loop and 150 frames");
+        assert_eq!(at(1000 + 600 * 3 + 50), Place::At(450), "three loops and 50 frames");
+        assert_eq!(place_at(999, 1000, None), Place::At(999));
+        assert_eq!(place_at(1000, 1000, None), Place::Over);
+        assert_eq!(place_at(5000, 1000, Some(1000)), Place::Over, "a loop that starts at the end is not a loop");
+    }
+
+    #[test]
+    fn gap_is_taken_across_the_wrap_inside_the_loop_only() {
+        let gap = |a, b| gap_frames(a, b, 1000, Some(400));
+        assert_eq!(gap(Place::At(100), Place::At(130)), 30);
+        assert_eq!(gap(Place::At(990), Place::At(410)), 20, "close across the wrap");
+        assert_eq!(gap(Place::At(100), Place::At(990)), 890, "before the loop region: no wrap");
+        assert_eq!(gap(Place::Over, Place::Over), 0);
+        assert_eq!(gap(Place::Over, Place::At(1)), u64::MAX);
+        assert_eq!(gap_frames(Place::At(10), Place::At(900), 1000, None), 890);
+    }
+
+    /// The music state at a jump of the fight's clock, on a timeline of three phases (starting at 0, 100 and 200 s of the fight):
+    /// track 1 from the start (the phase b row names it again: it goes on), track 2 at 30 s of b, track 3 at 5 s of c.
+    #[test]
+    fn a_jump_puts_the_track_where_the_fight_would_have_it() {
+        let ins = |phase, t: f64, g: f64, bgm, silence| Instant {
+            phase,
+            t,
+            g,
+            assign: Assign { bgm, silence, proof: "replay".into(), source: "test".into(), what: "test".into() },
+        };
+        let rt = MusicRt {
+            instants: vec![ins(0, f64::NEG_INFINITY, 0.0, 1, false), ins(1, f64::NEG_INFINITY, 100.0, 1, false), ins(1, 30.0, 130.0, 2, false), ins(2, 5.0, 205.0, 3, false)],
+            ..Default::default()
+        };
+        let pull = [0.0, 100.0, 200.0];
+        // (bgm, seconds into it) at phase `p`, time `t` of the phase
+        let at = |p: usize, t: f64| rt.state_at(p, t).map(|i| (rt.instants[i].assign.bgm, rt.elapsed_at(i, pull[p] + t)));
+        let near = |a: Option<(u32, f64)>, b: (u32, f64)| a.is_some_and(|a| a.0 == b.0 && (a.1 - b.1).abs() < 1e-9);
+        // a jump inside the first play
+        assert!(near(at(0, 12.0), (1, 12.0)));
+        // the start of the next phase names the same track: not restarted, its time goes on from the first row
+        assert!(near(at(1, 0.0), (1, 100.0)));
+        // just before and just after the change of track
+        assert!(near(at(1, 29.99), (1, 129.99)));
+        assert!(near(at(1, 30.0), (2, 0.0)));
+        assert!(near(at(1, 30.5), (2, 0.5)));
+        // a start in the middle of a phase
+        assert!(near(at(1, 50.0), (2, 20.0)));
+        assert!(near(at(2, 4.9), (2, 74.9)));
+        assert!(near(at(2, 5.0), (3, 0.0)));
+        // a jump back before the change: the earlier track, at its own time
+        assert!(near(at(0, 3.0), (1, 3.0)));
+        // a jump back before the first assignment of a timeline that begins later: nothing assigned
+        let late = MusicRt { instants: vec![ins(0, 10.0, 10.0, 1, false)], ..Default::default() };
+        assert!(late.state_at(0, 5.0).is_none());
+        assert_eq!(late.elapsed_at(late.state_at(0, 12.5).unwrap(), 12.5), 2.5);
+        // silence in between ends the run: the same track after it begins again
+        let gap = MusicRt { instants: vec![ins(0, 0.0, 0.0, 1, false), ins(0, 10.0, 10.0, 0, true), ins(0, 20.0, 20.0, 1, false)], ..Default::default() };
+        assert_eq!(gap.elapsed_at(gap.state_at(0, 25.0).unwrap(), 25.0), 5.0);
+        // a jump back to a time before the first assignment never gives a negative time
+        assert_eq!(rt.elapsed_at(0, -3.0), 0.0);
+    }
+
+    /// Keep or reposition: a stream that is where the jump wants it (a small jump, a pause) is left alone; a far one, a wrap included.
+    #[test]
+    fn a_small_jump_is_kept_and_a_far_one_repositions() {
+        let (_tx, rx) = std::sync::mpsc::sync_channel::<Msg>(1);
+        let shared = Arc::new(Shared::default());
+        // 10 s file at 100 Hz, loop 4 s..10 s
+        *shared.info.lock().unwrap() = Some(Info { frames: 1000, loop_start_frame: Some(400), loop_end_frame: Some(1000), loop_inside_packet: false, loop_note: None });
+        let src = MusicSource { rx, cur: Vec::new(), idx: 0, channels: 2, rate: 100, silence: 0, shared: shared.clone() };
+        let mut p = Playing {
+            bgm: 1,
+            voice: Voice::Null(src),
+            shared,
+            gain: 1.0,
+            target: 1.0,
+            loops_seen: 0,
+            underruns_seen: 0,
+            info_seen: false,
+            failed_seen: false,
+            played: 2.0,
+            rate: 100,
+            pump: (),
+        };
+        assert!(p.gap_secs(2.0) < 1e-9, "a pause and resume: the same place");
+        assert!(p.gap_secs(2.5) <= NEAR_SECS, "a small jump forward");
+        assert!(p.gap_secs(1.6) <= NEAR_SECS, "a small jump back");
+        assert!(p.gap_secs(8.0) > NEAR_SECS, "a far jump forward");
+        assert!(p.gap_secs(0.0) > NEAR_SECS, "a far jump back");
+        // after a wrap: 12 s into the track is 6 s into the file (4 + (12 - 4) % 6 = 6): far from 2 s, close to 6.2
+        assert!((p.gap_secs(12.0) - 4.0).abs() < 1e-9);
+        // near the end of the file, a position just after the wrap is close
+        p.played = 9.8;
+        assert!((p.gap_secs(10.3) - 0.5).abs() < 1e-9, "close across the wrap");
+        // a stream that began from a seek: its start frame counts
+        p.played = 1.0;
+        p.shared.start_frame.store(500, Ordering::Relaxed);
+        assert!(p.gap_secs(6.0) < 1e-9);
+    }
+
+    /// A seek resumes exactly: after `Stream::seek(F)` the samples are those of a continuous decode from frame F, bit for bit (real
+    /// files, skipped when absent): the start of the file, inside it, around the loop start, and near the end.
+    #[test]
+    fn a_seek_resumes_exactly() {
+        let mut n = 0;
+        for (name, pack, root) in packs() {
+            for t in &pack.index.music.as_ref().unwrap().track {
+                let Ok(bytes) = std::fs::read(root.join("game").join(&t.path)) else { continue };
+                let track = Arc::new(open_scd(&bytes).unwrap());
+                let (cont, _) = full_decode(&track);
+                let ch = track.channels as usize;
+                let total = track.end_frame;
+                let mut marks = vec![0, 1, 1500, 44_100, total / 3, total / 2, total - 6000];
+                if let Some(lp) = track.loop_point {
+                    marks.extend([lp.start_frame - 1, lp.start_frame, lp.start_frame + 1]);
+                }
+                for f in marks {
+                    let mut s = Stream::new(track.clone(), false);
+                    s.seek(f).unwrap();
+                    let mut out = Vec::new();
+                    while out.len() < 8192 * ch {
+                        if s.step(&mut out).unwrap() == Step::End {
+                            break;
+                        }
+                    }
+                    let k = out.len().min(cont.len() - f as usize * ch);
+                    assert!(k >= 4096 * ch, "{name} {}: only {k} samples after frame {f}", t.path);
+                    assert_eq!(&out[..k], &cont[f as usize * ch..f as usize * ch + k], "{name} {}: the seek to frame {f} is not exact", t.path);
+                    n += 1;
+                }
+                assert!(Stream::new(track.clone(), false).seek(total).is_err(), "a seek past the end is refused");
+            }
+        }
+        eprintln!("{n} seeks compared with a continuous decode");
     }
 
     #[test]

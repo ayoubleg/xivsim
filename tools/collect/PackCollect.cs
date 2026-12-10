@@ -21,6 +21,8 @@ static class PackCollect
         // write the generated index there instead of packs/<id>/game/index.toml (to merge it with hand-added sections, which a
         // regeneration would drop: the weather block of the territory)
         PackJob.IndexOut = Collect.Take(a, "--index-out");
+        // only these NPC oids: collect their files, replace only their tables of the existing index (NpcSplice.cs)
+        PackJob.OnlyNpc = Collect.Take(a, "--only-npc")?.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(long.Parse).ToHashSet();
         if (a.Count != 1) { Console.Error.WriteLine("usage: collect pack <pack dir> [--check] [--oracle <dir>] [--report <file>] [--extra <toml>] [--skip territory,players]"); return 1; }
         var job = new PackJob(data, Path.GetFullPath(a[0]), extraFile, skip);
         return job.Run(check, oracle, report);

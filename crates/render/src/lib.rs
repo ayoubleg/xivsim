@@ -28,6 +28,8 @@ mod gpu;
 pub mod model;
 /// Sky volume textures as GPU 3D textures (no sky shader yet): docs/tech/decor-re/skybox.md.
 pub mod sky;
+/// Render scale of the 3D scene and its bilinear / FSR 1 upscaling to the window: docs/tech/perf-decor.md.
+pub mod upscale;
 
 use bevy::{
     asset::embedded_asset,
@@ -140,16 +142,19 @@ impl Plugin for GamePostPlugin {
     fn build(&self, app: &mut App) {
         embedded_asset!(app, "vfx.wgsl");
         embedded_asset!(app, "post.wgsl");
+        embedded_asset!(app, "fsr.wgsl");
         let scene = VfxScene::default();
         let slot = PacketSlot(Default::default(), scene.ready.clone());
-        app.add_plugins(ExtractComponentPlugin::<GamePostCamera>::default())
+        app.add_plugins((ExtractComponentPlugin::<GamePostCamera>::default(), ExtractComponentPlugin::<upscale::UpscaleCamera>::default()))
             .insert_resource(scene)
+            .init_resource::<bg::gfx::DecorGfx>()
             .insert_resource(slot.clone())
             .add_systems(PostUpdate, build_packet.after(TransformSystems::Propagate));
 
         let Some(render_app) = app.get_sub_app_mut(RenderApp) else {
             return;
         };
+        GamePostPlugin::add_upscale(render_app);
         render_app
             .insert_resource(PipelinesReady(slot.1.clone()))
             .insert_resource(slot)
@@ -176,6 +181,7 @@ impl Plugin for GamePostPlugin {
 fn build_packet(
     mut scene: ResMut<VfxScene>,
     slot: Res<PacketSlot>,
+    gfx: Res<bg::gfx::DecorGfx>,
     cams: Query<&GlobalTransform, (With<Camera3d>, With<GamePostCamera>)>,
 ) {
     let Some(t) = cams.iter().next() else { return };
@@ -184,7 +190,8 @@ fn build_packet(
     scene.world.rt.camera = Some(cam);
     let started = bevy::platform::time::Instant::now();
     let env = if scene.color_filter { scene.env } else { scene.env.without_filter() };
-    let sky = scene.sky.clone().map(|src| {
+    // the video setting "sky" off: no sky volume, the encode pass paints nothing behind the level
+    let sky = scene.sky.clone().filter(|_| gfx.sky).map(|src| {
         let fog = scene.env.fog;
         // `XIVSIM_SKY_HOUR=<h>`: debug override of the clock the volume is read at (the game's value is the clock `t`, whose
         // source for an instance is not in the files; the default is the ENVB key time)
@@ -199,7 +206,7 @@ fn build_packet(
         }
     });
     let mut p = FramePacket { dt: scene.dt, env: Some(env), force_adapt: scene.force_adapt, sky, ..Default::default() };
-    let (tex, models) = scene.world.take_uploads();
+    let (tex, models) = scene.world.take_uploads_within(if cfg!(target_arch = "wasm32") { 6 * 1024 * 1024 } else { usize::MAX });
     p.texture_uploads = tex;
     p.model_uploads = models;
     p.warm_keys = scene.world.warm.clone();

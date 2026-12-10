@@ -35,7 +35,9 @@ pub fn register(app: &mut App) {
 
 type BgQuery<'w, 's> = Query<'w, 's, (&'static Mesh3d, &'static ViewVisibility, &'static mut Visibility), With<MeshMaterial3d<BgMaterial>>>;
 
-fn switches(mut lights: Query<&mut DirectionalLight>, mut bg: BgQuery, mut windows: Query<&mut bevy::window::Window>) {
+type UiRoots<'w, 's> = Query<'w, 's, (&'static Node, &'static mut Visibility), (Without<ChildOf>, Without<bevy::window::Window>, Without<MeshMaterial3d<BgMaterial>>)>;
+
+fn switches(mut lights: Query<&mut DirectionalLight>, mut bg: BgQuery, mut windows: Query<&mut bevy::window::Window>, mut ui: UiRoots) {
     // XIVSIM_PERF_NOVSYNC: the window presents without waiting for the display, so `frame_ms` is the frame's own cost
     // (with the display's limit every run reads 16.7 ms)
     if on("XIVSIM_PERF_NOVSYNC") {
@@ -49,6 +51,14 @@ fn switches(mut lights: Query<&mut DirectionalLight>, mut bg: BgQuery, mut windo
         for mut l in &mut lights {
             if l.shadow_maps_enabled {
                 l.shadow_maps_enabled = false;
+            }
+        }
+    }
+    // XIVSIM_PERF_NOUI: every root interface node hidden (what `prepare_uinodes` and the layout then cost shows in the frame)
+    if on("XIVSIM_PERF_NOUI") {
+        for (_, mut v) in &mut ui {
+            if *v != Visibility::Hidden {
+                *v = Visibility::Hidden;
             }
         }
     }
@@ -67,6 +77,8 @@ struct Window {
     secs: f64,
     max: f64,
     last: f64,
+    /// frame times (seconds) of the window, for the median and the 95th percentile of the `XIVSIM_PERF` line
+    times: Vec<f64>,
 }
 
 fn report(
@@ -82,6 +94,7 @@ fn report(
     w.frames += 1;
     w.secs += dt;
     w.max = w.max.max(dt);
+    w.times.push(dt);
     let now = real.elapsed_secs_f64();
     if now - w.last < 1.0 {
         return;
@@ -129,8 +142,11 @@ fn report(
             cpu_pass += avg;
         }
     }
+    w.times.sort_by(|a, b| a.total_cmp(b));
+    let pct = |p: f64| w.times.get(((w.times.len() as f64 - 1.0) * p).round() as usize).copied().unwrap_or(0.0) * 1000.0;
+    let (p50, p95) = (pct(0.5), pct(0.95));
     info!(
-        "XIVSIM_PERF fps={:.1} frame_ms={:.2} max_ms={:.1} decor_apply_ms={:.4} entities={} bg_mesh={total} bg_visible={visible} bg_distinct_meshes={} tris_visible={tris} lights={nlights} gpu_ms={gpu_total:.2} render_cpu_ms={cpu_pass:.2} gpu_passes[{}]",
+        "XIVSIM_PERF p50_ms={p50:.2} p95_ms={p95:.2} fps={:.1} frame_ms={:.2} max_ms={:.1} decor_apply_ms={:.4} entities={} bg_mesh={total} bg_visible={visible} bg_distinct_meshes={} tris_visible={tris} lights={nlights} gpu_ms={gpu_total:.2} render_cpu_ms={cpu_pass:.2} gpu_passes[{}]",
         w.frames as f64 / w.secs,
         w.secs / w.frames as f64 * 1000.0,
         w.max * 1000.0,
@@ -142,4 +158,5 @@ fn report(
     w.frames = 0;
     w.secs = 0.0;
     w.max = 0.0;
+    w.times.clear();
 }

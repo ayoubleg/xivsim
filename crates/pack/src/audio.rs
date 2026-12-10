@@ -9,7 +9,6 @@ use std::collections::BTreeSet;
 
 use serde::Deserialize;
 
-use crate::diag::toml_error;
 use crate::schema::PackManifest;
 use crate::{Diagnostic, PackPath, PackSource, SUPPORTED_FORMATS};
 
@@ -442,9 +441,9 @@ pub fn load(src: &dyn PackSource) -> Result<AudioPack, Vec<Diagnostic>> {
     if !crate::gate::check(&file, &text, &mut diags) {
         return Err(diags);
     }
-    let manifest: PackManifest = match toml::from_str(&text) {
-        Ok(m) => m,
-        Err(e) => return Err(vec![toml_error("P011", &file, &text, &e)]),
+    // unknown keys are a warning (P014), not an error: a newer pack stays readable (PACK_GUIDE section 0, point 12)
+    let Some(manifest) = crate::tolerant::parse::<PackManifest>(&file, &text, &mut diags) else {
+        return Err(diags);
     };
     if !SUPPORTED_FORMATS.contains(&manifest.format) {
         return Err(vec![Diagnostic::error("P001", &file, format!("format {} is not supported (known: {SUPPORTED_FORMATS:?})", manifest.format))
@@ -487,10 +486,7 @@ pub fn load(src: &dyn PackSource) -> Result<AudioPack, Vec<Diagnostic>> {
         match src.read(&ipath) {
             Ok(b) => {
                 let t = String::from_utf8_lossy(&b).into_owned();
-                match toml::from_str::<AudioIndex>(&t) {
-                    Ok(i) => index = Some(i),
-                    Err(e) => diags.push(toml_error("P011", &ifile, &t, &e)),
-                }
+                index = crate::tolerant::parse::<AudioIndex>(&ifile, &t, &mut diags);
             }
             Err(e) => diags.push(Diagnostic::error("P001", &ifile, format!("cannot read: {e}"))),
         }
@@ -589,6 +585,8 @@ pub fn load(src: &dyn PackSource) -> Result<AudioPack, Vec<Diagnostic>> {
         diags.extend(notes);
         return Err(diags);
     }
+    // the warnings (P014 for a key this sim does not know) stay visible as notes
+    notes.extend(diags);
     Ok(AudioPack { id: p.id.clone(), version: p.version.clone(), for_pack, index: index.expect("index loaded when no error"), present, notes, root: String::new() })
 }
 

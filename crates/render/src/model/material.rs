@@ -37,6 +37,15 @@ pub enum ShaderKind {
     Transparency = 10,
     /// No usable data: flat grey, lit (the loader logs why).
     Flat = 11,
+    /// A model that does not come from the game (`ShaderPackage == "xivsim_generic"`, written by `tools/skinfit`):
+    /// base colour x factor, optional tangent-space normal, Lambert + weak Blinn (docs/tech/skinfit.md section 2).
+    Generic = 12,
+    /// character.shpk (Dawntrail) and characterglass.shpk: G-buffer pass 167 / 1 and lit pass 119 / 3 (model_port/30)
+    Character = 13,
+    /// hair.shpk of the 8.0 face (key `0x24826489` = `0x4B3D7863`, PS 22): the eyebrows and eyelashes, two colours of their own
+    HairLash = 14,
+    /// characterocclusion.shpk PS 0: the eyelid shadow, a multiplier of what is under it (`chara-7x-shaders.md`)
+    Occlusion = 15,
 }
 
 /// Alpha handling of a material (decided on the CPU from the shader package and the material constants).
@@ -47,6 +56,11 @@ pub enum AlphaKind {
     Test,
     /// alpha-blended (drawn in Bevy's transparent pass, sorted)
     Blend,
+    /// premultiplied blend (`rgb + dst (1 - a)`): the glass of `characterglass.shpk`, lit colour weighted by the coverage
+    /// while the specular is added whole
+    Premultiplied,
+    /// `dst * src`: the eyelid shadow mesh (`characterocclusion.shpk`)
+    Multiply,
 }
 
 /// The uniform block of a material. Every field is a `vec4` (WGSL layout = Rust layout, no padding surprises).
@@ -84,6 +98,42 @@ pub struct XivMaterialUniform {
     pub row_specular: [Vec4; 32],
     /// rgb emissive, a = rows in the table (16 or 32, same value in every row)
     pub row_emissive: [Vec4; 32],
+    /// `Generic` only: `BaseColorFactor` (linear rgba), multiplies the base texture
+    pub generic_color: Vec4,
+    /// `Character` only: x glass (characterglass.shpk), y `cb0[16].y` (constant 0xB61D7498)
+    pub extra: Vec4,
+    /// `Character` only, per row: x exposure (half 11, diffuse multiplier), y roughness (16), z metalness (18), w
+    /// view-angle row blend exponent (19, "anisotropy" in the public naming)
+    pub row_extra: [Vec4; 32],
+    /// `Character` only, per row: x sheen rate (12), y sheen tint (13), z sheen aperture (14), w unused
+    pub row_sheen: [Vec4; 32],
+    /// 8.0 extended customise parameter (docs/tech/npc-re/chara-8.0-shaders.md; all zero = the game before 8.0, nothing read):
+    /// x 1 = extended branch, y `m_CustomizeFlag`, z face paint layer 2 texture present, w layer 3 texture present
+    pub ext: Vec4,
+    /// 8.0: rgb `m_SkinColorAdjusted`
+    pub skin_adjusted: Vec4,
+    /// 8.0: rgb `m_EyeBrowColor`, `m_EyeLashColor` (the `HairLash` shader)
+    pub brow: Vec4,
+    pub lash: Vec4,
+    /// 8.0: face paint layers 2 and 3, rgb colour and w opacity (`m_FaceDecalColor1`, `2`)
+    pub decal2: Vec4,
+    pub decal3: Vec4,
+    /// 8.0: x layer 1, y layer 2, z layer 3 mirrored (1) or not (0)
+    pub decal_rev: Vec4,
+    /// Detail tiles (`g_SamplerTileOrb` / `g_SamplerTileNormal`, docs/tech/npc-re/chara-7x-shaders.md "Tuiles"): x 1 = the two arrays
+    /// are bound and this material reads them (`Character` kind), 0 = the state before the tiles; y 1 = the sphere map array is bound
+    /// and a row of this material has a sphere strength
+    pub tile: Vec4,
+    /// per row: x layer (half 25 x 64), y alpha (half 26), z sphere strength (half 21), w sphere map index (half 27)
+    pub row_tile: [Vec4; 32],
+    /// per row: the 2 x 2 matrix (halves 28 to 31) from the UV to the tile UV
+    pub row_tmat: [Vec4; 32],
+    /// Hair lit pass (hair.shpk PS 3, row of `g_ShaderTypeParameter` of the material): x 1 = the hair lobes run (lighting type HAIR and the
+    /// mesh carries its flow: the tangent slot holds the strand direction, `uv1` = (angle of the normal-map tangent, binormal sign));
+    /// yzw the three specular shifts (primary, back scatter, secondary; radians)
+    pub hair: Vec4,
+    /// x `BackScatterPower`, y / z roughness offset rates (back scatter / secondary)
+    pub hair2: Vec4,
 }
 
 impl Default for XivMaterialUniform {
@@ -107,6 +157,22 @@ impl Default for XivMaterialUniform {
             row_diffuse: [Vec4::new(1.0, 1.0, 1.0, 20.0); 32],
             row_specular: [Vec4::new(0.0, 0.0, 0.0, 0.0); 32],
             row_emissive: [Vec4::new(0.0, 0.0, 0.0, 32.0); 32],
+            generic_color: Vec4::ONE,
+            extra: Vec4::ZERO,
+            row_extra: [Vec4::new(1.0, 0.5, 0.0, 0.0); 32],
+            row_sheen: [Vec4::ZERO; 32],
+            ext: Vec4::ZERO,
+            skin_adjusted: Vec4::ZERO,
+            brow: Vec4::ZERO,
+            lash: Vec4::ZERO,
+            decal2: Vec4::ZERO,
+            decal3: Vec4::ZERO,
+            decal_rev: Vec4::ZERO,
+            tile: Vec4::ZERO,
+            row_tile: [Vec4::ZERO; 32],
+            row_tmat: [Vec4::new(16.0, 0.0, 0.0, 16.0); 32],
+            hair: Vec4::ZERO,
+            hair2: Vec4::ZERO,
         }
     }
 }
@@ -128,6 +194,9 @@ pub struct LightUniform {
     pub sh_b: Vec4,
     /// x shRecipScale S (clamp of the ambient), y exposure m_Misc2.x, z legacy ambient factor (0.6), w unused
     pub misc: Vec4,
+    /// environment reflection (`g_AmbientParam`, character lit pass): x reflectionScale, y reflectionOffset, z bakeLightRate,
+    /// w 1 when the cube map is bound and the reflection is on
+    pub env: Vec4,
 }
 
 /// Light inputs of the character pixel shaders, in the game's terms (docs/tech/render-models.md section 4). The arena
@@ -154,6 +223,17 @@ pub struct ModelLighting {
     pub sh: [[f32; 4]; 3],
     /// g_CommonParameter.m_Misc2.x = 1 (22 §6).
     pub exposure: f32,
+    /// The environment cube map of the level (the `g_SamplerReflectionArray` of the character lit pass, the same resource the
+    /// decor's `bg_composite` reads: `bg::LevelLighting::env`); `None` = no reflection (a viewer without a level, a level without
+    /// the file).
+    pub env: Option<Handle<Image>>,
+    /// `reflectionScale`, `reflectionOffset`, `bakeLightRate` of `g_AmbientParam`: the decor's choice (1, 0, 1), NOT PROVEN for the
+    /// characters either (docs/tech/npc-re/chara-8.0-shaders.md section 9).
+    pub env_params: [f32; 3],
+    /// The reflection follows the graphics quality (off at the lowest preset).
+    pub env_on: bool,
+    /// The detail tiles of the colour tables follow the graphics quality too (off at the lowest preset).
+    pub tiles_on: bool,
 }
 
 impl Default for ModelLighting {
@@ -175,6 +255,10 @@ impl Default for ModelLighting {
                 [0.038_034_45, -0.002_296_036, 0.011_195_029, -0.000_649_077_9],
             ],
             exposure: 1.0,
+            env: None,
+            env_params: [1.0, 0.0, 1.0],
+            env_on: true,
+            tiles_on: true,
         }
     }
 }
@@ -196,7 +280,8 @@ impl ModelLighting {
             sh_r: r,
             sh_g: g,
             sh_b: b,
-            misc: Vec4::new(s, self.exposure, 0.6, 0.0),
+            misc: Vec4::new(s, self.exposure, 0.6, self.tiles_on as u32 as f32),
+            env: Vec4::new(self.env_params[0], self.env_params[1], self.env_params[2], if self.env.is_some() && self.env_on { 1.0 } else { 0.0 }),
         }
     }
 }
@@ -225,6 +310,30 @@ pub struct XivMaterial {
     #[texture(10)]
     #[sampler(11)]
     pub decal: Option<Handle<Image>>,
+    /// 8.0 face paint layers 2 and 3 (`g_SamplerDecal1`, `g_SamplerDecal2`)
+    #[texture(12)]
+    #[sampler(13)]
+    pub decal2: Option<Handle<Image>>,
+    #[texture(14)]
+    #[sampler(15)]
+    pub decal3: Option<Handle<Image>>,
+    /// the level's environment cube map ([`ModelLighting::env`]); unbound = the shader's `lights.env.w` is 0 and never reads it
+    #[texture(16, dimension = "cube")]
+    #[sampler(17)]
+    pub env: Option<Handle<Image>>,
+    /// `chara/common/texture/tile_orb_array.tex` and `tile_norm_array.tex` (64 layers of 64 x 64): the detail tiles of the colour
+    /// table rows; unbound = `params.tile.x` is 0 and the shader never reads them
+    #[texture(18, dimension = "2d_array")]
+    #[sampler(19)]
+    pub tile_orb: Option<Handle<Image>>,
+    #[texture(20, dimension = "2d_array")]
+    #[sampler(21)]
+    pub tile_norm: Option<Handle<Image>>,
+    /// `chara/common/texture/sphere_d_array.tex` (32 layers, `g_SamplerSphereMap`); unbound = `params.tile.y` is 0 and the shader never
+    /// reads it
+    #[texture(22, dimension = "2d_array")]
+    #[sampler(23)]
+    pub sphere: Option<Handle<Image>>,
     /// Back faces culled (mtrl shader flag 0x1 HideBackfaces; Meddle `RenderBackfaces = false`).
     pub cull_back: bool,
     pub alpha: AlphaKind,
@@ -253,17 +362,24 @@ impl Material for XivMaterial {
             // the shader discards itself (threshold in the uniform); Mask makes Bevy keep it in the opaque phase
             AlphaKind::Test => AlphaMode::Mask(self.params.mode.z.max(0.0)),
             AlphaKind::Blend => AlphaMode::Blend,
+            AlphaKind::Premultiplied => AlphaMode::Premultiplied,
+            AlphaKind::Multiply => AlphaMode::Multiply,
         }
     }
 
-    // No prepass and no shadow casting: the fight camera has no prepass and no light casts shadows yet; the default
-    // prepass shader would also ignore the alpha test.
+    // No prepass: the fight camera has none. The models cast into the shadow map of the directional light (docs/tech/render-models.md
+    // "Ombres portees"); the shadow pass runs `xiv_prepass.wesl` for the cut-out and blended materials (the default prepass
+    // shader would ignore the alpha test and cast the whole card).
     fn enable_prepass() -> bool {
         false
     }
 
     fn enable_shadows() -> bool {
-        false
+        true
+    }
+
+    fn prepass_fragment_shader() -> ShaderRef {
+        super::XIV_PREPASS_SHADER.into()
     }
 
     fn specialize(
@@ -288,6 +404,7 @@ pub fn push_lighting(lighting: Res<ModelLighting>, mut mats: ResMut<Assets<XivMa
     for id in ids {
         if let Some(mut m) = mats.get_mut(id) {
             m.lights = u.clone();
+            m.env = lighting.env.clone();
         }
     }
 }

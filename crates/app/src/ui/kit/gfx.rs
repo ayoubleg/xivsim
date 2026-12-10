@@ -45,6 +45,10 @@ pub fn probe(root: &str) {
     #[cfg(target_arch = "wasm32")]
     {
         AVAIL.store(2, Ordering::Relaxed);
+        // a page opened on an archive reads its game files through the archive: the folder is not asked for (it is a 404)
+        if crate::game::load::page_archive().is_some() {
+            return;
+        }
         let url = format!("{root}/common/game/ui_index.toml");
         wasm_bindgen_futures::spawn_local(async move {
             use xivsim_pack::remote::Fetch;

@@ -28,7 +28,15 @@ pub trait RangeFetch {
     fn fetch_range<'a>(&'a self, url: &'a str, start: u64, len: u64) -> Fut<'a, Vec<u8>>;
     /// Gives other tasks the chance to run (a timer of `ms` milliseconds; `0` = next tick).
     fn sleep_ms<'a>(&'a self, ms: u32) -> Fut<'a, ()>;
+    /// Whether long decompressions are cut in slices with a `sleep_ms(0)` between them (the browser, where the page
+    /// shares one thread with the drawing); `false` = decoded in one piece.
+    fn slices(&self) -> bool {
+        false
+    }
 }
+
+/// Output of a zstd entry decoded between two yields (bytes): about 10-20 ms of wasm.
+const DECODE_SLICE: usize = 384 * 1024;
 
 /// Two entries whose ranges are at most this far apart (bytes) are fetched in one request: the gap is read and dropped.
 pub const MERGE_GAP: u64 = 32 * 1024;
@@ -112,6 +120,8 @@ pub struct RemoteArchive {
     pub bytes: Cell<u64>,
     /// the logic layers once downloaded: a second mount of the same archive (change of fight, back to the home board) reads none of them again
     layers: RefCell<Option<Layers>>,
+    /// bytes decoded since the thread was last given back (see `decode`)
+    debt: Cell<usize>,
 }
 
 type Layers = (MemorySource, Option<MemorySource>);
@@ -201,6 +211,7 @@ impl RemoteArchive {
             requests: Cell::new(requests),
             bytes: Cell::new(bytes),
             layers: RefCell::new(None),
+            debt: Cell::new(0),
         }))
     }
 
@@ -291,6 +302,48 @@ impl RemoteArchive {
         self.fetch_batch(idx, false).await;
     }
 
+    /// [`decode_entry`], in slices of [`DECODE_SLICE`] bytes with a yield between them when the transport asks for it and the
+    /// entry is big enough to matter (same bytes, same checks).
+    async fn decode(&self, e: &Entry, raw: &[u8]) -> Result<Vec<u8>, String> {
+        if !self.fetch.slices() {
+            return decode_entry(e, raw);
+        }
+        // `debt` = bytes decoded since the thread was last given back: many small entries woken together (one fetched range
+        // answers a dozen readers) add up to one slice just as a big one does
+        if e.method != METHOD_ZSTD {
+            let out = decode_entry(e, raw)?;
+            self.pay(out.len()).await?;
+            return Ok(out);
+        }
+        use std::io::Read;
+        let mut dec = ruzstd::decoding::StreamingDecoder::new(raw).map_err(|x| format!("{}: zstd: {x}", e.name))?;
+        let mut out = Vec::with_capacity(e.size as usize);
+        loop {
+            let before = out.len();
+            (&mut dec).take(DECODE_SLICE as u64).read_to_end(&mut out).map_err(|x| format!("{}: zstd: {x}", e.name))?;
+            let n = out.len() - before;
+            self.pay(n).await?;
+            if n < DECODE_SLICE {
+                break;
+            }
+        }
+        check_entry(e, &out)?;
+        self.pay(out.len() / 4).await?; // the CRC-32 pass
+        Ok(out)
+    }
+
+    /// Adds `n` decoded bytes to the debt and gives the thread back once it reaches a slice.
+    async fn pay(&self, n: usize) -> Result<(), String> {
+        let d = self.debt.get() + n;
+        if d >= DECODE_SLICE {
+            self.debt.set(0);
+            self.fetch.sleep_ms(0).await
+        } else {
+            self.debt.set(d);
+            Ok(())
+        }
+    }
+
     /// One entry, decompressed and checked. Tasks that call this together share their requests: each one queues its
     /// entry, waits one tick, and the first to wake sends the merged ranges of everything queued.
     pub async fn read(&self, name: &str) -> Result<Vec<u8>, String> {
@@ -301,7 +354,7 @@ impl RemoteArchive {
                 if let Some(raw) = st.raw.remove(&idx) {
                     st.raw_bytes = st.raw_bytes.saturating_sub(raw.len() as u64);
                     drop(st);
-                    return decode_entry(&self.dir.entries[idx], &raw);
+                    return self.decode(&self.dir.entries[idx], &raw).await;
                 }
                 if let Some(e) = st.failed.remove(&idx) {
                     return Err(e);

@@ -6499,6 +6499,7 @@ lgb = [
 ambient = ["bg/ex1/02_dra_d2/alx/d2az/level/envl/evl8097323.amb"]
 env_map = ["bg/ex1/02_dra_d2/alx/d2az/level/envl/evl8097323.tex"]
 light_attenuation = "common/graphics/texture/-attenuation.tex"
+water_fresnel = "common/graphics/texture/-fresnel.tex"
 # Scene file of the territory (format `bg/%s.lvb` of the exe) and the ENVB / ESSB / SVB / LCB paths it holds. It has no sky id: it only lists the weather ids (u16 at 0x13c..0x14e of d2az.lvb: 2, 105, 108, 132, 71, 72).
 lvb = "bg/ex1/02_dra_d2/alx/d2az/level/d2az.lvb"
 lvb_refs = [

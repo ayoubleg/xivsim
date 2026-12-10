@@ -175,14 +175,21 @@ pub fn apply(
         RemovedComponents<NodeHidden>,
     ),
     assets: Res<Assets<Mesh>>,
+    kinds: Query<(Has<MeshMaterial3d<xivsim_render::bg::ShaftMaterial>>, Has<MeshMaterial3d<xivsim_render::bg::VfogMaterial>>, Has<MeshMaterial3d<xivsim_render::bg::WaterMaterial>>), With<BgMesh>>,
+    gfx: Option<Res<xivsim_render::bg::gfx::DecorGfx>>,
     mut cache: Local<HashMap<Entity, MeshStat>>,
     mut last: Local<Option<(Decor, f32, Vec2, f32)>>,
+    mut last_gfx: Local<Option<xivsim_render::bg::gfx::DecorGfx>>,
 ) {
     let Some(r) = arena.decor_radius else { return };
     let _cost = Cost(bevy::platform::time::Instant::now());
     let arena_only = *decor == Decor::ArenaOnly;
     let centre = arena.decor_center;
-    let all = last.is_none_or(|l| (l.0, l.1, l.2) != (*decor, r, centre)) || !new_places.is_empty() || !new_boxes.is_empty() || !hid.is_empty() || shown.read().count() > 0;
+    // the video settings "light shafts", "fog" and "water" switch the shaft, the volumetric fog and the water meshes of the level
+    let gfx = gfx.as_deref().copied().unwrap_or_default();
+    let gfx_changed = *last_gfx != Some(gfx);
+    *last_gfx = Some(gfx);
+    let all = gfx_changed || last.is_none_or(|l| (l.0, l.1, l.2) != (*decor, r, centre)) || !new_places.is_empty() || !new_boxes.is_empty() || !hid.is_empty() || shown.read().count() > 0;
     // measurement switch (perf.rs): every frame goes through every instance, which is what this did before
     let all = all || *EVERY_FRAME.get_or_init(|| std::env::var("XIVSIM_PERF_DECOR_EACH_FRAME").is_ok_and(|v| v == "1"));
     let moved: Vec<Entity> = if arena_only && !all { moved.iter().collect() } else { Vec::new() };
@@ -226,9 +233,17 @@ pub fn apply(
     if platform_edge.0 != measured {
         platform_edge.0 = measured;
     }
-    let keep = |e: Entity, aabb: Option<&Aabb>, cache: &HashMap<Entity, MeshStat>| match (arena_only, aabb.and(cache.get(&e))) {
-        (false, _) | (_, None) => true, // box not computed yet: shown until it is
-        (true, Some(s)) => (s.in_disc || s.around) && s.bottom <= PLATFORM_HEIGHT && s.reach <= edge,
+    let keep = |e: Entity, aabb: Option<&Aabb>, cache: &HashMap<Entity, MeshStat>| {
+        let (shaft, vfog, water) = kinds.get(e).unwrap_or((false, false, false));
+        // the water is the room's, not the platform's: gone under `ArenaOnly` (its video setting, `gfx.water`, is also
+        // cleared there by `ui::video::apply_gfx`, which stops the copies of the scene it reads)
+        if (shaft && !gfx.shafts) || (vfog && !gfx.fog.depth_passes()) || (water && (!gfx.water || arena_only)) {
+            return false;
+        }
+        match (arena_only, aabb.and(cache.get(&e))) {
+            (false, _) | (_, None) => true, // box not computed yet: shown until it is
+            (true, Some(s)) => (s.in_disc || s.around) && s.bottom <= PLATFORM_HEIGHT && s.reach <= edge,
+        }
     };
     let set = |vis: &mut Mut<Visibility>, keep: bool| {
         let want = if keep { Visibility::Inherited } else { Visibility::Hidden };

@@ -101,9 +101,19 @@ jusqu'à l'élément). Les dimensions sont des jetons de `Geometry` (`panel_basi
 pas des valeurs en dur. Modèle : l'accueil (`home.rs`, `scroll_page`). Écrans qui ont encore le défaut (largeur `px` fixe,
 non refaits) : le débrief (`fight/debrief.rs`, `width: px(560)`), la fenêtre des joueurs (`fight/pause.rs`).
 
-Accueil : un sélecteur « Combat » (packs installés) au-dessus d'un seul panneau de réglages du combat choisi, le panneau
-Réglages à côté (thème juste sous l'échelle), la carte « Jouer ensemble » après. Combat par défaut : le dernier lancé
-(`last_pack` de `ui.json` / `localStorage`), sinon `tea`, sinon le premier.
+Accueil : une grille de colonnes égales (même base, mêmes bords, même marge intérieure de 14, mêmes sélecteurs de 240),
+sans défilement à 1920 x 1080 (donc à 1280 x 720, l'échelle automatique donnant la même surface logique ; le défilement
+reste un recours quand la fenêtre est plus petite). Colonne 1 : « Je veux » (`ui-home-mode`) puis le panneau du combat
+(sélecteur « Combat », phase, départ, strat, siège, **options de ce combat** déclarées par le pack, Commencer). Colonne 2
+(seulement en mode « créer / rejoindre ») : la carte de la session. Colonne 3 : **Réglages** (langue, échelle, thème,
+étiquette des joueurs, télégraphes, **disposition du clavier** + bouton « Changer les touches » qui ouvre la fenêtre des
+touches, laquelle garde aussi le choix de disposition, entraînement) puis **Audio** juste dessous. Colonne 4 : Réglages
+graphiques. Plus de pavé de texte des touches. L'**étiquette des joueurs** est un réglage du sim (`UiSettings.plate_role`,
+`ui.json`, commun à tous les combats et à tous les thèmes) : aucun pack ne la déclare (`[[option]]` est réservé aux
+options du combat) ; un pack ancien qui déclarerait une option du même nom serait montré comme une option de pack
+ordinaire, sans effet sur le sim. Combat par défaut : le dernier lancé (`last_pack` de `ui.json` / `localStorage`),
+sinon `tea`, sinon le premier. Infobulle du thème `ffxiv` : le cadre du jeu est mince, son fond sombre (`tip_fill`) reste
+sous l'image (`plate::material`).
 
 Aides : `--ui-theme <id>` impose le thème d'un lancement (l'application et la galerie) ; **F8** dans la galerie passe
 au thème suivant (changement à chaud). Aucune texture, icône de fenêtre ni police de l'interface du jeu : tout est
@@ -239,18 +249,110 @@ Natif : `%APPDATA%\xivsim\ui.json` (ou `$XDG_CONFIG_HOME` / `~/.config/xivsim/ui
 (`xivsim.ui`). Contient langue, thème (`theme`, §1b), échelle, disposition, bascules de la timeline, bande repliée, incantations apprises,
 préréglage de couleurs de télégraphes (emplacement réservé, pas appliqué). Rien n'est partagé avec la session.
 
+**Fichiers du jeu (natif seulement ; `ui/gamefiles.rs`, 10/12/2026)** : accueil, carte Réglages, sous Audio ; combat : menu Échap >
+« Fichiers du jeu » (`--ui-menu-files-at <t>` pour la capture). Absent du web (pas d'installation à lire). Trois contrôles, les mêmes
+pour tous les thèmes (kit : champ de texte, case) et textes en / fr / de / ja (`ui-gf-*`) : le **dossier du jeu** (`UiSettings.game_dir`),
+le **dossier du benchmark 8.0** (`game_overlay`, la couche 8.0 des personnages ; facultatif) et la case **« lire dans le jeu ce
+qui manque au pack »** (`game_fallback`, vrai par défaut, vrai aussi pour un ancien `ui.json` qui ne l'a pas). Les deux dossiers sont
+CEUX que le créateur de personnage mémorise : une seule source de vérité. Validation à la saisie : le fichier `ffxivgame.ver` du dossier est
+lu (`gamedir_source::check_game` ; le dossier d'installation, son dossier `game` ou `sqpack` sont acceptés) ; la ligne d'état dit
+« Version du jeu lue : … », « Introuvable », « Détecté automatiquement : version … » (champ vide, installation trouvée seule), « Dossier
+de fichiers du jeu trouvé » (benchmark en fichiers bruts), et si une option de ligne de commande ou une variable d'environnement donne un
+dossier, qu'elle passe avant le réglage. Un chemin qui ne se lit pas n'est pas gardé dans les réglages ; vide = effacé. Rien n'est écrit
+dans ces dossiers. Priorité (`gamedir_source::choose`, mêmes règles pour la case : `enabled`) : option de ligne de commande
+(`--game-dir`, `--game-overlay`, `--game-fallback` / `--no-game-fallback`), variable d'environnement (`XIVSIM_GAME_DIR`,
+`XIVSIM_GAME_OVERLAY`, `XIVSIM_GAME_FALLBACK`), réglage, puis détection des emplacements usuels (dossier du jeu seulement). Un changement
+vaut pour le prochain combat (la source est rouverte au lancement d'un combat, ou retirée si la case est décochée). Dernière ligne rouge,
+« le jeu installé diffère de la version de référence du pack », et un message à l'écran, quand une lecture dans l'installation ne
+ressemble pas au manifeste du pack (`docs/tech/game-dir-source.md` section 4). Limite connue : le créateur de personnage (et l'assembleur
+des joueurs, `actors/local_look.rs`) lit encore « option, réglage, environnement » dans cet ordre ; la source des fichiers manquants suit
+« option, environnement, réglage ».
+
 **Vidéo et graphismes** (`ui/video.rs`, accueil : carte Réglages ; combat : menu Échap > Réglages > Vidéo) :
 compteur de FPS (texte discret en haut à droite), limiteur de FPS (0 / 30 / 60 / 120 / 144 / 240 ; veille puis
 attente active en fin de frame), VSync (`PresentMode::AutoVsync` / `AutoNoVsync`), mode fenêtré / plein écran sans
 bordure, taille de fenêtre (1280 x 720 à 2560 x 1440 ; un `--size` en ligne de commande l'emporte au lancement),
-qualité graphique bas / moyen / élevé. Natif seulement pour la limite, le VSync, le mode et la taille (un navigateur
-possède sa boucle d'images et sa fenêtre). Valeurs par défaut = ce que faisaient les fenêtres avant : sans VSync, sans
-limite, qualité élevée. La qualité agit sur les **ombres** de l'éclairage de substitution (le soleil `Sun` de
-`game/control.rs` : désactivées en bas, 2 cascades 1024 en moyen, 4 cascades 2048 en élevé) ; le MSAA reste coupé (la
-chaîne post du jeu l'impose, `Msaa::Off` dans `game/fx`). La ressource `ui::video::GraphicsQuality { level, shadows,
-vfx_density }` est écrite à chaque changement : **`vfx_density`** (0,5 / 0,75 / 1,0) est destiné à la couche d'effets
-(`game/fx`), qui ne la lit pas encore.
-Dernier sélecteur **Décor** (arène seule / salle complète, `UiSettings.decor_arena`) : `video::apply_decor` écrit la ressource `arena::Decor` au démarrage et à chaque changement ; un `--decor` en ligne de commande l'emporte au lancement.
+qualité graphique bas / moyen / élevé / personnalisée. Natif seulement pour la limite, le VSync, le mode et la taille (un
+navigateur possède sa boucle d'images et sa fenêtre). Valeurs par défaut = ce que faisaient les fenêtres avant : sans VSync,
+sans limite, qualité élevée.
+
+**Réglages graphiques fins (09/12)** : la qualité est un **préréglage** qui positionne les réglages ci-dessous ; en changer un
+à la main donne « personnalisée » (sauf s'il retombe sur un préréglage : `video::detect_preset`). Champs `gfx_*` de
+`UiSettings` (valeur par défaut = le rendu d'avant, un ancien `ui.json` se charge : sans `gfx_v` le préréglage `quality` du
+fichier tient lieu des réglages, `UiSettings::migrated`). Communs à tous les thèmes (aucun code de thème). Libellés
+`ui-vid-*` et aides `ui-vid-*-help` (infobulle du sélecteur) dans les 4 langues. Chaque réglage est lu par ce qu'il nomme :
+
+| réglage (`Vid`) | valeurs | ce qui est réellement coupé |
+|---|---|---|
+| Ombres (`gfx_shadows`) | désactivées / basses (carte 1024, 8 lumières du niveau à ombre) / moyennes (carte 1024, 14 lumières) / hautes (carte 2048, 20 lumières) ; les 8 / 14 / 20 sont les trois crans `ShadowLightValidType` du jeu | carte d'ombres du soleil `Sun` (`video::apply_quality`) et plafond des lumières du niveau à carte (`bg::shadow_lights::ceiling_of`). Valeurs stockées : 0, 1, 2 gardent leur sens d'avant (anciens fichiers lus tels quels), 3 = moyennes, placé entre 1 et 2 dans la liste (`video::SHADOW_STEPS`) ; la carte du soleil prend la basse pour 3. Libellés `ui-vid-shadows-{0..3}` (en / fr / de / ja), commun à tous les thèmes. |
+| Brouillard (`gfx_fog`) | complet / simple / désactivé | simple : ni copie de profondeur (`DepthFogQuality`), ni passe de brouillard d'écran, ni maillages de brouillard vertical ; désactivé : en plus le brouillard de distance du shader du décor (`fog::update_fog` : plus de clé de brouillard) |
+| Ciel (`gfx_sky`) | oui / non | volume de ciel ENVB (`encode_sky` de `post.wgsl`, via `build_packet`) |
+| Nuages (`gfx_clouds`) | oui / non | `CloudScene` vide : la passe `bg/cloud.rs` ne dessine rien |
+| Rayons de lumière (`gfx_shafts`) | oui / non | maillages `ShaftMaterial` masqués (`decor::apply`) |
+| Eau (`gfx_water`, version 2 des réglages fins : un fichier v1 garde ses réglages, eau = préréglage non bas) | oui / non | maillages `WaterMaterial` masqués, copies de couleur et de profondeur coupées ; aussi coupée en `--decor arena` |
+| Lumières de la salle (`gfx_lights_reduced`) | toutes / la moitié des plus larges | `LevelLighting::refresh_lights` : la moitié des lumières de plus grande portée (ordre conservé), grille refaite ; **change l'éclairage** |
+| Animations de la salle (`gfx_anim`) | oui / non | `arena::anim::tick` n'écrit plus de transform (la salle reste figée, comme sous `ArenaOnly`) ; les ordres / masquages continuent |
+| Effets de la salle (`gfx_level_fx`) | oui / non | effets de couches de la salle et ciel emprunté (`fx::sync`, `Key::Level` / `Key::Sky`) ; **le bord de l'arène (`[[level_start]]`) reste** |
+| Effets d'impact conservés (`gfx_density`) | 100 / 75 / 50 / 25 % | voir « Densité » ci-dessous |
+| Anticrénelage (`gfx_aa`, version 3) | aucun / FXAA / SMAA | composant `Fxaa` / `Smaa` de Bevy sur la caméra `GamePostCamera` : voir « Filtres d'image » |
+| Netteté (`gfx_sharpen`, version 3) | désactivée / 30 / 60 / 100 % | `ContrastAdaptiveSharpening` (CAS) de Bevy, force = le pourcentage / 100 |
+| Échelle de rendu (`gfx_scale`, version 4) | 100 / 77 / 67 / 59 / 50 % | taille de l'image de la scène 3D (rapports 1/1,3, 1/1,5, 1/1,7, 1/2 de FSR 1, `video::SCALES`) ; voir « Échelle de rendu » ci-dessous |
+| Mise à l'échelle (`gfx_upscale`, version 4) | bilinéaire / FSR 1 | filtre qui ramène l'image à la taille de la fenêtre ; sans effet à 100 % |
+| Images en file (`gfx_latency`, version 3, natif seulement) | 2 (fluide) / 1 (faible latence) | `Window::desired_maximum_frame_latency` (1 ou Bevy par défaut = 2), lu **au lancement** |
+
+*Densité.* Critère : seuls les effets **d'impact** (`kind "hit"`, enregistrements C012 d'une action, `fx::play_hit`) qui se
+terminent d'eux-mêmes sont réduits ; la sélection est un comptage régulier (Bresenham : 75 % retire un sur quatre, sans
+hasard, donc le même combat retire les mêmes). Sûr parce qu'un effet d'impact est joué après la résolution de ses dégâts
+(il ne dit rien d'une mécanique à venir), ne nourrit pas le sim, et que les télégraphes / omens (`Key::Omen`), marqueurs de
+tête, liens, effets d'état, lock-on, repères, effets de lancement et du décor ne passent jamais par ce filtre ; un effet
+d'impact sans fin propre (tenu par une frise) n'est jamais retiré. Limite : l'effet est lancé puis marqué à retirer dans la
+même image (le coût de lancement reste, celui du pas et du dessin disparaît).
+
+*Filtres d'image (anticrénelage, netteté).* Ils font partie de la chaîne de post du jeu sans la réécrire : `DefaultPlugins` porte
+déjà `AntiAliasPlugin` dès que la feature `bevy_anti_alias` est là (`smaa_luts` pour les tables de SMAA, `crates/app/Cargo.toml`),
+et les nœuds FXAA / SMAA / CAS de Bevy sont planifiés `.after(tonemapping)` dans `Core3dSystems::PostProcess`, donc **après**
+notre passe de tone map (`GamePostSystems`, `.before(tonemapping)`, qui laisse `post_process_write` à jour) et **avant** `ui_pass` :
+l'interface n'est jamais filtrée. Le système `video::apply_filters` ajoute / retire les composants sur la caméra `GamePostCamera`
+selon `gfx_aa` / `gfx_sharpen` (SMAA preset par défaut « high », CAS sans débruitage) ; réglages « aucun / désactivée » =
+aucun composant = image de la chaîne, identique bit à bit (contrôles de hash et de parité des tests inchangés, ces réglages
+étant à zéro par défaut et dans les trois préréglages). Les filtres lisent l'image **après** le tone map, qui est écrite en
+linéaire pour la chaîne sRGB du swapchain (pas en gamma) : FXAA / SMAA y détectent un peu moins les arêtes des zones sombres que sur
+une image perceptuelle ; vérifié sur captures (`captures/gfx-aa/`, non suivies). Les images en file (`gfx_latency`) : Bevy ne lit
+`desired_maximum_frame_latency` qu'à la création de la surface (`ExtractedWindow` garde la première valeur), le réglage ne
+s'applique donc qu'**au prochain lancement** (dit dans l'infobulle) ; sur le web le contexte du canevas WebGPU n'a pas ce paramètre :
+le sélecteur n'est pas proposé (`Vid::all`) et `frame_latency` rend toujours le défaut. Les trois réglages sont aux valeurs
+« aucun / désactivée / 2 » dans bas, moyen et élevé ; un ancien fichier (`gfx_v` < 3) se charge avec ces valeurs
+(`UiSettings::migrated`, valeurs hors bornes ramenées dedans) et garde son préréglage. Mesure : `perf-decor.md`.
+
+*Échelle de rendu (FSR 1).* Sous 100 %, la caméra de jeu (`GamePostCamera`) ne rend plus dans la fenêtre mais dans une `Image`
+(`Rgba8UnormSrgb`, taille = fenêtre physique x rapport) : toute la chaîne (scène, effets, tone map, FXAA / SMAA) tourne donc à
+la taille réduite. Le `scale_factor` de la cible image est réglé à `largeur image / largeur logique de la fenêtre` : la taille
+logique de la caméra reste celle de la fenêtre, si bien que les projections (`world_to_viewport`, étiquettes, curseur) restent en
+coordonnées de fenêtre. Une caméra 2D (`UpscaleCamera`, ordre 1, `IsDefaultUiCamera`) créée par `video::apply_scale` porte
+l'interface à la taille native et dessine l'image avant elle (`xivsim_render::upscale`, `fsr.wgsl`) : **l'interface n'est jamais
+rendue petite ni filtrée**. À 100 % rien de cela n'existe (pas de caméra, pas d'image, pas de passe) : le chemin est celui d'avant, à
+l'identique. Filtre bilinéaire = échantillonnage matériel de l'image sRGB (lumière linéaire) ; FSR 1 = EASU (12 taps, `textureGather`,
+espace sRGB) puis RCAS. **Interactions** : FXAA / SMAA tournent *avant* la remontée (sur la petite image, comme le recommande AMD) ;
+sous FSR 1, la netteté CAS est **retirée** (`apply_filters` : elle affûterait la petite image) et le réglage de netteté pilote
+RCAS : désactivée = pas de RCAS, 30 / 60 / 100 % = 1,4 / 0,8 / 0 stop de réduction (`2 (1 - p/100)` : l'échelle 0..2 d'AMD, 0 = le
+plus net ; correspondance **choisie par nous**, AMD ne donne que l'échelle) ; le débruitage RCAS reste coupé (comme le CAS). Avec le
+filtre bilinéaire, le CAS garde sa place (sur la petite image, avant la remontée). FSR 1 à 100 % ne fait rien (rien à remonter).
+**Garanties par appareil** : le shader n'utilise que le socle de WebGPU (`textureGather` et `Rgba8UnormSrgb` filtrable sont dans la
+norme, aucune fonction optionnelle) ; le build web est WebGPU seul (pas de repli WebGL2, `web.md`). Si la création des pipelines FSR
+est refusée, la passe retombe sur le bilinéaire et le journal le dit (`XIVSIM_UPSCALE`) ; pendant la compilation des pipelines, le
+bilinéaire s'affiche. La taille de l'image vient de la taille **physique** de la fenêtre (canevas : taille CSS x `devicePixelRatio`),
+donc un écran de téléphone à forte densité rend à `densité x rapport` : le gain de l'échelle y est réel mais la plus petite taille
+n'y descend pas sous le natif x rapport. **Non testé ici** : aucun mobile réel (voir `perf-decor.md` pour ce qui a été essayé en
+viewport émulé).
+
+Interrupteurs de mesure : `XIVSIM_GFX=scale=2,upscale=1,shadows=0,fog=2,sky=0,clouds=0,shafts=0,lights=1,anim=0,levelfx=0,density=3,aa=2,sharpen=3,latency=1,arena=1`
+(règle les champs au lancement, sans effet hors variable ; `video::env_override` ; le même texte passe par `--gfx` / `?gfx=` pour le web, qui n'a pas d'environnement), `XIVSIM_PERF_NOUI=1` (racines de
+l'interface masquées), la ligne `XIVSIM_PERF` donne désormais `p50_ms` / `p95_ms`. Chiffres : `perf-decor.md`.
+
+Les **ombres** ne concernent que l'éclairage de substitution (le soleil `Sun`) ; le MSAA reste coupé (la chaîne post du jeu
+l'impose, `Msaa::Off` dans `game/fx`). `ui::video::GraphicsQuality { level, shadows, vfx_density, level_anim, level_fx }` est
+écrite à chaque changement ; `xivsim_render::bg::gfx::DecorGfx` porte les réglages lus par le crate de rendu.
+Dernier sélecteur **Décor** (arène seule / salle complète, `UiSettings.decor_arena`) : `video::apply_decor` écrit la ressource `arena::Decor` au démarrage et à chaque changement ; un `--decor` en ligne de commande l'emporte au lancement. `ArenaOnly` continue de tout couper hors plateforme.
 
 Caméra du combat : la molette (et le pincement) zoome par pas de 10 % de la distance, de 0,04 jusqu'à 60 yalms (toute
 l'arène et de la marge autour ; l'ancienne limite, 13 yalms, ne montrait pas l'arène entière).
@@ -260,6 +362,17 @@ Lues à l'exécution dans les dossiers `game/` du pack, comme les modèles et ef
 `game/index.toml`), marqueurs (`[marker] ui_icon`), jobs (`ui/icon/062000/0621<id>_hr1.tex`), actions
 (`[action."<id>"] icon` si le collecteur l'écrit). `.tex` décodé (mip 0, RGBA8) sur un fil natif / par fetch sur le web.
 Absent = étiquette texte, jamais une image inventée.
+
+### Créateur de personnage (`ui/creator/`, natif)
+Écran `Screen::Creator`, ouvert par un bouton de l'accueil (masqué sur le web : pas d'accès au dossier du jeu). Trois colonnes
+(liste, aperçu 3D en viewport, onglets) bâties avec le kit ; recherche paginée, jamais un nœud par objet. Détails, mesures et
+manques : `chara-import.md` section 11. Aides : `--creator`, `--creator-do "<s>:<verbe>,..."`, avec `--input-script` pour les captures.
+Mise en page : la page réserve la hauteur de la barre des raccourcis (`theme.hint_height` + 14 px en bas) ; `main` et les corps de colonne ont `flex_basis: 0` (la hauteur est ce que la page laisse, quel que soit le contenu : sans cela, Taffy laissait les colonnes déborder sous la barre) ; chaque colonne défile seule (molette, ou le focus clavier qui ramène le contrôle dans la zone). Les cases à cocher d'une ligne sont centrées sous la colonne des sélecteurs (`check_cell`) : le focus clavier va au contrôle le plus proche dans la direction pressée, une case au bord de la ligne serait sautée. Le journal écrit `XIVSIM_CREATOR focus <contrôle>` à chaque changement de focus (preuve de l'ordre au clavier).
+Libellés : en-tête de groupe quand des menus partagent `Control::group` (feuilles 8.0), `†` sur les `unproven` avec une note en bas, listes sans nom ni icône = numéro. Réglages d'affichage : chapeau, arme, visière, oreilles de Viera (race 8 seulement), lunettes (liste de la feuille `Glasses`). Yeux : « les deux identiques » (coché par défaut sauf si l'apparence a deux couleurs), sinon œil droit (octet 9) et gauche (octet 15) séparés.
+Étape du dossier : second champ « dossier du benchmark » (facultatif, vide par défaut, enregistré dans `UiSettings.game_overlay`, `--game-overlay` / `XIVSIM_GAME_OVERLAY` pour préremplir) ; `GameDir::open_layered` le pose par `Game::open_with_overlay` ; un dossier absent ou vide est refusé avec un message.
+Skin converti : section « Importer un skin converti » de la fenêtre d'import (champ de chemin, comme l'étape du dossier du jeu) -> `skinshare::folder::import` puis relecture de la bibliothèque et sélection ; la suppression passe par `skinshare::folder::delete` (retire aussi les fichiers du skin). Verbe `skin:<dossier>`. Appel synchrone (copie de 7 à 9 Mo) ; réussite non essayée à l'écran faute de dossier de skin sous la main (erreur de validation vérifiée).
+Sélecteur RVB (source 8.0) : `colour_cell` / `Modal::Swatches` en mode libre (`Ctl::Chan`, `Fld::Hex`, `Act::Rgb`) ; détail `chara-import.md` 11.3 bis. Verbe `rgb:<champ>:<RRGGBB>`.
+Verbes de `--creator-do` ajoutés : `overlay`, `hat`, `weapon`, `visor`, `ears` (`:0|1`), `glasses:<ligne>`, `eyes:same|apart`, `clip` (import du presse-papiers), champs `features`, `lefteye`, `paintrev`.
 
 ## 5. Coût
 

@@ -959,6 +959,22 @@ pub fn sim_clock(phase_tick: u64, shown_tick: f64) -> f64 {
     (phase_tick as f64 + shown_tick.fract()) / xivsim_sim_core::TICK_HZ as f64
 }
 
+/// The clock of the `bguvscroll` materials (docs/tech/decor-re/uvscroll.md): the decor's held clock, so it stands still
+/// with the rest of the level in a pause and a time stop; the video setting "level animations" off holds it too.
+pub fn scroll_clock(
+    decor: Res<Decor>,
+    shown: Res<super::super::Shown>,
+    quality: Option<Res<crate::ui::video::GraphicsQuality>>,
+    assets: Res<xivsim_render::bg::BgAssets>,
+    mut materials: ResMut<Assets<xivsim_render::bg::BgMaterial>>,
+) {
+    let Some(v) = &shown.view else { return };
+    if assets.scrolling.is_empty() || *decor == Decor::ArenaOnly || quality.as_deref().is_some_and(|q| !q.level_anim) {
+        return;
+    }
+    assets.set_scroll_clock(&mut materials, v.held_clock(sim_clock(v.phase_tick, shown.tick)));
+}
+
 /// Binds the spawned tree on the first frame it exists, then runs the controllers and timelines, applies visibility and
 /// writes `base * delta` on every animated node.
 #[allow(clippy::too_many_arguments)]
@@ -967,6 +983,7 @@ pub fn tick(
     shown: Res<super::super::Shown>,
     mut arena: ResMut<ArenaState>,
     mut switch: ResMut<LevelSwitch>,
+    quality: Option<Res<crate::ui::video::GraphicsQuality>>,
     children: Query<&Children>,
     mut moving: Query<&mut Transform, With<BgNode>>,
     mut groups: Query<&mut Visibility, (With<BgNode>, Without<BgPlace>)>,
@@ -1054,7 +1071,8 @@ pub fn tick(
     if switch.free != free {
         switch.free = free;
     }
-    let arena_only = *decor == Decor::ArenaOnly;
+    // the video setting "level animations" off holds the level still, like `ArenaOnly` does
+    let arena_only = *decor == Decor::ArenaOnly || quality.as_deref().is_some_and(|q| !q.level_anim);
     for (node, d) in run.deltas_in(clocks) {
         // `ArenaOnly` holds the platform still: no node of the level moves (docs/tech/decor.md)
         if node >= run.ents.len() || arena_only {

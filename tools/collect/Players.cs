@@ -230,15 +230,49 @@ static class Players
         }
         var motion = new SortedDictionary<string, SortedDictionary<string, string>>(StringComparer.Ordinal);
         var tlSheet = data.GetExcelSheet<Lumina.Excel.Sheets.ActionTimeline>()!;
+        // The byte at +0xf of the ActionTimeline row (the client reads it at timeline start and sets the weapons' attach state from it:
+        // 1 drawn, 2 sheathed, 3 crafting, ... docs/tech/npc-re/chara-visibility-exe.md section B). It is the sheet's column at file
+        // offset 15, found by offset, not by name (Lumina's `StartAttach` is another column).
+        var rawDef = data.Excel.GetRawSheet("ActionTimeline");
+        var attachCol = Enumerable.Range(0, rawDef.Columns.Count).Where(i => rawDef.Columns[i].Offset == 15).DefaultIfEmpty(-1).First();
+        var rawSheet = data.Excel.GetSheet<Lumina.Excel.RawRow>(null, "ActionTimeline");
+        var attach = new SortedDictionary<string, SortedDictionary<string, long>>(StringComparer.Ordinal);
         foreach (var (set, rows) in new[] { ("battle", BattleRows), ("normal", NormalRows) })
         {
             motion[set] = new SortedDictionary<string, string>(StringComparer.Ordinal);
+            attach[set] = new SortedDictionary<string, long>(StringComparer.Ordinal);
             foreach (var (state, row) in rows)
             {
                 var key = tlSheet.GetRowOrDefault((uint)row)?.Key.ToString() ?? "";
                 var tmb = $"chara/action/{key}.tmb";
                 if (key != "" && data.FileExists(tmb)) { files.Add(tmb); motion[set][state] = tmb; }
                 else report.Add($"motion {set}/{state}: ActionTimeline row {row} has no timeline ('{key}')");
+                if (attachCol >= 0 && rawSheet.TryGetRow((uint)row, out var raw)) attach[set][state] = Convert.ToInt64(raw.ReadColumn(attachCol));
+            }
+        }
+        // Player actions of the packs (`[[action]]` of packs/*/pack.toml: the list is the packs', not written here): the attach byte of the
+        // ActionTimeline rows of each action's start / end timelines. The client sets the weapons' attach state from it when the timeline
+        // starts, so an action can sheathe, draw or swap them (docs/tech/npc-re/chara-visibility-exe.md section 0 ter B).
+        var actionAttach = new SortedDictionary<long, SortedDictionary<string, long>>();
+        if (attachCol >= 0)
+        {
+            var actionSheet = data.GetExcelSheet<Lumina.Excel.Sheets.Action>()!;
+            foreach (var pj in Directory.GetDirectories(packRoot).OrderBy(d => d, StringComparer.Ordinal).Select(d => Path.Combine(d, "pack.toml")).Where(File.Exists))
+            {
+                var inAction = false;
+                foreach (var line in File.ReadLines(pj))
+                {
+                    var t = line.Trim();
+                    if (t.StartsWith('[')) { inAction = t == "[[action]]"; continue; }
+                    var m = Regex.Match(t, @"^id\s*=\s*(\d+)");
+                    if (!inAction || !m.Success) continue;
+                    var id = long.Parse(m.Groups[1].Value);
+                    if (actionSheet.GetRowOrDefault((uint)id) is not { } arow) { report.Add($"player action {id}: no Action row"); continue; }
+                    var d = new SortedDictionary<string, long>(StringComparer.Ordinal);
+                    foreach (var (which, rid) in new[] { ("start", arow.AnimationStart.RowId), ("end", arow.AnimationEnd.RowId) })
+                        if (rid != 0 && rawSheet.TryGetRow(rid, out var araw)) d[which] = Convert.ToInt64(araw.ReadColumn(attachCol));
+                    if (d.Count > 0) actionAttach[id] = d;
+                }
             }
         }
         // the paps the fallback needs by race
@@ -261,6 +295,21 @@ static class Players
             w.Comment($"ActionTimeline rows of the {set} locomotion / death states (reverse-33 Q3), as game paths of their timelines; the clip is the C010 entry of each.");
             w.Header($"motion.{set}");
             foreach (var (state, tmb) in d) w.Str(state, tmb);
+            w.Blank();
+        }
+        foreach (var (set, d) in attach)
+        {
+            if (d.Count == 0) continue;
+            w.Comment($"Attach byte (ActionTimeline column at offset 15) of the {set} rows above: the weapons' attach state the client sets when the timeline starts (1 drawn, 2 sheathed).");
+            w.Header($"motion_attach.{set}");
+            foreach (var (state, b) in d) w.Raw(state, b.ToString());
+            w.Blank();
+        }
+        foreach (var (id, d) in actionAttach)
+        {
+            w.Comment($"Attach bytes of the start / end timeline rows of the player action {id} (the weapons' attach state the client sets when the timeline starts; 0 = unchanged).");
+            w.Header($"motion_attach.action.\"{id}\"");
+            foreach (var (which, b) in d) w.Raw(which, b.ToString());
             w.Blank();
         }
         foreach (var (id, r) in races)

@@ -43,6 +43,46 @@ pub fn decode_png(path: &str, bytes: &[u8]) -> Result<(u32, u32, Vec<u8>), Strin
     Ok((w, h, out))
 }
 
+/// Same texels as [`decode_png`], decoded a few rows at a time with the thread given back between slices (web build,
+/// `slicer` on): one 2048 x 2048 PNG is 60-100 ms of wasm, which the page cannot spare in one piece. The buffer has the
+/// capacity of the whole mip chain (`CpuTexture::into_image` then moves nothing). Interlaced files and the native build
+/// go through [`decode_png`].
+pub async fn decode_png_sliced(path: &str, bytes: &[u8], slicer: &mut super::load::Slicer) -> Result<(u32, u32, Vec<u8>), String> {
+    if !slicer.on() {
+        return decode_png(path, bytes);
+    }
+    let mut dec = png::Decoder::new(std::io::Cursor::new(bytes));
+    dec.set_transformations(png::Transformations::EXPAND | png::Transformations::STRIP_16);
+    let mut r = dec.read_info().map_err(|e| format!("{path}: {e}"))?;
+    if r.info().interlaced {
+        return decode_png(path, bytes);
+    }
+    let (w, h) = (r.info().width, r.info().height);
+    let n = w as usize;
+    let (ct, _) = r.output_color_type();
+    let mut out: Vec<u8> = Vec::with_capacity(n * h as usize * 16 / 3 + 64);
+    let mut rows = 0u32;
+    while let Some(row) = r.next_row().map_err(|e| format!("{path}: {e}"))? {
+        let d = row.data();
+        let bad = || format!("{path}: short PNG row");
+        match ct {
+            png::ColorType::Rgba => out.extend_from_slice(d.get(..n * 4).ok_or_else(bad)?),
+            png::ColorType::Rgb => out.extend(d.get(..n * 3).ok_or_else(bad)?.chunks_exact(3).flat_map(|c| [c[0], c[1], c[2], 255])),
+            png::ColorType::GrayscaleAlpha => out.extend(d.get(..n * 2).ok_or_else(bad)?.chunks_exact(2).flat_map(|c| [c[0], c[0], c[0], c[1]])),
+            png::ColorType::Grayscale => out.extend(d.get(..n).ok_or_else(bad)?.iter().flat_map(|&c| [c, c, c, 255])),
+            png::ColorType::Indexed => return Err(format!("{path}: indexed PNG after EXPAND")),
+        }
+        rows += 1;
+        if rows % 16 == 0 {
+            slicer.tick().await;
+        }
+    }
+    if out.len() != n * h as usize * 4 {
+        return Err(format!("{path}: {} rows of {h}", out.len() / (n * 4).max(1)));
+    }
+    Ok((w, h, out))
+}
+
 fn ex_text<'a>(ex: &'a Value, k: &str) -> &'a str {
     ex.get(k).and_then(Value::as_str).unwrap_or("")
 }
@@ -90,7 +130,7 @@ pub async fn load(reader: &dyn FileReader, spec: PlayerSpec) -> Result<CpuModel,
         .and_then(|s| s.transform.as_ref())
         .and_then(|t| t.scale.first().copied())
         .unwrap_or(1.0);
-    let mut model = CpuModel { name: format!("{folder} ({name})"), scale, ..Default::default() };
+    let mut model = CpuModel { name: format!("{folder} ({name})"), scale, casts_light_shadow: true, ..Default::default() };
     let blob_mats: Vec<&BlobMaterial> = blob.all_materials();
     let custom = |k: &str| blob.customize(k).map(|v| v.to_vec());
 
@@ -115,11 +155,15 @@ pub async fn load(reader: &dyn FileReader, spec: PlayerSpec) -> Result<CpuModel,
     let tex_paths: Vec<String> = tex_need.iter().map(|(p, _)| format!("{folder}/cache/{p}")).collect();
     let tex_bytes = super::load::read_many(reader, &tex_paths).await;
     super::load::probe(&format!("player {name}: {} PNG read ({:.1} MB raw)", tex_bytes.len(), tex_bytes.iter().map(|b| b.as_ref().map_or(0, |b| b.len())).sum::<usize>() as f64 / 1048576.0));
+    let mut slicer = super::load::Slicer::new();
     for ((p, nearest), bytes) in tex_need.into_iter().zip(tex_bytes) {
-        let r = bytes.and_then(|b| decode_png(&p, &b));
+        let r = match bytes {
+            Ok(b) => decode_png_sliced(&p, &b, &mut slicer).await,
+            Err(e) => Err(e),
+        };
         match r {
             Ok((w, h, px)) => {
-                model.textures.push(CpuTexture::with_box_mips(p.clone(), w, h, px, nearest));
+                model.textures.push(CpuTexture::with_box_mips_sliced(p.clone(), w, h, px, nearest, &mut slicer).await);
                 tex_of.insert(p, Some(model.textures.len() - 1));
             }
             Err(e) => {
@@ -253,7 +297,7 @@ pub async fn load(reader: &dyn FileReader, spec: PlayerSpec) -> Result<CpuModel,
         name: "flat".into(),
         kind: ShaderKind::Flat,
         params: XivMaterialUniform::default(),
-        textures: [None; 5],
+        textures: [None; 7],
         cull_back: false,
         alpha: AlphaKind::Opaque,
         hidden: false,
@@ -265,6 +309,7 @@ pub async fn load(reader: &dyn FileReader, spec: PlayerSpec) -> Result<CpuModel,
     }
     model.notes.push("rest pose = the glTF node transforms (GPU skinning through joint entities, not animated yet); morph targets (face shapes) not applied (OPEN)".into());
     model.note_joint_fidelity();
+    super::monster::load_sphere(reader, &mut model).await;
     Ok(model)
 }
 
@@ -303,6 +348,11 @@ fn node_world_matrices(nodes: &[Value]) -> Vec<Mat4> {
     (0..nodes.len()).map(|i| resolve(i, &local, &parent, &mut world, 0)).collect()
 }
 
+/// The blob's table is a Dawntrail one (some row has a non-zero `Scalar11`, the exposure of the lit pass).
+fn has_dawntrail_rows(blob: Option<&BlobMaterial>) -> bool {
+    blob.and_then(|b| b.color_table.as_ref()).is_some_and(|rows| rows.iter().any(|r| r.get("Scalar11").and_then(|v| v.first()).is_some_and(|&e| e > 0.0)))
+}
+
 #[allow(clippy::too_many_arguments)]
 fn material(
     ex: &Value,
@@ -322,7 +372,7 @@ fn material(
     };
     let decal_path = ex_text(ex, "DecalPath");
     let decal = if decal_path.is_empty() || decal_path.contains("transparent") { None } else { t("Decal_PngCachePath") };
-    let textures_i = [t("g_SamplerDiffuse_PngCachePath"), t("g_SamplerNormal_PngCachePath"), t("g_SamplerMask_PngCachePath"), t("g_SamplerIndex_PngCachePath"), decal];
+    let textures_i = [t("g_SamplerDiffuse_PngCachePath"), t("g_SamplerNormal_PngCachePath"), t("g_SamplerMask_PngCachePath"), t("g_SamplerIndex_PngCachePath"), decal, None, None];
     let mut u = XivMaterialUniform::default();
     let mut hidden = false;
     let mut alpha = AlphaKind::Opaque;
@@ -331,7 +381,27 @@ fn material(
     let max_a = |px: &[u8]| px.chunks_exact(4).map(|c| c[3]).max().unwrap_or(0) as f32 / 255.0;
     let min_b = |px: &[u8]| px.chunks_exact(4).map(|c| c[2]).min().unwrap_or(255) as f32 / 255.0;
 
+    let mut generic_cutoff = None;
     let kind = match shpk {
+        "xivsim_generic" => {
+            // a model that does not come from the game (tools/skinfit, docs/tech/skinfit.md section 2)
+            match ex_text(ex, "AlphaMode") {
+                "MASK" => {
+                    alpha = AlphaKind::Test;
+                    generic_cutoff = Some(ex_num(ex, "AlphaCutoff", 0, ex_num(ex, "g_AlphaThreshold", 0, 0.5)));
+                }
+                "BLEND" => alpha = AlphaKind::Blend,
+                _ => {
+                    if ex.get("IsTransparent").and_then(Value::as_bool).unwrap_or(false) {
+                        alpha = AlphaKind::Blend;
+                    }
+                }
+            }
+            let f = ex_nums(ex, "BaseColorFactor")
+                .or_else(|| gm.get("pbrMetallicRoughness").and_then(|p| p.get("baseColorFactor")).and_then(floats));
+            u.generic_color = v4(f, Vec4::ONE);
+            ShaderKind::Generic
+        }
         "skin.shpk" => match ex_text(ex, "GetMaterialValue") {
             "GetMaterialValueFace" => ShaderKind::SkinFace,
             "GetMaterialValueBodyJJM" => ShaderKind::SkinFur,
@@ -354,9 +424,17 @@ fn material(
             ShaderKind::Tattoo
         }
         "characterocclusion.shpk" => {
-            hidden = true;
-            notes.push(format!("{name}: characterocclusion writes no colour (20 §5): not drawn"));
-            ShaderKind::Flat
+            // PS 0: the eyelid shadow, a multiplier of the albedo under it, drawn as `dst * src`
+            alpha = AlphaKind::Multiply;
+            ShaderKind::Occlusion
+        }
+        "character.shpk" | "characterglass.shpk" if has_dawntrail_rows(blob) => {
+            // Dawntrail rows (Meddle's live table: Roughness, Metalness, Sheen*, Scalar11 present): the character lit pass
+            if shpk == "characterglass.shpk" {
+                alpha = AlphaKind::Premultiplied;
+            }
+            u.extra = Vec4::new((shpk == "characterglass.shpk") as u32 as f32, ex_num(ex, "0xB61D7498", 0, 0.0), 0.0, 0.0);
+            ShaderKind::Character
         }
         "charactertransparency.shpk" | "characterglass.shpk" => {
             if normal_alpha(min_b).is_some_and(|b| b < 0.999) {
@@ -390,6 +468,17 @@ fn material(
             u.row_diffuse[r] = Vec4::new(d[0], d[1], d[2], g1("GlossStrength"));
             u.row_specular[r] = Vec4::new(s[0], s[1], s[2], g1("SpecularStrength"));
             u.row_emissive[r] = Vec4::new(e[0], e[1], e[2], n as f32);
+            u.row_extra[r] = Vec4::new(g1("Scalar11"), g1("Roughness"), g1("Metalness"), g1("Anisotropy"));
+            u.row_sheen[r] = Vec4::new(g1("SheenRate"), g1("SheenTint"), g1("SheenAptitude"), 0.0);
+            // sphere map (half 21 strength; half 27 index, stored by the export as the raw bits of the half)
+            if kind == ShaderKind::Character {
+                let (f, i) = (g1("SphereMask"), xivsim_xivformats::bytes::f16_to_f32(g1("SphereIndex") as u16));
+                u.row_tile[r].z = f;
+                u.row_tile[r].w = i;
+                if f != 0.0 {
+                    u.tile.y = 1.0;
+                }
+            }
         }
     } else if matches!(kind, ShaderKind::LegacyA | ShaderKind::LegacyB | ShaderKind::Transparency) {
         notes.push(format!("{name}: no colour table in the blob: white rows"));
@@ -426,7 +515,7 @@ fn material(
         ex_num(ex, "g_IrisThickness", 0, 0.0),
     );
     let has_table = blob.and_then(|b| b.color_table.as_ref()).is_some();
-    u.mode = Vec4::new(kind as u32 as f32, alpha as u32 as f32, thr, ex_num(ex, "0xAD94E254", 0, 0.0));
+    u.mode = Vec4::new(kind as u32 as f32, alpha as u32 as f32, generic_cutoff.unwrap_or(thr), ex_num(ex, "0xAD94E254", 0, 0.0));
     u.has = Vec4::new(
         textures_i[0].is_some() as u32 as f32,
         textures_i[1].is_some() as u32 as f32,
@@ -436,4 +525,33 @@ fn material(
     u.misc = Vec4::new(textures_i[4].is_some() as u32 as f32, 1.0, ex_num(ex, "0x15B70E35", 0, 0.0), ex_num(ex, "g_NormalScale", 0, 1.0));
     let render_backfaces = ex.get("RenderBackfaces").and_then(Value::as_bool).unwrap_or(false);
     CpuMaterial { name, kind, params: u, textures: textures_i, cull_back: !render_backfaces, alpha, hidden }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn encode(w: u32, h: u32, ct: png::ColorType, data: &[u8]) -> Vec<u8> {
+        let mut out = Vec::new();
+        let mut e = png::Encoder::new(&mut out, w, h);
+        e.set_color(ct);
+        e.set_depth(png::BitDepth::Eight);
+        e.write_header().unwrap().write_image_data(data).unwrap();
+        out
+    }
+
+    /// The sliced decoder (hook set: slices on, yielding at once) returns the very texels of [`decode_png`], for each colour type.
+    #[test]
+    fn sliced_png_decode_matches_the_whole_one() {
+        let _ = super::super::load::YIELD.set(|| Box::pin(async {}));
+        for (ct, n) in [(png::ColorType::Rgba, 4), (png::ColorType::Rgb, 3), (png::ColorType::Grayscale, 1), (png::ColorType::GrayscaleAlpha, 2)] {
+            let (w, h) = (37u32, 53u32);
+            let data: Vec<u8> = (0..w * h * n).map(|i: u32| (i.wrapping_mul(2246822519) >> 9) as u8).collect();
+            let file = encode(w, h, ct, &data);
+            let whole = decode_png("t", &file).unwrap();
+            let mut slicer = super::super::load::Slicer::new();
+            let sliced = bevy::tasks::block_on(decode_png_sliced("t", &file, &mut slicer)).unwrap();
+            assert_eq!(whole, sliced, "{ct:?}");
+        }
+    }
 }

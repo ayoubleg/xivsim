@@ -80,6 +80,8 @@ pub fn install(app: &mut App) {
         .fight_update(|| hide_vfx_bodies.after(sync).after(super::actors::attach_models));
     // the UI stays after the game post chain (as the VFX viewer, main.rs)
     app.sub_app_mut(RenderApp).configure_sets(Core3d, GamePostSystems.before(bevy::ui_render::ui_pass));
+    // the render scale: the upscale of the scene to the window comes before the interface of the same (2D) camera
+    app.sub_app_mut(RenderApp).configure_sets(bevy::core_pipeline::schedule::Core2d, xivsim_render::upscale::UpscaleSystems.before(bevy::ui_render::ui_pass));
 }
 
 /// The fight is over: the effects it loaded and played go (the effect runtime starts again empty), the sky and the
@@ -191,6 +193,8 @@ enum Key {
     Tether(EntityRef, EntityRef, u32),
     Marker(EntityRef, u32),
     Model(NpcId, usize),
+    /// entity, index in its worn pieces' effects (`ActorPose::gear`, docs/tech/chara-import.md section 32)
+    Gear(EntityRef, usize),
     /// npc, effect path: carried by the timeline of the clip the npc plays (index `clip_vfx`)
     Clip(NpcId, String),
     /// phase, index in the phase's level effects
@@ -215,6 +219,9 @@ enum Attach {
     /// at an actor's feet (follows its root) without being one of its effects: no bind points, actor scale 1 (an
     /// event object spawned with it has its own scale, ref/model_port/11_liquid_rage_dome.md "bTSc = 1 [I]")
     Feet(EntityRef),
+    /// follows a weapon held by an actor (its model set, off hand): host = the weapon's origin on its bone, no bind points (the
+    /// weapon has no `.eid`, so the effect sits at the weapon's own origin)
+    Held(EntityRef, u32, bool),
 }
 
 struct Live {
@@ -346,6 +353,9 @@ pub struct FxState {
     level_sent: HashMap<Key, usize>,
     warned: HashSet<String>,
     serial: u64,
+    /// video setting "share of the decorative effects" (1.0 = all) and the running count it thins (`play_hit`)
+    density: f32,
+    hit_count: u64,
     stats: FrameStats,
     /// what the sound effects read (`game::audio`): requests for the sounds of timelines and effects; off without an audio pack
     pub(crate) snd: super::audio::Tap,
@@ -690,9 +700,14 @@ impl FxState {
 /// Entities of the view with their effect frames, built once per frame.
 struct Frames {
     map: HashMap<EntityRef, (ActorFrame, f64, f64)>,
+    /// the held weapons' frames: (entity, weapon set, off hand) -> the weapon's origin in engine space, no bind points
+    held: HashMap<(EntityRef, u32, bool), ActorFrame>,
 }
 
 impl Frames {
+    fn held(&self, e: &EntityRef, set: u32, off_hand: bool) -> Option<&ActorFrame> {
+        self.held.get(&(*e, set, off_hand))
+    }
     fn get(&self, e: &EntityRef) -> Option<&ActorFrame> {
         self.map.get(e).map(|x| &x.0)
     }
@@ -707,6 +722,7 @@ impl Frames {
 
 fn build_frames(fx: &mut FxState, st: &Static, v: &WorldView, poses: &ActorPoses) -> Frames {
     let mut map = HashMap::new();
+    let mut held = HashMap::new();
     let mut missing = Vec::new();
     let ents: Vec<EntityRef> = v.players.iter().map(|p| EntityRef::Player(p.slot)).chain(v.npcs.iter().map(|n| EntityRef::Npc(n.id))).collect();
     for e in ents {
@@ -724,9 +740,20 @@ fn build_frames(fx: &mut FxState, st: &Static, v: &WorldView, poses: &ActorPoses
             EntityRef::Player(_) => 0.5,
             EntityRef::Npc(_) => actors::npc_of(v, &e).map(|x| x.2).unwrap_or(0.5),
         };
+        // the held weapons: the bone of this frame x the offset the race's attach table gives the weapon, seen like a bind point
+        if let Some(pose) = actor_pose(poses, &e) {
+            let s = m.scale as f32;
+            let scaled = root.mul(&Xform::new(Basis::from_scale(Vec3::new(s, s, s)), Vec3::ZERO));
+            for h in pose.held.iter() {
+                if let Some(b) = m.bone_frame(&h.bone, Some(pose)) {
+                    let host = scaled.mul(&actors::mirror_x(&b.mul(&actors::mat_xform(&h.local.to_cols_array()))));
+                    held.insert((e, h.set, h.off_hand), ActorFrame { root: host, points: Vec::new() });
+                }
+            }
+        }
         map.insert(e, (f, m.scale, radius));
     }
-    Frames { map }
+    Frames { map, held }
 }
 
 /// Ring decal fan (RF < 1) in the effect (PLAYER:537): a cone omen. Target / Linear / Spline items (PLAYER:705).
@@ -790,11 +817,14 @@ pub fn sync(
     poses: Res<ActorPoses>,
     switch: Option<Res<crate::game::arena::LevelSwitch>>,
     (decor, arena): (Option<Res<crate::game::arena::Decor>>, Option<Res<crate::game::arena::ArenaState>>),
+    quality: Option<Res<crate::ui::video::GraphicsQuality>>,
     mut cams: Query<(Entity, &Transform, &mut Camera3d, Option<&GamePostCamera>), With<GameCamera>>,
     mut commands: Commands,
+    mut quantum: Local<f64>,
 ) {
     let fx = &mut *fx;
     let scene: &mut VfxScene = &mut scene;
+    fx.density = quality.as_deref().map_or(1.0, |q| q.vfx_density);
     // --- the game camera renders through the game post chain (encode -> vfx -> adapt -> tone map) -----------------
     let mut cam_xf = None;
     for (e, tf, mut c3, gp) in cams.iter_mut() {
@@ -860,7 +890,7 @@ pub fn sync(
         return;
     }
     // --- loaded files ---------------------------------------------------------------------------------------------------
-    let arrived = fx.loader.as_mut().map(|l| l.drain()).unwrap_or_default();
+    let arrived = fx.loader.as_mut().map(|l| if cfg!(target_arch = "wasm32") { l.drain_some(3) } else { l.drain() }).unwrap_or_default();
     for l in arrived {
         match l.result {
             Ok(Payload::Avfx(file, tex)) => {
@@ -1040,7 +1070,10 @@ pub fn sync(
     // VIEW reaches its tick, so the actors' positions / facings read for it are those of the event time (not 100 ms
     // before). A rebuild / phase change above dropped the queue; events of another phase than the view's are dropped
     // when the view moves past them.
-    fx.queue.extend(shown.events.iter().cloned());
+    // `--isolate` (capture aid): no action or status event plays (the level, sky and clouds stay: the exposure is measured on them)
+    if opts.0.isolate.is_none() {
+        fx.queue.extend(shown.events.iter().cloned());
+    }
     let mut due_events = Vec::new();
     let mut later = Vec::new();
     for e in std::mem::take(&mut fx.queue) {
@@ -1100,6 +1133,8 @@ pub fn sync(
     let actor_age = if rebuild { f64::from(MAX_FF_FRAMES) / FPS } else { 0.0 };
     let phase_age = now_s.max(0.0);
     let mut casts_now: HashMap<(NpcId, u32, u64), f64> = HashMap::new();
+    // running count of the worn pieces' effects of the view, for the video setting "share of the decorative effects"
+    let mut gear_count = 0u64;
     for n in &v.npcs {
         let me = EntityRef::Npc(n.id);
         if let Some(c) = &n.cast {
@@ -1188,9 +1223,13 @@ pub fn sync(
                 }
             }
         }
+        if n.visible {
+            gear_loops(&poses, me, actor_age, fx.density, &mut gear_count, &mut want);
+        }
         status_loops(&ix, me, &n.statuses, now, &mut want);
     }
     for p in &v.players {
+        gear_loops(&poses, EntityRef::Player(p.slot), actor_age, fx.density, &mut gear_count, &mut want);
         status_loops(&ix, EntityRef::Player(p.slot), &p.statuses, now, &mut want);
     }
     // waymarks: the game's field-marker effect of each (FieldMarker row = position in the game's preset order
@@ -1214,7 +1253,10 @@ pub fn sync(
             // default (IsAutoPlay, not ObSetEnable 0) overridden by what the group timelines switched (C058/C059/C140)
             let sw = switch.as_deref();
             let fired_of = |k: &crate::game::arena::VfxKey| sw.and_then(|s| s.fired.get(k)).cloned().unwrap_or_default();
-            for (k, e) in set.live(sw) {
+            // the video setting "level effects" off drops the layers' looped effects and the borrowed sky; the `[[level_start]]`
+            // ones below (the arena border) are what a fight reads its edge from: they stay
+            let level_fx_on = quality.as_deref().is_none_or(|q| q.level_fx);
+            for (k, e) in set.live(sw).filter(|_| level_fx_on) {
                 if !rules.level_in_phase(&e.path, &pid) {
                     continue;
                 }
@@ -1237,7 +1279,7 @@ pub fn sync(
             let borrowed = match (decor.as_deref(), arena.as_deref()) {
                 // (a sky taken from the phase itself is not borrowed: its group runs as the level's own, `hide_level_fx`
                 // keeps it)
-                (Some(crate::game::arena::Decor::ArenaOnly), Some(a)) => a.borrowed_sky(&pid).filter(|(from, _, _)| *from != pid),
+                (Some(crate::game::arena::Decor::ArenaOnly), Some(a)) if level_fx_on => a.borrowed_sky(&pid).filter(|(from, _, _)| *from != pid),
                 _ => None,
             };
             if let Some((from, group, flag)) = borrowed {
@@ -1480,6 +1522,23 @@ pub fn sync(
             }
         }
         let l = &mut fx.live[i];
+        if let Attach::Held(ent, set, off) = l.attach {
+            match frames.held(&ent, set, off) {
+                Some(f) => {
+                    if let (Some(e), false) = (scene.world.rt.effect_mut(l.id), hold) {
+                        e.params.host = f.root;
+                        e.params.caster = Some(f.clone());
+                    }
+                }
+                None => {
+                    // the weapon (or its actor) left the view: the effect ends with it
+                    let l = fx.live.remove(i);
+                    kill(scene, l.id);
+                    continue;
+                }
+            }
+        }
+        let l = &mut fx.live[i];
         if let Attach::Actor(ent, local) = l.attach {
             match frames.get(&ent) {
                 Some(f) => {
@@ -1543,7 +1602,16 @@ pub fn sync(
     // --- step on sim time ---------------------------------------------------------------------------------------------
     let dt = (dt_ticks / 60.0).max(0.0);
     let t0 = bevy::platform::time::Instant::now();
-    if dt > 0.0 {
+    if opts.0.isolate.is_some() {
+        // `--isolate`: fixed steps of one AVFX frame on the sim clock, so two runs reach the same effect state at the same instant
+        // whatever their frame rate (the matte of `tools/player_board.py` compares them)
+        *quantum += f64::from(dt);
+        let held: Vec<u64> = fx.live.iter().filter(|l| is_held(l)).map(|l| l.id).collect();
+        while *quantum >= 1.0 / FPS {
+            scene.world.step_except(1.0 / FPS, &held);
+            *quantum -= 1.0 / FPS;
+        }
+    } else if dt > 0.0 {
         // at most 1/30 s per runtime step (AVFX frame); fast speeds take several
         let n = (dt * FPS).ceil().clamp(1.0, 16.0);
         // inside a time stop the held effects are not stepped (they keep the image they had)
@@ -1599,7 +1667,7 @@ fn held_by(l: &Live, free_level: &HashSet<Key>, exempt: &dyn Fn(EntityRef) -> bo
         "level" => !free_level.contains(&l.key),
         "tether" | "waymark" => true,
         _ => match l.attach {
-            Attach::Actor(e, _) | Attach::Feet(e) => !exempt(e),
+            Attach::Actor(e, _) | Attach::Feet(e) | Attach::Held(e, ..) => !exempt(e),
             Attach::World(_) => false,
         },
     }
@@ -1608,6 +1676,39 @@ fn held_by(l: &Live, free_level: &HashSet<Key>, exempt: &dyn Fn(EntityRef) -> bo
 fn stem(path: &str) -> String {
     let f = path.rsplit('/').next().unwrap_or(path);
     f.split('.').next().unwrap_or(f).to_ascii_lowercase()
+}
+
+/// The looped effects of the pieces an entity wears (`.imc` `VfxId`, docs/tech/chara-import.md section 32): played for as long as the
+/// entity is shown with its model. A weapon's effect follows the weapon; a piece of the body is on the actor (its bind points).
+/// The video setting "share of the decorative effects" thins them evenly (no chance involved).
+#[allow(clippy::type_complexity)]
+fn gear_loops(
+    poses: &ActorPoses,
+    who: EntityRef,
+    age: f64,
+    density: f32,
+    count: &mut u64,
+    want: &mut Vec<(Key, &'static str, String, Attach, Option<EntityRef>, [f64; 3], bool, f64, Option<f64>)>,
+) {
+    let Some(pose) = actor_pose(poses, &who) else { return };
+    for (k, g) in pose.gear.iter().enumerate() {
+        let n = *count;
+        *count += 1;
+        if !crate::ui::video::keeps_nth(density, n) {
+            continue;
+        }
+        // a weapon the attach state hides (scale 0 in the race's table) shows no effect either
+        if let Some((set, off)) = g.weapon {
+            if pose.held.iter().any(|h| h.set == set && h.off_hand == off && h.hidden) {
+                continue;
+            }
+        }
+        let attach = match g.weapon {
+            Some((set, off)) => Attach::Held(who, set, off),
+            None => Attach::Actor(who, Xform::IDENTITY),
+        };
+        want.push((Key::Gear(who, k), "gear", g.path.clone(), attach, None, [1.0; 3], true, age, None));
+    }
 }
 
 #[allow(clippy::type_complexity)]
@@ -1657,6 +1758,7 @@ fn host_of(frames: &Frames, a: &Attach) -> Option<(Xform, Option<ActorFrame>, f6
         Attach::World(x) => Some((*x, None, 1.0)),
         Attach::Feet(e) => frames.get(e).map(|f| (f.root, None, 1.0)),
         Attach::Actor(e, local) => frames.get(e).map(|f| (f.root.mul(local), Some(f.clone()), frames.scale(e))),
+        Attach::Held(e, set, off) => frames.held(e, *set, *off).map(|f| (f.root, Some(f.clone()), frames.scale(e))),
     }
 }
 
@@ -1687,6 +1789,7 @@ fn spawn(
             Attach::World(x) => format!("world ({:.1}, {:.1}, {:.1})", x.origin.x, x.origin.y, x.origin.z),
             Attach::Actor(e, _) => format!("{e:?}"),
             Attach::Feet(e) => format!("feet of {e:?}"),
+            Attach::Held(e, set, off) => format!("weapon w{set:04}{} of {e:?}", if *off { " (off hand)" } else { "" }),
         };
         info!("XIVSIM_FX_SPAWN t={:.2} {} {} ({}) on {at}{} scale {:?}", fx.now_s, what.0, stem(what.1), what.1, target.map(|t| format!(" -> {t:?}")).unwrap_or_default(), scale);
     }
@@ -1877,6 +1980,19 @@ fn play_hit(fx: &mut FxState, scene: &mut VfxScene, v: &WorldView, frames: &Fram
         let Some(id) = spawn(fx, scene, frames, info, attach, target, [h.rec.scale; 3], false, -1.0, (&what, &h.rec.path)) else { continue };
         let endless = scene.world.rt.effect(id).is_some_and(|e| e.run_length >= ENDLESS && !e.ends_by_itself());
         let finite = finite_of(scene, id);
+        // video setting "share of the decorative effects": a finite hit effect (played after its damage was resolved: it tells
+        // nothing of a mechanic to come) is dropped when the running count of them is not one of the share kept. Endless
+        // ones (held by a timeline) are never dropped. No chance involved: the same fight drops the same ones.
+        if finite {
+            let n = fx.hit_count;
+            fx.hit_count += 1;
+            if !crate::ui::video::keeps_nth(fx.density, n) {
+                if let Some(e) = scene.world.rt.effect_mut(id) {
+                    e.queued = true;
+                }
+                continue;
+            }
+        }
         fx.serial += 1;
         fx.live.push(Live {
             id,

@@ -7115,10 +7115,12 @@ dependencies = [
  "wasm-bindgen-futures",
  "web-sys",
  "winit",
+ "xivsim-extract",
  "xivsim-pack",
  "xivsim-render",
  "xivsim-session",
  "xivsim-sim-core",
+ "xivsim-skinshare",
  "xivsim-xivformats",
  "xivsim-xvfx",
 ]
@@ -7132,10 +7134,26 @@ dependencies = [
  "serde_json",
  "sha2",
  "toml 0.8.23",
+ "xivsim-extract",
  "xivsim-pack",
  "xivsim-session",
  "xivsim-sim-core",
  "xivsim-sim-script",
+ "xivsim-skinshare",
+ "xivsim-xivformats",
+]
+
+[[package]]
+name = "xivsim-extract"
+version = "0.0.1"
+dependencies = [
+ "crc32fast",
+ "miniz_oxide 0.8.9",
+ "serde",
+ "sha2",
+ "toml 0.8.23",
+ "xivsim-pack",
+ "xivsim-sim-core",
 ]
 
 [[package]]
@@ -7205,6 +7223,7 @@ dependencies = [
  "xivsim-pack",
  "xivsim-sim-core",
  "xivsim-sim-script",
+ "xivsim-skinshare",
 ]
 
 [[package]]
@@ -7227,12 +7246,35 @@ dependencies = [
 ]
 
 [[package]]
+name = "xivsim-skinfit"
+version = "0.0.1"
+dependencies = [
+ "image",
+ "serde_json",
+]
+
+[[package]]
+name = "xivsim-skinshare"
+version = "0.0.1"
+dependencies = [
+ "postcard",
+ "ruzstd",
+ "serde",
+ "serde_json",
+ "sha2",
+ "thiserror 2.0.21",
+ "toml 0.8.23",
+]
+
+[[package]]
 name = "xivsim-xivformats"
 version = "0.0.1"
 dependencies = [
+ "miniz_oxide 0.8.9",
  "png",
  "serde_json",
  "thiserror 2.0.21",
+ "xivsim-extract",
 ]
 
 [[package]]

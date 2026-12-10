@@ -583,6 +583,7 @@ pub fn place_camera(
     keys: Res<ButtonInput<KeyCode>>,
     binds: Res<Bindings>,
     time: Res<Time<Real>>,
+    poses: Res<super::actors::ActorPoses>,
 ) {
     let Ok((mut tf, mut proj)) = cam.single_mut() else { return };
     // camera tool: the FOV keys (free camera only) and a FOV asked by `--cam-pose`
@@ -622,8 +623,21 @@ pub fn place_camera(
     if let Some(h) = opts.0.cam_height {
         target.y = h;
     }
+    if let (Some(d), Some(seat)) = (opts.0.cam_head, rig.follow.or(opts.0.cam_on).or(shown.seat)) {
+        if let Some(head) = poses.0.get(&xivsim_sim_core::EntityRef::Player(seat)).and_then(|p| p.bone_world("j_kao")) {
+            target.y = head.w_axis.y + d;
+        }
+    }
     // look direction: compass bearing, pitch below the horizon; Bevy -Z = north, +X = east
-    let look = look_dir(rig.bearing, rig.pitch);
+    // `--isolate <seat>`: the bearing is relative to the player's facing, so a view (front, three quarters back) is the same
+    // for every character whatever way it stands
+    let mut bearing = rig.bearing;
+    if let (Some(v), Some(seat), Some(_)) = (&shown.view, opts.0.cam_on, opts.0.isolate) {
+        if let Some(face) = v.players.iter().find(|p| p.slot == seat).and_then(|p| p.face) {
+            bearing = (face as f32 + rig.bearing).rem_euclid(360.0);
+        }
+    }
+    let look = look_dir(bearing, rig.pitch);
     let eye = target - look * rig.dist;
     *tf = Transform::from_translation(eye).looking_at(target, Vec3::Y);
     rig.eye = eye;

@@ -301,9 +301,11 @@ fn material(look: Look, theme: &Theme) -> PlateMaterial {
     // the looks dressed with the game's own art (`gameskin`) leave the plate empty: the art is the surface
     // (so do the bare looks: their controls draw their own game art, `slider.rs`)
     if theme.game.is_some() && (super::gameskin::art_of(look).is_some() || look.is_bare()) && super::gfx::available() {
+        // (the tool tip's art is a thin frame: its dark fill stays under it, or the text floats over the scene)
+        let fill = if look == Look::Tip { v4(ft) } else { Vec4::ZERO };
         return PlateMaterial {
-            fill_top: Vec4::ZERO,
-            fill_bottom: Vec4::ZERO,
+            fill_top: fill,
+            fill_bottom: if look == Look::Tip { v4(fb) } else { Vec4::ZERO },
             edge_bright: Vec4::ZERO,
             edge_dim: Vec4::ZERO,
             shape: Vec4::new(kind, 0.0, 0.0, look.pad(theme)),

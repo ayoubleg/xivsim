@@ -12,6 +12,14 @@ pub enum Select {
     FullPull,
 }
 
+/// `--isolate`: which model stays drawn.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Isolate {
+    /// no model at all (the plate of a matte)
+    Nobody,
+    Seat(Slot),
+}
+
 #[derive(Clone, Debug)]
 pub struct GameArgs {
     /// pack folder (native) or URL path relative to the page (web)
@@ -57,6 +65,14 @@ pub struct GameArgs {
     pub cam_free: bool,
     /// orbit this seat's player even when spectating (`--cam-on ot`: effect captures on one player)
     pub cam_on: Option<Slot>,
+    /// `--isolate <seat|none>` (capture aid): only that player's model is drawn (no boss, no other player; `none`: no model at
+    /// all, the empty plate of a matte), in the level's own lighting and post chain; the camera follows the seat and
+    /// `--cam-bearing` is then relative to the player's facing (0 = behind, 180 = in front). `xivsim_board.py` cuts the
+    /// character out by difference between the two renders (the exposure is measured on the scene, so the decor stays)
+    pub isolate: Option<Isolate>,
+    /// `--cam-head <m>`: the orbit centre is that far above the followed seat's head bone (`j_kao`, a head close-up that follows
+    /// the race's height whatever hat or headdress it wears); wins over `--cam-height`
+    pub cam_head: Option<f32>,
     /// orbit this ground point, game coordinates (`--cam-target 100,81`: e.g. a waymark); wins over the seat
     pub cam_target: Option<(f32, f32)>,
     /// height of the orbit centre above the floor, world units (`--cam-height 10`: a tall boss part such as Alexander
@@ -88,6 +104,22 @@ pub struct GameArgs {
 }
 
 /// Raw arguments: the command line, or the URL query turned into `--key value` pairs.
+/// `--background` (or `XIVSIM_BACKGROUND=1`): the window opens without taking the focus, stays under the other windows
+/// and off the taskbar, so automated runs and screenshots do not disturb whoever is using the machine.
+pub fn background_requested() -> bool {
+    raw_args().iter().any(|a| a == "--background") || std::env::var("XIVSIM_BACKGROUND").is_ok_and(|v| v == "1")
+}
+
+/// Applies [`background_requested`] to a window description (every entry point builds its window through this).
+pub fn window(mut w: bevy::window::Window) -> bevy::window::Window {
+    if background_requested() {
+        w.focused = false;
+        w.window_level = bevy::window::WindowLevel::AlwaysOnBottom;
+        w.skip_taskbar = true;
+    }
+    w
+}
+
 pub fn raw_args() -> Vec<String> {
     #[cfg(target_arch = "wasm32")]
     {
@@ -187,6 +219,8 @@ impl GameArgs {
             cam_center: false,
             cam_free: false,
             cam_on: None,
+            isolate: None,
+            cam_head: None,
             cam_target: None,
             cam_height: None,
             journal: None,
@@ -288,6 +322,16 @@ impl GameArgs {
                     })
                 }
                 "--cam-on" | "--follow" => a.cam_on = Some(parse_seat(&v).ok_or_else(|| format!("--cam-on {v:?}: expected mt|ot|h1|h2|m1|m2|r1|r2"))?),
+                "--isolate" => {
+                    if v == "none" {
+                        a.isolate = Some(Isolate::Nobody);
+                    } else {
+                        let s = parse_seat(&v).ok_or_else(|| format!("--isolate {v:?}: expected none|mt|ot|h1|h2|m1|m2|r1|r2"))?;
+                        a.isolate = Some(Isolate::Seat(s));
+                        a.cam_on = Some(s);
+                    }
+                }
+                "--cam-head" => a.cam_head = Some(num(&v)? as f32),
                 "--cam-target" => {
                     let (x, z) = v.split_once(',').ok_or_else(|| format!("--cam-target {v:?}: expected <x>,<z>"))?;
                     a.cam_target = Some((num(x)? as f32, num(z)? as f32));
@@ -372,6 +416,20 @@ mod tests {
         assert!(GameArgs::from_list(&list("--full-pull --at chakrams")).is_err());
         assert!(GameArgs::from_list(&list("--full-pull --at 0:x")).is_err());
         assert!(GameArgs::from_list(&list("--full-pull --shot px@1:a.png")).is_err());
+    }
+
+    #[test]
+    fn isolate_follows_the_seat_and_none_keeps_the_camera_seat() {
+        let a = GameArgs::from_list(&list("--phase 1 --isolate h2 --cam-head 0.02")).unwrap();
+        assert_eq!(a.isolate, Some(Isolate::Seat(Slot::H2)));
+        assert_eq!(a.cam_on, Some(Slot::H2));
+        assert_eq!(a.cam_head, Some(0.02));
+        // the empty plate of a matte: no model, the camera seat comes from --cam-on
+        let n = GameArgs::from_list(&list("--phase 1 --cam-on h2 --isolate none")).unwrap();
+        assert_eq!(n.isolate, Some(Isolate::Nobody));
+        assert_eq!(n.cam_on, Some(Slot::H2));
+        assert!(GameArgs::from_list(&list("--phase 1 --isolate nobody")).is_err());
+        assert_eq!(GameArgs::from_list(&list("--phase 1")).unwrap().isolate, None);
     }
 
     #[test]

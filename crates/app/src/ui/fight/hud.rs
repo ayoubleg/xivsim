@@ -379,6 +379,7 @@ pub fn info(
     mut memo: ResMut<Memo>,
     mut texts: Query<&mut Text>,
     mut last: Local<Option<(Option<String>, Option<String>, String, Option<(bool, u16, u16)>, Option<Slot>)>>,
+    skin: Option<Res<crate::game::skinshare::SkinStatus>>,
     (mut acts, copy_btns, mut copy_nodes, mut labels, time, mut flash): (
         MessageReader<Activate>,
         Query<(Entity, &CopyBtn, &ControlLabel)>,
@@ -433,6 +434,57 @@ pub fn info(
         Some(n) => kit.tr.ta("ui-hud-session", vec![("code", TextArg::Raw(n.code.clone())), ("n", TextArg::Int(shown.peers as i64))]),
         None => String::new(),
     };
+    let mut net = net;
+    if let Some(skin) = &skin {
+        use crate::game::skinshare::LineEnd;
+        for l in skin.lines.iter() {
+            let mb = |b: u64| TextArg::Raw(format!("{:.1}", b as f64 / 1_048_576.0));
+            let who = || ("who", TextArg::Raw(l.who.clone()));
+            let (key, args) = match (l.end.clone(), l.searching) {
+                // the look could not be received: the role's character is shown instead (nothing said for the local upload, the session says it)
+                (LineEnd::Failed, _) if !l.upload => ("ui-skin-down-failed", vec![who()]),
+                (LineEnd::Running, Some((done, total))) if !l.upload => ("ui-skin-down-search", vec![who(), ("done", TextArg::Int(done as i64)), ("total", TextArg::Int(total as i64))]),
+                (LineEnd::Running, None) if !l.upload && l.waiting > 0 => ("ui-skin-down-wait", vec![who(), ("n", TextArg::Int(l.waiting as i64))]),
+                (LineEnd::Running, None) if l.files_total > 0 => {
+                    let mut args = vec![("done", TextArg::Int(l.files_done as i64)), ("total", TextArg::Int(l.files_total as i64)), ("mb", mb(l.bytes_done)), ("total_mb", mb(l.bytes_total))];
+                    if l.upload {
+                        ("ui-skin-up", args)
+                    } else {
+                        args.push(who());
+                        args.push(("home", TextArg::Int(l.at_home as i64)));
+                        ("ui-skin-down", args)
+                    }
+                }
+                _ => continue,
+            };
+            net.push('\n');
+            net.push_str(&kit.tr.ta(key, args));
+        }
+        // the type each player announced (the host sees them all: every player does)
+        if !skin.kinds.is_empty() {
+            use xivsim_skinshare::AppearanceKind as K;
+            let one = |n: &str, k: &K| {
+                let (key, v) = match k {
+                    K::Game26 => ("ui-skin-kind-game", 0),
+                    K::Game80 => ("ui-skin-kind-game80", 0),
+                    K::ConvertedSkin { format } => ("ui-skin-kind-skin", *format as i64),
+                    K::Unknown(c) => ("ui-skin-kind-unknown", *c as i64),
+                };
+                format!("{n} ({})", kit.tr.ta(key, vec![("v", TextArg::Int(v))]))
+            };
+            let list = skin.kinds.iter().map(|(n, k)| one(n, k)).collect::<Vec<_>>().join(", ");
+            net.push('\n');
+            net.push_str(&kit.tr.ta("ui-skin-kinds", vec![("list", TextArg::Raw(list))]));
+        }
+        if skin.local_only.is_some() {
+            net.push('\n');
+            net.push_str(&kit.tr.ta("ui-skin-local", vec![]));
+        }
+        for f in skin.flags.iter().rev().take(2) {
+            net.push('\n');
+            net.push_str(&kit.tr.ta("ui-skin-flag", vec![("who", TextArg::Raw(f.reporter.clone())), ("player", TextArg::Raw(f.player.clone())), ("reason", TextArg::Raw(format!("{:?}", f.reason)))]));
+        }
+    }
     set_text(&mut texts, r.info_net, &net);
     let (pk, mk) = phase_label_keys(&st, &shown);
     let key = Some((pk.clone(), mk.clone(), lang.clone(), shown.time.as_ref().map(|t| (t.paused, t.speed_num, t.speed_den)), shown.seat));

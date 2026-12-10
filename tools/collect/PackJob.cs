@@ -63,6 +63,7 @@ sealed partial class PackJob
     string bgDir = "";
     string LayerOf(string path) =>
         path.StartsWith("vfx/monster/") || path.StartsWith("chara/monster/") || path.StartsWith("chara/demihuman/")
+        || path.StartsWith("chara/human/") || path.StartsWith("chara/equipment/") || path.StartsWith("chara/accessory/") || path.StartsWith("chara/weapon/")   // dressed human NPCs (NpcHuman.cs)
         || path.StartsWith("chara/action/mon_sp/") || path.StartsWith("bg/") || path.StartsWith(SkyDir) || path.StartsWith(CloudDir)
             ? packId : "common";   // bg/ (not bgcommon/) is the dungeon's own tree (bg/ex1/02_dra_d2/...), vfx/omen|lockon|channeling|common, ui/icon, shader/ are shared
 
@@ -113,6 +114,9 @@ sealed partial class PackJob
     static IEnumerable<string> MdlMaterialNames(byte[] mdl) =>
         MtrlName.Matches(Encoding.Latin1.GetString(mdl)).Select(m => m.Value).Distinct();
 
+    static readonly Regex SkinMtrl = new(@"^mt_c\d{4}b0001_([a-z0-9]+)\.mtrl$", RegexOptions.Compiled);
+    List<int>? humanLineage;   // race lineage of the human NPC being collected (NpcHuman.cs), null otherwise
+
     /// <summary>Material file of a model's material name. Relative names ("/mt_x.mtrl") live in material/vNNNN next to the model
     /// folder (XivExport Program.cs ResolveMaterial: from the variant down to 1); the imc material id, when known, is tried first.</summary>
     string? ResolveMaterial(string mdlPath, string name, int variant, int imcMaterialId, out string? godotRule)
@@ -123,6 +127,17 @@ sealed partial class PackJob
         if (i < 0) return null;
         var modelDir = mdlPath[..i];
         var file = name.TrimStart('/');
+        if (humanLineage != null && SkinMtrl.Match(file) is { Success: true } sm)
+        {
+            // body skin slot of a human (named after the race the model was made for): the skin of the first race of the lineage that ships one
+            foreach (var cd in humanLineage)
+            {
+                var p = $"chara/human/c{cd:D4}/obj/body/b0001/material/v0001/mt_c{cd:D4}b0001_{sm.Groups[1].Value}.mtrl";
+                if (data.FileExists(p)) return p;
+            }
+        }
+        if (modelDir.StartsWith("chara/human/") && modelDir.Contains("/obj/face/") && data.FileExists($"{modelDir}/material/{file}"))
+            return $"{modelDir}/material/{file}";   // face materials sit directly under material/ (no variant folder)
         for (var v = variant; v >= 1; v--)
         {
             var p = $"{modelDir}/material/v{v:D4}/{file}";
@@ -187,6 +202,7 @@ sealed partial class PackJob
 
     public int Run(bool check, string? oracleDir, string? reportFile)
     {
+        if (OnlyNpc != null) return RunOnlyNpc(check);
         var packTomlPath = Path.Combine(packDir, "pack.toml");
         packToml = MiniToml.ParseFile(packTomlPath);
         ids = MiniToml.ParseFile(Path.Combine(packDir, "ids.toml"));

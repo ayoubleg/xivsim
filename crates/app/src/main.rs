@@ -212,6 +212,16 @@ impl RunConfig {
 
 fn main() {
     game::bench::mark("main");
+    // converted skins of the library (`--import-skin <folder>`, `--delete-skin <id>`): no window
+    #[cfg(not(target_arch = "wasm32"))]
+    if let Some(code) = game::skinshare::folder::cli_manage() {
+        std::process::exit(code);
+    }
+    // files of the assembled default players copied into the common pack (`--collect-assembled-players <packs>`, no window)
+    #[cfg(not(target_arch = "wasm32"))]
+    if let Some(code) = game::actors::collect_assembled::cli() {
+        std::process::exit(code);
+    }
     // model viewer (`--model <key>`, docs/tech/render-models.md)
     if game::actors::viewer::requested() {
         game::actors::viewer::run();
@@ -243,7 +253,7 @@ fn main() {
 
     let mut app = App::new();
     app.add_plugins(DefaultPlugins.set(WindowPlugin {
-        primary_window: Some(Window {
+        primary_window: Some(game::args::window(Window {
             title: "xivsim".into(),
             // VSync off natively. In a browser the frame rate is driven by requestAnimationFrame whatever this says.
             present_mode: PresentMode::AutoNoVsync,
@@ -252,7 +262,7 @@ fn main() {
             canvas: Some("#xivsim".into()),
             fit_canvas_to_parent: true,
             ..default()
-        }),
+        })),
         ..default()
     }))
     .add_plugins(GamePostPlugin)

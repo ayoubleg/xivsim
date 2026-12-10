@@ -1,0 +1,53 @@
+{
+  "_doc": "Named zones for tools/measure_zones.py. Boxes [x0, y0, x1, y1] in pixels of the 400 x 500 vignette of the head board (the game capture cropped by player_board_crops.json 'head' and the sim head_front piece, both resized to 400 x 500). Fixed once on the lot10_avant board (before any shader change) and not moved afterwards. 'game' and 'sim' have their own box because the pose and the framing differ between the capture and the sim; null = the zone is hidden in that picture (hat, hair, head turned down). front = forehead skin, joue = cheek skin, iris = the iris of one eye, cheveux = a lock of hair in light, blanc = white cloth (ratio reference).",
+  "mt": {
+    "front":   {"game": [190, 251, 208, 256], "sim": [288, 240, 314, 248]},
+    "joue":    {"game": [164, 268, 180, 284], "sim": [278, 288, 296, 302]},
+    "iris":    {"game": [166, 257, 170, 261], "sim": [277, 258, 285, 265]},
+    "cheveux": {"game": [158, 218, 176, 236], "sim": [232, 238, 248, 268]}
+  },
+  "ot": {
+    "front":   {"game": [162, 26, 184, 44],  "sim": [135, 212, 160, 222]},
+    "joue":    {"game": [170, 78, 189, 92],  "sim": [130, 275, 150, 290]},
+    "iris":    {"game": [178, 55, 184, 60],  "sim": [116, 255, 124, 262]},
+    "cheveux": {"game": [186, 10, 206, 34],  "sim": [165, 145, 195, 175]}
+  },
+  "h1": {
+    "front":   {"game": [296, 370, 324, 377], "sim": null},
+    "joue":    {"game": [269, 405, 287, 421], "sim": [185, 300, 205, 312]},
+    "iris":    {"game": [288, 385, 294, 390], "sim": null},
+    "cheveux": {"game": [250, 420, 262, 440], "sim": [175, 330, 195, 365]}
+  },
+  "h2": {
+    "front":   {"game": [205, 255, 223, 262], "sim": [175, 262, 215, 272]},
+    "joue":    {"game": [182, 275, 196, 290], "sim": [150, 290, 170, 308]},
+    "iris":    {"game": null, "sim": null},
+    "cheveux": {"game": [150, 262, 170, 285], "sim": [130, 170, 200, 200]},
+    "blanc":   {"game": [165, 320, 200, 345], "sim": [70, 390, 140, 430]}
+  },
+  "m1": {
+    "front":   {"game": [160, 203, 195, 208], "sim": [100, 262, 125, 267]},
+    "joue":    {"game": [148, 222, 162, 236], "sim": [75, 288, 92, 300]},
+    "iris":    {"game": [157, 211, 162, 216], "sim": [92, 271, 100, 279]},
+    "cheveux": {"game": [124, 180, 140, 215], "sim": [60, 220, 80, 260]},
+    "blanc":   {"game": [125, 279, 150, 288], "sim": [140, 385, 200, 425]}
+  },
+  "m2": {
+    "front":   {"game": [205, 104, 235, 111], "sim": [130, 236, 160, 246]},
+    "joue":    {"game": [190, 130, 208, 144], "sim": [127, 280, 141, 292]},
+    "iris":    {"game": [199, 90, 204, 95],   "sim": [125, 262, 133, 269]},
+    "cheveux": {"game": [165, 66, 185, 88],   "sim": [110, 205, 125, 240]}
+  },
+  "r1": {
+    "front":   {"game": [300, 128, 330, 134], "sim": [200, 254, 240, 258]},
+    "joue":    {"game": [302, 146, 328, 158], "sim": [200, 280, 220, 290]},
+    "iris":    {"game": [282, 113, 288, 118], "sim": [187, 259, 195, 266]},
+    "cheveux": {"game": [270, 120, 284, 150],  "sim": [150, 200, 170, 240]}
+  },
+  "r2": {
+    "front":   {"game": [116, 107, 136, 112], "sim": [155, 235, 185, 245]},
+    "joue":    {"game": [109, 138, 127, 150], "sim": [150, 280, 165, 290]},
+    "iris":    {"game": [122, 118, 128, 123], "sim": [148, 259, 156, 266]},
+    "cheveux": {"game": [110, 76, 145, 92],   "sim": [130, 200, 150, 240]}
+  }
+}

@@ -334,7 +334,7 @@ fn arm(rt: &mut AudioRt, fx: &mut FxState, st: &Static, opts: &Opts, pack: &xivs
         .defs
         .phases
         .iter()
-        .map(|p| music::PhaseTimes { id: p.id.clone(), calls: p.entries.iter().map(|e| (e.call.clone(), e.t)).collect() })
+        .map(|p| music::PhaseTimes { id: p.id.clone(), pull_offset: p.pull_offset, calls: p.entries.iter().map(|e| (e.call.clone(), e.t)).collect() })
         .collect();
     rt.music.arm(pack, &pack.root, &phases);
     rt.amb.arm(pack);
@@ -418,8 +418,14 @@ fn drive_inner(
     let tick = shown.tick;
     let now = v.phase_tick as f64 + tick.fract();
 
-    // --- music: follows the phase, not the seeks ------------------------------------------------------------------------------
+    // --- music: follows the fight's clock; a seek puts it where it would stand had the fight been played from the start ----------
     if rt.music.ready {
+        // the same test as the stop of the effects below, made before `rt.last` is renewed
+        let jumped = rt.last.is_some_and(|(last, epoch, phase)| {
+            let dt = tick - last;
+            let dt = if (-BACK_DRIFT_TICKS..0.0).contains(&dt) { 0.0 } else { dt };
+            epoch != shown.seek_epoch || dt < 0.0 || dt > SEEK_TICKS || phase != v.phase
+        });
         let phase = st.and_then(|s| s.defs.phases.get(v.phase as usize)).map(|p| p.id.as_str()).unwrap_or("");
         let enabled = settings.map(|s| s.music_on && s.music_volume > 0).unwrap_or(true);
         let null_device = std::env::var("XIVSIM_AUDIO_DEVICE").map(|v| v == "0").unwrap_or(false);
@@ -432,6 +438,8 @@ fn drive_inner(
             phase,
             phase_idx: v.phase as usize,
             t: now / 60.0,
+            g: v.pull_offset + now / 60.0,
+            jumped,
             ended: shown.ended(),
             paused: shown.time.as_ref().map(|t| t.paused).unwrap_or(false),
             enabled,

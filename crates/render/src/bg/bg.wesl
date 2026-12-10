@@ -20,11 +20,19 @@
 
 import bevy_pbr::render::forward_io::VertexOutput;
 import bevy_pbr::render::mesh_view_bindings::view;
+import bevy_pbr::render::mesh_view_bindings::clustered_lights;
+import bevy_pbr::render::mesh_view_types::POINT_LIGHT_FLAGS_SPOT_LIGHT_BIT;
+import bevy_pbr::render::mesh_view_types::POINT_LIGHT_FLAGS_SHADOWS_ENABLED_BIT;
+import bevy_pbr::render::shadows::fetch_spot_shadow;
+import bevy_pbr::render::shadows::fetch_point_shadow;
 
 struct BgParams {
     diffuse_mul: vec4<f32>,
     emissive: vec4<f32>,
     flags: vec4<f32>,
+    scroll: vec4<f32>,   // bguvscroll: xy speed (mtrl 0x9A696A17), w clock T (0 / 0 on bg.shpk)
+    uv_dn: vec4<f32>,    // xy diffuse map UV factor, zw normal map's
+    uv_s: vec4<f32>,     // xy specular map UV factor
 };
 
 struct LevelLight {
@@ -52,7 +60,9 @@ struct LevelScene {
     grid_g: vec4<f32>,   // x offset of the list beyond the grid, y its length, w vec4 offset of the grid words
 };
 
-// After the header: 4 vec4 per light (LevelLight), then the grid words (u32 stored as the bits of an f32).
+// After the header: LIGHT_STRIDE vec4 per light (LevelLight, then the 6 vec4 of a plane light), then the grid words (u32
+// stored as the bits of an f32). lights.rs `LIGHT_STRIDE`.
+const LIGHT_STRIDE: u32 = 10u;
 struct LevelLights {
     scene: LevelScene,
     data: array<vec4<f32>>,
@@ -80,6 +90,9 @@ struct Fog {
     a: array<vec4<f32>, 10>,
 };
 @group(constants::MATERIAL_BIND_GROUP) @binding(12) var<storage, read> fog: Fog;
+// planelighting PS 181 `g_SamplerLight` (t9 / s8): the mask of the plane lights that name this texture (lights.rs `PlaneHost`)
+@group(constants::MATERIAL_BIND_GROUP) @binding(13) var light_mask_tex: texture_2d<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(14) var light_mask_smp: sampler;
 
 // Distance fog, term by term from ref/model_port/asm/ps_138.asm l.596-667 (HLSL `exp` is base 2 in the listing: exp2 here).
 // The game works on the stored value sqrt(linear): `lit` is linear here, so the blend is done on sqrt(lit) and squared back.
@@ -156,6 +169,49 @@ fn shading_normal(in: VertexOutput, is_front: bool, s: vec4<f32>) -> vec3<f32> {
     return n;
 }
 
+// Visibility of each level light that holds a shadow slot for this pixel (1 = lit), by slot (bg/shadow_lights.rs): the slots
+// are Bevy spot lights (intensity 0) whose shadow maps are read here; no slot, no spot light: 1.
+const MAX_SHADOW_SLOTS: u32 = 20u;
+
+// The pixel the visibilities are read for (set by `fill_spot_shadows`).
+var<private> g_pos: vec4<f32>;
+var<private> g_nrm: vec3<f32>;
+var<private> g_frag: vec2<f32>;
+
+fn fill_spot_shadows(world_pos: vec4<f32>, n: vec3<f32>, frag: vec4<f32>) {
+    g_pos = world_pos;
+    g_nrm = n;
+    g_frag = frag.xy;
+}
+
+// Visibility of the map of slot `k` at the pixel. Lazy: called only for a light that reaches the pixel (in range, in its cone,
+// facing it), so the map is read where its share is not zero and the result is the same as reading every map everywhere. The
+// table (lights.rs `apply_shadow_slots`, at the vec4 offset `grid_g.z` of the data) lists the position of the light of each slot;
+// Bevy numbers the clustered lights in its own order, so the spot light of a slot is found by position. The comparison sampler
+// is the Level variant (`textureSampleCompareLevel`, no derivative), which allows the sampling under a branch.
+fn slot_visibility(k: u32) -> f32 {
+    let t = u32(level.scene.grid_g.z + 0.5);
+    if t == 0u { return 1.0; }
+    let count = min(u32(level.data[t].x + 0.5), MAX_SHADOW_SLOTS);
+    if k >= count { return 1.0; }
+    let pk = level.data[t + 1u + k].xyz;
+    let is_spot = level.data[t + 1u + k].w > 2.5;
+    for (var j = 0u; j < count; j = j + 1u) {
+        let c = clustered_lights.data[j];
+        if all(abs(c.position_radius.xyz - pk) < vec3<f32>(0.02)) && ((c.flags & POINT_LIGHT_FLAGS_SPOT_LIGHT_BIT) != 0u) == is_spot {
+            // a light whose cone (or sphere) holds no shadow caster has its map switched off (`shadow_lights.rs`): nothing to read, lit
+            if (c.flags & POINT_LIGHT_FLAGS_SHADOWS_ENABLED_BIT) == 0u {
+                return 1.0;
+            }
+            if (c.flags & POINT_LIGHT_FLAGS_SPOT_LIGHT_BIT) != 0u {
+                return fetch_spot_shadow(j, g_pos, g_nrm, c.shadow_map_near_z, g_frag);
+            }
+            return fetch_point_shadow(j, g_pos, g_nrm, g_frag);
+        }
+    }
+    return 1.0;
+}
+
 fn lut(u: f32) -> f32 {
     return textureSampleLevel(att_tex, att_smp, vec2<f32>(u, 0.5), 0.0).r;
 }
@@ -192,13 +248,87 @@ fn grid_word(k: u32) -> u32 {
     return v[k & 3u];
 }
 
+/// Diffuse term of a plane light (type 4) at world position `p`: planelighting PS 130, and PS 181 (the mask) when the light
+/// has one, term by term from docs/tech/decor-re/plane-light.md S1 / S2 (`ps_130.asm` l.200-239, 309-316, 600-601; `ps_181.asm`
+/// l.609-612). `e0..e5` = the 6 vec4 after the 4 of the light (lights.rs `GpuLight::plane`). The specular output (`o1`) is not
+/// read by the forward bg shader.
+fn plane_diffuse(i: u32, p: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
+    let base = i * LIGHT_STRIDE;
+    let color = level.data[base + 1u].rgb;
+    let att = level.data[base + 3u];                              // x mode (Quadratic), y 1 / RangeRate, z 1 / R^2
+    let r0 = level.data[base + 4u];
+    let r1 = level.data[base + 5u];
+    let r2 = level.data[base + 6u];
+    let e3 = level.data[base + 7u];                               // xyz D_world, w cb2[5].z
+    let e4 = level.data[base + 8u];                               // xyz cb2[9], w mask flag
+    let e5 = level.data[base + 9u];                               // cb2[7].xy, cb2[8].xy
+    // l.200-204: P_loc = cb2[10..12] . P, rejected behind the plane
+    let loc = vec3<f32>(dot(r0.xyz, p) + r0.w, dot(r1.xyz, p) + r1.w, dot(r2.xyz, p) + r2.w);
+    if loc.z < 0.0 {
+        return vec3<f32>(0.0);
+    }
+    // l.205-212: ray t cb2[9] to the plane, rejected beyond cb2[5].z
+    let t = -loc.z / e4.z;
+    let ray = t * e4.xyz;
+    let dist2 = dot(ray, ray);
+    if sqrt(dist2) > e3.w {
+        return vec3<f32>(0.0);
+    }
+    // l.230-239: u = dist^2 cb2[4].z (rejected above 1), att = sat(lut(u) cb2[4].w / dist^2); occlusion r1.w = 1 (PlaneHost)
+    let u = dist2 * att.z;
+    if 1.0 - u < 0.0 {
+        return vec3<f32>(0.0);
+    }
+    var a = 1.0;
+    if dist2 > 0.0 {
+        a = clamp(lut(u) * att.y / dist2, 0.0, 1.0);
+    }
+    // l.309-314: edge fade on the point where the ray meets the plane (uv = cb2[9].xy t + P_loc.xy), squared
+    let uv = e4.xy * t + loc.xy;
+    let lo = uv * e5.zw + vec2<f32>(0.5);
+    let hi = vec2<f32>(0.5) - uv * e5.zw;
+    let s = clamp(min(hi, lo) * e5.xy, vec2<f32>(0.0), vec2<f32>(1.0));
+    let m = min(s.y, s.x);
+    let fade = m * m;
+    // l.316: sat(N . -cb2[1]) with cb2[1] = D_world (the shader reads -D as the direction to the light)
+    let ndl = clamp(dot(n, -e3.xyz), 0.0, 1.0);
+    if fade <= 0.0 || ndl <= 0.0 {
+        return vec3<f32>(0.0);
+    }
+    var res = color * (fade * a * ndl);
+    if e4.w > 0.5 {
+        // ps_181 l.609-611: t9 at (0.5 - uv cb2[8].xy), rgb squared (the same `hi` of l.310)
+        let tx = textureSampleLevel(light_mask_tex, light_mask_smp, hi, 0.0).rgb;
+        res = res * (tx * tx);
+    }
+    return res;
+}
+
 /// Diffuse contribution of light `i` at `p` (zero when out of range / cone / facing away).
 fn light_diffuse(i: u32, p: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
+    // a spot light that holds a shadow slot (`plane[0].x` = slot + 1, set by lights.rs `apply_shadow_slots`; free on a spot): its share
+    // is multiplied by the visibility of its map
+    let slot = u32(level.data[i * LIGHT_STRIDE + 4u].x + 0.5);
+    let kind = level.data[i * LIGHT_STRIDE + 1u].w;
+    if slot > 0u && (kind == 3.0 || kind == 2.0) {
+        let raw = light_diffuse_raw(i, p, n);
+        if raw.x + raw.y + raw.z <= 0.0 {
+            return raw;
+        }
+        return raw * slot_visibility(min(slot - 1u, MAX_SHADOW_SLOTS - 1u));
+    }
+    return light_diffuse_raw(i, p, n);
+}
+
+fn light_diffuse_raw(i: u32, p: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
     var l: LevelLight;
-    l.pos_range = level.data[i * 4u];
-    l.color = level.data[i * 4u + 1u];
-    l.axis = level.data[i * 4u + 2u];
-    l.att = level.data[i * 4u + 3u];
+    l.pos_range = level.data[i * LIGHT_STRIDE];
+    l.color = level.data[i * LIGHT_STRIDE + 1u];
+    l.axis = level.data[i * LIGHT_STRIDE + 2u];
+    l.att = level.data[i * LIGHT_STRIDE + 3u];
+    if l.color.w > 3.5 && l.color.w < 4.5 {
+        return plane_diffuse(i, p, n);
+    }
     {
         var lv = l.pos_range.xyz - p;
         if l.color.w > 4.5 {
@@ -324,16 +454,19 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> @locatio
 @if(VERTEX_UVS_A) {
     uv = in.uv;
 }
-    let d = textureSample(diffuse_tex, diffuse_smp, uv);
-    let ns = textureSample(normal_tex, normal_smp, uv);
+    // bguvscroll PS blob 25 (decor-re/uvscroll.md): uv' = uv + T C, then each map's own factor (all neutral on bg.shpk)
+    let uvs = uv + params.scroll.w * params.scroll.xy;
+    let d = textureSample(diffuse_tex, diffuse_smp, uvs * params.uv_dn.xy);
+    let ns = textureSample(normal_tex, normal_smp, uvs * params.uv_dn.zw);
     if params.flags.x > 0.0 && d.a < params.flags.x {
         discard;
     }
     let n = shading_normal(in, is_front, ns);
     let albedo = d.rgb * d.rgb * params.diffuse_mul.rgb;
     // bg.shpk PS 9 (G-buffer): E' = tex^2 x cb0[13] x t2.w (the _s map alpha); instance power 1, blend 0 assumed (OPEN)
-    let mask = textureSample(spec_tex, spec_smp, uv).a;
+    let mask = textureSample(spec_tex, spec_smp, uvs * params.uv_s.xy).a;
     let e = d.rgb * d.rgb * params.emissive.rgb * mask;
+    fill_spot_shadows(in.world_position, n, in.position);
     let diff = level_diffuse(in.world_position.xyz, n) + sun_diffuse(n);
     var colour: vec3<f32>;
     if level.scene.ctl.x > 0.5 {

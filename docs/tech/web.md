@@ -93,6 +93,40 @@ Reste à faire :
 - Décodage zstd : `ruzstd` (même crate natif et web), fenêtre lue jusqu'à 100 Mo ; `crates/pack/tests/xpk_read_all.rs` relit toutes les entrées d'une archive
   (`XPK_READ_ALL=<fichier>`) : `dsr.xpk` (niveau 19, fenêtre 2^23) 5 047 entrées, `tea.xpk` (2^22) 4 423 entrées, aucune refusée.
 
+## Chargement sans tâche longue : décodage par tranches (09/12/2026)
+
+Problème : le wasm est monothread, une tâche `async` qui décode (PNG, zstd, mips, TEX, MDL) garde le fil jusqu'à son prochain `await` réel, et
+`wasm_bindgen_futures` réveille les futures par micro-tâches : plusieurs lectures réveillées par une même plage d'archive s'enchaînent dans UNE tâche
+(mesuré : 23-25 tâches > 100 ms, 6,3-6,7 s cumulées, la plus longue 0,6-0,65 s). Voir `captures/perf-web/rapport.md` pour les chiffres avant / après.
+
+Approche retenue : (a) tranches bornées avec reprise, pas de Web Worker. Un worker demanderait un second module wasm (ou le même, 45 Mo, instancié une
+seconde fois avec sa mémoire), un nouveau fichier JS et des copies d'octets dans les deux sens ; (a) garde un seul code Rust pour le natif et le web,
+sans changer la chaîne de build ni les en-têtes (pas de `SharedArrayBuffer`, pas de threads wasm). Le natif ne tranche rien (le crochet n'est pas posé).
+
+Mécanisme :
+- `xivsim_render::model::load::YIELD` (crochet posé par `game/mod.rs`, web seulement) rend le fil à la boucle d'événements (`webio::sleep_ms(0)`) ;
+  `Slicer` (même fichier) : `tick().await` rend le fil quand la tranche en cours a duré 8 ms ; sans crochet il ne fait rien.
+- PNG des joueurs : `meddle::decode_png_sliced` décode par rangées (un tick toutes les 16 rangées), `CpuTexture::with_box_mips_sliced` fait les mips par
+  paquets de rangées. Mêmes texels que `decode_png` / `with_box_mips` (tests `sliced_png_decode_matches_the_whole_one`, `box_mips_keep_their_texels`).
+  `with_box_mips` lui-même est ~2x plus rapide (indices directs, sans `min` par canal), natif compris.
+  Les PNG interlacés et le natif passent par l'ancien chemin. Le tampon du niveau 0 est réservé pour toute la chaîne de mips (un recopiage de moins dans `into_image`).
+- Archive `.xpk` distante : `RemoteArchive::decode` décode le zstd par blocs de 384 Kio ; une « dette » en octets décodés (`debt`) rend le fil dès qu'elle atteint
+  un bloc, donc dix petites entrées réveillées ensemble comptent comme une grande (`RangeFetch::slices()`, vrai seulement pour `WebRange`). Taille et CRC-32 sont les mêmes
+  (`xpk::check_entry`).
+- Modèles de monstres et arène (`monster.rs`, `bg/cpu.rs`) : un tick par texture / modèle / matériau.
+- Une seule réception de modèle par frame (`receive_models`, web) ; effets : 3 arrivées par frame (`Loader::drain_some`), envois de textures d'effets au GPU par
+  paquets d'environ 6 Mio (`FrameWorld::take_uploads_within`, la texture qui attend est blanche comme avant son envoi).
+
+Essayé et écarté : `RenderAssetBytesPerFrame` de Bevy (plafond d'octets de textures / maillages envoyés au GPU par frame, 8 Mio). Il faisait tomber les tâches > 100 ms de
+11-13 à 7, mais l'arène, le boss et les joueurs restaient invisibles après le chargement (captures `web-after`, première version) : le plafond ne se relâche pas dans notre rendu.
+À reprendre en comprenant d'abord pourquoi (reset en `RenderSystems::Cleanup` ?).
+
+Reste long (mesuré, P1 et P4) : le démarrage du wasm (~0,24 s) et la première frame de Bevy (~0,6 s, avant l'écran de chargement du jeu, la page affiche encore sa barre) ;
+le démarrage de la session (scripts compilés, ~0,43 s) ; le frame où l'arène est montrée (0,33-0,45 s) ; la compilation de shaders WGSL (`wesl`, ~0,12-0,15 s) ; la création des
+groupes de liaison des matériaux Bevy (`prepare_erased_assets`, 0,13-0,17 s par frame de modèle). Ce sont des étapes du moteur : les couper demande de répartir `to_assets`
+(textures, matériaux, maillages) sur plusieurs frames, ou de mettre la main dans Bevy.
+Coût : le pic mémoire wasm monte de ~480-560 Mio à ~650-750 Mio (plus de modèles en vol à la fois, la mémoire wasm ne rétrécit pas) : à surveiller sur téléphone (`gate::limit()` à 4 modèles à la fois est le réglage).
+
 ## Pour le téléphone
 
 ### Tactile (fait le 03/12/2026, vérifié dans le panneau intégré en 812x375 et 375x812, un doigt simulé par événements `pointer` de type `touch`)
@@ -123,3 +157,52 @@ Reste à faire :
 - Mémoire : 48 Mo de wasm plus textures et modèles décodés ; les navigateurs mobiles plafonnent autour de 1 à 2 Go (iOS moins).
   Charger à la demande par phase, réduire les textures, `wasm-opt -Oz` (non essayé).
 - WebGPU : Android Chrome récent oui ; iOS Safari seulement depuis iOS 26 ; pas de repli WebGL2.
+
+## Bind groups gardés d'une image à l'autre (09/12/2026)
+
+`crates/render/src/gpu.rs` : le bind group de vue des effets et les bind groups « post » (encode, adapt, tonemap : 3 par image) étaient
+recréés à chaque image ; ils sont gardés tant que les buffers et la copie de profondeur qu'ils lient ne changent pas (`GroupsKey`, cache
+`post_groups` par vue source). Mesuré (compteur d'appels WebGPU injecté dans la page, TEA P1, 8 bots, 1904 x 929) : `createBindGroup`
+32 -> 28 par image ; dessin identique par construction (mêmes ressources liées).
+Temps (build `wasm-release` sans strip ni wasm-opt, 3 runs de 30 s chacun, durée du callback `requestAnimationFrame`, moyenne) :
+avant 17,2 / 16,4 / 19,8 ms, après 17,2 / 16,9 / 20,3 ms ; médiane d'intervalle d'image 18,2 ms des deux côtés (multiples de 6,07 ms).
+Gain sous le bruit de mesure (~0,3 ms attendu sur ~17). Natif (`bench.ps1`, P1 1920x1080, debug, 3 passes) : p50 16,6 ms des deux côtés, pas de régression.
+Essayé et écarté : `PbrPlugin { use_gpu_instance_buffer_builder: false }` sur le web (instances construites côté CPU) : 7 `createBindGroup` et ~200 dessins en moins par image
+mais callback ~52 ms au lieu de ~17 ms (3x plus lent).
+Les gros bind groups restent ceux de Bevy (`prepare_mesh_bind_groups`, 4 slabs x 3 groupes, `prepare_preprocess_bind_groups`) : les garder demande de copier `bevy_pbr` dans le dépôt (`[patch.crates-io]`).
+
+## Dessins de l'interface (09/12/2026)
+
+Constat (TEA P1, 8 bots, 1904 x 929, thème strike, comptes d'appels WebGPU de la passe « ui ») : 204 `drawIndexed`, 119 `setPipeline`, 307 `setBindGroup` par image.
+Cause : Bevy UI dessine ses éléments dans l'ordre de l'arbre de nœuds et ne fusionne deux voisins que s'ils ont le même pipeline ET la même texture. Un HUD alterne en permanence
+plaque (matériau `PlateMaterial`, 1 dessin par série du même matériau) / texte (une texture d'atlas de polices par couple police-taille : une dizaine, alternées) / fond uni / dégradé
+(1 dessin chacun, pipeline à part) / icône (1 texture par métier). Décompte sur le dessin natif de la même scène (`XIVSIM_UI_DRAWS`, 201 dessins) : 62 changements vers un autre
+pipeline (plaques, dégradés, ombre), 53 retours au pipeline standard après un autre, 71 changements d'atlas de texte (glyphes -> glyphes), 15 changements texte <-> image (icônes de plaques
+de nom : 8 textures). Par élément : cadre bas (frise) 62, groupe 43, inimitié 32, aide 21, plaques de nom 18, timeline 16, infos 8. Thème ffxiv : 367 dessins, dont ~240 changements de texture
+d'image (chaque morceau d'interface du jeu est une texture à part : pas d'atlas) et 80 changements de pipeline.
+Pas de nœud par glyphe (un texte = un dessin par atlas) ; les nœuds cachés ne sont pas extraits par Bevy ; restent quelques dégradés de taille 0 x 0 (barres vides) encore dessinés, 4 à 6 par image.
+
+Correction (`crates/app/src/ui/kit/uibatch.rs`, natif et web, tous les thèmes, aucune modification du HUD) : un système du monde de rendu réordonne la phase triée de la passe UI. Deux éléments
+qui n'ont aucun pixel en commun peuvent être dessinés dans l'ordre inverse sans changer l'image ; le système calcule la boîte (conservative, +1 px) de chaque élément (rectangle, bordure, suite
+de glyphes, plaque, ombre, nine-slice, dégradé : les dégradés sont mesurés dans le monde principal, `bevy_ui_render` garde sa liste privée), le graphe « doit rester derrière » (grille de 64 px),
+puis un ordre topologique glouton : après un élément, le premier prêt que le lot en cours accepte (mêmes règles que `prepare_uinodes` : texture, matériau), sinon le premier prêt dans l'ordre de l'arbre.
+Désactivation pour comparer : `XIVSIM_UI_REORDER=0` (natif), `?uireorder=0` (web). Mesure : `XIVSIM_UI_DRAWS=<images>` ou `dump` (natif, `kit/uidraws.rs`) imprime dessins, changements de pipeline, causes de rupture et le détail.
+Tests : `uibatch::tests` (aucune paire qui se recouvre n'est permutée, 20 x 300 boîtes aléatoires dont des « partout »).
+
+Mesuré (headless, Chromium WebGPU, même build wasm, `?uireorder=0` pour l'avant, 3 runs de 30 s chacun, médiane d'intervalle d'image et p95 sur les trois) :
+
+| | avant | après |
+|---|---|---|
+| dessins de la passe UI par image | 204 | 64 |
+| `setPipeline` de la passe UI | 119 | 30 |
+| `setBindGroup` de la passe UI | 307 | 78 |
+| dessins / `setPipeline` de toute l'image | 558 / 189 | 398-418 / 92-100 |
+| intervalle d'image médian | 18,2 ms | 18,2 ms |
+| durée du callback `requestAnimationFrame` (moyenne des 3 runs) | 18,0 ms | 18,2 ms (bruit : +-2 ms entre runs) |
+
+Thème ffxiv (natif seulement, pas de fichiers du jeu dans le web) : 367 -> 263 dessins, 106 -> 75 changements de pipeline ; le reste est une texture par morceau d'interface du jeu (atlas à faire : `kit/gfx.rs`).
+Natif (`tools\bench.ps1`, P1 1920x1080, debug, `--background`, 3 passes par cas, `XIVSIM_UI_REORDER=0` contre 1) : p50 16,4-16,9 ms des deux côtés (vsync), p95 17,7-24,1 ms avant, 17,7-19,3 ms après : pas de régression ; le réordonnancement coûte ~0,3 ms en moyenne (natif debug optimisé, ~440 éléments).
+Gain de temps d'image : non mesurable sur le web (le CPU est pris par le rendu 3D : 418 dessins hors UI restent) ; les appels par image tombent de 558 à ~400.
+Apparence : captures natives au même état (`--cam-pitch -89`, `--shot 18`, interface seule visible, sim à temps de phase fixe) avec et sans réordonnancement : 0 pixel de différence (strike P1, ffxiv P1) ; strike P2 : ~1300 pixels,
+tous dans la scène 3D animée et les chiffres de minuterie (mêmes écarts que deux runs sans réordonnancement entre eux).
+Reste : atlas d'icônes (8 textures de plaques de nom, ~7 dessins) et des textures du thème ffxiv ; fusionner les dégradés (17 dessins, 1 par barre) demande un pipeline à nous.

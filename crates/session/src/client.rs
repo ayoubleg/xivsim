@@ -110,7 +110,14 @@ pub struct Client {
     /// last `NewFight` of the host, and whether its run has started yet
     fight: Option<FightChange>,
     loading: bool,
+    /// the skin protocol version the host announced in `Welcome.host_app_version` (none = an old host: it gets no skin frame)
+    host_skin: Option<u16>,
+    /// skin frames received and not yet taken by the application (`take_skin`)
+    skin_in: VecDeque<xivsim_skinshare::SkinMsg>,
 }
+
+/// Skin frames kept for the application at most (an application that never drains them does not grow without bound).
+const SKIN_INBOX: usize = 128;
 
 impl Client {
     pub fn new(transport: Box<dyn Transport>, hello: ClientHello, config: ClientConfig) -> Client {
@@ -150,7 +157,29 @@ impl Client {
             latest_at: 0.0,
             fight: None,
             loading: false,
+            host_skin: None,
+            skin_in: VecDeque::new(),
         }
+    }
+
+    /// True once the host announced it speaks `skin/1`: only then may `send_skin` do anything.
+    pub fn skin_capable(&self) -> bool {
+        self.host_skin.is_some() && self.status == ClientStatus::Welcomed
+    }
+
+    /// Sends a skin frame to the host; nothing is sent to a host that did not announce the capability (an old host would
+    /// answer `BadMessage`). Returns whether it was sent.
+    pub fn send_skin(&mut self, m: &xivsim_skinshare::SkinMsg) -> bool {
+        if !self.skin_capable() {
+            return false;
+        }
+        self.send(&ClientMsg::Skin(xivsim_skinshare::encode(m)));
+        true
+    }
+
+    /// The skin frames the host sent since the last call.
+    pub fn take_skin(&mut self) -> Vec<xivsim_skinshare::SkinMsg> {
+        self.skin_in.drain(..).collect()
     }
 
     fn send(&mut self, m: &ClientMsg) {
@@ -165,7 +194,7 @@ impl Client {
         let h = self.hello.clone();
         self.send(&ClientMsg::Hello {
             protocol: PROTOCOL_VERSION,
-            app_version: h.app_version,
+            app_version: xivsim_skinshare::with_capability(&h.app_version),
             nickname: h.nickname,
             packs: h.packs,
             rejoin_token: h.rejoin_token,
@@ -214,7 +243,17 @@ impl Client {
 
     fn on_message(&mut self, m: HostMsg, now_s: f64) {
         match m {
-            HostMsg::Welcome { client, nickname, rejoin_token, host_app_version: _, packs, lobby } => {
+            HostMsg::Skin(bytes) => {
+                // a frame of a newer version or kind, or one that does not decode: ignored
+                if let xivsim_skinshare::Decoded::Msg(m) = xivsim_skinshare::decode(&bytes) {
+                    if self.skin_in.len() >= SKIN_INBOX {
+                        self.skin_in.pop_front();
+                    }
+                    self.skin_in.push_back(m);
+                }
+            }
+            HostMsg::Welcome { client, nickname, rejoin_token, host_app_version, packs, lobby } => {
+                self.host_skin = xivsim_skinshare::parse_capability(&host_app_version);
                 self.status = ClientStatus::Welcomed;
                 self.id = Some(client);
                 self.nickname = nickname;

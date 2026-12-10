@@ -1741,3 +1741,141 @@ fn the_host_publishes_the_session_info_when_it_changes_and_not_more_than_once_a_
     assert_eq!(seen.borrow().len(), n + 1);
     assert_eq!(SessionInfo::from_json(seen.borrow().last().unwrap()).unwrap().state, SessionPhase::Paused);
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Appearance sharing (`skin/1`, docs/tech/skin-share.md): relayed between programs that announced the capability, invisible to the others
+// ---------------------------------------------------------------------------------------------------------------------
+
+mod skin_frames {
+    use super::*;
+    use xivsim_skinshare::guard::Reason;
+    use xivsim_skinshare::manifest::{ManifestFile, MANIFEST_VERSION};
+    use xivsim_skinshare::{decode, encode, Hash, Manifest, SkinMsg};
+
+    fn manifest(tag: u8) -> Manifest {
+        Manifest {
+            version: MANIFEST_VERSION,
+            description: "{}".into(),
+            files: vec![ManifestFile { path: format!("chara/x/{tag}.mdl"), size: 10, sha256: Hash::of(&[tag]) }],
+        }
+    }
+
+    fn net(skin_share: bool, clients: usize) -> (Net, Vec<MemoryTransport>) {
+        let mut host = Host::new(
+            HostConfig { app_version: "test".into(), nickname: Some("Host".into()), skin_share, ..HostConfig::default() },
+            library(),
+        );
+        let (ht, mut cts) = MemoryTransport::hub(clients + 1);
+        host.add_transport(Box::new(ht), TransportRole::Remote).unwrap();
+        let old_one = cts.pop().unwrap();
+        let cl = cts.into_iter().enumerate().map(|(i, t)| Client::new(Box::new(t), hello(&format!("P{i}")), ClientConfig { interp_delay_s: None })).collect();
+        (Net { host, clients: cl, clock: LinkClock::new(), now: 0.0 }, vec![old_one])
+    }
+
+    /// A program from before the capability: its Hello says "test" only, and it reads every host message with the old decoder.
+    struct OldProgram {
+        t: MemoryTransport,
+        skin_frames: usize,
+        errors: Vec<ProtocolError>,
+    }
+
+    impl OldProgram {
+        fn new(t: MemoryTransport) -> OldProgram {
+            OldProgram { t, skin_frames: 0, errors: Vec::new() }
+        }
+        fn hello(&mut self) {
+            let h = ClientMsg::Hello { protocol: PROTOCOL_VERSION, app_version: "test".into(), nickname: "Old".into(), packs: vec![pack([7; 32])], rejoin_token: None, admin_token: None };
+            self.t.send(HOST_PEER, Channel::Reliable, msg::encode(&h)).unwrap();
+        }
+        fn poll(&mut self) {
+            let mut evs = Vec::new();
+            self.t.poll(&mut evs);
+            for e in evs {
+                if let TransportEvent::Message { bytes, .. } = e {
+                    match msg::decode::<HostMsg>(&bytes) {
+                        Some(HostMsg::Skin(_)) => self.skin_frames += 1,
+                        Some(HostMsg::Error(e)) => self.errors.push(e),
+                        _ => {}
+                    }
+                }
+            }
+        }
+    }
+
+    fn run(net: &mut Net, old: &mut OldProgram, frames: usize) {
+        for _ in 0..frames {
+            net.frame();
+            old.poll();
+        }
+    }
+
+    #[test]
+    fn new_host_relays_between_new_clients_and_an_old_client_sees_nothing() {
+        let (mut net, mut olds) = net(true, 2);
+        let mut old = OldProgram::new(olds.remove(0));
+        old.hello();
+        run(&mut net, &mut old, 6);
+        assert!(net.clients[0].skin_capable() && net.clients[1].skin_capable(), "the host announced skin/1 in Welcome");
+        let m = manifest(1);
+        let tag = xivsim_skinshare::AppearanceKind::Game80.tag();
+        assert!(net.clients[0].send_skin(&SkinMsg::Announce { manifest: m.clone(), kind: Some(tag) }));
+        run(&mut net, &mut old, 6);
+        let got = net.clients[1].take_skin();
+        assert_eq!(got.len(), 1);
+        assert!(matches!(&got[0], SkinMsg::PlayerSkin { manifest_id, kind: Some(t), .. } if *manifest_id == m.id() && *t == tag), "the type travels to the others");
+        let owner = net.clients[0].id().unwrap();
+        assert_eq!(net.host.skin_kind_of(owner), Some(xivsim_skinshare::AppearanceKind::Game80), "and the host keeps it");
+        // the announcer is told too (its own copy goes through the same path): it knows its id
+        assert_eq!(net.clients[0].take_skin().len(), 1);
+        assert_eq!(old.skin_frames, 0, "an old program is never sent a skin frame");
+        assert!(old.errors.is_empty(), "and its decoder never sees an unknown message: {:?}", old.errors);
+        // an old program that sends a skin frame anyway is ignored, no error and no appearance
+        let bytes = msg::encode(&ClientMsg::Skin(encode(&SkinMsg::Announce { manifest: manifest(2), kind: None })));
+        old.t.send(HOST_PEER, Channel::Reliable, bytes).unwrap();
+        run(&mut net, &mut old, 6);
+        assert!(net.clients[1].take_skin().is_empty());
+        assert!(old.errors.is_empty());
+        // late joiner with the capability gets the appearance replayed
+        let t = old.t.connect_client();
+        let mut late = Client::new(Box::new(t), hello("Late"), ClientConfig { interp_delay_s: None });
+        for _ in 0..8 {
+            net.frame();
+            late.poll(net.now);
+        }
+        assert!(late.take_skin().iter().any(|s| matches!(s, SkinMsg::PlayerSkin { manifest_id, .. } if *manifest_id == m.id())));
+    }
+
+    #[test]
+    fn a_new_client_on_an_old_host_sends_nothing_and_everybody_stays_default() {
+        let (mut net, mut olds) = net(false, 2);
+        let mut old = OldProgram::new(olds.remove(0));
+        run(&mut net, &mut old, 6);
+        assert!(!net.clients[0].skin_capable(), "this host did not announce the capability");
+        assert!(!net.clients[0].send_skin(&SkinMsg::Announce { manifest: manifest(1), kind: None }));
+        run(&mut net, &mut old, 6);
+        assert!(net.clients[1].take_skin().is_empty());
+        assert!(net.clients[0].drain_errors().is_empty(), "no BadMessage came back");
+    }
+
+    #[test]
+    fn a_viewer_report_clears_the_player_for_everybody_and_reaches_the_host() {
+        let (mut net, mut olds) = net(true, 2);
+        let mut old = OldProgram::new(olds.remove(0));
+        run(&mut net, &mut old, 6);
+        let m = manifest(3);
+        net.clients[0].send_skin(&SkinMsg::Announce { manifest: m.clone(), kind: None });
+        run(&mut net, &mut old, 6);
+        let owner = net.clients[0].id().unwrap();
+        net.clients[0].take_skin();
+        net.clients[1].take_skin();
+        net.clients[1].send_skin(&SkinMsg::Flag { player: owner, manifest_id: m.id(), reason: Reason::ParseFailed });
+        run(&mut net, &mut old, 6);
+        assert!(net.clients[0].take_skin().contains(&SkinMsg::Cleared { player: owner }));
+        assert!(net.clients[1].take_skin().contains(&SkinMsg::Cleared { player: owner }));
+        let flags = net.host.take_skin_flags();
+        assert_eq!(flags.len(), 1);
+        assert_eq!((flags[0].player, flags[0].reason), (owner, Reason::ParseFailed));
+        assert!(net.host.skin_manifest_of(owner).is_none());
+        assert_eq!(decode(&encode(&SkinMsg::Cleared { player: owner })), xivsim_skinshare::Decoded::Msg(SkinMsg::Cleared { player: owner }));
+    }
+}

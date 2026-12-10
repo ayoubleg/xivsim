@@ -646,7 +646,25 @@ impl VfxWorld {
 
     /// Takes the uploads that were not sent yet.
     pub fn take_uploads(&mut self) -> (Vec<TextureUpload>, Vec<ModelUpload>) {
-        (std::mem::take(&mut self.pending_textures), std::mem::take(&mut self.pending_models))
+        self.take_uploads_within(usize::MAX)
+    }
+
+    /// Same, textures up to about `max_bytes` of texels (always at least one while any waits): the rest stays for the next
+    /// frames. The web build spreads the uploads of a loading effect set like this instead of sending them all in one frame
+    /// (a texture still waiting is drawn white, as before its upload).
+    pub fn take_uploads_within(&mut self, max_bytes: usize) -> (Vec<TextureUpload>, Vec<ModelUpload>) {
+        let mut taken = 0usize;
+        let mut n = 0usize;
+        for t in &self.pending_textures {
+            if n > 0 && taken >= max_bytes {
+                break;
+            }
+            taken += t.mips.iter().map(|m| m.len()).sum::<usize>();
+            n += 1;
+        }
+        let rest = self.pending_textures.split_off(n);
+        let tex = std::mem::replace(&mut self.pending_textures, rest);
+        (tex, std::mem::take(&mut self.pending_models))
     }
 
     pub fn texture_id(&self, path: &str) -> Option<u32> {

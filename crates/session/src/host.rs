@@ -57,6 +57,8 @@ pub struct HostConfig {
     pub snapshot_every: u64,
     /// Most snapshots kept besides the pinned snapshot 0: 1800 = 30 min (04 §6, §10.4).
     pub snapshot_ring: usize,
+    /// Accept and relay personal appearances (`skin/1`): announced to the clients in the version text. Default on.
+    pub skin_share: bool,
 }
 
 impl Default for HostConfig {
@@ -71,6 +73,7 @@ impl Default for HostConfig {
             ff_keep_humans_still: false,
             snapshot_every: 60,
             snapshot_ring: 1800,
+            skin_share: true,
         }
     }
 }
@@ -262,6 +265,8 @@ pub struct Host {
     info_dirty: bool,
     info_sent: Option<String>,
     info_at: f64,
+    /// who announced which appearance, who speaks `skin/1` (docs/tech/skin-share.md section 2)
+    skin: xivsim_skinshare::HostBook,
 }
 
 fn splitmix(mut z: u64) -> u64 {
@@ -281,6 +286,7 @@ fn is_finite_cmd(k: &CommandKind) -> bool {
 
 impl Host {
     pub fn new(config: HostConfig, packs: PackLibrary) -> Host {
+        let skin_share = config.skin_share;
         Host {
             config,
             packs,
@@ -318,6 +324,45 @@ impl Host {
             info_dirty: true,
             info_sent: None,
             info_at: f64::NEG_INFINITY,
+            skin: xivsim_skinshare::HostBook::new(xivsim_skinshare::Limits::default(), skin_share),
+        }
+    }
+
+    /// The reports of the viewers who refused somebody's appearance since the last call (the application shows them to the
+    /// host; each one already sent that player back to the default character for everybody).
+    pub fn take_skin_flags(&mut self) -> Vec<xivsim_skinshare::FlagReport> {
+        self.skin.take_flags()
+    }
+
+    /// The appearance (manifest) a client announced, if the host holds one.
+    pub fn skin_manifest_of(&self, client: ClientId) -> Option<&xivsim_skinshare::Manifest> {
+        self.skin.manifest_of(client)
+    }
+
+    /// The type and version of the appearance a player announced (what the host shows next to the player).
+    pub fn skin_kind_of(&self, client: ClientId) -> Option<xivsim_skinshare::AppearanceKind> {
+        self.skin.kind_of(client)
+    }
+
+    /// Sends what the skin book decided: `to: None` = every welcomed client that announced the capability.
+    fn send_skin_outs(&mut self, outs: Vec<xivsim_skinshare::Out>) {
+        for o in outs {
+            let msg = HostMsg::Skin(xivsim_skinshare::encode(&o.msg));
+            match o.to {
+                Some(c) => {
+                    if self.skin.may_receive(c) {
+                        self.send_to(c, &msg);
+                    }
+                }
+                None => {
+                    let ids: Vec<ClientId> = self.clients.iter().filter(|c| c.welcomed).map(|c| c.id).collect();
+                    for c in ids {
+                        if self.skin.may_receive(c) {
+                            self.send_to(c, &msg);
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -616,12 +661,25 @@ impl Host {
             }
         }
         match m {
-            ClientMsg::Hello { protocol, app_version: _, nickname, packs, rejoin_token, admin_token } => {
+            ClientMsg::Hello { protocol, app_version, nickname, packs, rejoin_token, admin_token } => {
                 if !welcomed {
-                    self.on_hello(cid, protocol, nickname, packs, rejoin_token, admin_token);
+                    self.on_hello(cid, protocol, app_version, nickname, packs, rejoin_token, admin_token);
                 }
             }
             _ if !welcomed => self.send_to(cid, &HostMsg::Error(ProtocolError::BadMessage)),
+            ClientMsg::Skin(bytes) => match xivsim_skinshare::decode(&bytes) {
+                xivsim_skinshare::Decoded::Msg(m) => {
+                    let outs = self.skin.on_message(cid, m);
+                    self.send_skin_outs(outs);
+                }
+                // a newer frame, or someone else's: ignored, not an abuse
+                xivsim_skinshare::Decoded::Unknown { .. } | xivsim_skinshare::Decoded::NotSkin => {}
+                xivsim_skinshare::Decoded::Malformed => {
+                    if let Some(c) = self.client_mut(cid) {
+                        c.abuse += 1;
+                    }
+                }
+            },
             ClientMsg::TakeSeat { slot } => {
                 if self.lobby.seat_policy != SeatPolicy::Free {
                     self.send_to(cid, &HostMsg::Error(ProtocolError::SeatPolicy));
@@ -712,6 +770,7 @@ impl Host {
         &mut self,
         cid: ClientId,
         protocol: u16,
+        app_version: String,
         nickname: String,
         packs: Vec<PackVersion>,
         rejoin_token: Option<u64>,
@@ -783,11 +842,18 @@ impl Host {
             client: cid,
             nickname: nick,
             rejoin_token: token,
-            host_app_version: self.config.app_version.clone(),
+            host_app_version: if self.config.skin_share {
+                xivsim_skinshare::with_capability(&self.config.app_version)
+            } else {
+                self.config.app_version.clone()
+            },
             packs: self.packs.packs.clone(),
             lobby: self.lobby.clone(),
         };
         self.send_to(cid, &welcome);
+        // the appearances already announced (only for a client that announced the capability; an old program gets nothing)
+        let outs = self.skin.join(cid, &app_version);
+        self.send_skin_outs(outs);
         // A fight change is being loaded: the joiner loads it with the others (it answers `FightReady` too).
         if let Some(announce) = self.change.as_ref().map(|w| w.announce.clone()) {
             self.send_to(cid, &HostMsg::Time(self.time_state()));
@@ -911,6 +977,8 @@ impl Host {
         if let Some(s) = seat {
             self.lobby.seats[s.index()] = Seat::Bot;
         }
+        let outs = self.skin.leave(cid);
+        self.send_skin_outs(outs);
         self.refresh_lobby_clients();
     }
 

@@ -11,8 +11,14 @@
 //! - [`video`]: video settings (FPS counter and limit, vsync, window mode and size, graphics quality).
 
 pub mod audiomenu;
+/// The character creator / importer (native only: it reads the player's game folder).
+#[cfg(not(target_arch = "wasm32"))]
+pub mod creator;
 pub mod fight;
 pub mod gallery;
+/// The "Game files" settings: game folder, benchmark folder, read-the-game switch (native only).
+#[cfg(not(target_arch = "wasm32"))]
+pub mod gamefiles;
 pub mod home;
 pub mod icons;
 pub mod keys;

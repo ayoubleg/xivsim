@@ -231,6 +231,74 @@ fn http(t: &Target, method: &str, path_and_query: &str) -> Result<(u16, String),
     Ok((status, body.trim().to_string()))
 }
 
+/// The answer of [`http_exchange`]: status, header names in lowercase, the body as received.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RawReply {
+    pub status: u16,
+    pub headers: Vec<(String, String)>,
+    pub body: Vec<u8>,
+}
+
+/// One HTTP/1.1 exchange on a fresh connection with headers and a binary body (the appearance cache's native transport,
+/// docs/tech/skin-share.md): `server` is the address as for the relay (any spelling), `path` is added after its prefix. A body that
+/// stops short of its `content-length` is an `Io` error (the caller retries), never a truncated success.
+pub fn http_exchange(server: &str, method: &str, path: &str, headers: &[(String, String)], body: &[u8]) -> Result<RawReply, WsError> {
+    let t = Target::parse(server)?;
+    let mut s = t.open()?;
+    let mut head = format!("{method} {}{path} HTTP/1.1\r\nHost: {}\r\nContent-Length: {}\r\nConnection: close\r\n", t.prefix, t.authority(), body.len());
+    for (k, v) in headers {
+        if !k.eq_ignore_ascii_case("content-length") && !k.eq_ignore_ascii_case("host") && !k.contains(['\r', '\n', ':']) && !v.contains(['\r', '\n']) {
+            head.push_str(&format!("{k}: {v}\r\n"));
+        }
+    }
+    head.push_str("\r\n");
+    s.write_all(head.as_bytes())?;
+    s.write_all(body)?;
+    s.flush()?;
+    let mut raw = Vec::new();
+    let mut buf = [0u8; 16384];
+    loop {
+        match s.read(&mut buf) {
+            Ok(0) => break,
+            Ok(n) => raw.extend_from_slice(&buf[..n]),
+            Err(e) if !raw.is_empty() && matches!(e.kind(), std::io::ErrorKind::UnexpectedEof | std::io::ErrorKind::ConnectionReset) => break,
+            Err(e) => return Err(e.into()),
+        }
+    }
+    let split = raw.windows(4).position(|w| w == b"\r\n\r\n").ok_or_else(|| WsError::Io("no header block in the answer".into()))?;
+    let text = String::from_utf8_lossy(&raw[..split]).into_owned();
+    let mut lines = text.split("\r\n");
+    let status: u16 = lines.next().and_then(|l| l.split_whitespace().nth(1)).and_then(|s| s.parse().ok()).unwrap_or(0);
+    let headers: Vec<(String, String)> = lines.filter_map(|l| l.split_once(':')).map(|(k, v)| (k.trim().to_ascii_lowercase(), v.trim().to_string())).collect();
+    let rest = &raw[split + 4..];
+    let find = |name: &str| headers.iter().find(|(k, _)| k == name).map(|(_, v)| v.as_str());
+    let body = if find("transfer-encoding").is_some_and(|v| v.to_ascii_lowercase().contains("chunked")) {
+        dechunk_bytes(rest)
+    } else {
+        if let Some(n) = find("content-length").and_then(|v| v.parse::<usize>().ok()) {
+            if rest.len() < n {
+                return Err(WsError::Io(format!("the body stopped at {} of {n} bytes", rest.len())));
+            }
+        }
+        rest.to_vec()
+    };
+    Ok(RawReply { status, headers, body })
+}
+
+fn dechunk_bytes(mut rest: &[u8]) -> Vec<u8> {
+    let mut out = Vec::new();
+    while let Some(p) = rest.windows(2).position(|w| w == b"\r\n") {
+        let Ok(n) = usize::from_str_radix(String::from_utf8_lossy(&rest[..p]).trim().split(';').next().unwrap_or(""), 16) else { break };
+        let tail = &rest[p + 2..];
+        if n == 0 || tail.len() < n {
+            break;
+        }
+        out.extend_from_slice(&tail[..n]);
+        rest = tail[n..].strip_prefix(b"\r\n").unwrap_or(&tail[n..]);
+    }
+    out
+}
+
 fn dechunk(body: &str) -> String {
     let mut out = String::new();
     let mut rest = body;

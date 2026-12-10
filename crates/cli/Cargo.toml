@@ -18,6 +18,10 @@ path = "src/main.rs"
 xivsim-sim-core = { path = "../sim-core" }
 xivsim-sim-script = { path = "../sim-script" }
 xivsim-pack = { path = "../pack" }
+xivsim-skinshare = { path = "../skinshare" }
+# `replay looks` reads the item table of the game folder (the only command of this program that does)
+xivsim-xivformats = { path = "../xivformats" }
+xivsim-extract = { path = "../extract" }
 xivsim-session = { path = "../session", features = ["packs", "ws"] }
 clap = { version = "4", features = ["derive"] }
 serde = { workspace = true }

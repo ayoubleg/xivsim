@@ -106,6 +106,25 @@ impl ColorTable {
     pub fn is_dawntrail(&self) -> bool {
         matches!(self, ColorTable::Dawntrail { .. })
     }
+    /// The detail-tile fields of a Dawntrail row, as the G-buffer pass of `character.shpk` reads them (texel 6 of the row: half
+    /// 25 = tile layer / 64, half 26 = tile alpha; texel 7: halves 28 to 31 = the 2 x 2 matrix `(uu, uv, vu, vv)` that maps the
+    /// UV to the tile UV: `tile_uv = (uu u + uv v, vu u + vv v)`). `None` for the older layout, which has no such fields.
+    pub fn tile(&self, row: usize) -> Option<TileRow> {
+        if !self.is_dawntrail() {
+            return None;
+        }
+        let g = |i| self.get(row, i);
+        Some(TileRow { layer: (g(25)? * 64.0).round(), alpha: g(26)?, matrix: [g(28)?, g(29)?, g(30)?, g(31)?] })
+    }
+}
+
+/// See [`ColorTable::tile`].
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TileRow {
+    /// layer of the `tile_orb_array` / `tile_norm_array` textures (0 to 63)
+    pub layer: f32,
+    pub alpha: f32,
+    pub matrix: [f32; 4],
 }
 
 /// The dye table of the data set.
@@ -377,6 +396,21 @@ mod tests {
         assert_eq!(m.sampler_texture(0xDD), Some("tex/a.tex"));
         assert!(m.hide_backfaces() && m.enable_transparency());
         assert!(m.tail.is_empty());
+    }
+
+    /// The tile fields sit at halves 25, 26 and 28 to 31 of a Dawntrail row (`character.shpk` G-buffer pass, texels 6 and 7).
+    #[test]
+    fn a_dawntrail_row_gives_its_tile() {
+        let mut halves = vec![0u16; 32 * 32];
+        let row = 3 * 32;
+        halves[row + 25] = 0x3540; // 21 / 64 = 0.328125
+        halves[row + 26] = 0x3c00; // 1.0
+        halves[row + 28] = 0x4c00; // 16
+        halves[row + 31] = 0x5000; // 32
+        let t = ColorTable::Dawntrail { halves };
+        let r = t.tile(3).unwrap();
+        assert_eq!((r.layer, r.alpha, r.matrix), (21.0, 1.0, [16.0, 0.0, 0.0, 32.0]));
+        assert!(ColorTable::Legacy { halves: vec![0; 256] }.tile(0).is_none());
     }
 
     #[test]

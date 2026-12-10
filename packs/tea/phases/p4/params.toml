@@ -66,8 +66,6 @@ CLONES = [[78.29, 91.01], [91.01, 78.29], [108.99, 78.29], [121.71, 91.01]]
 # --- Projections (P4:1025, P4:1215-1217) ---
 PROJ_SPEED_Y = 6.0              # P4:1025 ACT log alpha.md section 3.2 + 7, beta.md section 2: 6.0 y/s
 PROJ_ARRIVED_Y = 0.1            # P4:1206 here.distance_to(dest) < yl(0.1): arrived, no continuous roaming
-PROJ_DEAD_CLIP_S = 3.1          # P4:1215 time lying on the ground (display: remove_npc linger)
-PROJ_DEAD_HOLD_S = 1.0          # P4:1216 [ASSUMPTION, no game value] (display)
 PROJ_JOIN_SPEED_Y = 6.0         # P4:1454
 PROJ_DODGE_Y = 7.0              # P4:1455 >= Shared radius 4 + margin [Déduit]
 PROJ_STACK_RING_Y = 1.0         # P4:1467
@@ -87,7 +85,12 @@ ALPHA_SS_AT_S = 80.25           # P4:1463 (48A6, also the alpha_reveal_ss entry)
 ALPHA_SS_DEATH_DELAY_S = 0.7000000000000028    # P4:1465 ALPHA_SS_FREEZE_AT_S - ALPHA_SS_AT_S = 80.95 - 80.25 (double)
 ALPHA_AA_DEATH_DELAY_S = 0.6200000000000045    # P4:1466 ALPHA_AA_FREEZE_AT_S - 80.78 = 81.4 - 80.78 (double)
 ALPHA_STACK_MIN = 3             # P4:1410 = SOLIDARITY_MIN
-PROJ_DEATH_DELAY_S = 0.8        # P4:1398 default delay of _proj_die_later [Déduit]
+# [DEDUIT, replaceable by a replay] Which laser kills which surviving projection (alpha, the 3 NONE + DEF): the replay (alpha.md
+# sections 3.4, 5, 8) proves only that they live until the 2nd reveal (82.57) and are Removed at 90.41 / 90.87 / 92.56, with no
+# death record. The user's verdict (09/12) is that every projection dies during the three blank Sacraments (82.81 / 83.35 /
+# 83.88). Rule used (alpha_sacrament_fx): at each laser, the projections inside its cross (CROSS_HALF_W) die; after the third
+# laser any projection still standing dies too. SS and AA keep the replay's freeze (0.70 / 0.62 s after their effect: absent
+# from the 2nd reveal), they now play the death clip there. Bodies lie until the replay's Remove (no other lying time exists).
 
 # --- Fate beta film (P4:165-231) ---
 BETA_E_WALL = [117.5402, 107.2556]  # P4:168 arrow 2 (east wall) [ACT log beta.md sections 3 + 10]
@@ -101,6 +104,12 @@ BETA_MARCH_AWAY_MIN_Y = 0.01        # P4:1095 away.length() > yl(0.01)
 BETA_BEACON_RUN_S = 0.94            # P4:222
 BETA_HP0_DELAY_S = 0.6              # P4:219
 BETA_HP0_BEACON_DELAY_S = 0.36      # P4:220
+# A killed projection plays its death clip at hit points zero (kill + BETA_HP0_*_DELAY_S), then lies on the ground until its
+# `261 Remove` (beta.md section 1: "corpses stay ~10 s"); the user finds 9.85 s long but no other lying time exists in the engine
+# or the replay, so the body lies, it no longer stands. Remove: 9.85 s after the kill snapshot (ACT log beta.md
+# sections 1 + 6: slot 1 kill cast+11.877, Remove cast+21.73 = 9.85; beacons kill cast+22.729, Remove cast+32.59 = 9.86).
+# READ for slot 1 and the beacons; INFERRED for the other slots (the log gives only the range "+21.7 .. +32.6").
+BETA_REMOVE_AFTER_KILL_S = 9.85
 # W1 (P4:203, same in both variants) and W2 (P4:205-208, variant A light beacon east / B west), index = projection idx.
 BETA_W1 = [[93.4615, 107.4998], [107.5913, 107.4998], [89.6467, 107.3167], [103.7766, 107.3472],
            [92.7290, 107.9270], [106.8589, 107.9270], [94.6517, 105.7297], [108.8120, 105.7297]]

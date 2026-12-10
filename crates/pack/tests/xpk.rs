@@ -289,6 +289,7 @@ fn public_build_leaves_out_game_files_and_players() {
     std::fs::create_dir_all(dir.join("fight/players/t1")).unwrap();
     std::fs::write(dir.join("fight/players/t1/y.glb"), vec![3u8; 4096]).unwrap();
     std::fs::write(dir.join("common/game/index.toml"), "format = 1\n").unwrap();
+    std::fs::write(dir.join("common/players/h1.json"), "{}").unwrap();
     let all = dir.join("all.xpk");
     let public = dir.join("public.xpk");
     build_pack(&dir.join("fight"), &all, &opts()).unwrap();
@@ -302,12 +303,17 @@ fn public_build_leaves_out_game_files_and_players() {
     for n in ["common/players/h1/x.glb", "fight/players/t1/y.glb"] {
         assert!(a.has(n) && !p.has(n), "{n}");
     }
-    // a public archive holds no entry under players/, nor under game/ besides the indexes and files.toml
+    // a public archive holds no entry under players/ but the looks (`players/<seat>.json`), nor under game/ besides the indexes,
+    // files.toml and manifest.tsv
     for e in &p.dir.entries {
         let rest = e.name.split_once('/').map(|x| x.1).unwrap_or("");
-        assert!(!rest.starts_with("players/"), "{}", e.name);
-        assert!(!rest.starts_with("game/") || ["game/index.toml", "game/ui_index.toml", "game/files.toml"].contains(&rest), "{}", e.name);
+        assert!(!rest.starts_with("players/") || (rest.ends_with(".json") && rest.matches('/').count() == 1), "{}", e.name);
+        assert!(!rest.starts_with("game/") || ["game/index.toml", "game/ui_index.toml", "game/files.toml", "game/manifest.tsv"].contains(&rest), "{}", e.name);
     }
+    assert!(a.has("common/players/h1.json") && p.has("common/players/h1.json"), "the look stays in the public archive");
+    // the manifest the build writes says the same as files.toml, without the pack's own texts
+    let tsv = xivsim_pack::gamemanifest::Manifest::parse(&String::from_utf8(p.read("fight/game/manifest.tsv").unwrap()).unwrap());
+    assert_eq!(tsv.files.keys().collect::<Vec<_>>(), ["vfx/a.avfx"]);
     assert!(p.has("common/game/index.toml"), "game/index.toml stays");
     assert!(p.meta.public && !a.meta.public);
     // the public archive lists the game files it left out, with size and SHA-256; the private one has no list

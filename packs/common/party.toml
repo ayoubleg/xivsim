@@ -1,9 +1,9 @@
 # Default party (03-pack-format.md §3.2): role -> job + Meddle export folder under players/ (PLAN "Personnages
 # joueurs"). A fight pack may override any subset key by key.
-# players/<mt|ot|h1|h2|m1|m2|r1|r2>/ hold the 8 Meddle exports as they are (`collect players`; source: the user's own Meddle exports, one per role:
-# mt_Guerrière, ot_Pistosabreuse, h1_Astromancienne, h2_Sage, m1_Chevalierdragon, m2_Rôdeurvipère, r1_joueur, r2_Pictomancienne).
-# The race, skeletons and animation paps of each export are in game/index.toml ([player."<folder>"] and [race."cXXXX"]).
-# Jobs are read from the export folder names. The job itself enters no rule (display only).
+# `player = "<mt|ot|h1|h2|m1|m2|r1|r2>"` names the role's look file players/<folder>.json (the default players are assembled from it and
+# from game/assembled.toml). An older program drew the Meddle export players/<folder>/ instead; the packs no longer ship those folders
+# (a role without one shows the generic placeholder there). The race, skeletons and animation paps of each role are in game/index.toml
+# ([player."<folder>"] and [race."cXXXX"]). The job itself enters no rule (display only).
 #
 # mobility / reach (user ruling 2026-12-02, R13): when someone has to adjust, the physical ranged moves first (no
 # restriction, 0), then the melee and the tanks (as long as their target stays in reach, 1), the casters and the healers

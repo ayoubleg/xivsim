@@ -145,16 +145,17 @@ impl<'a> Rd<'a> {
         self.pos += 4;
         Ok(v)
     }
+    // the position may sit far past the data (an offset read from the file): it saturates, and every read then fails cleanly
     fn align(&mut self, a: usize) {
         if a != 0 {
             let r = self.pos % a;
             if r != 0 {
-                self.pos += a - r;
+                self.pos = self.pos.saturating_add(a - r);
             }
         }
     }
     fn seek(&mut self, n: usize) {
-        self.pos += n;
+        self.pos = self.pos.saturating_add(n);
     }
 }
 
@@ -463,10 +464,11 @@ impl SplineCompressedAnimation {
 
     /// Block, block-local time (seconds) and quantized block time of a frame position.
     fn block_and_time(&self, frame: i64, delta: f32) -> (usize, f32, u8) {
-        let per = self.max_frames_per_block - 1;
-        let block = if per > 0 { frame / per } else { 0 }.max(0).min(self.num_blocks - 1).max(0);
-        let first = block * per;
-        let real_frame = (frame - first) as f32 + delta;
+        // the counts are stored as 64-bit integers of an untrusted file: every operation saturates (no value here can panic)
+        let per = self.max_frames_per_block.saturating_sub(1);
+        let block = if per > 0 { frame / per } else { 0 }.max(0).min(self.num_blocks.saturating_sub(1)).max(0);
+        let first = block.saturating_mul(per);
+        let real_frame = frame.saturating_sub(first) as f32 + delta;
         let block_time = real_frame * self.frame_duration;
         // Rust's `as u8` saturates and maps NaN to 0, as the C# SaturatingU8.
         let qt = ((block_time * self.block_inverse_duration) * (self.max_frames_per_block as f32 - 1.0)) as u8;
@@ -480,7 +482,7 @@ impl SplineCompressedAnimation {
         let delta = frame_float - frame as f32;
         let (block, block_time, qt) = self.block_and_time(frame, delta);
         let off = *self.block_offsets.get(block).ok_or_else(|| FormatError::invalid(F, format!("block {block} has no offset ({} offsets)", self.block_offsets.len())))? as usize;
-        let mut data = Rd { d: &self.data, pos: off + (self.mask_and_quantization_size & 0x7fff_ffff) as usize };
+        let mut data = Rd { d: &self.data, pos: off.saturating_add((self.mask_and_quantization_size & 0x7fff_ffff) as usize) };
         let mut mask = Rd { d: &self.data, pos: off };
         let mut out = Vec::with_capacity(self.number_of_transform_tracks.min(self.data.len() / 4 + 1));
         for _ in 0..self.number_of_transform_tracks {

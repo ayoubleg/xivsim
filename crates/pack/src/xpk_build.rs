@@ -352,7 +352,7 @@ fn layer_files(root: &Path) -> Result<Vec<(u8, PackPath)>, String> {
         }
         let group = if s.starts_with("players/") {
             2
-        } else if s.starts_with("game/") && s != "game/index.toml" && s != "game/ui_index.toml" {
+        } else if s.starts_with("game/") && s != "game/index.toml" && s != "game/ui_index.toml" && s != crate::gamemanifest::FILE {
             1
         } else {
             0
@@ -360,6 +360,45 @@ fn layer_files(root: &Path) -> Result<Vec<(u8, PackPath)>, String> {
         v.push((group, p));
     }
     Ok(v)
+}
+
+/// `players/<seat>.json`: the appearance of a seat (docs/tech/pack-format.md section 11), kept by a public pack.
+fn is_look_json(path: &str) -> bool {
+    path.strip_prefix("players/").is_some_and(|r| r.ends_with(".json") && !r.contains('/'))
+}
+
+/// What `pack public` writes: the folders of the pack and of its base layer under `out`, each as a public archive holds it (the
+/// logic files, `game/index.toml`, `game/ui_index.toml`, `game/manifest.tsv`, the looks `players/<seat>.json`; no other file
+/// of `game/`, nothing else of `players/`). Nothing is written next to the pack and nothing is published: the folders are for
+/// a machine that has the game. Returns the folders written.
+pub fn write_public_folders(dir: &Path, out: &Path) -> Result<Vec<(String, usize)>, String> {
+    let pack = crate::mount_dir(dir).map_err(|d| d.iter().map(|x| x.to_string()).collect::<Vec<_>>().join("\n"))?;
+    let mut layers = vec![dir.to_path_buf()];
+    if let Some(b) = &pack.base_id {
+        layers.push(base_dir(dir, b));
+    }
+    let mut written = Vec::new();
+    for root in layers {
+        let name = root.file_name().map(|n| n.to_string_lossy().to_string()).ok_or_else(|| format!("{}: no folder name", root.display()))?;
+        let target = out.join(&name);
+        if target.canonicalize().ok() == root.canonicalize().ok() {
+            return Err(format!("{}: the output folder is the pack's own", target.display()));
+        }
+        let mut n = 0;
+        for (g, p) in layer_files(&root)? {
+            if g == 1 || (g == 2 && !is_look_json(p.as_str())) {
+                continue;
+            }
+            let dest = layer_path(&target, &p);
+            if let Some(d) = dest.parent() {
+                std::fs::create_dir_all(d).map_err(|e| format!("{}: {e}", d.display()))?;
+            }
+            std::fs::copy(layer_path(&root, &p), &dest).map_err(|e| format!("{}: {e}", dest.display()))?;
+            n += 1;
+        }
+        written.push((name, n));
+    }
+    Ok(written)
 }
 
 /// `players/<seat>/<Name>.gltf`, and `<Name>.bin` next to it, when `<Name>.glb` is there too: the export's second copy.
@@ -433,13 +472,24 @@ pub fn build_pack(dir: &Path, out: &Path, opts: &BuildOptions) -> Result<BuildRe
                 game.push(p);
                 continue;
             }
-            if opts.public && g == 2 {
+            // the looks (`players/<seat>.json`, an appearance and no game file) stay: the installation assembles the characters
+            if opts.public && g == 2 && !is_look_json(p.as_str()) {
                 continue;
             }
             groups.push((g, layer, format!("{prefix}/{p}"), InputSrc::Path(layer_path(root, &p))));
         }
         if opts.public && !game.is_empty() {
             let m = game_manifest(root, &game, opts.game_version.as_deref(), opts.threads)?;
+            // `game/manifest.tsv` (what the application compares the installation with): the folder's own when it has one
+            // (`xivsim-cli pack game-manifest`), else the same numbers as `files.toml`
+            if !have.contains(crate::gamemanifest::FILE) {
+                let g = crate::extracted::GameManifest::parse(&m)?;
+                let tsv = crate::gamemanifest::Manifest {
+                    version: g.game_version.clone(),
+                    files: g.files.iter().filter(|(p, _)| crate::fallback::serves(p)).map(|(p, f)| (p.clone(), crate::gamemanifest::Entry { size: f.size, sha256: f.sha256.clone() })).collect(),
+                };
+                groups.push((0, layer, format!("{prefix}/{}", crate::gamemanifest::FILE), InputSrc::Bytes(tsv.to_text().into_bytes())));
+            }
             groups.push((0, layer, format!("{prefix}/{}", crate::extracted::MANIFEST), InputSrc::Bytes(m)));
         }
         Ok(())

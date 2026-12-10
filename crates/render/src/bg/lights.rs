@@ -16,8 +16,11 @@
 //!
 //! OPEN (marked where used; docs/design/09-implementation-notes.md "arena"): which PS variant (Linear / Quadratic /
 //! Cubic) each mode selects ([`ATTENUATION_MODE_IS_EXPONENT`]); the `_Enable` cone fade (not read, the hard cut is
-//! used: [`SPOT_CONE_FADE`]); plane (4) and line (5) lights (not drawn); shadows; the specular term; the SH gain `g`
-//! (1) and which key of the `.amb` is active (the first).
+//! used: [`SPOT_CONE_FADE`]); line (5) lights (drawn with an unproven convention, [`line_segment`]); shadows; the
+//! specular term; the SH gain `g` (1) and which key of the `.amb` is active (the first).
+//!
+//! Plane lights (type 4): `docs/tech/decor-re/plane-light.md` (the `g_LightParam` of the game's plane function and the
+//! `planelighting` pixel shaders 130 / 181); the engine-side constants no file holds are [`PlaneHost::ASSUMED`].
 
 use xivsim_xivformats::layer::{mat_point, mat_vector, LightInstance, Mat4};
 
@@ -32,13 +35,18 @@ pub const ATTENUATION_MODE_IS_EXPONENT: bool = true;
 /// hard cut at `cos(theta2 / 2)` of the `_Disable` variant is used. `false` = hard cut.
 pub const SPOT_CONE_FADE: bool = false;
 
-/// GPU record of one light (4 x vec4, WGSL `LevelLight` of `bg.wesl`). Positions in the Bevy world frame.
+/// vec4 per light in the light buffer: the 4 of [`GpuLight`] then its 6 plane records (`LIGHT_STRIDE` of `bg.wesl`).
+pub const LIGHT_STRIDE: usize = 10;
+
+/// GPU record of one light (4 x vec4 + the 6 vec4 of [`GpuLight::plane`], WGSL `LevelLight` of `bg.wesl`). Positions in
+/// the Bevy world frame.
 #[derive(Clone, Copy, Debug, Default, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
 #[repr(C)]
 pub struct GpuLight {
-    /// xyz position (line: segment end A), w range R (yalms)
+    /// xyz position (line: segment end A; plane: centre of the bounding sphere of its volume), w range R (yalms; plane:
+    /// radius of that sphere, for the grid and the reduced set)
     pub pos_range: [f32; 4],
-    /// rgb diffuse colour (stored squared, x fade), w light type (2 point, 3 spot, 5 line)
+    /// rgb diffuse colour (stored squared, x fade), w light type (2 point, 3 spot, 4 plane, 5 line)
     pub color: [f32; 4],
     /// xyz spot axis (unit) (line: segment vector B, not unit), w `cos(theta2 / 2)` (-2 for a point or line light: no cone)
     pub axis: [f32; 4],
@@ -46,6 +54,12 @@ pub struct GpuLight {
     /// w `cos(theta1 / 2)` (kept for the `_Enable` fade, unused while [`SPOT_CONE_FADE`] is false);
     /// for a line: `cb2[4].x = 1 / |B|^2`
     pub att: [f32; 4],
+    /// Plane light only (zero otherwise), `cb2` of the game's plane function ([`PlaneLight`], plane-light.md S1):
+    /// `[0..3]` xyz = rows of `L^-1` (world -> light-local, `cb2[10..12]`), w = translation (so
+    /// `P_loc = (dot(r0, P) + r0.w, ..)`); `[3]` xyz = direction `D_world` of the light (the shader reads `-D`), w = max
+    /// ray `cb2[5].z`; `[4]` xyz = plane axis `cb2[9]`, w = 1 when the mask texture applies (PS 181), else 0 (PS 130);
+    /// `[5]` = `(cb2[7].x, cb2[7].y, cb2[8].x, cb2[8].y)`.
+    pub plane: [[f32; 4]; 6],
 }
 
 /// Header of the light buffer (14 x vec4, WGSL `LevelScene`).
@@ -221,12 +235,20 @@ pub struct EngineLight {
     pub inv_range_rate: f32,
     pub cos_inner: f32,
     pub cos_outer: f32,
+    /// the plane's own values (type 4 only)
+    pub plane: Option<PlaneLight>,
+    /// Byte `+0x5a` of the instance (bit `0x04` of the engine light): the light may take a shadow slot
+    /// ([`super::shadow_lights`]).
+    pub shadow_slot: bool,
+    /// Weight of the camera distance in the ranking of the shadow slots (`+0x68` of the instance, [`LightInstance::rank_weight`]).
+    pub rank_weight: f32,
 }
 
 /// Why a light is not drawn.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum LightSkip {
-    /// plane (4) or line (5) light, directional (1): not ported
+    /// directional (1) light, or a plane (4) the port does not cover (attenuation other than Quadratic, axis taken from
+    /// the directional light, plane-light.md S1 / S2): not ported
     UnsupportedType(i32),
     /// `R <= 0.01` (14 §3)
     NoRange,
@@ -274,10 +296,105 @@ pub fn line_segment(world: &Mat4) -> Option<([f32; 3], [f32; 3])> {
     }
 }
 
+/// The constants of the plane light that the game's renderer fills and no file holds, in ONE place (the water has the same
+/// pattern, `WaterHost::ASSUMED`). `ASSUMED` is what the engine uses; each field says what the shader reads, why the value
+/// is unknown and why this one. A value is never tuned to make the picture look right. Listed in docs/tech/decor.md S6.2.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PlaneHost {
+    /// `cb2[5].z` = `B+0x58` (plane-light.md S1: "defaut 10000"): the ray length beyond which a pixel is rejected. [ASSUMPTION]
+    /// 10000, the default of the note; where a non-default value would come from was not read. The range cut `u > 1` (R is
+    /// about 10.7 y for both DSR lights) acts long before it.
+    pub max_ray: f32,
+    /// Product `B+0x34 x f_lod x G+0x1148` of `cb2[2]` (fade x level-of-detail x global diffuse gain). [ASSUMPTION] 1: the
+    /// same value as the point and spot lights of the engine (which apply no factor), none of the three was read as a file value.
+    pub colour_scale: f32,
+    /// `r1.w` of the pixel shaders: occlusion x shadow factor read from the G-buffer (`t1`, `t6`), which the forward bg shader
+    /// does not have (`GB_AO` of `bg.wesl`). [ASSUMPTION] 1 (no occlusion, and both DSR lights have no shadow slot).
+    pub occlusion: f32,
+    /// Sign of `PlaneRotX / PlaneRotY` in `Mrot = Rx x Ry` (`B+0x70 / B+0x74`): +1 = the right-handed rotations of
+    /// `Transform::matrix`. [ASSUMPTION] +1, the note gives the matrix functions but not their sign convention; both DSR
+    /// lights have 0 / 0, so it does not act.
+    pub rotation_handedness: f32,
+    /// Address mode of `g_SamplerLight` (the mask `t9`, `s8`): its sampler state was not read. [ASSUMPTION] clamp + linear,
+    /// no mip chain (level 0 only); inside the plane `0.5 - uv x cb2[8]` is in [0, 1], so the address mode does not act there.
+    pub mask_clamp: bool,
+    /// OPEN (plane-light.md S1, "Volume de dessin"): the game draws the box `W` and shades the pixels inside it; the port
+    /// tests the pixel shader's own rejections only (`P_loc.z >= 0`, `u <= 1`, the edge fade), which bound the same volume
+    /// when `PlaneRotX = PlaneRotY = 0` (both DSR lights). The unit box that `W` scales was not read: [ASSUMPTION]
+    /// `[-1/2, 1/2]^2 x [0, 1]` (local z from the plane to `R`, as the shader's rejections), used only for the bounding
+    /// sphere of the grid (a culling bound, not a shading term). `false` = the sphere of the box centred on the light.
+    pub unit_box_from_plane: bool,
+}
+
+impl PlaneHost {
+    pub const ASSUMED: PlaneHost =
+        PlaneHost { max_ray: 10_000.0, colour_scale: 1.0, occlusion: 1.0, rotation_handedness: 1.0, mask_clamp: true, unit_box_from_plane: true };
+}
+
+/// What the plane light needs beyond a point light (plane-light.md S1), game frame. `T` = the light's transform.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PlaneLight {
+    /// world directions (unit) of the light's local x, y, z axes: the columns of `Q(T.quat)`
+    pub basis: [[f32; 3]; 3],
+    /// `cb2[9]`: `(0, 0, 1) x Mrot`, the plane axis in the light's local frame
+    pub axis_local: [f32; 3],
+    /// `D_world = (0, 0, 1) x Mrot x Q(T.quat)`; the pixel shader reads `-D`
+    pub dir: [f32; 3],
+    /// `cb2[7].xy` = `sqrt(sx^2 + sy^2) / h` (both)
+    pub fade_k: [f32; 2],
+    /// `cb2[8].xy` = `1 / (2h + sx)`, `1 / (2h + sy)`
+    pub inv_size: [f32; 2],
+    /// `(2h + sx, 2h + sy)`, the x / y extent of the box `W`
+    pub size: [f32; 2],
+    /// the mask texture path of the instance (lower case), empty = none
+    pub texture: String,
+    pub host: PlaneHost,
+}
+
+impl PlaneLight {
+    /// `h = max(CC / 50, 1e-4)`, `Mrot`, `cb2[7..9]` of plane-light.md S1 from the LGB values and the placed matrix.
+    pub fn new(l: &LightInstance, world: &Mat4, host: PlaneHost) -> PlaneLight {
+        let cols = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]].map(|e| mat_vector(world, e));
+        let len = |v: [f32; 3]| (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
+        let basis = cols.map(|c| {
+            let n = len(c).max(1e-12);
+            [c[0] / n, c[1] / n, c[2] / n]
+        });
+        let (sx, sy) = (len(cols[0]), len(cols[1]));
+        let h = (l.attenuation_cone_coefficient / 50.0).max(1e-4);
+        // Mrot = Rx(PlaneRotX) x Ry(PlaneRotY), row vectors: (0, 0, 1) goes through Rx, then Ry
+        let (a, b) = (l.plane_light_rotation_x * host.rotation_handedness, l.plane_light_rotation_y * host.rotation_handedness);
+        let (sa, ca) = a.sin_cos();
+        let (sb, cb) = b.sin_cos();
+        let v = [0.0, -sa, ca];
+        let axis_local = [cb * v[0] + sb * v[2], v[1], -sb * v[0] + cb * v[2]];
+        let dir = std::array::from_fn(|i| basis[0][i] * axis_local[0] + basis[1][i] * axis_local[1] + basis[2][i] * axis_local[2]);
+        let k = (sx * sx + sy * sy).sqrt() / h;
+        PlaneLight {
+            basis,
+            axis_local,
+            dir,
+            fade_k: [k, k],
+            inv_size: [1.0 / (2.0 * h + sx), 1.0 / (2.0 * h + sy)],
+            size: [2.0 * h + sx, 2.0 * h + sy],
+            texture: l.texture_path.to_ascii_lowercase(),
+            host,
+        }
+    }
+}
+
 /// Converts a `LayLight` placed by `world` (game frame) to engine values.
 pub fn engine_light(instance_id: u32, l: &LightInstance, world: &Mat4) -> Result<EngineLight, LightSkip> {
-    if !matches!(l.light_type, 2 | 3 | 5) {
+    if !matches!(l.light_type, 2 | 3 | 4 | 5) {
         return Err(LightSkip::UnsupportedType(l.light_type));
+    }
+    // plane: only the Quadratic variants (130 / 181, `Attenuation` 2.0 -> mode 1) were read, and the axis of a light that
+    // follows the directional light (`B+0x18` bit 4) comes from the weather: neither is ported
+    // `XIVSIM_BG_PLANE=off` (debug, before / after captures): draws no plane light, as before the port
+    if l.light_type == 4
+        && (attenuation_mode(l.attenuation) != 1 || l.follows_directional_light != 0 || std::env::var("XIVSIM_BG_PLANE").as_deref() == Ok("off"))
+    {
+        return Err(LightSkip::UnsupportedType(4));
     }
     let c = |b: u8| {
         let v = b as f32 / 255.0 * l.intensity;
@@ -298,6 +415,14 @@ pub fn engine_light(instance_id: u32, l: &LightInstance, world: &Mat4) -> Result
     } else {
         (mat_point(world, [0.0; 3]), [a[0] / n, a[1] / n, a[2] / n])
     };
+    if l.character_shadow_enabled != 0 && std::env::var_os("XIVSIM_LIGHT_SHADOWS_LOG").is_some() {
+        eprintln!(
+            "light-shadow instance {instance_id}: type {} +0x59 {} +0x5a {} +0x5b {} clip {} cone {} +{} intensity {} spec {} follows_dir {}",
+            l.light_type, l.bg_shadow_enabled, l.character_shadow_enabled, l.render_byte_11d, l.shadow_clip_range, l.cone_degree, l.attenuation_cone_coefficient, l.intensity, l.specular_enabled, l.follows_directional_light
+        );
+    }
+    let plane = (l.light_type == 4).then(|| PlaneLight::new(l, world, PlaneHost::ASSUMED));
+    let axis = plane.as_ref().map_or(axis, |p| p.dir);
     Ok(EngineLight {
         instance_id,
         light_type: l.light_type,
@@ -309,12 +434,24 @@ pub fn engine_light(instance_id: u32, l: &LightInstance, world: &Mat4) -> Result
         inv_range_rate: 1.0 / l.range_rate.max(1.0),
         cos_inner: half(l.cone_degree.min(170.0)),
         cos_outer: half((l.cone_degree + l.attenuation_cone_coefficient).min(175.0)),
+        plane,
+        shadow_slot: l.character_shadow_enabled != 0,
+        rank_weight: l.rank_weight,
     })
 }
 
 impl EngineLight {
     /// The GPU record, positions shifted by `offset` (game frame -> Bevy world: minus the arena centre).
     pub fn gpu(&self, offset: [f32; 3]) -> GpuLight {
+        self.gpu_with_mask(offset, None)
+    }
+
+    /// [`gpu`](Self::gpu) for a level whose plane-light mask texture is `mask` (its path, lower case): the plane lights that
+    /// name it use the masked variant (PS 181), the others PS 130.
+    pub fn gpu_with_mask(&self, offset: [f32; 3], mask: Option<&str>) -> GpuLight {
+        if let Some(pl) = &self.plane {
+            return self.gpu_plane(pl, offset, mask);
+        }
         let p = self.position;
         // line: `att.w` = `cb2[4].x` = 1 / |B|^2 (axis holds B, not a unit vector)
         let aw = if self.light_type == 5 {
@@ -327,13 +464,91 @@ impl EngineLight {
             color: [self.color[0], self.color[1], self.color[2], self.light_type as f32],
             axis: [self.axis[0], self.axis[1], self.axis[2], if self.light_type == 3 { self.cos_outer } else { -2.0 }],
             att: [self.mode as f32, self.inv_range_rate, 1.0 / (self.range * self.range), aw],
+            plane: [[0.0; 4]; 6],
         }
+    }
+
+    /// The record of a plane light (plane-light.md S1): `cb2[0..24]` re-expressed in the Bevy world frame, where the shader
+    /// works on world positions (`P_loc = cb2[10..12] . P_view` becomes `L^-1 . P_world`, `L` = the light's rotation and
+    /// position, no scale).
+    fn gpu_plane(&self, pl: &PlaneLight, offset: [f32; 3], mask: Option<&str>) -> GpuLight {
+        let pos = [self.position[0] + offset[0], self.position[1] + offset[1], self.position[2] + offset[2]];
+        let dot = |a: [f32; 3], b: [f32; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+        let row = |k: usize| [pl.basis[k][0], pl.basis[k][1], pl.basis[k][2], -dot(pl.basis[k], pos)];
+        // bounding sphere of the box (2h + sx, 2h + sy, R): centre half way along the axis, radius half the diagonal
+        let r = self.range;
+        let (centre, radius) = if pl.host.unit_box_from_plane {
+            let c = std::array::from_fn(|i| pos[i] + pl.dir[i] * r * 0.5);
+            (c, 0.5 * (pl.size[0] * pl.size[0] + pl.size[1] * pl.size[1] + r * r).sqrt())
+        } else {
+            (pos, (pl.size[0] * pl.size[0] + pl.size[1] * pl.size[1] + r * r).sqrt())
+        };
+        let s = pl.host.colour_scale;
+        let masked = !pl.texture.is_empty() && mask == Some(pl.texture.as_str());
+        GpuLight {
+            pos_range: [centre[0], centre[1], centre[2], radius],
+            color: [self.color[0] * s, self.color[1] * s, self.color[2] * s, 4.0],
+            axis: [0.0, 0.0, 0.0, -2.0],
+            att: [self.mode as f32, self.inv_range_rate, 1.0 / (r * r), 0.0],
+            plane: [
+                row(0),
+                row(1),
+                row(2),
+                [pl.dir[0], pl.dir[1], pl.dir[2], pl.host.max_ray],
+                [pl.axis_local[0], pl.axis_local[1], pl.axis_local[2], if masked { 1.0 } else { 0.0 }],
+                [pl.fade_k[0], pl.fade_k[1], pl.inv_size[0], pl.inv_size[1]],
+            ],
+        }
+    }
+
+    /// CPU copy of the plane light's diffuse term at a world point `p` with normal `n` (game frame): the formulas of
+    /// plane-light.md S1 / S2 (PS 130, and PS 181 when `mask` is given: the texel at `(0.5 - uv x cb2[8])`, squared). The
+    /// shader of `bg.wesl` is the same arithmetic.
+    pub fn plane_diffuse_at(&self, p: [f32; 3], n: [f32; 3], lut: &[f32], mask: Option<&dyn Fn([f32; 2]) -> [f32; 3]>) -> [f32; 3] {
+        let Some(pl) = &self.plane else { return [0.0; 3] };
+        let dot = |a: [f32; 3], b: [f32; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+        let d = [p[0] - self.position[0], p[1] - self.position[1], p[2] - self.position[2]];
+        let loc = [dot(pl.basis[0], d), dot(pl.basis[1], d), dot(pl.basis[2], d)];
+        if loc[2] < 0.0 {
+            return [0.0; 3];
+        }
+        let t = -loc[2] / pl.axis_local[2];
+        let ray = pl.axis_local.map(|a| a * t);
+        let dist2 = dot(ray, ray);
+        if dist2.sqrt() > pl.host.max_ray {
+            return [0.0; 3];
+        }
+        let u = dist2 / (self.range * self.range);
+        if 1.0 - u < 0.0 {
+            return [0.0; 3];
+        }
+        let uv = [pl.axis_local[0] * t + loc[0], pl.axis_local[1] * t + loc[1]];
+        let a = [uv[0] * pl.inv_size[0] + 0.5, uv[1] * pl.inv_size[1] + 0.5];
+        let b = [0.5 - uv[0] * pl.inv_size[0], 0.5 - uv[1] * pl.inv_size[1]];
+        let s = [(a[0].min(b[0]) * pl.fade_k[0]).clamp(0.0, 1.0), (a[1].min(b[1]) * pl.fade_k[1]).clamp(0.0, 1.0)];
+        let m = s[0].min(s[1]);
+        let fade = m * m;
+        let ndl = (-dot(n, pl.dir)).clamp(0.0, 1.0);
+        if fade <= 0.0 || ndl <= 0.0 {
+            return [0.0; 3];
+        }
+        // dist2 = 0 (a pixel on the plane): the game divides by 0 and `mul_sat` gives 1
+        let att = if dist2 > 0.0 { (lut_sample(lut, u) * self.inv_range_rate / dist2).clamp(0.0, 1.0) } else { 1.0 };
+        let k = fade * att * pl.host.occlusion * ndl;
+        let mk = mask.map_or([1.0; 3], |f| f(b).map(|v| v * v));
+        let s = pl.host.colour_scale;
+        std::array::from_fn(|i| k * mk[i] * self.color[i] * s)
     }
 
     /// CPU copy of the shader's diffuse term at a point with normal `n` (game frame), for checks against the tables of
     /// 14 §6-§7 and for the character "main light" estimate. `lut` = the attenuation LUT (256 values 0..1).
     pub fn diffuse_at(&self, p: [f32; 3], n: [f32; 3], lut: &[f32]) -> [f32; 3] {
-        let l = [self.position[0] - p[0], self.position[1] - p[1], self.position[2] - p[2]];
+        // a plane light is not a point light (its own term: [`plane_diffuse_at`](Self::plane_diffuse_at)); nothing proves
+        // the character pass reads it, so it stays out of this estimate
+        if self.plane.is_some() {
+            return [0.0; 3];
+        }
+        let l =[self.position[0] - p[0], self.position[1] - p[1], self.position[2] - p[2]];
         let d2 = l[0] * l[0] + l[1] * l[1] + l[2] * l[2];
         let u = d2 / (self.range * self.range);
         if u > 1.0 || d2 <= 0.0 {
@@ -369,6 +584,25 @@ pub fn lut_sample(lut: &[f32], u: f32) -> f32 {
     lut[i] * (1.0 - f) + lut[j] * f
 }
 
+/// Index of the vec4 where the shadow table of the buffer starts: after the lights and the grid words (0 = no table).
+pub fn shadow_table_offset(lights: usize, grid: Option<&LightGrid>) -> usize {
+    lights.max(1) * LIGHT_STRIDE + grid.map_or(0, |g| g.words.len().div_ceil(4))
+}
+
+/// Writes the shadow slot of `slot_of` lights into the `plane[0][0]` of the lights (`slot + 1`, 0 = none; free for every light but
+/// a plane) and returns the table the shader reads: a vec4 `(count, 0, 0, 0)` then, for each slot's light, its world position and its
+/// type (2 point, 3 spot: `slots[k] = (x, y, z, type)`), which the shader matches to the Bevy light of that slot.
+pub fn apply_shadow_slots(lights: &mut [GpuLight], slots: &[[f32; 4]]) -> Vec<[f32; 4]> {
+    let mut table = vec![[slots.len() as f32, 0.0, 0.0, 0.0]];
+    for (k, s) in slots.iter().enumerate() {
+        if let Some(l) = lights.iter_mut().find(|l| l.color[3] == s[3] && l.pos_range[..3] == s[..3]) {
+            l.plane[0][0] = (k + 1) as f32;
+        }
+        table.push([s[0], s[1], s[2], s[3]]);
+    }
+    table
+}
+
 /// SH ambient packing (22 §1): `v_c = g (k1 C[3], k1 C[1], k1 C[2], k0 C[0])` and `S`.
 pub fn pack_sh(sh: &[[f32; 9]; 3], gain: f32) -> ([[f32; 4]; 3], f32) {
     const K0: f32 = 0.886_227;
@@ -380,17 +614,18 @@ pub fn pack_sh(sh: &[[f32; 9]; 3], gain: f32) -> ([[f32; 4]; 3], f32) {
 }
 
 /// The bytes of the light storage buffer: header then lights.
-pub fn buffer_bytes(header: &GpuLevelHeader, lights: &[GpuLight], grid: Option<&LightGrid>) -> Vec<[f32; 4]> {
+pub fn buffer_bytes(header: &GpuLevelHeader, lights: &[GpuLight], grid: Option<&LightGrid>, shadow_table: &[[f32; 4]]) -> Vec<[f32; 4]> {
     let mut v: Vec<[f32; 4]> = vec![header.sh_r, header.sh_g, header.sh_b, header.misc, header.ctl, header.att, header.refl, header.bg_amb];
     v.extend_from_slice(&header.vol);
     v.extend_from_slice(&header.sky);
     v.extend_from_slice(&[header.grid_o, header.grid_d, header.grid_g]);
     for l in lights {
         v.extend_from_slice(&[l.pos_range, l.color, l.axis, l.att]);
+        v.extend_from_slice(&l.plane);
     }
     if lights.is_empty() {
         // a runtime-sized array needs at least one element on some backends
-        v.extend_from_slice(&[[0.0; 4]; 4]);
+        v.extend_from_slice(&[[0.0; 4]; LIGHT_STRIDE]);
     }
     // the grid words follow the lights, read in the shader as `bitcast<vec4<u32>>` of vec4 elements
     if let Some(g) = grid {
@@ -400,6 +635,8 @@ pub fn buffer_bytes(header: &GpuLevelHeader, lights: &[GpuLight], grid: Option<&
             v.push(e.map(f32::from_bits));
         }
     }
+    // the shadow table follows ([`shadow_table_offset`])
+    v.extend_from_slice(shadow_table);
     v
 }
 
@@ -407,6 +644,20 @@ pub fn buffer_bytes(header: &GpuLevelHeader, lights: &[GpuLight], grid: Option<&
 mod tests {
     use super::*;
     use xivsim_xivformats::layer::Transform;
+
+    /// The slots land on the spot lights at the given positions only; the table lists the positions after the count.
+    #[test]
+    fn shadow_slots_mark_the_spots_and_fill_the_table() {
+        let g = |ty: f32, x: f32| GpuLight { pos_range: [x, 1.0, 2.0, 5.0], color: [1.0, 1.0, 1.0, ty], ..Default::default() };
+        let mut ls = vec![g(2.0, 7.0), g(3.0, 7.0), g(3.0, 8.0)];
+        let table = apply_shadow_slots(&mut ls, &[[8.0, 1.0, 2.0, 3.0], [7.0, 1.0, 2.0, 3.0]]);
+        assert_eq!(table.len(), 3);
+        assert_eq!(table[0][0], 2.0);
+        assert_eq!((ls[0].plane[0][0], ls[1].plane[0][0], ls[2].plane[0][0]), (0.0, 2.0, 1.0), "the point at x = 7 is not the spot of the slot");
+        let table = apply_shadow_slots(&mut ls, &[[7.0, 1.0, 2.0, 2.0]]);
+        assert_eq!((table[1][3], ls[0].plane[0][0]), (2.0, 1.0), "a point takes a slot by its own type");
+        assert_eq!(shadow_table_offset(3, None), 30);
+    }
 
     fn light(ty: i32, rgb: [u8; 3], i: f32, att: f32, cone: f32, cc: f32) -> LightInstance {
         LightInstance {
@@ -420,16 +671,18 @@ mod tests {
             color: [rgb[0], rgb[1], rgb[2], 255],
             intensity: i,
             follows_directional_light: 0,
-            padding1: 0,
-            padding2: 0,
+            render_flag_20: 0,
+            render_flag_40: 0,
+            unused_57: 0,
             specular_enabled: 1,
             bg_shadow_enabled: 1,
             character_shadow_enabled: 1,
-            padding3: 0,
+            render_byte_11d: 0,
             shadow_clip_range: 0.01,
             plane_light_rotation_x: 0.0,
             plane_light_rotation_y: 0.0,
             merge_group_id: 0,
+            rank_weight: 1.0,
         }
     }
 
@@ -468,6 +721,101 @@ mod tests {
         assert_eq!(g.color[3], 5.0);
     }
 
+    const DSR_MASK: &str = "bg/ffxiv/roc_r1/fld/r1fz/texture/r1fz_b1_lmk01_i.tex";
+
+    /// The two plane lights of DSR with the raw values of plane-light.md S4 (rec A id 9271166, rec B id 8600173).
+    fn dsr_planes() -> (EngineLight, EngineLight) {
+        let a = Transform { translation: [100.0, -1.124, 100.0], rotation: [-std::f32::consts::FRAC_PI_2, 0.0, 0.0], scale: [50.0, 50.0, 1.0] };
+        let b = Transform { translation: [100.0, 0.05, 100.0], rotation: [-std::f32::consts::FRAC_PI_2, -0.3927, 0.0], scale: [80.0, 80.0, 1.0] };
+        let la = LightInstance { texture_path: DSR_MASK.into(), ..light(4, [76, 238, 255], 1.5, 2.0, 45.0, 0.5) };
+        let lb = light(4, [135, 255, 189], 1.5, 2.0, 45.0, 0.5);
+        (engine_light(9271166, &la, &a.matrix()).unwrap(), engine_light(8600173, &lb, &b.matrix()).unwrap())
+    }
+
+    #[test]
+    fn dsr_plane_lights_are_converted_as_in_the_note() {
+        let (a, b) = dsr_planes();
+        for (e, size, k) in [(&a, 50.02, 7071.07), (&b, 80.02, 11313.7)] {
+            let p = e.plane.as_ref().unwrap();
+            assert_eq!((e.light_type, e.mode), (4, 1));
+            // R = sqrt((1.5)^2 / (5/255)): colour max 1.5 squared, RangeRate 1, Quadratic
+            assert!((e.range - 10.7121).abs() < 1e-3, "{}", e.range);
+            // Euler (-pi/2, .., 0) sends the local z to +y (the note S4); PlaneRotX/Y = 0 -> cb2[9] = (0, 0, 1)
+            assert!(p.dir[0].abs() < 1e-4 && (p.dir[1] - 1.0).abs() < 1e-4 && p.dir[2].abs() < 1e-4, "{:?}", p.dir);
+            assert_eq!(p.axis_local, [0.0, 0.0, 1.0]);
+            // h = 0.5 / 50 = 0.01: box (2h + sx, 2h + sy), cb2[8] its inverse, cb2[7] = sqrt(sx^2 + sy^2) / h
+            assert!((p.size[0] - size).abs() < 1e-3 && (p.inv_size[1] - 1.0 / size).abs() < 1e-5);
+            assert!((p.fade_k[0] - k).abs() < k * 1e-4, "{:?}", p.fade_k);
+        }
+        // the textured record keeps its mask path, the other has none
+        assert_eq!(a.plane.as_ref().unwrap().texture, DSR_MASK);
+        assert!(b.plane.as_ref().unwrap().texture.is_empty());
+        // Euler y = -0.3927 turns rec B's local x around the vertical axis by 22.5 degrees
+        let bx = b.plane.as_ref().unwrap().basis[0];
+        assert!((bx[0] - 0.3927f32.cos()).abs() < 1e-4 && (bx[2] - 0.3927f32.sin()).abs() < 1e-4 && bx[1].abs() < 1e-4, "{bx:?}");
+        // the other attenuations and a light that follows the directional light are not ported
+        let t = Transform { translation: [0.0; 3], rotation: [0.0; 3], scale: [1.0; 3] };
+        assert_eq!(engine_light(1, &light(4, [9, 9, 9], 1.0, 3.0, 45.0, 0.5), &t.matrix()), Err(LightSkip::UnsupportedType(4)));
+        let follow = LightInstance { follows_directional_light: 1, ..light(4, [9, 9, 9], 1.0, 2.0, 45.0, 0.5) };
+        assert_eq!(engine_light(1, &follow, &t.matrix()), Err(LightSkip::UnsupportedType(4)));
+    }
+
+    /// The numeric check of plane-light.md S9: a known point under rec B against the formulas of S1 / S2, and the GPU rows
+    /// (what the shader reads) against the same point.
+    #[test]
+    fn plane_diffuse_follows_the_formulas_of_the_note() {
+        let (a, b) = dsr_planes();
+        let lut = [1.0f32; 256];
+        let at = |e: &EngineLight, x: f32, z: f32| -> ([f32; 3], [f32; 3]) {
+            let pl = e.plane.as_ref().unwrap();
+            (std::array::from_fn(|i| e.position[i] + pl.basis[0][i] * x + pl.dir[i] * z), pl.dir)
+        };
+        // 3 y above the plane, 10 y along its local x, surface facing down (N = -D): u = 9 / R^2, LUT 1,
+        // att = sat(1 x (1 / RangeRate) / 9), fade 1, N.L = 1, colour = (byte / 255 x 1.5)^2
+        let (p, d) = at(&b, 10.0, 3.0);
+        let n = d.map(|v| -v);
+        let got = b.plane_diffuse_at(p, n, &lut, None);
+        let c = |byte: f32| (byte / 255.0 * 1.5) * (byte / 255.0 * 1.5);
+        let want = [c(135.0) / 9.0, c(255.0) / 9.0, c(189.0) / 9.0];
+        for i in 0..3 {
+            assert!((got[i] - want[i]).abs() < want[i] * 1e-4, "{got:?} {want:?}");
+        }
+        // outside the box in x (half width 40.01), behind the plane, beyond R, facing away: nothing
+        assert_eq!(b.plane_diffuse_at(at(&b, 41.0, 3.0).0, n, &lut, None), [0.0; 3]);
+        assert_eq!(b.plane_diffuse_at(at(&b, 10.0, -1.0).0, n, &lut, None), [0.0; 3]);
+        assert_eq!(b.plane_diffuse_at(at(&b, 10.0, 11.0).0, n, &lut, None), [0.0; 3]);
+        assert_eq!(b.plane_diffuse_at(p, d, &lut, None), [0.0; 3]);
+        // the light shines up (D = +y): a floor facing up gets nothing from the diffuse term
+        assert_eq!(b.plane_diffuse_at(p, [0.0, 1.0, 0.0], &lut, None), [0.0; 3]);
+        // the GPU rows give P_loc = (10, 0, 3) for the same point (Bevy frame = game frame + offset)
+        let off = [1.0, 2.0, -3.0];
+        let g = b.gpu(off);
+        let pw = [p[0] + off[0], p[1] + off[1], p[2] + off[2]];
+        let loc: Vec<f32> = (0..3).map(|k| g.plane[k][0] * pw[0] + g.plane[k][1] * pw[1] + g.plane[k][2] * pw[2] + g.plane[k][3]).collect();
+        assert!((loc[0] - 10.0).abs() < 1e-3 && loc[1].abs() < 1e-3 && (loc[2] - 3.0).abs() < 1e-3, "{loc:?}");
+        assert_eq!(g.color[3], 4.0);
+        assert_eq!(g.plane[3][3], 10_000.0);
+        assert_eq!(g.plane[4][3], 0.0, "no texture: PS 130");
+        assert!((g.att[2] - 1.0 / (b.range * b.range)).abs() < 1e-9);
+        // bounding sphere: centre half way up the axis, radius half the diagonal of the box
+        assert!((g.pos_range[1] - (0.05 + 2.0 + b.range * 0.5)).abs() < 1e-3);
+        assert!((g.pos_range[3] - 0.5 * (2.0 * 80.02f32 * 80.02 + b.range * b.range).sqrt()).abs() < 1e-2);
+
+        // rec A has a texture: PS 181 once it is loaded, PS 130 before; the mask texel is squared and read at 0.5 - uv x cb2[8]
+        assert_eq!(a.gpu_with_mask(off, None).plane[4][3], 0.0);
+        assert_eq!(a.gpu_with_mask(off, Some("other.tex")).plane[4][3], 0.0);
+        assert_eq!(a.gpu_with_mask(off, Some(DSR_MASK)).plane[4][3], 1.0);
+        let (p, d) = at(&a, 10.0, 3.0);
+        let n = d.map(|v| -v);
+        let plain = a.plane_diffuse_at(p, n, &lut, None);
+        let texel = |uv: [f32; 2]| [uv[0], uv[1], 1.0];
+        let masked = a.plane_diffuse_at(p, n, &lut, Some(&texel));
+        let ua = 0.5 - 10.0 / 50.02;
+        assert!((masked[0] - plain[0] * ua * ua).abs() < plain[0] * 1e-4, "{masked:?} {plain:?}");
+        assert!((masked[1] - plain[1] * 0.25).abs() < plain[1] * 1e-4);
+        assert!((masked[2] - plain[2]).abs() < plain[2] * 1e-4);
+    }
+
     #[test]
     fn sh_packing_matches_the_reference_value() {
         // 22 section 1: evl8097323 key 1, N = up: R = 0.0590 x 0.8862 - 0.0032 x 1.0233 = 0.049
@@ -487,7 +835,8 @@ mod tests {
         assert_eq!(f.vol, pack_sh(&sh, 1.0).0);
         assert_eq!(f.vol, f.sky);
         // header (17 vec4) + the placeholder light of an empty list (4 vec4)
-        assert_eq!(buffer_bytes(&GpuLevelHeader::default(), &[], None).len(), 17 + 4);
+        assert_eq!(buffer_bytes(&GpuLevelHeader::default(), &[], None, &[]).len(), 17 + LIGHT_STRIDE);
+        assert_eq!(LIGHT_STRIDE, 4 + GpuLight::default().plane.len());
     }
 
     /// The grid lists, for every point of the level, at least the lights that reach it, in light order.
@@ -501,6 +850,7 @@ mod tests {
                     color: [1.0, 1.0, 1.0, if i % 13 == 0 { 5.0 } else { 2.0 }],
                     axis: [4.0, 0.0, 1.0, -2.0],
                     att: [0.0; 4],
+                    plane: [[0.0; 4]; 6],
                 }
             })
             .collect();

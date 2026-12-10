@@ -44,6 +44,9 @@ enum Cmd {
     /// Pack tools
     #[command(subcommand)]
     Pack(PackCmd),
+    /// Tools for recordings of the game
+    #[command(subcommand)]
+    Replay(ReplayCmd),
     /// Host a run with simulated in-memory clients
     Host(HostArgs),
     /// Host a run on the relay server (xivsim-server) and print the session code
@@ -303,6 +306,24 @@ struct ParityTop {
 }
 
 #[derive(Subcommand)]
+enum ReplayCmd {
+    /// The looks of the eight party members of a recording: one appearance file (.json) and one Glamourer design (.txt) per seat, and a report
+    Looks {
+        /// the recording (a file of the game's own replay recorder)
+        replay: PathBuf,
+        /// folder written to (mt.json, mt.txt, ..., rapport.txt)
+        #[arg(long)]
+        out: PathBuf,
+        /// the game folder (default: the XIVSIM_GAME_DIR variable); without one the designs are not written
+        #[arg(long)]
+        game_dir: Option<PathBuf>,
+        /// jobs (abbreviations, comma separated) that take the first seat of their pair, e.g. DRG,AST
+        #[arg(long, value_delimiter = ',')]
+        first: Vec<String>,
+    },
+}
+
+#[derive(Subcommand)]
 enum PackCmd {
     /// Write <PACK>/manifest.json: logic files with SHA-256
     Manifest {
@@ -336,6 +357,33 @@ enum PackCmd {
         #[arg(long)]
         game: Option<PathBuf>,
     },
+    /// Write <LAYER>/game/manifest.tsv for each layer folder given (packs/common packs/tea): the game files under its game/ with
+    /// size and SHA-256, and the game version (--game). No game data in it; it is what a public pack ships to say which files it
+    /// expects (docs/tech/game-dir-source.md). With --check, write nothing and fail when a manifest is missing or differs
+    GameManifest {
+        /// layer folders
+        #[arg(required = true)]
+        layers: Vec<PathBuf>,
+        /// game installation, to record its version (without it the version of the manifest already there is kept)
+        #[arg(long)]
+        game: Option<PathBuf>,
+        /// compare instead of writing
+        #[arg(long)]
+        check: bool,
+        /// hashing threads (default: all cores)
+        #[arg(long)]
+        threads: Option<usize>,
+    },
+    /// Write the PUBLIC form of a pack as folders under --out (<out>/tea, <out>/common): the logic files, game/index.toml,
+    /// game/ui_index.toml, game/manifest.tsv and players/<seat>.json; no other game file, no player export. A copy for a machine
+    /// that has the game, nothing is published (docs/tech/pack-format.md section 12)
+    Public {
+        /// pack folder (packs/tea); its base folder is taken from pack.toml
+        pack: PathBuf,
+        /// folder that receives one folder per layer (outside the repository)
+        #[arg(short, long)]
+        out: PathBuf,
+    },
     /// Moved: completing a public pack from your game is done by the separate `xivsim-extract` program
     /// ([--game <folder>] [--out <folder>] [--threads N] [<pack>...]); this subcommand only says so.
     Extract {
@@ -344,6 +392,14 @@ enum PackCmd {
     },
     /// Print what an .xpk says about itself (xpk.toml) and its entry statistics
     Info { file: PathBuf },
+    /// Write the skin-sharing index of an .xpk (hash -> place of each character file in the archive), docs/tech/skin-share.md.
+    /// Upload it next to the archive when the pack is published; the old index goes with the old archive
+    SkinIndex {
+        file: PathBuf,
+        /// index to write (default: <FILE>.skinidx.json)
+        #[arg(short, long)]
+        out: Option<PathBuf>,
+    },
 }
 
 #[derive(Args, Clone)]
@@ -788,6 +844,46 @@ fn game_install_version(given: &Path) -> Result<String, String> {
     Ok(v.unwrap_or_else(|| "unknown".into()))
 }
 
+/// `pack game-manifest`: `<layer>/game/manifest.tsv` of each layer folder (see `xivsim_pack::gamemanifest`).
+fn cmd_game_manifest(layers: &[PathBuf], game: Option<&Path>, check: bool, threads: Option<usize>) -> i32 {
+    use xivsim_pack::gamemanifest::{self, Manifest};
+    let version = match game.map(game_install_version) {
+        Some(Ok(v)) => Some(v),
+        Some(Err(e)) => return usage_err(e),
+        None => None,
+    };
+    let threads = threads.unwrap_or_else(|| std::thread::available_parallelism().map_or(4, |n| n.get())).max(1);
+    let mut bad = false;
+    for layer in layers {
+        let file = layer.join(gamemanifest::FILE);
+        let old = std::fs::read_to_string(&file).ok().map(|t| Manifest::parse(&t));
+        let m = match gamemanifest::collect(layer, version.clone().or_else(|| old.as_ref().and_then(|o| o.version.clone())), threads) {
+            Ok(m) => m,
+            Err(e) => return usage_err(e),
+        };
+        if check {
+            let same = old.as_ref().is_some_and(|o| o.files == m.files);
+            println!("{}: {} ({} files, version {})", layer.display(), if same { "ok" } else if old.is_some() { "DIFFERS" } else { "MISSING" }, m.files.len(), m.version.as_deref().unwrap_or("unknown"));
+            bad |= !same;
+            continue;
+        }
+        if m.files.is_empty() {
+            println!("{}: no game files, nothing written", layer.display());
+            continue;
+        }
+        let text = m.to_text();
+        if let Err(e) = std::fs::write(&file, &text) {
+            return usage_err(format!("{}: {e}", file.display()));
+        }
+        println!("wrote {} ({} files, {} KiB, version {})", file.display(), m.files.len(), text.len().div_ceil(1024), m.version.as_deref().unwrap_or("unknown"));
+    }
+    if bad {
+        EXIT_FAIL
+    } else {
+        EXIT_OK
+    }
+}
+
 fn cmd_pack_build(pack: &Path, out: &Path, public: bool, level: i32, threads: Option<usize>, game: Option<&Path>) -> i32 {
     if !(1..=19).contains(&level) {
         return usage_err("--level must be between 1 and 19");
@@ -943,8 +1039,39 @@ where
         Cmd::Pack(PackCmd::Manifest { pack, base }) => cmd_manifest(&pack, base),
         Cmd::Pack(PackCmd::Index { dir }) => cmd_index(&dir),
         Cmd::Pack(PackCmd::Build { pack, out, public, level, threads, game }) => cmd_pack_build(&pack, &out, public, level, threads, game.as_deref()),
+        Cmd::Pack(PackCmd::GameManifest { layers, game, check, threads }) => cmd_game_manifest(&layers, game.as_deref(), check, threads),
+        Cmd::Pack(PackCmd::Public { pack, out }) => match xivsim_pack::xpk_build::write_public_folders(&pack, &out) {
+            Ok(w) => {
+                for (name, n) in w {
+                    println!("wrote {}: {n} files (public form: no game files, no player exports)", out.join(name).display());
+                }
+                EXIT_OK
+            }
+            Err(e) => usage_err(e),
+        },
         Cmd::Pack(PackCmd::Extract { .. }) => usage_err("this program does not extract game files any more: run the separate `xivsim-extract` program (same options)"),
         Cmd::Pack(PackCmd::Info { file }) => cmd_pack_info(&file),
+        Cmd::Pack(PackCmd::SkinIndex { file, out }) => {
+            let out = out.unwrap_or_else(|| {
+                let mut s = file.clone().into_os_string();
+                s.push(".skinidx.json");
+                PathBuf::from(s)
+            });
+            match crate::skinindex::write(&file, &out) {
+                Ok(n) => {
+                    println!("{}: {n} files indexed", out.display());
+                    0
+                }
+                Err(e) => usage_err(e),
+            }
+        }
+        Cmd::Replay(ReplayCmd::Looks { replay, out, game_dir, first }) => match crate::replaylooks::run(crate::replaylooks::LooksArgs { replay, out, game_dir, first }) {
+            Ok(report) => {
+                print!("{report}");
+                EXIT_OK
+            }
+            Err(e) => usage_err(e),
+        },
         Cmd::Host(a) => cmd_host(a),
         Cmd::NetHost(a) => crate::netcmd::net_host(a),
         Cmd::NetJoin(a) => crate::netcmd::net_join(a),

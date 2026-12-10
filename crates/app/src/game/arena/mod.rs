@@ -41,6 +41,11 @@ pub struct PlaceholderFloor;
 /// `g_SamplerAttenuation`, `ref/model_port/14_level_lights_to_engine.md` §4).
 const DEFAULT_ATTENUATION_LUT: &str = "common/graphics/texture/-attenuation.tex";
 
+/// Path of the engine's Fresnel LUT of the water shader when the index does not name one (`g_SamplerFresnel`: the exe's string
+/// table lists `-fresnel.tex` beside `-noise.tex` and `-caustics.tex`; A8 64 x 64, the PS reads its alpha;
+/// docs/tech/decor-re/water.md S2.6).
+const DEFAULT_WATER_FRESNEL: &str = "common/graphics/texture/-fresnel.tex";
+
 type Inbox = Arc<Mutex<Option<(CpuArena, anim::AnimPlan)>>>;
 
 #[derive(Resource, Default)]
@@ -150,8 +155,19 @@ impl Plugin for ArenaPlugin {
             .init_resource::<LevelSwitch>()
             .init_resource::<decor::PlatformEdge>()
             .init_resource::<BgAssets>()
-            .fight_update(|| (update, anim::tick, decor::apply, decor::hide_level_fx).chain().after(super::scene::sync));
+            .add_systems(Update, apply_light_shadow_cap)
+            .fight_update(|| (update, anim::tick, anim::scroll_clock, decor::apply, decor::hide_level_fx).chain().after(super::scene::sync));
         perf::register(app);
+    }
+}
+
+/// The video setting of the shadows (0 off, 1 low, 2 high) -> the ceiling of the level lights that carry a shadow map
+/// (`bg::shadow_lights::ceiling_of`; 0 off, 1 = 8 lights, 3 = 14, 2 = 20). `XIVSIM_LIGHT_SHADOWS=n` (0 to 3) overrides it, for measurements.
+fn apply_light_shadow_cap(settings: Option<Res<crate::ui::settings::UiSettings>>, mut cap: ResMut<bg::shadow_lights::LightShadowCap>) {
+    let forced = std::env::var("XIVSIM_LIGHT_SHADOWS").ok().and_then(|v| v.parse::<u8>().ok());
+    let want = forced.unwrap_or_else(|| settings.map_or(0, |s| s.gfx_shadows)).min(3);
+    if cap.0 != want {
+        cap.0 = want;
     }
 }
 
@@ -189,6 +205,7 @@ fn plan_of(index: &toml::Table, territory: &str, phase: &str) -> Option<ArenaPla
         hide_models,
         ambient: strs("ambient"),
         attenuation_lut: Some(t.get("light_attenuation").and_then(|v| v.as_str()).unwrap_or(DEFAULT_ATTENUATION_LUT).to_string()),
+        water_fresnel: Some(t.get("water_fresnel").and_then(|v| v.as_str()).unwrap_or(DEFAULT_WATER_FRESNEL).to_string()),
         ..Default::default()
     })
 }
@@ -261,7 +278,7 @@ fn update(
     mut lighting: ResMut<LevelLighting>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut images: ResMut<Assets<Image>>,
-    (mut materials, mut shafts, mut vfogs): (ResMut<Assets<BgMaterial>>, ResMut<Assets<bg::ShaftMaterial>>, ResMut<Assets<bg::VfogMaterial>>),
+    (mut materials, mut shafts, mut vfogs, mut waters): (ResMut<Assets<BgMaterial>>, ResMut<Assets<bg::ShaftMaterial>>, ResMut<Assets<bg::VfogMaterial>>, ResMut<Assets<bg::WaterMaterial>>),
     mut buffers: ResMut<Assets<ShaderBuffer>>,
     support: Option<Res<CompressedImageFormatSupport>>,
     real: Res<Time<Real>>,
@@ -323,7 +340,7 @@ fn update(
         let t1 = bevy::platform::time::Instant::now();
         #[cfg(feature = "memstat")]
         crate::memstat::event(&format!("arena {pid} received"));
-        let warn = bg_assets.add(&cpu, &lighting, &mut meshes, &mut images, &mut materials, &mut shafts, &mut vfogs);
+        let warn = bg_assets.add(&cpu, &lighting, &mut meshes, &mut images, &mut materials, &mut shafts, &mut vfogs, &mut waters);
         #[cfg(feature = "memstat")]
         crate::memstat::event(&format!("arena {pid} converted"));
         super::bench::mark_last("arena_loaded_last");
@@ -379,7 +396,9 @@ fn update(
             let (root, empty) = bg::spawn_tree(&mut commands, tree, &bg_assets, off, [arena_def.center.x as f32, arena_def.center.z as f32]);
             lighting.set(tree, off.to_array(), &mut buffers, &mut images);
             if let Some(ml) = model_lighting {
-                fill_model_lighting(ml, tree, st.defs.phases.get(v.phase as usize).map(|p| p.arena.center));
+                // the characters read the level's own environment cube (the one `lighting.set` just bound for the decor)
+                let env = tree.env_cube.is_some().then(|| lighting.env.clone());
+                fill_model_lighting(ml, tree, st.defs.phases.get(v.phase as usize).map(|p| p.arena.center), env);
             }
             info!("XIVSIM_ARENA shown {pid}: {} nodes, {} instances without a drawable mesh, {} lights", tree.nodes.len(), empty, tree.lights.len());
             a.anim = a.plans.get(pid).map(|p| anim::AnimRun::new(root, tree, p.clone()));
@@ -406,7 +425,8 @@ fn update(
 /// reads, the diffuse light a surface facing up receives at the arena centre from the level lights (the shader's
 /// own formula, `LevelLight::diffuse_at`) with the irradiance-weighted direction (an approximation of the model code,
 /// OPEN there).
-fn fill_model_lighting(mut ml: ResMut<xivsim_render::model::ModelLighting>, tree: &CpuArena, center: Option<GVec2>) {
+fn fill_model_lighting(mut ml: ResMut<xivsim_render::model::ModelLighting>, tree: &CpuArena, center: Option<GVec2>, env: Option<Handle<Image>>) {
+    ml.env = env;
     if let Some(sh) = &tree.sh {
         ml.sh = [[sh[0][0], sh[0][1], sh[0][2], sh[0][3]], [sh[1][0], sh[1][1], sh[1][2], sh[1][3]], [sh[2][0], sh[2][1], sh[2][2], sh[2][3]]];
     }
@@ -450,6 +470,7 @@ lgb = "bg/x/level/bg.lgb"
         assert_eq!(p.layers, vec![("bg/x/level/bg.lgb".to_string(), "boss1".to_string()), ("bg/x/level/bg.lgb".to_string(), "boss1_light".to_string())]);
         assert_eq!(p.ambient, vec!["bg/x/level/envl/a.amb".to_string()]);
         assert_eq!(p.attenuation_lut.as_deref(), Some(DEFAULT_ATTENUATION_LUT));
+        assert_eq!(p.water_fresnel.as_deref(), Some(DEFAULT_WATER_FRESNEL));
         assert!(plan_of(&idx, "887", "p2").is_none());
         assert!(plan_of(&idx, "1", "p1").is_none());
     }

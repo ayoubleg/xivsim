@@ -31,6 +31,16 @@ pub struct AttachPoint {
     pub local: Mat4,
 }
 
+/// The looped effect of a worn piece (the `VfxId` of its `.imc` entry, docs/tech/chara-import.md section 32): the effect file, the
+/// slot of the piece, and for a held weapon its model set and hand (the effect follows the weapon, `ActorPose::held`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct GearFx {
+    pub path: String,
+    pub slot: String,
+    /// `(weapon model set, off hand)` of a weapon; `None` for a piece of the body
+    pub weapon: Option<(u32, bool)>,
+}
+
 /// Bone names of a rig (shared by every instance of a model).
 #[derive(Clone, Debug, Default)]
 pub struct BoneNames {
@@ -62,6 +72,9 @@ pub struct ActorPose {
     pub bones: Vec<Mat4>,
     /// the model's `.eid` attach points (empty when the index names no `.eid` or it failed to load)
     pub attach: Arc<Vec<AttachPoint>>,
+    /// the effects of the worn pieces and where the held weapons sit (empty for a model without gear effects)
+    pub gear: Arc<Vec<GearFx>>,
+    pub held: Arc<Vec<xivsim_render::model::HeldFrame>>,
     /// clip names playing (current, and the one fading out), for logs and checks
     pub clips: (Option<String>, Option<String>),
 }

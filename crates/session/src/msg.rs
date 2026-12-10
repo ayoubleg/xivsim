@@ -63,6 +63,9 @@ pub enum ClientMsg {
     /// it has it, built its screen). `packs` = the pack versions it holds now; when they do not match the host's it
     /// stays connected and watches.
     FightReady { change: u32, packs: Vec<PackVersion> },
+    /// A frame of the appearance sharing (`xivsim_skinshare::msg`, docs/tech/skin-share.md). Added LAST (the wire numbers of
+    /// the variants above do not move) and only ever sent to a host that announced `skin/1` in `Welcome.host_app_version`.
+    Skin(Vec<u8>),
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -148,6 +151,8 @@ pub enum HostMsg {
     /// The host changes the fight (protocol 3): load it, then answer `FightReady`. Until the next `RunStarted` the old
     /// run is over for everyone.
     NewFight(FightChange),
+    /// A frame of the appearance sharing, added LAST; only sent to a client that announced `skin/1` in `Hello.app_version`.
+    Skin(Vec<u8>),
 }
 
 /// What a client needs to get ready for the host's next fight.

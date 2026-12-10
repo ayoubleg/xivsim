@@ -29,6 +29,7 @@ fn setup() {
     this.speed = #{};                                                         // P4:692 role -> smoothed speed y/s
     this.roam = #{};                                                          // P4:1027 role -> #{ dest, speed?, pause_until? }
     this.roam_order = [];
+    this.proj_frozen = #{};                                                   // alpha: role -> true, projection frozen, actor still on the ground until its Remove
     this.roam_pre = #{};                                                      // projection position before this frame's step (read by the strat's follow, P4:1196-1201)
     spawn_npc("pa", p::BOSS_POS, 0.0);                                        // P4:502-504 (spawn bearing 0, set_bearing(0.0))
     // User ruling 2026-12-02 (R6): the MT holds Perfect Alexander's aggro (the tankbusters and Inexorable Gravity

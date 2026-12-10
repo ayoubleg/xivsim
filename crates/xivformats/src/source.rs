@@ -61,6 +61,61 @@ impl GameSource for MemSource {
     }
 }
 
+/// Several sources laid over each other: a file is read from the first layer that has it, file by file (docs/tech/chara-import.md
+/// section 20.5). The 8.0 overlay goes first and the installed game last, so a file the overlay lacks (it is a subset of the game) comes
+/// from the game. Only [`FormatError::NotFound`] passes to the next layer; any other error is the answer.
+#[derive(Default)]
+pub struct Layered {
+    layers: Vec<Box<dyn GameSource + Send + Sync>>,
+}
+
+impl Layered {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Adds a layer behind the ones already there.
+    pub fn push(&mut self, layer: Box<dyn GameSource + Send + Sync>) -> &mut Self {
+        self.layers.push(layer);
+        self
+    }
+
+    /// Builder form of [`Layered::push`].
+    pub fn with(mut self, layer: Box<dyn GameSource + Send + Sync>) -> Self {
+        self.layers.push(layer);
+        self
+    }
+
+    pub fn len(&self) -> usize {
+        self.layers.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.layers.is_empty()
+    }
+
+    /// Index of the layer that serves `game_path` (0 = the first), `None` when no layer has it. For logs and the documentation of what
+    /// is taken from where.
+    pub fn layer_of(&self, game_path: &str) -> Option<usize> {
+        self.layers.iter().position(|l| l.exists(game_path))
+    }
+}
+
+impl GameSource for Layered {
+    fn read(&self, game_path: &str) -> Result<Vec<u8>> {
+        for l in &self.layers {
+            match l.read(game_path) {
+                Err(FormatError::NotFound(_)) => continue,
+                r => return r,
+            }
+        }
+        Err(FormatError::NotFound(normalize_game_path(game_path)))
+    }
+    fn exists(&self, game_path: &str) -> bool {
+        self.layers.iter().any(|l| l.exists(game_path))
+    }
+}
+
 /// A directory that holds game files at their game paths (a pack's `game/` folder). Native only.
 #[cfg(not(target_arch = "wasm32"))]
 #[derive(Clone, Debug)]
@@ -101,6 +156,21 @@ impl GameSource for DirSource {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn layers_answer_file_by_file_the_first_one_winning() {
+        let mut a = MemSource::new();
+        a.insert("chara/a.bin", vec![1]);
+        let mut b = MemSource::new();
+        b.insert("chara/a.bin", vec![2]);
+        b.insert("chara/b.bin", vec![3]);
+        let l = Layered::new().with(Box::new(a)).with(Box::new(b));
+        assert_eq!(l.read("Chara/A.bin").unwrap(), vec![1]);
+        assert_eq!(l.read("chara/b.bin").unwrap(), vec![3]);
+        assert!(l.exists("chara/b.bin") && !l.exists("chara/c.bin"));
+        assert!(matches!(l.read("chara/c.bin"), Err(FormatError::NotFound(_))));
+        assert_eq!((l.layer_of("chara/a.bin"), l.layer_of("chara/b.bin"), l.layer_of("x")), (Some(0), Some(1), None));
+    }
 
     #[test]
     fn mem_source_normalises_paths() {

@@ -29,6 +29,9 @@ use crate::ui::settings::{self, Dirty, UiSettings};
 pub enum Screen {
     Home,
     Fight,
+    /// the character creator (native only: it reads the player's game folder)
+    #[cfg(not(target_arch = "wasm32"))]
+    Creator,
 }
 
 /// How the app starts.
@@ -50,6 +53,8 @@ pub struct MpBack {
 pub enum Next {
     Home(Option<MpBack>),
     Fight(Box<GameArgs>),
+    #[cfg(not(target_arch = "wasm32"))]
+    Creator,
 }
 
 /// A change of screen asked by a system, applied at the start of the next frame (see [`transition`]).
@@ -75,6 +80,11 @@ pub struct FightUpdate;
 /// The fight's systems of `PostUpdate`, before the UI layout (rebuilt for every fight).
 #[derive(ScheduleLabel, Clone, Debug, PartialEq, Eq, Hash)]
 pub struct FightPost;
+
+/// Run when the character creator is shown.
+#[cfg(not(target_arch = "wasm32"))]
+#[derive(ScheduleLabel, Clone, Debug, PartialEq, Eq, Hash)]
+pub struct CreatorEnter;
 
 /// Run when the lobby scene is built (the fight's world behind the home board, `game::backdrop`).
 #[derive(ScheduleLabel, Clone, Debug, PartialEq, Eq, Hash)]
@@ -213,27 +223,32 @@ pub fn run(start: Start) {
     }
     // capture / bench aid: `--ui-quality <0..2>` forces the graphics quality of this run (video.rs `QUALITIES`)
     if let Some(q) = get("--ui-quality").and_then(|v| v.parse::<u8>().ok()) {
-        s.quality = q.min(2);
+        crate::ui::video::apply_preset(&mut s, q.min(2));
     }
+    // measurement aid: `XIVSIM_GFX=...` sets fine graphics settings for this run (video.rs `env_override`)
+    crate::ui::video::env_override(&mut s);
     crate::game::bench::mark("app_build_start");
     let theme = kit::Theme::by_id(&s.theme);
     theme.activate();
     let lang = s.lang.clone();
     let mut app = App::new();
     app.add_plugins(DefaultPlugins.set(WindowPlugin {
-        primary_window: Some(Window {
+        primary_window: Some(crate::game::args::window(Window {
             title: "xivsim".into(),
             present_mode: PresentMode::AutoNoVsync,
+            desired_maximum_frame_latency: crate::ui::video::frame_latency(&s),
             resolution: crate::ui::resolution(w, h),
             canvas: Some("#xivsim".into()),
             fit_canvas_to_parent: true,
             ..default()
-        }),
+        })),
         ..default()
     }))
     .add_plugins((kit::KitPlugin { lang }, crate::ui::video::VideoPlugin, crate::ui::audiomenu::AudioMenuPlugin))
-    .insert_resource(ClearColor(kit::theme::hex(0x0d0e11)))
-    .insert_resource(s)
+    .insert_resource(ClearColor(kit::theme::hex(0x0d0e11)));
+    #[cfg(not(target_arch = "wasm32"))]
+    app.add_plugins(crate::ui::gamefiles::GameFilesPlugin);
+    app.insert_resource(s)
     .insert_resource(theme)
     .insert_resource(Screen::Home)
     .init_resource::<Goto>()
@@ -253,6 +268,9 @@ pub fn run(start: Start) {
     app.add_plugins(crate::memstat::MemStat);
     // the home board (its resources and systems, gated by the screen)
     crate::ui::home::install(&mut app);
+    // the character creator (native: it reads the player's game folder)
+    #[cfg(not(target_arch = "wasm32"))]
+    crate::ui::creator::install(&mut app);
     // the fight: its resources now, its systems every time a fight starts
     crate::game::install(&mut app);
     crate::game::bench::mark("app_run");
@@ -284,7 +302,12 @@ fn first_screen(world: &mut World) {
     let keep: HashSet<Entity> = world.query::<Entity>().iter(world).collect();
     world.resource_mut::<Persistent>().0 = keep;
     let Some(start) = world.resource_mut::<StartSpec>().0.take() else { return };
+    // capture aid: `--creator` opens the character creator straight away (native)
+    #[cfg(not(target_arch = "wasm32"))]
+    let creator_first = matches!(start, Start::Home) && crate::game::args::raw_args().iter().any(|a| a == "--creator");
     world.resource_mut::<Goto>().0 = Some(match start {
+        #[cfg(not(target_arch = "wasm32"))]
+        Start::Home if creator_first => Next::Creator,
         Start::Home => Next::Home(None),
         Start::Fight(a) => Next::Fight(a),
     });
@@ -324,7 +347,18 @@ pub fn transition(world: &mut World) {
     match next {
         Next::Home(back) => enter_home(world, back),
         Next::Fight(a) => enter_fight(world, *a),
+        #[cfg(not(target_arch = "wasm32"))]
+        Next::Creator => enter_creator(world),
     }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn enter_creator(world: &mut World) {
+    info!("XIVSIM_SCREEN creator");
+    world.insert_resource(Screen::Creator);
+    world.insert_resource(ClearColor(kit::theme::hex(0x0d0e11)));
+    crate::ui::creator::before_enter(world);
+    world.run_schedule(CreatorEnter);
 }
 
 /// A screen was built at least once (the first one has nothing to tear down).
@@ -366,6 +400,11 @@ fn enter_fight(world: &mut World, a: GameArgs) {
 fn exit_screen(world: &mut World) {
     match *world.resource::<Screen>() {
         Screen::Home => info!("XIVSIM_SCREEN leaving home"),
+        #[cfg(not(target_arch = "wasm32"))]
+        Screen::Creator => {
+            info!("XIVSIM_SCREEN leaving creator");
+            crate::ui::creator::leave(world);
+        }
         Screen::Fight => {
             info!("XIVSIM_SCREEN leaving fight");
             let mut schedules = world.resource_mut::<Schedules>();

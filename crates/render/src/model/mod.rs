@@ -15,20 +15,27 @@
 
 pub mod anim;
 pub mod cpu;
+mod deform;
+mod human;
 pub mod load;
 pub mod material;
 mod meddle;
 mod monster;
+pub mod sanity;
+pub mod shader_type;
 
 use bevy::asset::{load_internal_asset, uuid_handle};
 use bevy::pbr::MaterialPlugin;
 use bevy::prelude::*;
 use bevy::shader::Shader;
 
-pub use cpu::{CpuJoint, CpuModel, JointPose, ModelAssets, ModelJoint, ModelJoints, ModelPart};
+pub use cpu::{CpuJoint, CpuModel, HeldFrame, HeldPose, JointPose, JointTweak, JointTweakKind, ResolvedTweak, ModelAssets, ModelJoint, ModelJoints, ModelPart};
 pub use material::{ModelLighting, XivMaterial};
 
 pub(crate) const XIV_MODEL_SHADER: Handle<Shader> = uuid_handle!("6f4f2d6a-7c1b-4b8e-9a51-1d3f0c9e2a71");
+
+/// The shadow-map pass of the models (`xiv_prepass.wesl`): the cut-out tests only.
+pub(crate) const XIV_PREPASS_SHADER: Handle<Shader> = uuid_handle!("2b9e5c14-83d0-4f6a-a7c2-5e0d1b8f43a9");
 
 /// Registers [`XivMaterial`] and keeps every model material's light inputs equal to the [`ModelLighting`] resource.
 pub struct ModelPlugin;
@@ -36,6 +43,7 @@ pub struct ModelPlugin;
 impl Plugin for ModelPlugin {
     fn build(&self, app: &mut App) {
         load_internal_asset!(app, XIV_MODEL_SHADER, "xiv_model.wesl", Shader::from_wesl);
+        load_internal_asset!(app, XIV_PREPASS_SHADER, "xiv_prepass.wesl", Shader::from_wesl);
         app.add_plugins(MaterialPlugin::<XivMaterial>::default())
             .init_resource::<ModelLighting>()
             .add_systems(PostUpdate, material::push_lighting)

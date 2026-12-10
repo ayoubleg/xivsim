@@ -153,9 +153,12 @@ impl AnimationBinding {
 
 fn read_spline(t: &Tagfile, a: ObjId) -> Result<SplineCompressedAnimation> {
     let tracks = t.int(a, "numberOfTransformTracks")?;
+    let data = t.ints(a, "data")?;
+    // every track owns 4 mask bytes of the data: a count above the data's size is a lie, and the loops over the tracks would run to 2^63
+    let tracks = usize::try_from(tracks).ok().filter(|&n| n <= data.len()).ok_or_else(|| FormatError::invalid(F, format!("numberOfTransformTracks {tracks} for {} bytes of data", data.len())))?;
     Ok(SplineCompressedAnimation {
         duration: t.real(a, "duration")?,
-        number_of_transform_tracks: usize::try_from(tracks).map_err(|_| FormatError::invalid(F, format!("numberOfTransformTracks {tracks}")))?,
+        number_of_transform_tracks: tracks,
         num_frames: t.int(a, "numFrames")?,
         num_blocks: t.int(a, "numBlocks")?,
         max_frames_per_block: t.int(a, "maxFramesPerBlock")?,
@@ -163,7 +166,7 @@ fn read_spline(t: &Tagfile, a: ObjId) -> Result<SplineCompressedAnimation> {
         block_inverse_duration: t.real(a, "blockInverseDuration")?,
         frame_duration: t.real(a, "frameDuration")?,
         block_offsets: t.ints(a, "blockOffsets")?.into_iter().map(|v| v as u32).collect(),
-        data: t.ints(a, "data")?.into_iter().map(|v| v as u8).collect(),
+        data: data.into_iter().map(|v| v as u8).collect(),
     })
 }
 

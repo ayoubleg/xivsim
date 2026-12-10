@@ -1,0 +1,22 @@
+[package]
+name = "xivsim-skinshare"
+description = "Sharing of custom character appearances in multiplayer: manifest, content-addressed local cache with LRU eviction, transfer state machines, versioned messages (docs/tech/skin-share.md). No Bevy, builds for wasm32."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "xivsim_skinshare"
+path = "src/lib.rs"
+
+[dependencies]
+serde = { workspace = true }
+postcard = { workspace = true }
+thiserror = { workspace = true }
+sha2 = "0.10"
+serde_json = { workspace = true }
+# unpack.rs: zstd (method 93) of the hosted packs, bounded streaming read. Same crate and version as xivsim-pack; pure Rust, wasm-compatible.
+ruzstd = "0.9"
+# skinprofile.rs: strict TOML of a converted skin (the index snippet). Pure Rust, wasm-compatible, the workspace's own version.
+toml = { workspace = true }

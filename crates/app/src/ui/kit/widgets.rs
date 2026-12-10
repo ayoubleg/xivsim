@@ -469,12 +469,18 @@ pub struct TipKey(pub String);
 /// Look and label colour from the interaction state.
 pub fn control_looks(
     theme: Res<Theme>,
-    mut q: Query<(&Interact, &Selected, &LookSet, &mut PlateLook, Option<&InkSet>, Option<&ControlLabel>, Has<Disabled>), Or<(Changed<Interact>, Changed<Selected>, Added<LookSet>)>>,
+    // a control that becomes disabled (or is enabled again) is restyled at once: the second query reaches the ones that lost `Disabled`
+    mut qs: ParamSet<(
+        Query<(&Interact, &Selected, &LookSet, &mut PlateLook, Option<&InkSet>, Option<&ControlLabel>, Has<Disabled>), Or<(Changed<Interact>, Changed<Selected>, Added<LookSet>, Added<Disabled>)>>,
+        Query<(&Interact, &Selected, &LookSet, &mut PlateLook, Option<&InkSet>, Option<&ControlLabel>, Has<Disabled>)>,
+    )>,
+    mut enabled: RemovedComponents<Disabled>,
     mut inks: Query<&mut TextColor>,
     mut rows: Query<(&Interact, &mut BackgroundColor), (With<RowBg>, Changed<Interact>)>,
 ) {
     let _cost = super::Cost::start();
-    for (i, sel, set, mut look, ink, lab, disabled) in &mut q {
+    let revived: Vec<Entity> = enabled.read().collect();
+    let mut restyle = |(i, sel, set, mut look, ink, lab, disabled): (&Interact, &Selected, &LookSet, Mut<PlateLook>, Option<&InkSet>, Option<&ControlLabel>, bool)| {
         let l = if disabled {
             if set.normal.is_bare() { Look::BareOff } else { Look::Disabled }
         } else if i.down {
@@ -496,6 +502,14 @@ pub fn control_looks(
                     c.0 = want;
                 }
             }
+        }
+    };
+    for row in &mut qs.p0() {
+        restyle(row);
+    }
+    for e in revived {
+        if let Ok(row) = qs.p1().get_mut(e) {
+            restyle(row);
         }
     }
     for (i, mut bg) in &mut rows {

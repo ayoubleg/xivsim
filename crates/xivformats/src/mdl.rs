@@ -160,11 +160,16 @@ pub struct ModelHeader {
     pub flags3: u8,
     pub bg_change_material_index: u8,
     pub bg_crest_change_material_index: u8,
-    pub unknown6: u8,
+    /// Was `unknown6`. Established on the bytes of the human face models (`tests/models.rs`): the number of 32-byte entries
+    /// stored right after the submesh bone map, before the padding block (10 on every face, 0 elsewhere).
+    pub neck_morph_table_size: u8,
     /// v6: number of `u16` in the bone table arrays (`MdlV6.cs:13,33-34`). v5: Lumina's `Unknown7`.
     pub bone_table_array_count_total: u16,
     pub unknown8: u16,
-    pub unknown9: u16,
+    /// Was `unknown9`. Established on the bytes of the human face models: the number of 16-byte records (4 f32, the last
+    /// 0 in the samples) stored after the neck morph table, before the padding block. Equals the vertex count
+    /// of all meshes (all LODs) when present (`c0501f0002_fac.mdl`: 14 993), 0 on the other models. Skipped, not decoded.
+    pub extra_vertex_record_count: u16,
     pub padding: [u8; 6],
 }
 
@@ -338,6 +343,8 @@ pub struct MdlFile {
     pub shape_meshes: Vec<ShapeMesh>,
     pub shape_values: Vec<ShapeValue>,
     pub submesh_bone_map: Vec<u16>,
+    /// Raw 32-byte entries of the neck morph table (see `ModelHeader::neck_morph_table_size`).
+    pub neck_morph: Vec<[u8; 32]>,
     /// Bytes of the padding block before the bounding boxes (its length byte excluded).
     pub padding: Vec<u8>,
     pub bounding_boxes: BoundingBox,
@@ -346,7 +353,8 @@ pub struct MdlFile {
     pub vertical_fog_bounding_boxes: BoundingBox,
     pub bone_bounding_boxes: Vec<BoundingBox>,
     /// Bytes between the end of the bone bounding boxes and `0x44 + stack_size + runtime_size`, kept raw. Not
-    /// described by the trusted reader (Lumina stops after the bone boxes). Observed on the 262 TEA models: always
+    /// described by the trusted reader (Lumina stops after the bone boxes). Observed on every model of the packs
+    /// (TEA, DSR, common, human faces included once the neck morph table is read): always
     /// `32 x culling_grid_count` bytes (`tests/models.rs` checks it); not interpreted.
     pub runtime_tail: Vec<u8>,
     /// The whole file: vertex and index buffers are read from it.
@@ -423,10 +431,10 @@ impl MdlFile {
             flags3: c.u8(w)?,
             bg_change_material_index: c.u8(w)?,
             bg_crest_change_material_index: c.u8(w)?,
-            unknown6: c.u8(w)?,
+            neck_morph_table_size: c.u8(w)?,
             bone_table_array_count_total: c.u16(w)?,
             unknown8: c.u16(w)?,
-            unknown9: c.u16(w)?,
+            extra_vertex_record_count: c.u16(w)?,
             padding: c.bytes(6, w)?.try_into().unwrap(),
         };
         let mh = &model_header;
@@ -549,7 +557,7 @@ impl MdlFile {
             let arrays_start = c.pos;
             bone_table_arrays = c.u16s(mh.bone_table_array_count_total as usize, "v6 bone table arrays")?;
             for (start, offset, size) in heads {
-                let at = start + offset as usize * 4;
+                let at = start.saturating_add((offset as usize).saturating_mul(4));
                 let mut tc = Cursor::at(bytes, at, F);
                 let bones = tc.u16s(size as usize, "v6 bone table bones")?;
                 if at < arrays_start || tc.pos > c.pos {
@@ -596,6 +604,14 @@ impl MdlFile {
             return Err(FormatError::invalid(F, format!("odd submesh bone map size {map_size}")));
         }
         let submesh_bone_map = c.u16s(map_size / 2, "submesh bone map")?;
+        // Right after the bone map, in this order, before the padding block: `neck_morph_table_size` entries of 32 bytes
+        // (observed layout on faces: a position of 3 f32, a u32, a unit vector of 3 f32, a u32 equal to 1; kept raw), then
+        // `extra_vertex_record_count` records of 16 bytes (skipped).
+        let mut neck_morph = Vec::with_capacity(mh.neck_morph_table_size as usize);
+        for _ in 0..mh.neck_morph_table_size {
+            neck_morph.push(<[u8; 32]>::try_from(c.bytes(32, "neck morph table")?).unwrap());
+        }
+        c.bytes(16 * mh.extra_vertex_record_count as usize, "extra vertex records")?;
         let pad = c.u8("padding")? as usize;
         let padding = c.bytes(pad, "padding")?.to_vec();
         let bounding_boxes = bbox(&mut c)?;
@@ -607,7 +623,10 @@ impl MdlFile {
             bone_bounding_boxes.push(bbox(&mut c)?);
         }
 
-        let header_end = FILE_HEADER_SIZE + header.stack_size as usize + header.runtime_size as usize;
+        let header_end = (FILE_HEADER_SIZE as u64 + header.stack_size as u64 + header.runtime_size as u64) as usize;
+        if header_end as u64 != FILE_HEADER_SIZE as u64 + header.stack_size as u64 + header.runtime_size as u64 {
+            return Err(FormatError::invalid(F, "the header sizes do not fit in memory"));
+        }
         if c.pos > header_end {
             return Err(FormatError::invalid(F, format!("tables end at {} past the declared header end {header_end}", c.pos)));
         }
@@ -636,6 +655,7 @@ impl MdlFile {
             shape_meshes,
             shape_values,
             submesh_bone_map,
+            neck_morph,
             padding,
             bounding_boxes,
             model_bounding_boxes,
@@ -647,6 +667,17 @@ impl MdlFile {
         };
         if f.vertex_declarations.len() < f.meshes.len() {
             return Err(FormatError::invalid(F, format!("{} meshes but {} vertex declarations", f.meshes.len(), f.vertex_declarations.len())));
+        }
+        // Work budget of a hostile file: the vertex and index data of the meshes are distinct parts of the file, so what the meshes claim
+        // cannot exceed the file. Without it a few thousand mesh records that all name the same bytes make every decode read them again (and
+        // a stride of 0 reads one vertex for 65535). Measured on the 1275 models of the packs (docs/tech/skin-share.md, audit): the vertex
+        // data is at most 0.94 of a file, the indices 0.51, the vertex count under a file's size.
+        let size = bytes.len() as u64;
+        let vertices: u64 = f.meshes.iter().map(|m| m.vertex_count as u64).sum();
+        let vertex_bytes: u64 = f.meshes.iter().map(|m| m.vertex_count as u64 * m.vertex_buffer_stride.iter().map(|&s| s as u64).sum::<u64>()).sum();
+        let index_bytes: u64 = f.meshes.iter().map(|m| m.index_count as u64 * 2).sum();
+        if vertices > size || vertex_bytes > size || index_bytes > size {
+            return Err(FormatError::invalid(F, format!("the meshes claim {vertices} vertices ({vertex_bytes} bytes) and {index_bytes} bytes of indices in a {size} byte file")));
         }
         Ok(f)
     }
@@ -677,7 +708,7 @@ impl MdlFile {
     }
     /// Mesh indices of a LOD (`MdlReader.cs:34-35`).
     pub fn lod_meshes(&self, lod: usize) -> std::ops::Range<usize> {
-        let l = &self.lods[lod];
+        let Some(l) = self.lods.get(lod) else { return 0..0 };
         l.mesh_index as usize..l.mesh_index as usize + l.mesh_count as usize
     }
 
@@ -685,7 +716,7 @@ impl MdlFile {
     /// `VerticalFogMeshIndex / Count`), clamped to the meshes that exist. Meshes of this range are not in
     /// [`Self::lod_meshes`]; they use `verticalfog.shpk` materials.
     pub fn vertical_fog_meshes(&self, lod: usize) -> std::ops::Range<usize> {
-        let l = &self.lods[lod];
+        let Some(l) = self.lods.get(lod) else { return 0..0 };
         let a = (l.vertical_fog_mesh_index as usize).min(self.meshes.len());
         a..(a + l.vertical_fog_mesh_count as usize).min(self.meshes.len())
     }
@@ -693,8 +724,13 @@ impl MdlFile {
     /// Every element of a mesh, decoded like `MdlReader.ReadElement` (one `[f32; 4]` per vertex).
     pub fn mesh_attributes(&self, lod: usize, mesh: usize) -> Result<Vec<VertexAttribute>> {
         let m = self.meshes.get(mesh).ok_or_else(|| FormatError::invalid(F, format!("mesh {mesh} out of range")))?;
-        let decl = &self.vertex_declarations[mesh];
+        let decl = self.vertex_declarations.get(mesh).ok_or_else(|| FormatError::invalid(F, format!("mesh {mesh} has no vertex declaration")))?;
         let n = m.vertex_count as usize;
+        // Untrusted count: a vertex takes at least a byte of the file, so more vertices than bytes is a lie
+        // (and a zero stride would otherwise let a tiny file ask for gigabytes).
+        if n > self.raw.len() {
+            return Err(FormatError::invalid(F, format!("mesh {mesh}: {n} vertices in a {} byte file", self.raw.len())));
+        }
         let mut out = Vec::with_capacity(decl.elements.len());
         for el in &decl.elements {
             let size = vertex_type::size(el.ty).ok_or_else(|| {
@@ -705,14 +741,15 @@ impl MdlFile {
                 return Err(FormatError::invalid(F, format!("mesh {mesh}: vertex stream {s}")));
             }
             let stride = m.vertex_buffer_stride[s] as usize;
-            let base = self.header.vertex_offset[lod] as usize + m.vertex_buffer_offset[s] as usize;
+            let base = self.header.vertex_offset.get(lod).map(|&o| o as u64).ok_or_else(|| FormatError::invalid(F, format!("lod {lod} out of range")))? + m.vertex_buffer_offset[s] as u64;
+            // the first and the last vertex both lie in the file (64-bit arithmetic: nothing wraps on a 32-bit target)
+            let at = |v: u64| base + v * stride as u64 + el.offset as u64;
+            if n > 0 && (at(0) + size as u64 > self.raw.len() as u64 || at(n as u64 - 1) + size as u64 > self.raw.len() as u64) {
+                return Err(FormatError::invalid(F, format!("mesh {mesh}: vertices of the element at {} past the file end", at(0))));
+            }
             let mut data = Vec::with_capacity(n);
             for v in 0..n {
-                let off = base + v * stride + el.offset as usize;
-                if off + size > self.raw.len() {
-                    return Err(FormatError::invalid(F, format!("mesh {mesh}: vertex {v} element at {off} past the file end")));
-                }
-                data.push(decode_element(&self.raw, off, el.ty));
+                data.push(decode_element(&self.raw, at(v as u64) as usize, el.ty));
             }
             out.push(VertexAttribute { element: *el, data });
         }
@@ -727,11 +764,18 @@ impl MdlFile {
 
     /// `count` indices from absolute index `first` of a LOD's index buffer.
     pub fn indices(&self, lod: usize, first: u32, count: u32) -> Result<Vec<u16>> {
-        let base = self.header.index_offset[lod] as usize;
-        (0..count as usize)
+        let base = self.header.index_offset.get(lod).map(|&o| o as u64).ok_or_else(|| FormatError::invalid(F, format!("lod {lod} out of range")))?;
+        // an index is 2 bytes of the file: more of them than the file holds is a lie (and the loop below would run to 4 billion)
+        if count as u64 > self.raw.len() as u64 / 2 {
+            return Err(FormatError::invalid(F, format!("{count} indices in a {} byte file", self.raw.len())));
+        }
+        (0..count as u64)
             .map(|i| {
-                u16_at(&self.raw, base + (first as usize + i) * 2)
-                    .ok_or_else(|| FormatError::invalid(F, format!("index {} past the file end", first as usize + i)))
+                let at = base + (first as u64 + i) * 2;
+                usize::try_from(at)
+                    .ok()
+                    .and_then(|at| u16_at(&self.raw, at))
+                    .ok_or_else(|| FormatError::invalid(F, format!("index {} past the file end", first as u64 + i)))
             })
             .collect()
     }
@@ -739,7 +783,7 @@ impl MdlFile {
     /// Indices of the submeshes of `mesh` that `keep` accepts (given their attribute mask), in submesh order;
     /// every submesh when the mesh has none or `keep` is `None` (`MdlReader.cs:66-79`).
     pub fn mesh_indices_filtered(&self, lod: usize, mesh: usize, keep: Option<&dyn Fn(u32) -> bool>) -> Result<Vec<u16>> {
-        let m = &self.meshes[mesh];
+        let m = self.meshes.get(mesh).ok_or_else(|| FormatError::invalid(F, format!("mesh {mesh} out of range")))?;
         let Some(keep) = keep else { return self.mesh_indices(lod, mesh) };
         if m.submesh_count == 0 {
             return self.mesh_indices(lod, mesh);
@@ -749,6 +793,11 @@ impl MdlFile {
             let sub = self.submeshes.get(s).ok_or_else(|| FormatError::invalid(F, format!("submesh {s} out of range")))?;
             if keep(sub.attribute_index_mask) {
                 out.extend(self.indices(lod, sub.index_offset, sub.index_count)?);
+                // the submeshes of a mesh are distinct runs of the index buffer: together they cannot hold more indices than the file
+                // (submeshes that name the same run again and again would multiply the output by their number)
+                if out.len() > self.raw.len() / 2 {
+                    return Err(FormatError::invalid(F, format!("mesh {mesh}: the submeshes name more indices than the file holds")));
+                }
             }
         }
         Ok(out)
@@ -758,7 +807,7 @@ impl MdlFile {
     /// (xy = UV0, zw = UV1), colour (default 1), weights normalised to sum 1 and model bone indices (bone table applied).
     pub fn mesh_geometry(&self, lod: usize, mesh: usize) -> Result<MeshGeometry> {
         let attrs = self.mesh_attributes(lod, mesh)?;
-        let m = &self.meshes[mesh];
+        let m = self.meshes.get(mesh).ok_or_else(|| FormatError::invalid(F, format!("mesh {mesh} out of range")))?;
         let n = m.vertex_count as usize;
         let names = self.material_names();
         let mut g = MeshGeometry {
@@ -768,6 +817,7 @@ impl MdlFile {
             uvs: vec![[0.0; 4]; n],
             colors: vec![[1.0; 4]; n],
             tangents: None,
+            flows: None,
             weights: vec![[0.0; 4]; n],
             joints: vec![[0; 4]; n],
             skinned: false,
@@ -776,27 +826,45 @@ impl MdlFile {
         };
         let table: &[u16] = self.bone_tables.get(m.bone_table_index as usize).map(|t| t.bones.as_slice()).unwrap_or(&[]);
         let (mut has_w, mut has_j) = (false, false);
-        // Same last-element-wins assignment as the C# switch (MdlReader.cs:45-62).
+        let mut wide_w: Option<Vec<[f32; 4]>> = None;
+        let mut wide_j: Option<Vec<[u16; 4]>> = None;
+        // Same last-element-wins assignment as the C# switch (MdlReader.cs:45-62), except for the colour: a mesh can carry two
+        // colour elements (usage indices 0 and 1: the 8.0 hair and the dressed-up garments do), and only the first is the vertex colour
+        // the pixel shaders multiply (the export writes it as `COLOR_0`, the second as `COLOR_1`); the second one is near black.
+        let first_color = attrs.iter().filter(|a| a.element.usage == usage::COLOR).map(|a| a.element.usage_index).min();
         for a in &attrs {
             for (v, val) in a.data.iter().enumerate() {
                 match a.element.usage {
                     usage::POSITION => g.positions[v] = [val[0], val[1], val[2]],
                     usage::NORMAL => g.normals[v] = [val[0], val[1], val[2]],
                     usage::UV => g.uvs[v] = *val,
-                    usage::COLOR => g.colors[v] = *val,
+                    usage::COLOR if Some(a.element.usage_index) == first_color => g.colors[v] = *val,
                     usage::TANGENT1 => g.tangents.get_or_insert_with(|| vec![[0.0; 4]; n])[v] = *val,
+                    usage::TANGENT2 => g.flows.get_or_insert_with(|| vec![[0.0; 4]; n])[v] = *val,
                     usage::BLEND_WEIGHTS => {
                         has_w = true;
                         g.weights[v] = match a.element.ty {
                             vertex_type::USHORT2 => [val[0] / 65535.0, val[1] / 65535.0, 0.0, 0.0],
-                            vertex_type::USHORT4 => val.map(|x| x / 65535.0),
+                            // 8 influences: 4 lanes of `u16`, the first four weights in the low bytes, the rest in the high
+                            // ones (checked on the bytes of a DSR face: the 8 bytes sum to 255)
+                            vertex_type::USHORT4 => {
+                                let b: Vec<f32> = val.iter().map(|x| (*x as u32 & 0xFF) as f32 / 255.0).collect();
+                                wide_w.get_or_insert_with(|| vec![[0.0; 4]; n])[v] = val.map(|x| ((x as u32 >> 8) & 0xFF) as f32 / 255.0);
+                                [b[0], b[1], b[2], b[3]]
+                            }
                             _ => *val,
                         };
                     }
                     usage::BLEND_INDICES => {
                         has_j = true;
+                        let wide = a.element.ty == vertex_type::USHORT4;
                         for k in 0..4 {
-                            let local = val[k].round() as usize;
+                            let raw = val[k].round() as u32;
+                            // USHORT4 indices: low byte = influence k, high byte = influence 4 + k
+                            let local = if wide { (raw & 0xFF) as usize } else { raw as usize };
+                            if wide {
+                                wide_j.get_or_insert_with(|| vec![[0; 4]; n])[v][k] = table.get(((raw >> 8) & 0xFF) as usize).copied().unwrap_or(0);
+                            }
                             if let Some(&b) = table.get(local) {
                                 g.joints[v][k] = b;
                             } else {
@@ -807,6 +875,26 @@ impl MdlFile {
                     }
                     _ => {}
                 }
+            }
+        }
+        // 8-influence vertices: the renderer skins with 4, so the four largest weights are kept (renormalised below)
+        if let (Some(ww), Some(wj)) = (&wide_w, &wide_j) {
+            let mut cut = 0usize;
+            for v in 0..n {
+                let mut all: Vec<(f32, u16)> = (0..4).map(|k| (g.weights[v][k], g.joints[v][k])).chain((0..4).map(|k| (ww[v][k], wj[v][k]))).filter(|x| x.0 > 0.0).collect();
+                if all.len() > 4 {
+                    cut += 1;
+                }
+                all.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
+                g.weights[v] = [0.0; 4];
+                g.joints[v] = [0; 4];
+                for (k, (w, j)) in all.into_iter().take(4).enumerate() {
+                    g.weights[v][k] = w;
+                    g.joints[v][k] = j;
+                }
+            }
+            if cut > 0 {
+                g.warnings.push(format!("mesh {mesh}: {cut} vertices have more than 4 influences: the 4 largest kept"));
             }
         }
         g.skinned = has_w && has_j;
@@ -848,6 +936,8 @@ pub struct MeshGeometry {
     pub colors: Vec<[f32; 4]>,
     /// `Tangent1` when present.
     pub tangents: Option<Vec<[f32; 4]>>,
+    /// `Tangent2` when present: the strand direction ("flow") of the hair meshes (hair.shpk's `v7`), same encoding as `tangents`.
+    pub flows: Option<Vec<[f32; 4]>>,
     pub weights: Vec<[f32; 4]>,
     pub joints: Vec<[u16; 4]>,
     /// The mesh has both blend weights and blend indices.
@@ -937,7 +1027,7 @@ mod tests {
         rt.extend([0u16, 0, 1, 0].iter().flat_map(|x| x.to_le_bytes()));
         rt.extend(0u32.to_le_bytes());
         rt.extend([0u8; 12]);
-        rt.extend([20u8, 0, 0, 1]);
+        rt.extend([28u8, 0, 0, 1]);
         rt.extend(0u32.to_le_bytes()); // attribute name offset
         rt.extend([0u32, 3, 1].iter().flat_map(|x| x.to_le_bytes())); // submesh
         rt.extend([0u16, 2].iter().flat_map(|x| x.to_le_bytes()));
@@ -967,13 +1057,18 @@ mod tests {
         decl[..8].copy_from_slice(&[0, 0, vertex_type::SINGLE3, usage::POSITION, 0, 0, 0, 0]);
         decl[8..16].copy_from_slice(&[0, 12, vertex_type::NBYTE4, usage::BLEND_WEIGHTS, 0, 0, 0, 0]);
         decl[16..24].copy_from_slice(&[0, 16, vertex_type::UBYTE4, usage::BLEND_INDICES, 0, 0, 0, 0]);
-        decl[24] = 255;
+        // two colour elements: usage index 0 is the vertex colour, index 1 a second set that must not replace it
+        decl[24..32].copy_from_slice(&[0, 20, vertex_type::NBYTE4, usage::COLOR, 0, 0, 0, 0]);
+        decl[32..40].copy_from_slice(&[0, 24, vertex_type::NBYTE4, usage::COLOR, 1, 0, 0, 0]);
+        decl[40] = 255;
         let vtx_off = (FILE_HEADER_SIZE + DECLARATION_SIZE + rt.len()) as u32;
         let mut vb = Vec::new();
         for v in 0..3u8 {
             vb.extend([v as f32, 1.0, 2.0].iter().flat_map(|x| x.to_le_bytes()));
             vb.extend([255u8, 0, 0, 0]);
             vb.extend([v % 2, 0, 0, 0]);
+            vb.extend([255u8, 255, 255, 255]); // colour 0: white
+            vb.extend([51u8, 0, 0, 255]); // colour 1: near black
         }
         let ib: Vec<u8> = [0u16, 1, 2].iter().flat_map(|x| x.to_le_bytes()).collect();
         let mut d = Vec::new();
@@ -1013,6 +1108,7 @@ mod tests {
             // local index 1 -> table[1] = model bone 0; local 0 -> table[0] = bone 1
             assert_eq!(g.joints.iter().map(|j| j[0]).collect::<Vec<_>>(), vec![1, 0, 1]);
             assert_eq!(g.weights[0], [1.0, 0.0, 0.0, 0.0]);
+            assert!(g.colors.iter().all(|c| *c == [1.0; 4]), "the vertex colour is the first colour element, not the last");
             assert_eq!(g.indices, vec![0, 1, 2]);
             assert_eq!(f.mesh_indices_filtered(0, 0, Some(&|m| m & 1 == 0)).unwrap(), Vec::<u16>::new());
             if v6 {
@@ -1020,6 +1116,14 @@ mod tests {
                 assert_eq!(f.bone_tables[0].storage, BoneTableStorage::V6 { offset: 1, size: 2 });
             }
         }
+    }
+
+    #[test]
+    fn an_overstated_vertex_count_is_an_error() {
+        let mut f = MdlFile::parse(&synthetic(true)).unwrap();
+        assert!(f.raw.len() < u16::MAX as usize);
+        f.meshes[0].vertex_count = u16::MAX;
+        assert!(f.mesh_attributes(0, 0).is_err());
     }
 
     #[test]

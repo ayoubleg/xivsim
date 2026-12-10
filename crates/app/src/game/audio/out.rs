@@ -1,7 +1,8 @@
 //! The output device and one playing sound. The device is opened when the first sound plays (never at start, never
 //! without an audio pack); on the web that is after the click of the lobby, which lets the browser start its audio context
-//! (and `web/index.html` resumes any context that was created before the first click or key). Linux builds have no output
-//! (no alsa): `open` gives `None` and the journal still lists what would play.
+//! (and `web/index.html` resumes any context that was created before the first click or key). When no device can be opened
+//! (none exists, or the audio library is unusable) `open` gives `None`, the engine goes on silent and the journal still lists
+//! what would play. Linux goes through ALSA (rodio / cpal), which PipeWire and PulseAudio serve through their ALSA layer.
 
 use super::bank::Clip;
 
@@ -10,20 +11,17 @@ use super::bank::Clip;
 /// rodio's spatial source gives each ear `min(1 / d^2, 1)` of the sound (d = distance emitter to ear in its own units) and
 /// a small left / right balance; that is the law used. Its unit is stretched so that full volume holds up to
 /// [`REFERENCE_YALMS`] and the volume then falls as `1 / d^2`; the ears sit [`EAR_YALMS`] either side of the listener.
-#[cfg_attr(target_os = "linux", allow(dead_code))] // Linux has no sound output
 pub const REFERENCE_YALMS: f32 = 10.0;
 pub const EAR_YALMS: f32 = 1.0;
 
 /// Positions given to the backend: emitter, left ear, right ear (Bevy world, yalms).
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(target_os = "linux", allow(dead_code))]
 pub struct Where {
     pub emitter: [f32; 3],
     pub left: [f32; 3],
     pub right: [f32; 3],
 }
 
-#[cfg(not(target_os = "linux"))]
 mod imp {
     use super::*;
     use rodio::mixer::{Mixer, MixerSource};
@@ -361,52 +359,6 @@ mod imp {
                 Voice::Spatial(p) => p.stop(),
             }
         }
-    }
-}
-
-#[cfg(target_os = "linux")]
-mod imp {
-    use super::*;
-
-    pub struct Out;
-    pub struct Voice;
-    pub struct MusicVoice;
-    pub struct Opening;
-
-    impl Opening {
-        pub fn poll(&mut self) -> Option<Option<Out>> {
-            Some(None)
-        }
-    }
-
-    impl MusicVoice {
-        pub fn set_volume(&self, _v: f32) {}
-        pub fn pause(&self, _on: bool) {}
-    }
-
-    impl Out {
-        pub fn open() -> Opening {
-            Opening
-        }
-        pub fn play_music(&self, _src: crate::game::audio::music::MusicSource, _volume: f32) -> Option<MusicVoice> {
-            None
-        }
-        pub fn play(&self, _clip: &std::sync::Arc<Clip>, _volume: f32, _at: Option<Where>) -> Option<Voice> {
-            None
-        }
-        pub fn play_flat(&self, _clip: &std::sync::Arc<Clip>, _volume: f32) -> Option<Voice> {
-            None
-        }
-    }
-
-    impl Voice {
-        pub fn set_volume(&self, _v: f32) {}
-        pub fn set_where(&self, _w: Where) {}
-        pub fn pause(&self, _on: bool) {}
-        pub fn finished(&self) -> bool {
-            true
-        }
-        pub fn stop(&self) {}
     }
 }
 

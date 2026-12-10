@@ -94,6 +94,33 @@ fn unknown_key_table_and_variant_are_tolerated() {
     assert!(w.iter().all(|x| !x.is_error() && x.line > 0));
 }
 
+/// The assembled players (docs/tech/chara-import.md 21.8) are a file `players/<folder>.json` beside the export folder, chosen by
+/// `XIVSIM_PLAYERS`: the pack mounts as before and the role keeps its export folder (an older program ignores the file). No role key
+/// was added to `party.toml`, because the role table refuses a key it does not know (P011): such a key would break the older program.
+#[test]
+fn a_look_file_beside_the_export_leaves_the_party_unchanged() {
+    let p = mount_with(|t| t.to_string(), &[("players/mt.json", "{}")]).unwrap_or_else(|d| panic!("{d:#?}"));
+    assert_eq!(p.party_roles["t1"].player.as_deref(), Some("mt"));
+    let refused = mount_with(|t| t.to_string(), &[("party.toml", "[role.t1]\nlook = \"players/mt.json\"\n")]);
+    assert!(refused.is_err_and(|d| d.iter().any(|x| x.code == "P011" && x.is_error())), "the role table does not take a new key");
+}
+
+/// lobby.toml with a key and a table this sim does not know: read, with a P014 warning each; a wrong type stays an error.
+#[test]
+fn lobby_toml_tolerates_unknown_keys() {
+    let ok = "[scene]\nphase = \"p3\"\nat = 1.0\nfuture_key = 1\n[camera]\npos = [0, 0, 0]\nlook_at = [1, 0, 0]\nfov_deg = 40\n[future_table]\nx = 1\n";
+    let mut d = Vec::new();
+    let f = xivsim_pack::lobby::parse("lobby.toml", ok, &mut d).expect("the scene is read");
+    assert_eq!(f.scene.phase, "p3");
+    let w = code_of(&d, "P014");
+    assert_eq!(w.len(), 2, "{d:#?}");
+    assert!(w.iter().all(|x| !x.is_error() && x.line > 0 && x.file == "lobby.toml"));
+    let bad = ok.replace("at = 1.0", "at = \"x\"");
+    let mut d = Vec::new();
+    assert!(xivsim_pack::lobby::parse("lobby.toml", &bad, &mut d).is_none());
+    assert!(d.iter().any(|x| x.code == "P011" && x.is_error()), "{d:#?}");
+}
+
 /// engine_min above the sim: refused with the version in the message, never a list of validation errors.
 #[test]
 fn pack_asking_for_a_newer_sim_gets_one_message() {

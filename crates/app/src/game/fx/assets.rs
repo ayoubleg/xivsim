@@ -147,6 +147,16 @@ impl Loader {
         self.received += v.len();
         v
     }
+
+    /// The `max` oldest results (the others stay for the next frames and still count as "loading"): the web build turns the
+    /// arrivals into effects, textures included, a few per frame.
+    pub fn drain_some(&mut self, max: usize) -> Vec<Loaded> {
+        let mut g = self.inbox.lock().unwrap();
+        let n = max.min(g.len());
+        let v: Vec<Loaded> = g.drain(..n).collect();
+        self.received += v.len();
+        v
+    }
 }
 
 #[cfg(target_arch = "wasm32")]

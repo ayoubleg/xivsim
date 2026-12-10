@@ -66,6 +66,35 @@ pub struct UiSettings {
     pub window_w: u32,
     pub window_h: u32,
     pub quality: u8,
+    /// meaning of the fine graphics settings below in this file ([`GFX_VERSION`]): a file without it (0) predates them, its
+    /// `quality` preset then stands for the fine settings (`UiSettings::migrated`)
+    #[serde(default = "zero_version")]
+    pub gfx_v: u8,
+    /// fine graphics settings (`ui::video`; the `quality` preset sets them, a change of one makes the preset "custom"):
+    /// shadows 0 off / 1 low (8 level lights with a map) / 2 high (20) / 3 medium (14; listed between 1 and 2, `video::SHADOW_STEPS`), fog 0 full / 1 simple / 2 off, the sky, the clouds, the light shafts, the level
+    /// lights (false = all, true = the larger half), the level's animations, the level's effects, the share of the
+    /// decorative combat effects kept (index in `video::DENSITIES`)
+    pub gfx_shadows: u8,
+    pub gfx_fog: u8,
+    pub gfx_sky: bool,
+    pub gfx_clouds: bool,
+    pub gfx_shafts: bool,
+    /// the water surface of the level (a file without it reads true: `migrated` sets it from the preset)
+    pub gfx_water: bool,
+    pub gfx_lights_reduced: bool,
+    pub gfx_anim: bool,
+    pub gfx_level_fx: bool,
+    pub gfx_density: u8,
+    /// image filters after the game's tone map, before the interface (`ui::video`; version 3 of the fine settings): anti-aliasing
+    /// 0 none / 1 FXAA / 2 SMAA, the adaptive sharpening (index in `video::SHARPNESS`, 0 = off), and the frames the
+    /// swap chain may queue (1 or 2; applied when the window opens, native only)
+    pub gfx_aa: u8,
+    pub gfx_sharpen: u8,
+    pub gfx_latency: u8,
+    /// render scale of the 3D scene (version 4; index in `video::SCALES`, 0 = 100 %, the scene is drawn at the window's size
+    /// and no scaling pass exists) and the filter that brings it back to the window's size (0 bilinear, 1 FSR 1)
+    pub gfx_scale: u8,
+    pub gfx_upscale: u8,
     /// decor (`ui::video`): only the ground platform (true) or the whole room (false)
     pub decor_arena: bool,
     /// player label above the characters: false = the job icon (default), true = the role sigil (MT, OT, H1...)
@@ -76,6 +105,15 @@ pub struct UiSettings {
     pub last_pack: String,
     /// the mode the home board was left on: `solo`, `host` or `join` (empty = solo)
     pub home_mode: String,
+    /// the player's game folder, checked by the character creator and remembered (empty = not given yet); native only
+    #[serde(deserialize_with = "lenient_string")]
+    pub game_dir: String,
+    /// the optional benchmark folder laid over the game folder (empty = none); native only
+    #[serde(deserialize_with = "lenient_string")]
+    pub game_overlay: String,
+    /// read from the installed game what the pack lacks (native; `game::gamedir_source`); a file without it reads true
+    #[serde(deserialize_with = "lenient_true")]
+    pub game_fallback: bool,
     /// HUD layout mode (`fight::hudlayout`): "<theme>/<element id>" -> where the user put it and whether it is hidden
     pub hud: BTreeMap<String, HudSlot>,
     /// key bindings the player changed (`ui::keys`): versioned, only what differs from the defaults; never lost to a bad entry
@@ -96,6 +134,11 @@ pub struct UiSettings {
 
 fn lenient_string<'de, D: serde::Deserializer<'de>>(d: D) -> Result<String, D::Error> {
     Ok(serde_json::Value::deserialize(d).ok().and_then(|v| v.as_str().map(str::to_string)).unwrap_or_default())
+}
+
+/// A switch that is on unless the file says false (a value of another type reads as on).
+fn lenient_true<'de, D: serde::Deserializer<'de>>(d: D) -> Result<bool, D::Error> {
+    Ok(serde_json::Value::deserialize(d).ok().and_then(|v| v.as_bool()).unwrap_or(true))
 }
 
 /// Where a HUD element sits: the screen corner it hangs from (0 top-left, 1 top-right, 2 bottom-left, 3 bottom-right;
@@ -154,12 +197,34 @@ impl Default for UiSettings {
             fullscreen: false,
             window_w: 0,
             window_h: 0,
-            quality: 2,
+            // the browser build starts with the shadow maps off (docs/tech/perf-decor.md: the browser is bound by the CPU, the
+            // shadow pass costs it a measured 0.3 ms of it, and the shadows only reach the placeholder lighting); the
+            // preset then reads "custom". A saved file keeps what it had (`migrated`).
+            quality: if cfg!(target_arch = "wasm32") { 3 } else { 2 },
+            gfx_v: GFX_VERSION,
+            gfx_shadows: if cfg!(target_arch = "wasm32") { 0 } else { 2 },
+            gfx_fog: 0,
+            gfx_sky: true,
+            gfx_clouds: true,
+            gfx_shafts: true,
+            gfx_water: true,
+            gfx_lights_reduced: false,
+            gfx_anim: true,
+            gfx_level_fx: true,
+            gfx_density: 0,
+            gfx_aa: 0,
+            gfx_sharpen: 0,
+            gfx_latency: 2,
+            gfx_scale: 0,
+            gfx_upscale: 0,
             decor_arena: false,
             plate_role: false,
             theme: String::new(),
             last_pack: String::new(),
             home_mode: String::new(),
+            game_dir: String::new(),
+            game_overlay: String::new(),
+            game_fallback: true,
             hud: BTreeMap::new(),
             keys: Default::default(),
             kb_layout: String::new(),
@@ -257,6 +322,9 @@ pub fn scale_labels(tr: &super::kit::Tr) -> Vec<String> {
 /// Version of the meaning of `UiSettings::scale` (0 = the 720p base, 1 = the 1080p base).
 pub const SCALE_VERSION: u8 = 1;
 
+/// Version of the fine graphics settings (0 = none: only the `quality` preset, 1 = the `gfx_*` fields, 2 = with `gfx_water`, 3 = with `gfx_aa`, `gfx_sharpen`, `gfx_latency`, 4 = with `gfx_scale`, `gfx_upscale`).
+pub const GFX_VERSION: u8 = 4;
+
 impl UiSettings {
     /// Brings a loaded file to the current meaning of the scale setting.
     pub fn migrated(mut self) -> UiSettings {
@@ -264,6 +332,24 @@ impl UiSettings {
             self.scale = migrate_scale(self.scale);
             self.scale_v = SCALE_VERSION;
         }
+        if self.gfx_v == 0 {
+            // the file only knows the preset: it stands for the fine settings it stood for before they existed
+            let q = self.quality;
+            super::video::apply_preset(&mut self, q);
+        } else if self.gfx_v == 1 {
+            // the fine settings are the file's own; the water did not exist: the low preset leaves it off, anything else on
+            // (so that the file keeps the preset it had)
+            self.gfx_water = self.quality != 0;
+        }
+        // version 3 added the image filters and the frame latency: every preset leaves them at their defaults (none, none, 2),
+        // which is what a file without them reads, so an older file keeps its preset; out-of-range values are brought back
+        self.gfx_aa = self.gfx_aa.min(2);
+        self.gfx_sharpen = self.gfx_sharpen.min(super::video::SHARPNESS.len() as u8 - 1);
+        self.gfx_latency = self.gfx_latency.clamp(1, 2);
+        // version 4 added the render scale (100 %) and its filter (bilinear): also what an older file reads
+        self.gfx_scale = self.gfx_scale.min(super::video::SCALES.len() as u8 - 1);
+        self.gfx_upscale = self.gfx_upscale.min(1);
+        self.gfx_v = GFX_VERSION;
         self
     }
 }
@@ -316,6 +402,35 @@ pub fn flush(s: Res<UiSettings>, mut dirty: ResMut<Dirty>, time: Res<Time<Real>>
 #[cfg(test)]
 mod scale_tests {
     use super::*;
+
+    #[test]
+    fn an_old_file_without_the_water_setting_keeps_its_fine_settings() {
+        let mut s = UiSettings { gfx_v: 1, quality: 2, gfx_water: false, gfx_shadows: 1, ..UiSettings::default() };
+        s = s.migrated();
+        assert!(s.gfx_water, "high preset: water on");
+        assert_eq!(s.gfx_shadows, 1, "the file's own fine settings are kept");
+        assert_eq!(s.gfx_v, GFX_VERSION);
+        let low = UiSettings { gfx_v: 1, quality: 0, ..UiSettings::default() }.migrated();
+        assert!(!low.gfx_water);
+    }
+
+    #[test]
+    fn an_old_settings_file_reads_as_it_was_and_the_game_files_switch_is_on() {
+        // a file written before the "Game files" section: its folders are kept, the switch reads on
+        let old: UiSettings = serde_json::from_str(r#"{"lang":"fr","scale":1.25,"scale_v":1,"game_dir":"X:/jeu","game_overlay":"X:/bench","sound_on":false}"#).unwrap();
+        assert!(old.game_fallback);
+        assert_eq!((old.game_dir.as_str(), old.game_overlay.as_str(), old.lang.as_str(), old.sound_on), ("X:/jeu", "X:/bench", "fr", false));
+        assert!(old.migrated().game_fallback);
+        // an empty file, a file with the switch off, a switch of the wrong type
+        assert!(serde_json::from_str::<UiSettings>("{}").unwrap().game_fallback);
+        let off: UiSettings = serde_json::from_str(r#"{"game_fallback":false}"#).unwrap();
+        assert!(!off.game_fallback);
+        let bad: UiSettings = serde_json::from_str(r#"{"game_fallback":"no","game_dir":3}"#).unwrap();
+        assert!(bad.game_fallback && bad.game_dir.is_empty());
+        // written and read back
+        let back: UiSettings = serde_json::from_str(&serde_json::to_string(&off).unwrap()).unwrap();
+        assert!(!back.game_fallback);
+    }
 
     #[test]
     fn the_setting_never_outgrows_the_window() {

@@ -79,6 +79,11 @@ impl EidFile {
         let header_unknown = c.u32("header")?;
         let (stride, name_off, name_len, id_off, pos_off, rot_off, unit) =
             layout(&version).ok_or_else(|| FormatError::unsupported(F, format!("version '{version}'")))?;
+        // The count comes from an untrusted header: it must fit in the bytes that follow, before anything is reserved.
+        let room = bytes.len().saturating_sub(c.pos) / stride.max(1);
+        if count as usize > room {
+            return Err(FormatError::invalid(F, format!("{count} records cannot fit in {} bytes", bytes.len())));
+        }
         let mut records = Vec::with_capacity(count as usize);
         for _ in 0..count {
             let r = c.bytes(stride, "record")?;
@@ -129,5 +134,14 @@ mod tests {
         assert_eq!(rec.position, [1.5, 0.0, 0.0]);
         assert_eq!(rec.rotation_radians()[0], 180f32 * (std::f64::consts::PI / 180.0) as f32);
         assert!(EidFile::parse(b"\0die9999\0\0\0\0\0\0\0\0").is_err());
+    }
+
+    #[test]
+    fn a_huge_record_count_is_an_error_not_an_allocation() {
+        let mut d = b"\0die0101".to_vec();
+        d.extend(u32::MAX.to_le_bytes());
+        d.extend(0u32.to_le_bytes());
+        d.extend([0u8; 0x30]);
+        assert!(EidFile::parse(&d).is_err());
     }
 }

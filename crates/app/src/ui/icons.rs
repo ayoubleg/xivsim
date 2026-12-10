@@ -4,6 +4,9 @@
 //! and action icons (`[action."<id>"] icon` when the collector wrote one). No icon is drawn by us: when a file is
 //! missing the widgets show a text tag instead.
 //!
+//! [`GameIcons`] (native) is the other source: icons read from the player's installed game and its overlay, by icon id, for the
+//! creator's pictures; nothing is copied into a pack.
+//!
 //! Native: one loader thread reads and decodes the `.tex` (mip 0 to RGBA8). Web: one fetch per icon through the pack
 //! transport (`game::load::WebFetch`), layer by layer. Results land in an inbox drained by [`drain`]; nothing blocks.
 
@@ -214,6 +217,102 @@ pub fn boot(st: Option<Res<Static>>, opts: Res<Opts>, mut icons: ResMut<Icons>, 
         for p in pending {
             icons.request(p);
         }
+    }
+}
+
+/// What the player's own game files say about one icon.
+#[cfg(not(target_arch = "wasm32"))]
+enum GameIcon {
+    /// asked, not read yet
+    Loading,
+    Ready(Handle<Image>),
+    /// the game has no such file (the screen then shows the number)
+    Missing,
+}
+
+/// Icons read from the player's installed game and its overlay (the creator's pictures: faces, hairstyles, tails and ears, face
+/// paints), by icon id, on demand and cached; nothing is copied into a pack. Native only: a browser has no game folder.
+///
+/// The file is `ui/icon/<id / 1000 * 1000>/<id>.tex` (`_hr1` first when the game has the high-resolution one), read through the same
+/// [`GameSource`] as the creator's tables, so the overlay's files win over the installed game's. One loader thread reads and decodes;
+/// [`drain_game`] turns the results into images.
+#[cfg(not(target_arch = "wasm32"))]
+#[derive(Resource, Default)]
+pub struct GameIcons {
+    icons: HashMap<u32, GameIcon>,
+    inbox: Arc<Mutex<Vec<(u32, Option<(u32, u32, Vec<u8>)>)>>>,
+    tx: Option<std::sync::mpsc::Sender<u32>>,
+    /// address of the source the loader reads (a new source starts a new loader and forgets the icons)
+    bound: usize,
+}
+
+/// The game path of an icon id (`ui/icon/044000/044123.tex`; `hr` = the high-resolution file).
+#[cfg(not(target_arch = "wasm32"))]
+pub fn game_icon_path(id: u32, hr: bool) -> String {
+    format!("ui/icon/{:06}/{:06}{}.tex", id / 1000 * 1000, id, if hr { "_hr1" } else { "" })
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl GameIcons {
+    /// Reads the icons from this source from now on (a no-op for the source already in use).
+    pub fn bind(&mut self, source: Arc<dyn xivsim_xivformats::source::GameSource + Send + Sync>) {
+        let at = Arc::as_ptr(&source) as *const () as usize;
+        if self.bound == at && self.tx.is_some() {
+            return;
+        }
+        self.bound = at;
+        self.icons.clear();
+        let (tx, rx) = std::sync::mpsc::channel::<u32>();
+        self.inbox = Arc::default();
+        let out = self.inbox.clone();
+        std::thread::Builder::new()
+            .name("xivsim-game-icons".into())
+            .spawn(move || {
+                while let Ok(id) = rx.recv() {
+                    let read = |hr: bool| source.read(&game_icon_path(id, hr)).ok().and_then(|b| decode(&b).ok());
+                    let r = read(true).or_else(|| read(false));
+                    out.lock().unwrap().push((id, r));
+                }
+            })
+            .expect("game icon loader thread");
+        self.tx = Some(tx);
+    }
+
+    /// The image of an icon once read; asks for it on the first call. `None` while it loads and when the game has none.
+    pub fn get(&mut self, id: u32) -> Option<Handle<Image>> {
+        if id == 0 {
+            return None;
+        }
+        match self.icons.get(&id) {
+            Some(GameIcon::Ready(h)) => Some(h.clone()),
+            Some(_) => None,
+            None => {
+                if let Some(tx) = &self.tx {
+                    self.icons.insert(id, GameIcon::Loading);
+                    let _ = tx.send(id);
+                }
+                None
+            }
+        }
+    }
+}
+
+/// Turns the icons the loader read into images ([`GameIcons`]).
+#[cfg(not(target_arch = "wasm32"))]
+pub fn drain_game(mut icons: ResMut<GameIcons>, mut images: ResMut<Assets<Image>>) {
+    let done = std::mem::take(&mut *icons.inbox.lock().unwrap());
+    for (id, r) in done {
+        let state = match r {
+            Some((w, h, rgba)) => GameIcon::Ready(images.add(Image::new(
+                Extent3d { width: w, height: h, depth_or_array_layers: 1 },
+                TextureDimension::D2,
+                rgba,
+                TextureFormat::Rgba8UnormSrgb,
+                RenderAssetUsages::RENDER_WORLD,
+            ))),
+            None => GameIcon::Missing,
+        };
+        icons.icons.insert(id, state);
     }
 }
 

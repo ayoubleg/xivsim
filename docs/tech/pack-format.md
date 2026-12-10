@@ -71,7 +71,9 @@ Tous les fichiers logiques (ce que `mount` lit) sont donc en tête : un seul all
 ```powershell
 $x = "target-net\release\xivsim-cli.exe"
 & $x pack build packs\tea -o dist\tea.xpk              # privé : tout (jeu et joueurs inclus). NE JAMAIS publier ni commiter
-& $x pack build packs\tea -o dist\tea-public.xpk --public   # sans les fichiers bruts de game/ (listés dans game/files.toml) ni players/
+& $x pack build packs\tea -o dist\tea-public.xpk --public   # sans les fichiers bruts de game/ (listés dans game/files.toml et game/manifest.tsv) ni players/<rôle>/ (players/<rôle>.json reste)
+& $x pack game-manifest packs\common packs\tea packs\dsr --game "<installation>"   # écrit game/manifest.tsv de chaque couche (--check : vérifie sans écrire)
+& $x pack public packs\tea -o <dossier hors dépôt>     # la forme publique en dossiers (<dossier>\tea, <dossier>\common), rien n'est publié
 & $x pack build packs\tea -o dist\tea.xpk --level 19   # plus petit, plus lent (--level 1..19, --threads N)
 & $x pack info dist\tea.xpk                            # xpk.toml, nombre d'entrées, taille, vérifie content_hash
 & $x check dist\tea.xpk ; & $x test dist\tea.xpk ; & $x run dist\tea.xpk --full-pull --strat lpdu
@@ -299,3 +301,19 @@ pas ; sans pack audio, il n'y a rien à charger, rien à signaler (silence). Ét
   TEA : 41,2 Mio -> 28,8 Mio en zstd niveau 12 (70 %) avec les seuls effets ; avec musique, ambiances et cinématique (lot 5 a) : `tea-audio` 59,2 Mio -> 44,0 Mio (46,1 Mo), `dsr-audio` 105,0 Mio -> 80,3 Mio (84,2 Mo)
   (le Vorbis ne se recompresse presque pas). Pas de lecture d'un `.xpk` audio par l'app dans ce lot.
 - **Collecte** : `collect audio --pack-root packs --fight tea --game "<installation>/game"` (`--check` compare l'index et les fichiers au jeu).
+
+## 10. Pack `chara_8.0` (`kind = "chara"`, privé)
+
+Pas un pack de combat ni un pack audio : un dossier `packs/chara_8.0/` de **fichiers bruts** (`game/<chemin du jeu en minuscules>`, jamais commités : `/packs/*/game/**`), un `pack.toml` minimal et un `manifest.toml` (liste sans contenu : chemin, taille, SHA-256, nouveau / modifié). Il ne se monte pas comme couche de combat, n'est pas dans `packs/index.json` et n'a pas d'`.xpk` : le sim le pose en **surcouche** du jeu installé (`xivsim_extract::overlay`, `XIVSIM_GAME_OVERLAY`, détection automatique de `packs/chara_8.0/game`, `XIVSIM_NO_CHARA_PACK=1` pour l'ignorer). Il est dans `PRIVATE_PATHS.txt`. Génération, contenu, limites et preuve : `docs/tech/npc-re/chara-8.0.md` §11 ; commande : `xivsim-extract chara-overlay --bench <benchmark> --game <jeu> --out packs/chara_8.0`.
+
+## 11. Joueurs assemblés : `game/assembled.toml` et `players/<rôle>.json` (couche `common`, 10/12/2026)
+
+Le pack `common` peut porter, en plus des exports `players/<dossier>/`, `players/<dossier>.json` (apparence, format de la bibliothèque) et `game/assembled.toml` : `[player.<dossier>]` avec `index` (description résolue du personnage, texte TOML), `files` (chemins du jeu lus par l'assembleur, tous sous `game/` du pack) et `present` (chemins seulement trouvés). Écrit par `xivsim --collect-assembled-players` (collect.md). Aucune clé n'est ajoutée à `party.toml` ni à `pack.toml` : un ancien exe ignore ces fichiers et garde les exports ; un nouvel exe sur un pack sans eux (ou sans installation du jeu et avec des fichiers manquants) retombe sur l'export du rôle avec une seule ligne de journal. Détail : chara-import.md §31.
+
+**Les exports `players/<dossier>/` ne sont plus nécessaires** (10/12/2026). Un pack peut ne plus les porter : les entrées `[player.<dossier>]` de `game/index.toml` (race, squelettes, paps) et `[role.*] player = "<dossier>"` de `party.toml` restent (un ancien exe sur le nouveau pack démarre : un rôle sans export y montre la gélule générique, une note de journal `XIVSIM_MODEL_NOTE player <dossier>: no export in the pack`, aucune erreur ; `pack check` A003 accepte le fichier d'apparence à la place du dossier). Un nouvel exe ne les lit que sous `XIVSIM_PLAYERS=meddle` (et le chargeur d'exports reste pour les skins importés ou convertis par l'utilisateur). **Web : `game/files.json` de chaque couche doit être régénéré (`python tools/game-files.py`, ou `tools\build-web.ps1 -Manifests`) après toute collecte** : la page n'envoie aucune requête pour un fichier qu'il ne liste pas (réponse 404 fabriquée), donc `game/assembled.toml` et les fichiers collectés restent invisibles du navigateur tant que la liste est ancienne.
+
+## 12. Pack public et manifeste de version : `game/manifest.tsv` (10/12/2026)
+
+Chaque couche qui a (ou attend) des fichiers du jeu porte `game/manifest.tsv`, produit par `xivsim-cli pack game-manifest <couche>... --game <installation>` : `format<TAB>1`, `version<TAB><ffxivgame.ver>`, puis `chemin<TAB>taille<TAB>sha256` par fichier du jeu servable de `game/` (hors index, tables et textes du pack, hors sons). Pas de donnée du jeu. Il est suivi par git (276, 300 et 534 Kio pour `common`, `tea`, `dsr`) ; c'est lui qui dit à un pack public (sans `game/`) quels fichiers il attend, et la source « installation » de l'exe le compare à la version installée (docs/tech/game-dir-source.md section 4). Un ancien exe l'ignore (ce n'est ni un index ni un fichier de logique) ; un nouvel exe accepte un pack sans manifeste (aucune comparaison). Ce n'est pas un fichier de logique (`is_logic_path` : `logic_hash` et `manifest.json` du navigateur ne changent pas) ; `game/files.json` le liste comme tout fichier de `game/`, et le web ne le demande jamais.
+
+**Un pack public garde** : la logique (tout hors `game/` et `players/`), `game/index.toml`, `game/ui_index.toml`, `game/manifest.tsv` de chaque couche, `players/<rôle>.json` (apparences). **Il perd** : tous les autres fichiers de `game/`, les exports `players/<rôle>/`. `pack build --public` (archive) et `pack public -o <dossier>` (dossiers `tea` et `common` côte à côte, que `--pack <dossier>\tea` monte avec sa base) appliquent cette même règle (`xpk_build::is_look_json`, `write_public_folders`) ; `pack build --public` écrit en plus `game/files.toml` pour `xivsim-extract` et calcule le manifeste s'il n'est pas dans le dossier.

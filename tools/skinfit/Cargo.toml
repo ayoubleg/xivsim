@@ -1,0 +1,18 @@
+[package]
+name = "xivsim-skinfit"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Stand-alone command-line tool: fits a 3D character model (glTF, GLB, VRM, PMX) onto the skeleton of a game race so the simulator can load and animate it."
+
+[[bin]]
+name = "skinfit"
+path = "src/main.rs"
+
+# No Bevy, no GPU, no window. serde_json (MIT OR Apache-2.0) reads glTF / overrides and writes the report; `image`
+# (MIT OR Apache-2.0, already in Cargo.lock through Bevy) decodes textures (png, jpeg, bmp, tga) and writes the
+# control renders. No new crate enters Cargo.lock.
+[dependencies]
+serde_json = { workspace = true }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "bmp", "tga"] }

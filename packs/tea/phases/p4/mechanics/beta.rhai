@@ -123,7 +123,7 @@ fn beta_kill_tethered(idx, west) {
     if idx % 2 == 0 {
         untether(pk, #{ silent: true });                                      // P4:1773-1774 the dark projection is the tether source
     }
-    this.proj_die_later(this.beta_role(idx), p::BETA_HP0_DELAY_S);
+    this.proj_corpse_later(this.beta_role(idx), p::BETA_HP0_DELAY_S);         // beta.md sections 1 + 6: hit points zero kill + 0.6
 }
 
 // P4:1780-1793 the tap on the Shared light clone (idx 3): 48A6, hit points zero 0.6 s later; kills unless the choice
@@ -138,7 +138,7 @@ fn beta_film_ss() {
         return;
     }
     effect("pa", ids::AID_FCA_SS, [pk]);
-    this.proj_die_later(this.beta_role(3), p::BETA_HP0_DELAY_S);
+    this.proj_corpse_later(this.beta_role(3), p::BETA_HP0_DELAY_S);
 }
 
 // P4:1818-1843 the clones' forced march [ACT log beta.md section 4 + 10]: from the exact W2 waypoints, 6.0 y/s, ends
@@ -247,7 +247,7 @@ fn beta_film_beacons() {
         }
         effect(src, if this.beta_stack { ids::AID_FCB_KILL_BEACON_STACK } else { ids::AID_FCB_KILL_BEACON_SPREAD }, [pk]);
         this.proj_say(this.beta_role(idx), "tea-p4-word-beacon");
-        this.proj_die_later(this.beta_role(idx), p::BETA_HP0_BEACON_DELAY_S);
+        this.proj_corpse_later(this.beta_role(idx), p::BETA_HP0_BEACON_DELAY_S);   // beta.md section 1: HP 0 kill + 0.36, Remove 175.19
     }
     for role in this.beta_order {
         if this.beta[role] == 2 { this.proj_say(role, "tea-p4-word-no-tether"); }

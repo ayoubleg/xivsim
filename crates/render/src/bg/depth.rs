@@ -69,18 +69,22 @@ pub(super) fn depth_image(w: u32, h: u32) -> Image {
 }
 
 /// Keep the image the size of the camera target (1 x 1 while the quality is off).
-fn size_image(
+pub(super) fn size_image(
     quality: Res<DepthFogQuality>,
     scene: Option<Res<crate::VfxScene>>,
+    water: Option<Res<super::water::WaterActive>>,
     depth: Option<Res<SceneDepth>>,
     cameras: Query<&Camera, With<GamePostCamera>>,
     mut images: ResMut<Assets<Image>>,
     mut vfog: ResMut<Assets<VfogMaterial>>,
+    mut waters: ResMut<Assets<super::water::WaterMaterial>>,
 ) {
     let Some(depth) = depth else { return };
-    // the readers of the copy: vertical-fog materials of the level, the screen fog pass
+    // the readers of the copy: vertical-fog materials of the level, the screen fog pass (both off with the fog quality), and
+    // a visible water mesh (the water setting, not the fog one, decides: `WaterActive`)
     let read = vfog.len() > 0 || scene.is_some_and(|s| s.screen_fog);
-    let want = if quality.0 && read { cameras.iter().find_map(|c| c.physical_target_size()).map_or((1, 1), |s| (s.x.max(1), s.y.max(1))) } else { (1, 1) };
+    let water = water.is_some_and(|w| w.0);
+    let want = if (quality.0 && read) || water { cameras.iter().find_map(|c| c.physical_target_size()).map_or((1, 1), |s| (s.x.max(1), s.y.max(1))) } else { (1, 1) };
     let Some(img) = images.get(&depth.image) else { return };
     let have = (img.texture_descriptor.size.width, img.texture_descriptor.size.height);
     if have == want {
@@ -91,18 +95,20 @@ fn size_image(
     }
     // a bind group holds the old texture: touch the materials so that they are prepared again
     vfog.iter_mut().for_each(drop);
+    waters.iter_mut().for_each(drop);
 }
 
 /// Render graph: opaque level done -> copy its depth.
 fn copy_scene_depth(
     view: ViewQuery<&ViewDepthStencilTexture, With<GamePostCamera>>,
     quality: Option<Res<DepthFogQuality>>,
+    water: Option<Res<super::water::WaterActive>>,
     depth: Option<Res<SceneDepth>>,
     images: Res<RenderAssets<GpuImage>>,
     mut ctx: RenderContext,
 ) {
     let (Some(quality), Some(depth)) = (quality, depth) else { return };
-    if !quality.0 {
+    if !quality.0 && !water.is_some_and(|w| w.0) {
         return;
     }
     let src = view.into_inner();

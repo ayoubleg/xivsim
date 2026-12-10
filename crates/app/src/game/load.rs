@@ -33,6 +33,10 @@ pub fn load_native(dir: &str) -> Result<Pack, String> {
 /// roots (`xivsim_pack::xpk::layer_roots`).
 #[cfg(not(target_arch = "wasm32"))]
 pub fn game_files_notice(loc: &str, pack: &Pack) -> Option<Result<String, String>> {
+    // the installation answers for the game files the pack lacks (`--game-fallback`): nothing to tell
+    if xivsim_pack::fallback::active() {
+        return None;
+    }
     xivsim_pack::xpk::extract_notice(loc, pack.base_id.as_deref())
 }
 
@@ -110,6 +114,9 @@ impl xivsim_pack::xpk_remote::RangeFetch for WebRange {
             }
             Ok(b)
         })
+    }
+    fn slices(&self) -> bool {
+        true
     }
     fn sleep_ms<'a>(&'a self, ms: u32) -> xivsim_pack::xpk_remote::Fut<'a, ()> {
         Box::pin(async move {
@@ -283,7 +290,13 @@ pub fn web_pack_locations(root: &str, ids: &[String], page: Option<(&str, &str)>
 /// The `?pack=` the page was opened with, when it is an archive.
 #[cfg(target_arch = "wasm32")]
 pub fn page_archive() -> Option<String> {
-    let raw = super::args::raw_args();
+    archive_arg(&super::args::raw_args())
+}
+
+/// The value of `--pack` when it is an `.xpk` archive (an archive is read through its own directory, never through the
+/// folder layout: no `manifest.json`, no `common/game/ui_index.toml` to ask for). A folder, or no `--pack`: `None`. Pure.
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+pub fn archive_arg(raw: &[String]) -> Option<String> {
     let i = raw.iter().position(|a| a == "--pack")?;
     raw.get(i + 1).filter(|p| xivsim_pack::xpk::is_xpk_location(p)).cloned()
 }
@@ -459,6 +472,16 @@ mod tests {
         assert_eq!(web_pack_locations("../packs", &ids, Some(("/files/tea.xpk", "tea"))), ["../packs/dsr", "/files/tea.xpk"]);
         // an archive of a fight the index does not list is offered too, first
         assert_eq!(web_pack_locations("../packs", &ids, Some(("/files/x.xpk", "x"))), ["/files/x.xpk", "../packs/dsr", "../packs/tea"]);
+    }
+
+    #[test]
+    fn an_archive_source_is_told_apart_from_a_folder() {
+        let a = |s: &str| s.split(' ').map(str::to_string).collect::<Vec<_>>();
+        assert_eq!(archive_arg(&a("xivsim --pack /files/tea.xpk --lang fr")).as_deref(), Some("/files/tea.xpk"));
+        assert_eq!(archive_arg(&a("xivsim --pack /files/tea.XPK?v=3")).as_deref(), Some("/files/tea.XPK?v=3"));
+        assert_eq!(archive_arg(&a("xivsim --pack ../packs/tea")), None);
+        assert_eq!(archive_arg(&a("xivsim --lang fr")), None);
+        assert_eq!(archive_arg(&a("xivsim --pack")), None);
     }
 
     #[test]

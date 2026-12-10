@@ -37,14 +37,14 @@ pub fn run() {
     };
     App::new()
         .add_plugins(DefaultPlugins.set(WindowPlugin {
-            primary_window: Some(Window {
+            primary_window: Some(crate::game::args::window(Window {
                 title: "xivsim - ui gallery".into(),
                 present_mode: PresentMode::AutoNoVsync,
                 resolution: WindowResolution::new(w, h).with_scale_factor_override(1.0),
                 canvas: Some("#xivsim".into()),
                 fit_canvas_to_parent: true,
                 ..default()
-            }),
+            })),
             ..default()
         }))
         .add_plugins(kit::KitPlugin { lang })

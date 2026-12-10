@@ -41,7 +41,7 @@ use xivsim_xivformats::tmb::TmbFile;
 
 use super::ghost::{DeathWatch, Ghost};
 use super::index::{ActionTimelines, ModelKey};
-use super::pose::{ActorPose, ActorPoses, AttachPoint, BoneNames};
+use super::pose::{ActorPose, ActorPoses, AttachPoint, BoneNames, GearFx};
 use super::Models;
 use crate::game::Shown;
 
@@ -110,6 +110,57 @@ pub struct AnimModel {
     weapon_anims: Vec<WeaponAnim>,
     /// what building the model found out (logged once)
     notes: Vec<String>,
+    /// the looped effects of the worn pieces and the frames of the held weapons (published in [`ActorPose`])
+    gear: Arc<Vec<GearFx>>,
+    held: Arc<Vec<xivsim_render::model::HeldFrame>>,
+    /// the model joint of each held weapon (`HeldFrame::joint`), `None` when the model has no such joint
+    held_joint: Vec<Option<usize>>,
+}
+
+/// `XIVSIM_HELD_STATE=drawn|sheathed`: forces the weapons' attach states `(main, off)` of every player model (checks of the placement;
+/// the game's own rule, the attach byte of the stance's rows, is the default).
+fn held_override() -> Option<(usize, usize)> {
+    match std::env::var("XIVSIM_HELD_STATE").as_deref() {
+        Ok("drawn") => Some((0, 0)),
+        Ok("sheathed") => Some((1, 1)),
+        _ => None,
+    }
+}
+
+/// The weapons' joints and frames for the attach states `(main hand, off hand)` of the weapon controllers
+/// (docs/tech/chara-import.md section 33): each held weapon's joint takes `animated bone x offset` of the state, a state the race's
+/// table does not have leaves the weapon where the model was loaded. Returns the frames of this moment (bone, offset, hidden) for
+/// the effects.
+fn place_held(m: &AnimModel, ms: &[[f32; 16]], states: (usize, usize), jp: &mut [Mat4]) -> Vec<xivsim_render::model::HeldFrame> {
+    place_held_with(&m.held, &m.held_joint, &|n| m.rig.bone(n), ms, states, jp)
+}
+
+fn place_held_with(
+    held: &[xivsim_render::model::HeldFrame],
+    held_joint: &[Option<usize>],
+    bone: &dyn Fn(&str) -> Option<usize>,
+    ms: &[[f32; 16]],
+    states: (usize, usize),
+    jp: &mut [Mat4],
+) -> Vec<xivsim_render::model::HeldFrame> {
+    held.iter()
+        .zip(held_joint)
+        .map(|(h, joint)| {
+            let mut f = h.clone();
+            let want = if h.off_hand { states.1 } else { states.0 };
+            if let Some(p) = h.states.get(want).and_then(|s| s.as_ref()) {
+                f.bone = p.bone.clone();
+                f.local = p.local;
+                f.hidden = p.hidden;
+                if let (Some(j), Some(b)) = (joint, bone(&p.bone)) {
+                    if let Some(slot) = jp.get_mut(*j) {
+                        *slot = Mat4::from_cols_array(&ms[b]) * p.local;
+                    }
+                }
+            }
+            f
+        })
+        .collect()
 }
 
 /// A weapon of the export animated by its own skeleton's battle idle clip (`cbbw_id0`, docs/tech/animation.md §2): the pieces
@@ -247,7 +298,17 @@ enum AnimLoad {
     Failed,
 }
 
-type AnimInbox = Arc<Mutex<Vec<(ModelKey, Result<AnimSet, String>, Result<Vec<AttachPoint>, String>)>>>;
+/// Fully read animation sets taken out of an [`AnimStore`] to outlive its fight.
+#[derive(Default)]
+pub(super) struct KeptAnims(Vec<(ModelKey, AnimLoad)>);
+
+impl KeptAnims {
+    pub(super) fn has(&self, key: &ModelKey) -> bool {
+        self.0.iter().any(|(k, _)| k == key)
+    }
+}
+
+type AnimInbox =Arc<Mutex<Vec<(ModelKey, Result<AnimSet, String>, Result<Vec<AttachPoint>, String>)>>>;
 type TimelineInbox = Arc<Mutex<Vec<(String, Result<Vec<TimelineAnim>, String>)>>>;
 
 /// Which timeline of an action.
@@ -272,8 +333,15 @@ pub struct AnimStore {
     actions: HashMap<u32, ActionTimelines>,
     /// `[motion.battle]` of the index: locomotion / death state -> game path of the timeline the game plays for it
     motion_battle: BTreeMap<String, String>,
+    /// `[motion_attach.battle]` / `[motion_attach.normal]` of the index: the idle row's attach byte (the `ActionTimeline` byte at
+    /// `+0xf`), `None` for a pack without the table
+    attach_byte: [Option<u8>; 2],
+    /// `[motion_attach.action."<id>"]` of the index: action id -> the attach bytes of its start / end timeline rows
+    action_attach: BTreeMap<u32, (Option<u8>, Option<u8>)>,
     /// messages already logged
     said: HashSet<String>,
+    /// the effects of the worn pieces of each model (`GameIndex::gear_fx`), set when the model is requested
+    gear: BTreeMap<ModelKey, Arc<Vec<GearFx>>>,
 }
 
 fn say(said: &mut HashSet<String>, msg: String) {
@@ -295,11 +363,55 @@ fn eid_points(bytes: &[u8]) -> Result<Vec<AttachPoint>, String> {
         .collect())
 }
 
+/// Reads every animation file of a model: skeleton parts, paps, the skeletons of borrowed paps (retargeting) and the `.eid`. The
+/// one reading the app does for a model (`AnimStore::start`) and the collector lists for the assembled players.
+pub(super) async fn read_set(reader: &dyn FileReader, anim: AnimSpec, eid: Option<String>) -> (Result<AnimSet, String>, Result<Vec<AttachPoint>, String>) {
+    let borrowed: Vec<(String, String)> = anim.paps.iter().filter_map(|(p, s)| s.clone().map(|s| (p.clone(), s))).collect();
+    let mut set = manim::load(reader, anim).await;
+    // a pap borrowed from another race: retarget its translations onto this race's bones
+    // the source skeletons and the `.eid` are read together (one request wait on the web, perf.md)
+    let game = |p: &str| format!("game/{}", p.trim_start_matches('/'));
+    let mut extra: Vec<String> = borrowed.iter().map(|(_, src)| game(src)).collect();
+    extra.extend(eid.iter().map(|p| game(p)));
+    let mut extra = xivsim_render::model::load::read_many(reader, &extra).await.into_iter();
+    let mut skel_reads: Vec<_> = extra.by_ref().take(borrowed.len()).collect();
+    skel_reads.reverse();
+    if let Ok(s) = set.as_mut() {
+        for (pap, src) in &borrowed {
+            let parsed = skel_reads.pop().and_then(|r| r.ok()).and_then(|b| xivsim_xivformats::sklb::SklbFile::parse(&b).ok());
+            let Some(sk) = parsed else {
+                s.notes.push(format!("{pap}: source skeleton {src} unreadable: the clips keep the source race's bone offsets"));
+                continue;
+            };
+            let sk = sk.skeleton();
+            let rig = s.rig.clone();
+            if std::env::var_os("XIVSIM_NO_RETARGET").is_some() {
+                continue; // debugging: the old behaviour, to compare
+            }
+            for c in s.lib.clips.iter_mut().filter(|c| &c.pap == pap) {
+                c.retarget(&sk.bone_names, &sk.reference_pose, &rig);
+            }
+        }
+    }
+    let attach = match eid {
+        Some(p) => extra.next().unwrap_or_else(|| Err("eid not read".into())).and_then(|b| eid_points(&b).map_err(|e| format!("{p}: {e}"))),
+        None => Err("no eid in the index".into()),
+    };
+    (set, attach)
+}
+
 impl AnimStore {
     /// Some animation file or timeline is still being read (or waits for its model): the web load pacing (`game/pace.rs`).
     #[cfg(target_arch = "wasm32")]
     pub fn pending(&self) -> bool {
         self.tl_asked.len() > self.timelines.len() || self.sets.values().any(|s| matches!(s, AnimLoad::Loading | AnimLoad::Raw(..)))
+    }
+
+    /// The looped effects of the worn pieces of a model (published with its pose, played by the effect layer).
+    pub fn set_gear(&mut self, key: &ModelKey, gear: Vec<GearFx>) {
+        if !gear.is_empty() {
+            self.gear.insert(key.clone(), Arc::new(gear));
+        }
     }
 
     /// Starts loading the animation files of a model (skeleton parts, paps, `.eid`).
@@ -316,40 +428,10 @@ impl AnimStore {
         let inbox = self.inbox.clone();
         let key = key.clone();
         let task = async move {
-            let borrowed: Vec<(String, String)> = anim.paps.iter().filter_map(|(p, s)| s.clone().map(|s| (p.clone(), s))).collect();
-            let mut set = manim::load(reader.as_ref(), anim).await;
-            // a pap borrowed from another race: retarget its translations onto this race's bones
-            // the source skeletons and the `.eid` are read together (one request wait on the web, perf.md)
-            let game = |p: &str| format!("game/{}", p.trim_start_matches('/'));
-            let mut extra: Vec<String> = borrowed.iter().map(|(_, src)| game(src)).collect();
-            extra.extend(eid.iter().map(|p| game(p)));
-            let mut extra = xivsim_render::model::load::read_many(reader.as_ref(), &extra).await.into_iter();
-            let mut skel_reads: Vec<_> = extra.by_ref().take(borrowed.len()).collect();
-            skel_reads.reverse();
-            if let Ok(s) = set.as_mut() {
-                for (pap, src) in &borrowed {
-                    let parsed = skel_reads.pop().and_then(|r| r.ok()).and_then(|b| xivsim_xivformats::sklb::SklbFile::parse(&b).ok());
-                    let Some(sk) = parsed else {
-                        s.notes.push(format!("{pap}: source skeleton {src} unreadable: the clips keep the source race's bone offsets"));
-                        continue;
-                    };
-                    let sk = sk.skeleton();
-                    let rig = s.rig.clone();
-                    if std::env::var_os("XIVSIM_NO_RETARGET").is_some() {
-                        continue; // debugging: the old behaviour, to compare
-                    }
-                    for c in s.lib.clips.iter_mut().filter(|c| &c.pap == pap) {
-                        c.retarget(&sk.bone_names, &sk.reference_pose, &rig);
-                    }
-                }
-            }
-            let attach = match eid {
-                Some(p) => extra.next().unwrap_or_else(|| Err("eid not read".into())).and_then(|b| eid_points(&b).map_err(|e| format!("{p}: {e}"))),
-                None => Err("no eid in the index".into()),
-            };
+            let (set, attach) = read_set(reader.as_ref(), anim, eid).await;
             inbox.lock().unwrap_or_else(|e| e.into_inner()).push((key, set, attach));
         };
-        bevy::tasks::AsyncComputeTaskPool::get().spawn(task).detach();
+        super::spawn_load("anim-load", task);
     }
 
     /// Reads every action timeline the index lists once (their animation entries).
@@ -362,6 +444,38 @@ impl AnimStore {
         self.actions = actions.into_iter().map(|a| (a.aid, a)).collect();
         self.reader = Some(reader);
         self.read_timelines(paths);
+    }
+
+    /// Keeps the attach bytes of the battle and normal locomotion rows (`GameIndex::motion_attach`): what the weapons do at rest.
+    pub fn set_motion_attach(&mut self, battle: &BTreeMap<String, u8>, normal: &BTreeMap<String, u8>) {
+        self.attach_byte = [battle.get("idle").copied(), normal.get("idle").copied()];
+        info!(
+            "XIVSIM_ANIM attach bytes of the idle rows: battle {:?} -> states {:?}, normal {:?} -> states {:?}",
+            self.attach_byte[0],
+            self.rest_states(true),
+            self.attach_byte[1],
+            self.rest_states(false)
+        );
+    }
+
+    /// Keeps the attach bytes of the player actions' timeline rows (`GameIndex::action_attach`).
+    pub fn set_action_attach(&mut self, table: BTreeMap<u32, (Option<u8>, Option<u8>)>) {
+        self.action_attach = table;
+    }
+
+    /// The attach states an action puts the weapons in when its timelines start: the start row's byte, then the end row's (what plays at
+    /// the effect), each through `weapon::states_of_start_attach` (a byte without a state leaves it as it was). `None`: the action
+    /// does not touch the weapons (no table, unknown action, bytes 0).
+    pub fn action_states(&self, aid: u32) -> Option<(usize, usize)> {
+        let (start, end) = self.action_attach.get(&aid).copied()?;
+        [start, end].into_iter().flatten().filter_map(xivsim_xivformats::weapon::states_of_start_attach).last()
+    }
+
+    /// The attach states (main hand, off hand) of a player's weapons while its locomotion rows play: the game's rule for the start of
+    /// a timeline (`weapon::states_of_start_attach`) on the idle row of the stance, `battle` in a fight, `normal` out of combat. A pack
+    /// without the table gives the weapons in the hands (the state before this rule).
+    pub fn rest_states(&self, battle: bool) -> (usize, usize) {
+        self.attach_byte[usize::from(!battle)].and_then(xivsim_xivformats::weapon::states_of_start_attach).unwrap_or((0, 0))
     }
 
     fn read_timelines(&mut self, paths: Vec<String>) {
@@ -438,7 +552,8 @@ impl AnimStore {
         for key in keys {
             let Some(assets) = models.get(&key) else { continue };
             let Some(AnimLoad::Raw(set, attach)) = self.sets.remove(&key) else { continue };
-            let m = build(*set, attach, assets);
+            let mut m = build(*set, attach, assets);
+            m.gear = self.gear.get(&key).cloned().unwrap_or_default();
             for n in &m.notes {
                 say(&mut self.said, format!("{key}: {n}"));
             }
@@ -465,6 +580,30 @@ impl AnimStore {
             );
             self.sets.insert(key, AnimLoad::Ready(Arc::new(m)));
         }
+    }
+
+    /// The animation sets of these keys that are fully read, taken out of the store (they outlive the fight that asked for them,
+    /// see `Models::take_warm`); the others stay and go with it.
+    pub(super) fn take_ready(&mut self, keys: &[ModelKey]) -> KeptAnims {
+        let mut out = Vec::new();
+        for k in keys {
+            if matches!(self.sets.get(k), Some(AnimLoad::Ready(_))) {
+                if let Some(s) = self.sets.remove(k) {
+                    out.push((k.clone(), s));
+                }
+            }
+        }
+        KeptAnims(out)
+    }
+
+    /// Puts back what [`AnimStore::take_ready`] took.
+    pub(super) fn restore(&mut self, kept: KeptAnims) {
+        self.sets.extend(kept.0);
+    }
+
+    /// Forgets the animation set of a key (its look changed).
+    pub(super) fn forget(&mut self, key: &ModelKey) {
+        self.sets.remove(key);
     }
 
     fn ready(&self, key: &ModelKey) -> Option<Arc<AnimModel>> {
@@ -519,9 +658,18 @@ fn find_clip(lib: &ClipLib, pat: &str) -> Option<usize> {
     lib.clips.iter().position(|c| c.name.contains(pat))
 }
 
-fn build(set: AnimSet, attach: Vec<AttachPoint>, assets: &ModelAssets) -> AnimModel {
+fn build(mut set: AnimSet, attach: Vec<AttachPoint>, assets: &ModelAssets) -> AnimModel {
     let mut rig = set.rig;
+    // a skin made by `skinfit` in proportion-preserving mode carries a marker joint: the model keeps its own bone lengths, so the
+    // clips' translations are scaled onto them (docs/tech/skinfit.md) instead of writing the race's lengths over the skin
+    let keep_lengths = assets.joints.iter().any(|j| j.name == "xivsim_keep_proportions");
+    let race_reference = if keep_lengths { rig.reference.clone() } else { Vec::new() };
     manim::rebase_reference(&mut rig, &assets.joints);
+    if keep_lengths {
+        for c in set.lib.clips.iter_mut() {
+            c.keep_reference_lengths(&race_reference, &rig);
+        }
+    }
     let reference: Vec<Mat4> = rig.reference_model_space().iter().map(Mat4::from_cols_array).collect();
     let drive: Vec<Drive> = assets
         .joints
@@ -557,6 +705,9 @@ fn build(set: AnimSet, attach: Vec<AttachPoint>, assets: &ModelAssets) -> AnimMo
         borrowed: set.borrowed.into_iter().collect(),
         drawn_drive,
         notes,
+        gear: Arc::default(),
+        held: assets.held.clone(),
+        held_joint: assets.held.iter().map(|h| assets.joints.iter().position(|j| j.name == h.joint)).collect(),
     }
 }
 
@@ -587,6 +738,9 @@ pub struct AnimRun {
     /// an NPC that died and left the view: this instance plays its death on a root of its own until `until`
     pub ghost: Option<Ghost>,
     logged_clip: Option<usize>,
+    /// the attach states (main hand, off hand) an action of this player's put its weapons in (the attach byte of the action's
+    /// timeline rows, `Store::action_attach`); the next locomotion row that starts puts them back to the stance's rest states
+    held_states: Option<(usize, usize)>,
     pose: Vec<Qs>,
     scratch: Vec<Qs>,
     ms: Vec<[f32; 16]>,
@@ -596,7 +750,10 @@ pub struct AnimRun {
 
 impl AnimRun {
     pub fn new(who: EntityRef, key: ModelKey, model_id: Option<String>) -> AnimRun {
-        let drawn = matches!(key, ModelKey::Player(_));
+        // the local player's own look (an appearance of the library) fights like a player model
+        // (and a shared look of another player, `skinshare`: a key from `FIGURE_OID_BASE` up)
+        let own_look = key.npc_oid().is_some_and(super::is_figure_oid);
+        let drawn = matches!(key, ModelKey::Player(_)) || own_look;
         AnimRun {
             who,
             key,
@@ -615,6 +772,7 @@ impl AnimRun {
             loco: None,
             ghost: None,
             logged_clip: None,
+            held_states: None,
             pose: Vec::new(),
             scratch: Vec::new(),
             ms: Vec::new(),
@@ -781,6 +939,13 @@ pub fn animate(
             if *src != run.who {
                 continue;
             }
+            // the weapons' attach state of the action's timelines, whether or not a clip plays (the rule is the client's at the start of a timeline)
+            if let (true, Some(states)) = (run.drawn, store.action_states(*aid)) {
+                if run.held_states != Some(states) {
+                    info!("XIVSIM_ANIM_ATTACH t={now:.2} {:?} action {aid}: weapons -> states {states:?}", run.who);
+                }
+                run.held_states = Some(states);
+            }
             let Some(tmb) = store.timeline(*aid, Which::End, run.model_id.as_deref()) else {
                 say(&mut store.said, format!("{}: action {aid}: no tmb_end in the index: no action clip", run.key));
                 continue;
@@ -890,6 +1055,10 @@ pub fn animate(
             let same = state_clip && run.mixer.current.is_some_and(|c| c.clip == t.clip && c.looping && c.start <= 0.0);
             if !same {
                 run.mixer.set(t, now);
+                if state_clip {
+                    // a locomotion row starts: its own attach byte puts the weapons back to the stance's rest states
+                    run.held_states = None;
+                }
             }
         }
         if let Some(cur) = run.mixer.current {
@@ -906,6 +1075,8 @@ pub fn animate(
                 cur.start -= frame_dt * (r - 1.0);
             }
         }
+        let rest_attach = held_override().unwrap_or_else(|| run.held_states.unwrap_or_else(|| store.rest_states(true)));
+        let held_now;
         {
             let AnimRun { mixer, pose, scratch, ms, single, key, drawn, .. } = &mut *run;
             if let Err(err) = mixer.pose(now, lib, &m.rig, Root::RemoveHorizontal, pose, scratch) {
@@ -936,6 +1107,10 @@ pub fn animate(
                 Drive::Via(b, off) => Mat4::from_cols_array(&ms[*b]) * *off,
                 Drive::Rest => rest(i),
             }));
+            // held weapons (assembled humans): the attach state of the stance the locomotion rows belong to; a monster-like NPC
+            // human keeps the hands (it has no player battle rows)
+            let states = if *drawn { rest_attach } else { (0, 0) };
+            held_now = place_held(&m, ms, states, &mut jp.0);
             if *drawn {
                 for w in &m.weapon_anims {
                     let mut local = w.rig.reference.clone();
@@ -983,6 +1158,8 @@ pub fn animate(
                 names: m.names.clone(),
                 bones: run.ms.iter().map(Mat4::from_cols_array).collect(),
                 attach: m.attach.clone(),
+                gear: m.gear.clone(),
+                held: Arc::new(held_now),
                 clips: (clip_name(run.mixer.current), clip_name(run.mixer.previous.map(|p| p.0))),
             },
         );
@@ -1037,6 +1214,10 @@ pub fn viewer_animate(mut models: ResMut<Models>, vc: Res<ViewerClip>, real: Res
                 Drive::Rest => m.rest.get(i).copied().unwrap_or(Mat4::IDENTITY),
             })
             .collect();
+        // the viewer shows a character out of combat (the `normal` rows' attach byte: sheathed); `XIVSIM_HELD_STATE=drawn|sheathed`
+        // forces a state (checks of the weapons' placement)
+        let states = held_override().unwrap_or_else(|| store.rest_states(false));
+        place_held(&m, &ms, states, &mut jp.0);
     }
 }
 
@@ -1123,6 +1304,79 @@ mod tests {
 
     fn state(bone: &str, scale: f32, position: [f32; 3], euler: [f32; 3]) -> AttachState {
         AttachState { bone: bone.into(), scale, position, euler }
+    }
+
+    #[test]
+    fn rest_states_follow_the_attach_byte_of_the_stance() {
+        // the game's bytes: battle rows 1 (drawn), normal rows 2 (sheathed); no table: the weapons stay in the hands
+        let mut s = AnimStore::default();
+        assert_eq!((s.rest_states(true), s.rest_states(false)), ((0, 0), (0, 0)));
+        let one = |b: u8| BTreeMap::from([("idle".to_string(), b), ("run".to_string(), b)]);
+        s.set_motion_attach(&one(1), &one(2));
+        assert_eq!((s.rest_states(true), s.rest_states(false)), ((0, 0), (1, 1)));
+        // a table the game does not map (0) leaves them where they were: the hands
+        s.set_motion_attach(&one(0), &one(0));
+        assert_eq!((s.rest_states(true), s.rest_states(false)), ((0, 0), (0, 0)));
+    }
+
+    #[test]
+    fn the_index_gives_the_attach_bytes_and_tolerates_their_absence() {
+        let root: toml::Table = toml::from_str("[motion_attach.battle]\nidle = 1\nrun = 1\n[motion_attach.normal]\nidle = 2\n").unwrap();
+        let ix = super::super::index::GameIndex::from_root(root);
+        assert_eq!(ix.motion_attach("battle").get("idle"), Some(&1));
+        assert_eq!(ix.motion_attach("normal").get("idle"), Some(&2));
+        assert!(super::super::index::GameIndex::from_root(toml::Table::new()).motion_attach("battle").is_empty());
+    }
+
+    /// An action puts the weapons in the state of the attach byte of its timeline rows (the end row's last), a byte without a state or an
+    /// unknown action leaves them; the table is read from `[motion_attach.action."<id>"]`.
+    #[test]
+    fn an_action_sets_the_weapon_states_from_the_attach_byte_of_its_rows() {
+        let root: toml::Table = toml::from_str("[motion_attach.action.\"3\"]\nstart = 0\nend = 0\n[motion_attach.action.\"7\"]\nstart = 2\n[motion_attach.action.\"8\"]\nstart = 2\nend = 1\n").unwrap();
+        let ix = super::super::index::GameIndex::from_root(root);
+        let table = ix.action_attach();
+        assert_eq!(table.get(&7), Some(&(Some(2), None)));
+        assert!(ix.motion_attach("battle").is_empty() && ix.motion_attach("action").is_empty());
+        let mut s = AnimStore::default();
+        assert_eq!(s.action_states(7), None, "no table: nothing changes");
+        s.set_action_attach(table);
+        assert_eq!(s.action_states(3), None, "bytes 0 leave the state");
+        assert_eq!(s.action_states(7), Some((1, 1)), "start byte 2 = sheathed");
+        assert_eq!(s.action_states(8), Some((0, 0)), "the end row's byte comes last");
+        assert_eq!(s.action_states(99), None);
+        assert!(super::super::index::GameIndex::from_root(toml::Table::new()).action_attach().is_empty());
+    }
+
+    #[test]
+    fn held_weapon_takes_the_pose_of_its_state_and_hides_on_a_zero_scale() {
+        use xivsim_render::model::{HeldFrame, HeldPose};
+        let pose = |bone: &str, x: f32, hidden: bool| Some(HeldPose { bone: bone.into(), local: Mat4::from_translation(Vec3::new(x, 0.0, 0.0)), hidden });
+        let h = HeldFrame {
+            set: 401,
+            off_hand: false,
+            bone: "n_buki_r".into(),
+            local: Mat4::IDENTITY,
+            hidden: false,
+            joint: "held:1".into(),
+            states: Arc::new(vec![pose("n_buki_r", 1.0, false), pose("j_buki_sebo_r", 2.0, false), None, None, None, pose("n_buki_l", 0.0, true)]),
+        };
+        let names = ["n_buki_r", "j_buki_sebo_r", "n_buki_l"];
+        let bone = |n: &str| names.iter().position(|x| *x == n);
+        let ms: Vec<[f32; 16]> = (0..3).map(|i| Mat4::from_translation(Vec3::new(0.0, 10.0 * (i + 1) as f32, 0.0)).to_cols_array()).collect();
+        let held = [h];
+        let mut jp = vec![Mat4::IDENTITY];
+        // drawn: bone 0 (y 10) x offset x 1
+        let f = place_held_with(&held, &[Some(0)], &bone, &ms, (0, 0), &mut jp);
+        assert_eq!((jp[0].w_axis.x, jp[0].w_axis.y, f[0].bone.as_str(), f[0].hidden), (1.0, 10.0, "n_buki_r", false));
+        // sheathed: the back bone (y 20), offset 2
+        let f = place_held_with(&held, &[Some(0)], &bone, &ms, (1, 1), &mut jp);
+        assert_eq!((jp[0].w_axis.x, jp[0].w_axis.y, f[0].bone.as_str()), (2.0, 20.0, "j_buki_sebo_r"));
+        // a state the table lacks leaves the joint and the frame as they were
+        let before = jp[0];
+        let f = place_held_with(&held, &[Some(0)], &bone, &ms, (2, 2), &mut jp);
+        assert_eq!((jp[0], f[0].bone.as_str()), (before, "n_buki_r"));
+        // state 5: a hidden pose
+        assert!(place_held_with(&held, &[Some(0)], &bone, &ms, (5, 5), &mut jp)[0].hidden);
     }
 
     #[test]

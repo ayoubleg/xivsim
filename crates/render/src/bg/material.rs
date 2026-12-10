@@ -20,11 +20,17 @@ pub struct BgParams {
     pub emissive: Vec4,
     /// x alpha-test threshold (0 = off), y normal map present (1), z diffuse map present (1), w unused
     pub flags: Vec4,
+    /// `bguvscroll` (docs/tech/decor-re/uvscroll.md): xy scroll speed (`0x9A696A17`), w the clock `T`; zero on `bg.shpk`
+    pub scroll: Vec4,
+    /// xy UV factor of the diffuse map, zw of the normal map; one on `bg.shpk`
+    pub uv_dn: Vec4,
+    /// xy UV factor of the specular map; one on `bg.shpk`
+    pub uv_s: Vec4,
 }
 
 impl Default for BgParams {
     fn default() -> Self {
-        BgParams { diffuse_mul: Vec4::ONE, emissive: Vec4::ZERO, flags: Vec4::ZERO }
+        BgParams { diffuse_mul: Vec4::ONE, emissive: Vec4::ZERO, flags: Vec4::ZERO, scroll: Vec4::ZERO, uv_dn: Vec4::ONE, uv_s: Vec4::ONE }
     }
 }
 
@@ -57,6 +63,10 @@ pub struct BgMaterial {
     /// distance fog block ([`super::fog`]: `g_FogParameter` of ps_138), shared by every bg material
     #[storage(12, read_only)]
     pub fog: Handle<ShaderBuffer>,
+    /// mask texture of the plane lights (`planelighting` PS 181 `t9`), shared like the LUT
+    #[texture(13)]
+    #[sampler(14)]
+    pub light_mask: Option<Handle<Image>>,
     /// mtrl shader flag 0x1 HideBackfaces
     pub cull_back: bool,
     pub alpha_test: bool,

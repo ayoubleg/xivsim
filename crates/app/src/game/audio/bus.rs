@@ -34,7 +34,6 @@ pub const SAME_SOUND_DECAY: f32 = 0.6;
 pub const SAME_SOUND_MAX: usize = 4;
 
 /// Output level for a peak input level `p` (>= 0): identity up to the threshold, then `T + (C - T) tanh((p - T) / (C - T))`.
-#[cfg_attr(target_os = "linux", allow(dead_code))]
 pub fn knee(p: f32, t: f32, c: f32) -> f32 {
     if p <= t {
         p
@@ -44,7 +43,6 @@ pub fn knee(p: f32, t: f32, c: f32) -> f32 {
 }
 
 /// Look-ahead soft limiter on interleaved frames (stereo-linked: one gain for all channels of a frame).
-#[cfg_attr(target_os = "linux", allow(dead_code))]
 pub struct Limiter {
     channels: usize,
     look: usize,
@@ -58,7 +56,6 @@ pub struct Limiter {
     rel: f32,
 }
 
-#[cfg_attr(target_os = "linux", allow(dead_code))]
 impl Limiter {
     pub fn new(channels: usize, rate: u32) -> Limiter {
         let channels = channels.max(1);
@@ -105,7 +102,6 @@ impl Limiter {
 }
 
 /// The last soft guard: nothing above [`FINAL_CEILING`], smooth from [`CURVE_CEILING`] (where the limiter's own curve stops).
-#[cfg_attr(target_os = "linux", allow(dead_code))]
 fn guard(y: f32) -> f32 {
     let a = y.abs();
     if a <= CURVE_CEILING {

@@ -48,6 +48,51 @@ pub(crate) struct Packs {
     asked: bool,
     /// the first listing of the packs came in (the list may be empty: nothing installed)
     listed: bool,
+    /// the packs this sim refused for its version gate (P020 / P021): the mount error of each, said on the board
+    refused: Vec<String>,
+}
+
+/// The id of the pack an error text of its mount talks about (`<id>:pack.toml:...`), empty when it does not say.
+/// The button that opens the character creator (native only).
+#[cfg(not(target_arch = "wasm32"))]
+#[derive(Component)]
+struct CreatorBtn;
+
+#[cfg(not(target_arch = "wasm32"))]
+fn open_creator(mut acts: MessageReader<Activate>, q: Query<(), With<CreatorBtn>>, mut goto: ResMut<Goto>) {
+    if acts.read().any(|a| q.contains(a.0)) {
+        goto.0 = Some(Next::Creator);
+    }
+}
+
+fn pack_of(e: &str) -> &str {
+    e.find(":pack.toml").map(|i| e[..i].rsplit(|c: char| c.is_whitespace()).next().unwrap_or("")).unwrap_or("")
+}
+
+/// The translated line a pack that does not match the version of this sim gets on the board (the machine tokens of
+/// `xivsim_pack::gate` are read, never the raw diagnostic): a pack too recent for the sim (refused), a pack too old for
+/// its format (refused), a pack made for a newer sim that plays in a degraded way. `None` = nothing to say. Pure.
+pub(crate) fn gate_line(error: Option<&str>, degraded: Option<&str>, pack: &str) -> Option<(&'static str, Vec<(&'static str, xivsim_sim_core::TextArg)>)> {
+    use xivsim_sim_core::TextArg::Raw;
+    let sim = ("sim", Raw(xivsim_pack::SIM_VERSION.to_string()));
+    let id = ("pack", Raw(pack.to_string()));
+    if let Some(e) = error {
+        if let Some(v) = xivsim_pack::gate::needs_newer_sim(e) {
+            return Some(if v.is_empty() { ("ui-home-pack-needs-newer-any", vec![id, sim]) } else { ("ui-home-pack-needs-newer", vec![id, ("version", Raw(v.to_string())), sim]) });
+        }
+        if let Some(f) = xivsim_pack::gate::pack_outdated(e) {
+            return Some(("ui-home-pack-outdated", vec![id, ("format", Raw(f.to_string()))]));
+        }
+    }
+    degraded.and_then(xivsim_pack::gate::degraded_for).map(|v| ("ui-home-pack-degraded", vec![id, ("version", Raw(v.to_string())), sim]))
+}
+
+/// The lines the gate has to say on the board: the refused packs, then the picked pack when it plays degraded.
+fn gate_lines(packs: &Packs, picked: &Pack, tr: &Tr) -> String {
+    let mut out: Vec<String> = packs.refused.iter().filter_map(|e| gate_line(Some(e), None, pack_of(e))).map(|(k, a)| tr.ta(k, a)).collect();
+    let warned = picked.mount_warnings.iter().map(|d| d.to_string()).collect::<Vec<_>>().join("\n");
+    out.extend(gate_line(None, Some(&warned), picked.id()).map(|(k, a)| tr.ta(k, a)));
+    out.join("\n")
 }
 
 impl Packs {
@@ -170,6 +215,8 @@ pub(crate) enum Sel {
     Lang,
     Scale,
     Telegraph,
+    /// the keyboard layout the key names are printed for (`UiSettings::kb_layout`: by language, else QWERTY / AZERTY / QWERTZ)
+    KbLayout,
     /// training: prevented deaths of the seats a person pilots / of the bot seats (R10 / R12)
     ImmPlayers,
     ImmBots,
@@ -188,6 +235,23 @@ struct PackMeta;
 
 #[derive(Component)]
 struct PackProgress;
+
+/// What the version gate says about the packs (refused, or the picked one plays degraded): hidden when empty.
+#[derive(Component)]
+struct GateNote;
+
+fn gate_sync(packs: Res<Packs>, pick: Res<Pick>, tr: Res<Tr>, mut q: Query<(&mut Text, &mut Node), With<GateNote>>) {
+    let line = packs.list.get(pick.pack).map(|(_, p, _)| gate_lines(&packs, p, &tr)).unwrap_or_default();
+    let d = if line.is_empty() { Display::None } else { Display::Flex };
+    for (mut t, mut n) in &mut q {
+        if t.0 != line {
+            t.0 = line.clone();
+        }
+        if n.display != d {
+            n.display = d;
+        }
+    }
+}
 
 /// A pack-option row of the settings (or its heading, index 0): shown only when the picked fight declares that option.
 #[derive(Component)]
@@ -406,7 +470,9 @@ pub fn install(app: &mut App) {
         .insert_resource(mp)
         .insert_resource(Shot { path: shot, exit_after })
         .add_systems(HomeEnter, setup)
-        .add_systems(Update, (receive, build, react, mp_react, paste_react, scroll_page, take_shot, help_sync, apply_mode, title_sync).run_if(board_on));
+        .add_systems(Update, (receive, build, react, mp_react, paste_react, scroll_page, take_shot, apply_mode, title_sync, gate_sync).run_if(board_on));
+    #[cfg(not(target_arch = "wasm32"))]
+    app.add_systems(Update, open_creator.run_if(board_on));
     super::lobby::install(app);
     // key bindings: the table of the actions, the screen that changes them (home window and pause page)
     let bindings = super::keys::Bindings::from_saved(&s.keys);
@@ -611,7 +677,12 @@ fn drain_packs(packs: &mut Packs) {
                 Err(e) => warn!("XIVSIM_HOME {dir}: {e:?}"),
             },
             Ok(_) => {}
-            Err(e) => warn!("XIVSIM_HOME pack: {e}"),
+            Err(e) => {
+                warn!("XIVSIM_HOME pack: {e}");
+                if gate_line(Some(&e), None, "").is_some() {
+                    packs.refused.push(e);
+                }
+            }
         }
     }
 }
@@ -642,6 +713,12 @@ pub(crate) fn choices_of(sel: Sel, pick: &Pick, packs: &Packs, tr: &Tr, s: &UiSe
         Sel::Lang => (LANGS.iter().map(|l| tr.t(&format!("ui-lang-{l}"))).collect(), LANGS.iter().position(|l| *l == tr.lang).unwrap_or(0)),
         Sel::Scale => (settings::scale_labels(tr),settings::scale_index(s.scale)),
         Sel::Telegraph => ((0..3).map(|i| tr.t(&format!("ui-tg-preset-{i}"))).collect(), s.telegraph_preset as usize),
+        Sel::KbLayout => {
+            let auto = tr.ta("ui-keys-layout-auto", vec![("layout", xivsim_sim_core::TextArg::Raw(super::keys::Layout::for_lang(&tr.lang).id().to_ascii_uppercase()))]);
+            let mut v = vec![auto];
+            v.extend(super::keys::Layout::ALL.iter().map(|l| l.id().to_ascii_uppercase()));
+            (v, super::keys::Layout::from_id(&s.kb_layout).map_or(0, |l| 1 + super::keys::Layout::ALL.iter().position(|x| *x == l).unwrap_or(0)))
+        }
         Sel::ImmPlayers => on_off(s.immortal_players),
         Sel::ImmBots => on_off(s.immortal_bots),
         Sel::Opt(i) => on_off(opt_value(p, s, i)),
@@ -654,15 +731,25 @@ fn row(kit: &mut Kit, parent: Entity, label: &str, sel: Sel, sel_w: f32) -> Enti
     let r = kit.node(parent, Node { column_gap: px(12), row_gap: px(4), flex_wrap: FlexWrap::Wrap, align_items: AlignItems::Center, justify_content: JustifyContent::SpaceBetween, ..default() });
     let ink = kit.theme.ink_2;
     kit.label(r, label, true, Style::Label, ink);
+    let tip = match sel {
+        Sel::Vid(v) => v.help().map(|k| (super::kit::widgets::Tooltip(kit.tr.t(k)), super::kit::widgets::TipKey(k.to_string()))),
+        _ => None,
+    };
     if sel.is_toggle() {
         // an on / off setting is a check box (the board's react system fills in its state)
         let b = kit.toggle_cell(r, false, 0, sel_w);
         kit.commands.entity(b).insert(sel);
+        if let Some(t) = tip {
+            kit.commands.entity(b).insert(t);
+        }
         return b;
     }
     let (s, v) = kit.selector(r, "", 0, sel_w);
     kit.commands.entity(s).insert(sel);
     kit.commands.entity(v).insert(SelValue(sel));
+    if let Some(t) = tip {
+        kit.commands.entity(s).insert(t);
+    }
     s
 }
 
@@ -701,48 +788,80 @@ fn build(mut kit: Kit, mut packs: ResMut<Packs>, mut focus: ResMut<Focus>, set: 
     kit.label(head, "ui-home-kicker", true, Style::Label, th.accent);
     let title = kit.label(head, "ui-home-title", true, Style::H1, th.ink);
     kit.commands.entity(title).insert(HomeTitle);
-    // first of all, what the board is for: a fight alone, a session to create, a session to join
-    let (modec, modeb) = kit.panel(Some(page), None, Look::Hud, Node { max_width: px(th.geo.panel_max), min_width: px(th.geo.panel_min), flex_shrink: 0.0, ..default() });
-    kit.commands.entity(modec).insert(Card);
-    kit.commands.entity(modeb).insert(Node { flex_direction: FlexDirection::Column, padding: UiRect::all(px(12)), row_gap: px(8), ..default() });
-    let mode_sel = row(&mut kit, modeb, "ui-home-mode", Sel::Mode, 280.0);
+    // the board is a grid of equal columns that share the same top, width and inner margins; nothing scrolls at 1080p:
+    // 1. what the board is for + the fight, 2. the session (create / join only), 3. the settings then the sound, 4. the graphics
     let cols = kit.node(page, Node { column_gap: px(24), row_gap: px(18), flex_wrap: FlexWrap::Wrap, align_items: AlignItems::FlexStart, flex_shrink: 0.0, ..default() });
+    let col = Node { flex_grow: 1.0, flex_basis: px(th.geo.panel_min * 1.25), min_width: px(th.geo.panel_min), max_width: px(th.geo.panel_max), flex_direction: FlexDirection::Column, row_gap: px(18), ..default() };
+    // every card of the grid: the same inner margin and row spacing
+    let inner = Node { flex_direction: FlexDirection::Column, padding: UiRect::all(px(14)), row_gap: px(10), ..default() };
+    let col_fight = kit.node(cols, col.clone());
+    kit.commands.entity(col_fight).insert(Card);
+    // first of all, what the board is for: a fight alone, a session to create, a session to join
+    let (_, modeb) = kit.panel(Some(col_fight), None, Look::Panel, default());
+    kit.commands.entity(modeb).insert(inner.clone());
+    let mode_sel = row(&mut kit, modeb, "ui-home-mode", Sel::Mode, 240.0);
+    // the character creator reads the player's game folder: not in a browser
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let b = kit.button(modeb, "ui-home-creator", false);
+        kit.commands.entity(b).insert(CreatorBtn);
+    }
     // one panel: the fight selector on top, then the settings of the picked fight (the selectors drive `Pick`); solo and create
-    let cn = Node { flex_grow: 1.0, flex_basis: px(th.geo.panel_basis), min_width: px(th.geo.panel_min), max_width: px(th.geo.panel_max), ..default() };
-    let (card, body) = kit.panel(Some(cols), None, Look::Panel, cn.clone());
-    kit.commands.entity(card).insert((Card, OnlyIn(&[Mode::Solo, Mode::Host])));
-    kit.commands.entity(body).insert(Node { flex_direction: FlexDirection::Column, padding: UiRect::all(px(16)), row_gap: px(10), ..default() });
-    row(&mut kit, body, "ui-home-fight", Sel::Fight, 280.0);
+    let (card, body) = kit.panel(Some(col_fight), None, Look::Panel, default());
+    kit.commands.entity(card).insert(OnlyIn(&[Mode::Solo, Mode::Host]));
+    kit.commands.entity(body).insert(inner.clone());
+    row(&mut kit, body, "ui-home-fight", Sel::Fight, 240.0);
     let meta = kit.text(body, "", Style::Small, th.ink_3);
     kit.commands.entity(meta).insert(PackMeta);
     // local progress over the pack: mechanics cleared at least once / all mechanics
     let prog = kit.text(body, "", Style::Small, th.accent);
     kit.commands.entity(prog).insert(PackProgress);
-    row(&mut kit, body, "ui-home-chain", Sel::Chain, 280.0);
+    let gate = kit.text(body, "", Style::Small, th.fail);
+    kit.commands.entity(gate).insert((GateNote, Node { display: Display::None, max_width: px(th.geo.panel_max - 32.0), ..default() }, TextLayout::default()));
+    row(&mut kit, body, "ui-home-chain", Sel::Chain, 240.0);
     let note = kit.label(body, "ui-home-chain-note", false, Style::Small, th.ink_3);
     // one line at the right, like the progress line below: a wrapping text sized by the probe's (Barlow) box lost its height
     // and width under the game font (the note drew over the next row, one word wide)
     kit.commands.entity(note).insert(Node { align_self: AlignSelf::FlexEnd, ..default() });
-    row(&mut kit, body, "ui-home-phase", Sel::Phase, 280.0);
-    row(&mut kit, body, "ui-home-mech", Sel::Mech, 280.0);
+    row(&mut kit, body, "ui-home-phase", Sel::Phase, 240.0);
+    row(&mut kit, body, "ui-home-mech", Sel::Mech, 240.0);
     let pr = kit.text(body, "", Style::Small, th.ink_2);
     kit.commands.entity(pr).insert((ProgressLine, Node { align_self: AlignSelf::FlexEnd, ..default() }));
-    row(&mut kit, body, "ui-home-start", Sel::Start, 280.0);
-    row(&mut kit, body, "ui-home-strat", Sel::Strat, 280.0);
-    row(&mut kit, body, "ui-home-seat", Sel::Seat, 280.0);
+    row(&mut kit, body, "ui-home-start", Sel::Start, 240.0);
+    row(&mut kit, body, "ui-home-strat", Sel::Strat, 240.0);
+    row(&mut kit, body, "ui-home-seat", Sel::Seat, 240.0);
+    // the options the picked fight declares (its pack's, not the sim's); rows for the most options any fight declares,
+    // the picked fight shows its own (`react`)
+    {
+        let most = packs.list.iter().map(|(_, p, _)| p.manifest.option.len()).max().unwrap_or(0);
+        if most > 0 {
+            let h = kit.label(body, "ui-set-pack-options", true, Style::Label, th.accent);
+            kit.commands.entity(h).insert(OptRow(0));
+            for i in 0..most {
+                let r = kit.node(body, Node { column_gap: px(12), align_items: AlignItems::Center, justify_content: JustifyContent::SpaceBetween, ..default() });
+                kit.commands.entity(r).insert(OptRow(i));
+                let ink = kit.theme.ink_2;
+                let l = kit.text(r, "", Style::Label, ink);
+                kit.commands.entity(l).insert(OptLabel(i));
+                let b = kit.toggle_cell(r, false, 0, 120.0);
+                kit.commands.entity(b).insert(Sel::Opt(i));
+            }
+        }
+    }
     let b = kit.button(body, "ui-home-go", true);
     kit.commands.entity(b).insert((StartBtn, OnlyIn(&[Mode::Solo])));
     // the session: nickname, relay address; create (the fight picked in the card on the left) or join with a code or a link
-    let (mpc, mpb) = kit.panel(Some(cols), Some("ui-home-session"), Look::Hud, cn.clone());
-    kit.commands.entity(mpc).insert((Card, OnlyIn(&[Mode::Host, Mode::Join])));
-    kit.commands.entity(mpb).insert(Node { flex_direction: FlexDirection::Column, padding: UiRect::all(px(12)), row_gap: px(8), ..default() });
-    let wrap = Node { max_width: px(296), ..default() };
+    let col_session = kit.node(cols, col.clone());
+    kit.commands.entity(col_session).insert((Card, OnlyIn(&[Mode::Host, Mode::Join])));
+    let (_, mpb) = kit.panel(Some(col_session), Some("ui-home-session"), Look::Panel, default());
+    kit.commands.entity(mpb).insert(inner.clone());
+    let wrap = Node { max_width: px(288), ..default() };
     let l = kit.label(mpb, "ui-home-session-host-text", false, Style::Small, th.ink_2);
     kit.commands.entity(l).insert((wrap.clone(), TextLayout::default(), OnlyIn(&[Mode::Host])));
     let l = kit.label(mpb, "ui-home-session-join-text", false, Style::Small, th.ink_2);
     kit.commands.entity(l).insert((wrap.clone(), TextLayout::default(), OnlyIn(&[Mode::Join])));
     kit.label(mpb, "ui-home-mp-nick", true, Style::Label, th.hud_label);
-    let f = kit.field(mpb, "ui-home-mp-nick-hint", &mp.nick, 20, kit::field::accept_nick, false, 296.0, 0);
+    let f = kit.field(mpb, "ui-home-mp-nick-hint", &mp.nick, 20, kit::field::accept_nick, false, 288.0, 0);
     kit.commands.entity(f).insert(MpField::Nick);
     // join: the code, or the invitation link pasted whole
     let code_box = kit.node(mpb, Node { flex_direction: FlexDirection::Column, row_gap: px(8), ..default() });
@@ -754,7 +873,7 @@ fn build(mut kit: Kit, mut packs: ResMut<Packs>, mut focus: ResMut<Focus>, set: 
     let b = kit.button(code_row, "ui-home-mp-paste", false);
     kit.commands.entity(b).insert(MpBtn::Paste);
     kit.label(mpb, "ui-home-mp-server", true, Style::Label, th.hud_label);
-    let f = kit.field(mpb, "ui-home-mp-server-hint", &mp.server, 60, kit::field::accept_addr, false, 296.0, 0);
+    let f = kit.field(mpb, "ui-home-mp-server-hint", &mp.server, 60, kit::field::accept_addr, false, 288.0, 0);
     kit.commands.entity(f).insert(MpField::Server);
     let b = kit.button(mpb, "ui-home-mp-host", false);
     kit.commands.entity(b).insert((MpBtn::Host, OnlyIn(&[Mode::Host])));
@@ -762,77 +881,46 @@ fn build(mut kit: Kit, mut packs: ResMut<Packs>, mut focus: ResMut<Focus>, set: 
     kit.commands.entity(b).insert((MpBtn::Join, OnlyIn(&[Mode::Join])));
     let e = kit.commands.spawn((super::kit::text::para("", Style::Small, th.fail), wrap, ChildOf(mpb), MpError)).id();
     let _ = e;
-    // settings
-    let (setc, set) = kit.panel(Some(cols), Some("ui-tab-settings"), Look::Panel, cn.clone());
-    kit.commands.entity(setc).insert(Card);
-    kit.commands.entity(set).insert(Node { flex_direction: FlexDirection::Column, padding: UiRect::all(px(14)), row_gap: px(10), ..default() });
+    // the sim's settings (kept in `UiSettings`, the same for every fight and every theme), the sound under them
+    let col_set = kit.node(cols, col.clone());
+    kit.commands.entity(col_set).insert(Card);
+    let (_, set) = kit.panel(Some(col_set), Some("ui-tab-settings"), Look::Panel, default());
+    kit.commands.entity(set).insert(inner.clone());
     row(&mut kit, set, "ui-set-lang", Sel::Lang, 240.0);
     row(&mut kit, set, "ui-set-scale", Sel::Scale, 240.0);
     // the interface theme right under the language: one or two clicks away
     row(&mut kit, set, Vid::Theme.label(), Sel::Vid(Vid::Theme), 240.0);
-    row(&mut kit, set, "ui-set-telegraph", Sel::Telegraph, 240.0);
-    // training settings of the fights started from here (a session host's choice reaches everyone) and the options
-    // the pack declares; they are passed to the fight window on Start / Host
-    row(&mut kit, set, "ui-set-immortal-players", Sel::ImmPlayers, 120.0);
-    row(&mut kit, set, "ui-set-immortal-bots", Sel::ImmBots, 120.0);
-    // rows for the most options any fight declares; the picked fight shows its own (`react`)
-    {
-        let most = packs.list.iter().map(|(_, p, _)| p.manifest.option.len()).max().unwrap_or(0);
-        if most > 0 {
-            let h = kit.label(set, "ui-set-pack-options", true, Style::Label, th.accent);
-            kit.commands.entity(h).insert(OptRow(0));
-            for i in 0..most {
-                let r = kit.node(set, Node { column_gap: px(12), align_items: AlignItems::Center, justify_content: JustifyContent::SpaceBetween, ..default() });
-                kit.commands.entity(r).insert(OptRow(i));
-                let ink = kit.theme.ink_2;
-                let l = kit.text(r, "", Style::Label, ink);
-                kit.commands.entity(l).insert(OptLabel(i));
-                let b = kit.toggle_cell(r, false, 0, 120.0);
-                kit.commands.entity(b).insert(Sel::Opt(i));
-            }
-        }
-    }
-    // player labels are an interface setting: they stay with the game's ones
+    // player labels are a sim setting, not a fight's option: they sit here with the other interface settings
     row(&mut kit, set, Vid::PlateLabel.label(), Sel::Vid(Vid::PlateLabel), 240.0);
-    kit.label(set, "ui-set-keys", true, Style::Label, th.accent);
-    for k in ["ui-key-move", "ui-key-actions", "ui-key-target", "ui-key-time", "ui-key-timeline", "ui-key-camera", "ui-key-freecam", "ui-key-seat", "ui-key-interface"] {
-        // the key lines are sentences: they wrap inside the panel; they name the keys as bound now (`help_sync`)
-        let l = kit.text(set, "", Style::Small, th.ink_2);
-        kit.commands.entity(l).insert((TextLayout::default(), KeyHelp(k)));
-    }
-    // the bindings are changed in their own window
+    row(&mut kit, set, "ui-set-telegraph", Sel::Telegraph, 240.0);
+    // keyboard: the layout the key names are printed for, and the window that rebinds the keys (it has the layout too)
+    row(&mut kit, set, "ui-set-kb-layout", Sel::KbLayout, 240.0);
     let b = kit.button(set, "ui-set-keys-open", false);
     kit.commands.entity(b).insert(super::keys::screen::OpenKeys);
-    // graphical settings: their own card, beside the settings
-    let cn_audio = cn.clone();
-    let (gfxc, gfx) = kit.panel(Some(cols), Some("ui-set-video"), Look::Panel, cn);
-    kit.commands.entity(gfxc).insert(Card);
-    kit.commands.entity(gfx).insert(Node { flex_direction: FlexDirection::Column, padding: UiRect::all(px(14)), row_gap: px(10), ..default() });
+    // training settings of the fights started from here (a session host's choice reaches everyone); they are passed to
+    // the fight window on Start / Host
+    row(&mut kit, set, "ui-set-immortal-players", Sel::ImmPlayers, 120.0);
+    row(&mut kit, set, "ui-set-immortal-bots", Sel::ImmBots, 120.0);
+    // audio settings under them (sound is only heard when an audio pack sits next to the fight's pack)
+    let (_, aud) = kit.panel(Some(col_set), Some("ui-set-audio"), Look::Panel, default());
+    kit.commands.entity(aud).insert(inner.clone());
+    super::audiomenu::rows(&mut kit, aud, &ui_set, 0, 240.0);
+    // the game files the fights read (native: the browser has no installation to read): game folder, benchmark folder, switch
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let (_, gf) = kit.panel(Some(col_set), Some("ui-gf-title"), Look::Panel, default());
+        kit.commands.entity(gf).insert(inner.clone());
+        super::gamefiles::rows(&mut kit, gf, &ui_set, 0, 240.0);
+    }
+    // graphical settings: their own column, the same grid
+    let col_gfx = kit.node(cols, col);
+    kit.commands.entity(col_gfx).insert(Card);
+    let (_, gfx) = kit.panel(Some(col_gfx), Some("ui-set-video"), Look::Panel, default());
+    kit.commands.entity(gfx).insert(inner);
     for v in Vid::graphics() {
         row(&mut kit, gfx, v.label(), Sel::Vid(v), 240.0);
     }
-    // audio settings: their own card too (sound is only heard when an audio pack sits next to the fight's pack)
-    let (audc, aud) = kit.panel(Some(cols), Some("ui-set-audio"), Look::Panel, cn_audio);
-    kit.commands.entity(audc).insert(Card);
-    kit.commands.entity(aud).insert(Node { flex_direction: FlexDirection::Column, padding: UiRect::all(px(14)), row_gap: px(10), ..default() });
-    super::audiomenu::rows(&mut kit, aud, &ui_set, 0, 240.0);
     focus.request = Some(mode_sel);
-}
-
-/// A help line that names the keys as they are bound (`ui-key-*` with the arguments of `keys::help_args`).
-#[derive(Component)]
-struct KeyHelp(&'static str);
-
-fn help_sync(binds: Res<super::keys::Bindings>, tr: Res<Tr>, mut q: Query<(&KeyHelp, &mut Text)>, added: Query<(), Added<KeyHelp>>) {
-    if !(binds.is_changed() || tr.is_changed() || !added.is_empty()) {
-        return;
-    }
-    for (k, mut t) in &mut q {
-        let s = tr.ta(k.0, super::keys::help_args(&binds, &tr));
-        if t.0 != s {
-            t.0 = s;
-        }
-    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -915,6 +1003,14 @@ fn react(
             }
             Sel::Telegraph => {
                 s.telegraph_preset = wrap(s.telegraph_preset as usize, d, 3) as u8;
+                dirty.mark(time.elapsed_secs_f64());
+            }
+            Sel::KbLayout => {
+                let cur = super::keys::Layout::from_id(&s.kb_layout).map_or(0, |l| 1 + super::keys::Layout::ALL.iter().position(|x| *x == l).unwrap_or(0));
+                s.kb_layout = match wrap(cur, d, super::keys::Layout::ALL.len() + 1) {
+                    0 => String::new(),
+                    n => super::keys::Layout::ALL[n - 1].id().to_string(),
+                };
                 dirty.mark(time.elapsed_secs_f64());
             }
             Sel::ImmPlayers => {
@@ -1234,4 +1330,22 @@ fn take_shot(mut sh: ResMut<Shot>, time: Res<Time<Real>>, mut commands: Commands
         exit.write(AppExit::Success);
     }
     let _ = cut::CHIP;
+}
+
+#[cfg(test)]
+mod gate_tests {
+    use super::*;
+
+    #[test]
+    fn each_gate_case_has_its_own_translated_line() {
+        let newer = "error P020 tea:pack.toml:9:1 this pack needs sim version 9.0.0 or later (this sim is 0.1.4) [needs-sim=9.0.0]";
+        let (k, a) = gate_line(Some(newer), None, pack_of(newer)).unwrap();
+        assert_eq!(k, "ui-home-pack-needs-newer");
+        assert!(a.iter().any(|(n, _)| *n == "sim") && a.iter().any(|(n, _)| *n == "version"));
+        assert_eq!(pack_of(newer), "tea");
+        assert_eq!(gate_line(Some("[needs-sim=]"), None, "x").unwrap().0, "ui-home-pack-needs-newer-any");
+        assert_eq!(gate_line(Some("[pack-outdated-below-format=3]"), None, "x").unwrap().0, "ui-home-pack-outdated");
+        assert_eq!(gate_line(None, Some("warning P022 x:pack.toml [degraded-below-sim=9.1.0]"), "x").unwrap().0, "ui-home-pack-degraded");
+        assert!(gate_line(Some("error P011 x"), Some("warning P014 y"), "x").is_none());
+    }
 }

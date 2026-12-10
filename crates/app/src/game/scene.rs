@@ -736,7 +736,27 @@ pub fn place_tags(
     shown: Res<Shown>,
     debug: Res<DebugDraw>,
     scale: Res<UiScale>,
+    opts: Res<super::Opts>,
+    drawn: Res<Drawn>,
+    mut commands: Commands,
 ) {
+    // `--isolate` (capture aid): nothing of the placeholder world is drawn (floor, death wall, waymarks and their letters,
+    // telegraph shapes, baits, tethers): only the level and the one model stay, and the two renders of a matte agree
+    if opts.0.isolate.is_some() {
+        let all = drawn.statics.iter().chain(drawn.telegraphs.values()).chain(drawn.baits.values()).chain(drawn.tethers.iter());
+        for e in all {
+            if let Ok(mut c) = commands.get_entity(*e) {
+                c.insert(Visibility::Hidden);
+            }
+        }
+        for (_, _, mut vis, _) in &mut q {
+            *vis = Visibility::Hidden;
+        }
+        for (_, mut vis) in &mut aids {
+            *vis = Visibility::Hidden;
+        }
+        return;
+    }
     let Ok((camera, gt)) = cam.single() else { return };
     // viewport logical px -> UI units (the interface's scale: without it a tag lands at 1/scale of its point's place)
     let k = 1.0 / scale.0.max(0.01);

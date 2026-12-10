@@ -10,6 +10,7 @@ sealed class Collected
     public readonly SortedSet<string> Bg = new(StringComparer.Ordinal), Sg = new(StringComparer.Ordinal);
     public readonly SortedSet<string> Amb = new(StringComparer.Ordinal), EnvMap = new(StringComparer.Ordinal), Env = new(StringComparer.Ordinal);
     public readonly SortedSet<string> Refs = new(StringComparer.Ordinal);            // raw path strings of SGB files (timelines, paps ...)
+    public readonly SortedSet<string> PlaneLightTex = new(StringComparer.Ordinal);   // mask textures of the plane lights (type 4; planelighting PS 181 `g_SamplerLight`)
     public readonly List<(string path, double scale)> VfxScale = new();
     public readonly SortedDictionary<string, int> Kinds = new(StringComparer.Ordinal);   // instance type -> count (incl. nested)
 
@@ -17,7 +18,7 @@ sealed class Collected
 
     public void Merge(Collected o)
     {
-        Bg.UnionWith(o.Bg); Sg.UnionWith(o.Sg); Amb.UnionWith(o.Amb); EnvMap.UnionWith(o.EnvMap); Env.UnionWith(o.Env); Refs.UnionWith(o.Refs);
+        Bg.UnionWith(o.Bg); Sg.UnionWith(o.Sg); Amb.UnionWith(o.Amb); EnvMap.UnionWith(o.EnvMap); Env.UnionWith(o.Env); Refs.UnionWith(o.Refs); PlaneLightTex.UnionWith(o.PlaneLightTex);
         foreach (var v in o.VfxScale) if (!VfxScale.Contains(v)) VfxScale.Add(v);
         foreach (var (k, n) in o.Kinds) Count(k, n);
     }
@@ -35,7 +36,7 @@ sealed partial class PackJob
     readonly List<LayerRec> layers = new();
     readonly SortedDictionary<string, Collected> sgbCache = new(StringComparer.Ordinal);
     readonly SortedSet<string> sgbMissing = new(StringComparer.Ordinal);
-    string terrBg = "", terrTera = "", terrAttenuation = "";
+    string terrBg = "", terrTera = "", terrAttenuation = "", terrWaterFresnel = "";
 
     public const string SkyDir = "bgcommon/nature/sky/texture/";
     string terrWeatherSchedule = "", terrWeatherTransition = "", terrWeatherIds = "";
@@ -175,6 +176,17 @@ sealed partial class PackJob
     /// <summary>The engine's light attenuation LUT (`g_SamplerAttenuation`, L8 256 x 1), read by the point / spot light passes
     /// (ref/model_port/14_level_lights_to_engine.md section 4). Collected when a territory has LayLight instances.</summary>
     const string AttenuationLut ="common/graphics/texture/-attenuation.tex";
+
+    /// <summary>The global textures of the water shader (`water.shpk` PS 8: `g_SamplerFresnel` A8 64 x 64, `g_SamplerCaustics` 3D
+    /// L8 256 x 256 x 32, `g_SamplerDistortion` BC1 256 x 256, `g_SamplerNoise` 128 x 128). The exe's string table lists them as
+    /// fixed engine paths, each next to its sampler name (docs/tech/decor-re/water.md S2.6). Collected when a material of the
+    /// territory uses `water.shpk`; the index names the Fresnel one (the only one the engine reads for now).</summary>
+    static readonly string[] WaterTextures =
+    {
+        "common/graphics/texture/-fresnel.tex", "common/graphics/texture/-caustics.tex",
+        "common/graphics/texture/-distortion.tex", "common/graphics/texture/-noise.tex",
+    };
+    const string WaterFresnel = "common/graphics/texture/-fresnel.tex";
     long terrId;
     readonly List<string> terrLgb = new(), terrPlates = new();
     readonly SortedDictionary<string, List<string>> phaseLayers = new(StringComparer.Ordinal);   // phase id -> "lgb:layer" ids
@@ -205,6 +217,8 @@ sealed partial class PackJob
                     break;
                 case LayerCommon.EnvSetInstanceObject es when !string.IsNullOrEmpty(es.AssetPath):
                     acc.Env.Add(N(es.AssetPath)); break;
+                case LayerCommon.LightInstanceObject li when (int)li.LightType == 4 && !string.IsNullOrEmpty(li.TexturePath):
+                    acc.PlaneLightTex.Add(N(li.TexturePath)); break;
             }
         }
     }
@@ -232,6 +246,7 @@ sealed partial class PackJob
         foreach (var a in c.Amb) Need(a, from);
         foreach (var a in c.EnvMap) Maybe(a, from);
         foreach (var a in c.Env) Maybe(a, from);
+        foreach (var a in c.PlaneLightTex) Maybe(a, from);
         RegisterRefs(c, from);
     }
 
@@ -307,6 +322,11 @@ sealed partial class PackJob
             }
         }
         if (layers.Any(l => l.C.Kinds.ContainsKey("LayLight")) && Need(AttenuationLut, from)) terrAttenuation = AttenuationLut;
+        if (materials.Values.Any(m => m.shpk == "shader/sm5/shpk/water.shpk"))
+        {
+            foreach (var w in WaterTextures) if (!Need(w, from)) problems.Add($"territory {id}: water texture {w} not in the game");
+            if (files.ContainsKey(WaterFresnel)) terrWaterFresnel = WaterFresnel;
+        }
         CollectLvb(from);
         CollectWeather(id, from);
         if (terrLgb.Count == 0) problems.Add($"territory {id}: no LGB under bg/{terrBg}/level");

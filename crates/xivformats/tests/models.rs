@@ -22,9 +22,13 @@ fn repo() -> PathBuf {
 fn game_files(ext: &str) -> Vec<(PathBuf, String)> {
     let mut out = Vec::new();
     let Ok(packs) = std::fs::read_dir(repo().join("packs")) else { return out };
+    // the overlay of the 8.0 benchmark (the `chara_8.0` pack, or a folder of `XIVSIM_GAME_OVERLAY`) holds files of another game
+    // version than the XivExport reference dumps: it is not what these tests compare
+    let overlays: Vec<PathBuf> = std::env::var_os("XIVSIM_GAME_OVERLAY").map(|v| std::env::split_paths(&v).collect()).unwrap_or_default();
     for p in packs.flatten() {
         let g = p.path().join("game");
-        if g.is_dir() {
+        let is_overlay = p.file_name() == "chara_8.0" || overlays.iter().any(|o| o == &p.path() || o == &g);
+        if g.is_dir() && !is_overlay {
             walk(&g, &g, ext, &mut out);
         }
     }
@@ -73,6 +77,13 @@ fn every_mdl_parses_and_decodes() {
         // Observed (not from a cited source): the bytes left after the bone bounding boxes are always
         // 32 x ModelHeader.culling_grid_count (Lumina's Unknown4). Kept raw; this check makes a change visible.
         assert_eq!(f.runtime_tail.len(), 32 * f.model_header.culling_grid_count as usize, "{p}: runtime tail");
+        // Face models (bytes of c0501f0002 / f0208 / c0504f0201): records and neck morph table between the bone map and the padding.
+        if f.model_header.extra_vertex_record_count > 0 {
+            let all: usize = f.meshes.iter().map(|m| m.vertex_count as usize).sum();
+            assert_eq!(f.model_header.extra_vertex_record_count as usize, all, "{p}: extra vertex records vs vertices");
+        }
+        assert_eq!(f.neck_morph.len(), f.model_header.neck_morph_table_size as usize);
+        assert!(f.padding.iter().all(|&b| b == 0) && f.padding.len() < 16, "{p}: padding block looks misread ({} bytes)", f.padding.len());
         if !f.runtime_tail.is_empty() {
             let mh = &f.model_header;
             *tails
@@ -607,8 +618,14 @@ fn check_boss_glb(ad: &Path, src: &DirSource, entry: &(&str, &str, &str, usize, 
     }
 }
 
+/// Folder of the Meddle exports the test reads. The packs no longer ship them (the default players are assembled from the game's
+/// files): `XIVSIM_REF_DIR/players` when that variable is set (set but without the folder: the tests are skipped), else the old
+/// place `packs/common/players` when a checkout still has it.
 fn players_dir() -> Option<PathBuf> {
-    let d = repo().join("packs/common/players");
+    let d = match std::env::var_os("XIVSIM_REF_DIR") {
+        Some(r) => PathBuf::from(r).join("players"),
+        None => repo().join("packs/common/players"),
+    };
     d.is_dir().then_some(d)
 }
 
@@ -895,4 +912,161 @@ fn dsr_vfog_materials_report() {
             f.textures.iter().map(|t| format!("{} fl {:#x}", t.path, t.flags)).collect::<Vec<_>>()
         );
     }
+}
+
+/// `equipmentparameter.eqp` (collected with the human NPCs): layout of the control word and the packed blocks, checked
+/// against sets whose entries were read by hand from the bytes (set 15: block 0; sets 9084 / 9115: blocks 56 and 56).
+#[test]
+fn eqp_layout_on_the_game_file() {
+    let p = repo().join("packs/common/game/chara/xls/equipmentparameter/equipmentparameter.eqp");
+    let Ok(bytes) = std::fs::read(&p) else {
+        eprintln!("SKIPPED: no equipmentparameter.eqp");
+        return;
+    };
+    let f = xivsim_xivformats::eqp::EqpFile::parse(&bytes).unwrap();
+    assert_eq!(f.set(15).0, 0x00f0150f0d65e78b);
+    assert_eq!(f.set(9115).0, 0x003fe0080f607783);
+    assert_eq!(f.set(9103).0, 0x003fe10303416503);
+    // the stored block count is the number of set bits of the control word, nothing more
+    assert_eq!(bytes.len() % 1280, 0);
+    assert!(f.set(15).body_enabled() && f.set(15).legs_enabled());
+}
+
+/// `human.cmp` layout and colour space, decided by the players' export blobs: each blob carries the colours the game gave the
+/// shaders (`CustomizeParameter`); every one must be `(byte / 255)^2` of an entry of the palette it comes from (skin and hair main
+/// in a clan block of the player's gender, eyes, highlights, lips, facial features in the shared palettes). The indices are not in
+/// the blob (`CustomizeData` holds two flags), so the test is membership, not an index lookup.
+#[test]
+fn cmp_reproduces_the_player_blobs() {
+    use xivsim_xivformats::cmp::{CmpFile, Rgba, Shared};
+    let Ok(bytes) = std::fs::read(repo().join("packs/common/game/chara/xls/charamake/human.cmp")) else {
+        eprintln!("SKIPPED: no human.cmp");
+        return;
+    };
+    let cmp = CmpFile::parse(&bytes).unwrap();
+    let Ok(dirs) = std::fs::read_dir(repo().join("../ref/exports_meddle")) else {
+        eprintln!("SKIPPED: no players' blobs");
+        return;
+    };
+    let near = |a: [f32; 4], b: &[f32]| (0..3).all(|k| (a[k] - b[k]).abs() < 2e-6);
+    let mut checked = 0;
+    for d in dirs.flatten() {
+        let name = d.file_name().to_string_lossy().to_string();
+        if name.starts_with("Character-") {
+            continue;
+        }
+        let Some(blob_path) = std::fs::read_dir(d.path()).ok().and_then(|r| r.flatten().map(|e| e.path()).find(|p| p.to_string_lossy().ends_with("_blob.json"))) else { continue };
+        let json: Value = serde_json::from_slice(&std::fs::read(&blob_path).unwrap()).unwrap();
+        let ch = meddle::BlobCharacter::from_json(&json);
+        let Some(gr) = ch.gender_race.filter(|g| *g > 0) else { continue };
+        // GenderRace 101 = Hyur Midlander male, 201 female, ...: odd hundreds are male
+        let female = (gr / 100) % 2 == 0;
+        let c = |k: &str| ch.customize(k).unwrap_or_else(|| panic!("{name}: no {k}")).to_vec();
+        let in_shared = |p: Shared, v: &[f32]| (0..=255u8).any(|i| near(cmp.shared(p, i).shaded(), v));
+        let in_clans = |v: &[f32], hair: bool| {
+            (0..32usize).filter(|r| r % 2 == female as usize).any(|r| {
+                (0..=255u8).any(|i| near(if hair { cmp.hair(r, i).unwrap().0 } else { cmp.skin(r, i).unwrap() }.shaded(), v))
+            })
+        };
+        assert!(in_clans(&c("SkinColor"), false), "{name}: SkinColor is no skin entry of a clan of its gender");
+        assert!(in_clans(&c("MainColor"), true), "{name}: MainColor is no hair entry of a clan of its gender");
+        assert!(in_shared(Shared::Eyes, &c("LeftColor")) && in_shared(Shared::Eyes, &c("RightColor")), "{name}: eye colours");
+        assert!(in_shared(Shared::FacialFeatures, &c("OptionColor")), "{name}: OptionColor");
+        let highlights = ch.customize_data.get("Highlights").and_then(Value::as_bool).unwrap_or(false);
+        if highlights {
+            assert!(in_shared(Shared::HairHighlights, &c("MeshColor")), "{name}: MeshColor is no highlight entry");
+        } else {
+            assert_eq!(c("MeshColor"), c("MainColor"), "{name}: without highlights the second hair colour is the main one");
+        }
+        if ch.customize_data.get("LipStick").and_then(Value::as_bool).unwrap_or(false) {
+            let lip = c("LipColor");
+            let hit = (0..=255u8).map(|i| cmp.shared(Shared::Lips, i)).find(|e: &Rgba| near(e.shaded(), &lip) && (e.shaded()[3] - lip[3]).abs() < 2e-3);
+            assert!(hit.is_some(), "{name}: LipColor (rgb squared, alpha as stored) is no lips entry");
+        }
+        checked += 1;
+    }
+    eprintln!("cmp_reproduces_the_player_blobs: {checked} players");
+    assert!(checked >= 8, "only {checked} players checked");
+}
+
+/// Entries read by hand from the bytes of `human.cmp` (Haurchefant's clan, tribe 3 male = clan 4; lips; highlights).
+#[test]
+fn cmp_entries_on_the_game_file() {
+    use xivsim_xivformats::cmp::{CmpFile, Rgba, Shared};
+    let Ok(bytes) = std::fs::read(repo().join("packs/common/game/chara/xls/charamake/human.cmp")) else {
+        eprintln!("SKIPPED: no human.cmp");
+        return;
+    };
+    let f = CmpFile::parse(&bytes).unwrap();
+    let clan = CmpFile::clan(3, 0).unwrap();
+    assert_eq!(clan, 4);
+    assert_eq!(f.hair(clan, 154).unwrap().0, Rgba([0x96, 0xB0, 0xB9, 0xFF]));
+    assert_eq!(f.shared(Shared::HairHighlights, 25), Rgba([0xFF, 0xE3, 0x9D, 0xFF]));
+    assert_eq!(f.shared(Shared::Lips, 0), Rgba([0xAD, 0xAD, 0xAD, 0x99]));
+    assert_eq!(f.shared(Shared::Lips, 128), Rgba([0xAD, 0xAD, 0xAD, 0x40]));
+}
+
+/// The player race table (`c0101.atch`): 143 types x 6 states, the 21 mirror bits, the example of the note
+/// (`xa2` sheathed on the back), and the shape of the scales (0 or at least 0.5: a scale of 0 hides the weapon).
+#[test]
+fn player_attach_table_on_the_game_file() {
+    use xivsim_xivformats::weapon::{AttachTable, ATTACH_STATES, HIDDEN_BELOW};
+    let Ok(bytes) = std::fs::read(repo().join("packs/common/game/chara/xls/attachoffset/c0101.atch")) else {
+        eprintln!("SKIPPED: no c0101.atch");
+        return;
+    };
+    let t = AttachTable::parse(&bytes).unwrap();
+    assert_eq!((t.len(), t.states), (143, ATTACH_STATES));
+    let s = t.state(*b"xa2", 1).unwrap();
+    assert_eq!((s.bone.as_str(), s.scale), ("j_buki_sebo_r", 0.9));
+    assert!((s.position[0] - 0.15).abs() < 1e-6 && (s.position[2] - 0.03).abs() < 1e-6, "{:?}", s.position);
+    assert!((s.euler[0] - 3.1415927).abs() < 1e-3 && (s.euler[2] + 1.5707964).abs() < 1e-3, "{:?}", s.euler);
+    let mirrored = ["gab", "2lb", "llb", "loc", "drc", "lsc", "ahf", "bdg", "udg", "hsk", "ldn", "hpn", "bro", "tlp", "frp", "rvq", "cis", "dls", "nat", "ngt", "kty"];
+    for code in mirrored {
+        assert_eq!(t.mirror_bit(*<&[u8; 3]>::try_from(code.as_bytes()).unwrap()), Some(true), "{code}");
+    }
+    assert_eq!(t.mirror_bit(*b"xa2"), Some(false));
+    let mut hidden = 0;
+    for state in 0..ATTACH_STATES {
+        for code in &t.codes() {
+            let e = t.state(*code, state).unwrap();
+            assert!(e.scale == 0.0 || e.scale >= 0.5, "{code:?} state {state}: scale {}", e.scale);
+            assert_eq!(e.hidden(), e.scale < HIDDEN_BELOW);
+            hidden += usize::from(e.hidden());
+        }
+    }
+    assert_eq!(hidden, 16, "16 entries of c0101 have a scale of 0 (all sheathed)");
+}
+
+/// The race attach tables of the human NPCs (`.atch` of c0501 / c0504 / c0601 + `attach.wtd`): the weapons they hold.
+#[test]
+fn npc_attach_tables_on_the_game_files() {
+    use xivsim_xivformats::weapon::{AttachTable, WeaponTypes};
+    let base = repo().join("packs/common/game/chara/xls");
+    let Ok(wtd) = std::fs::read(base.join("weapontype/attach.wtd")) else {
+        eprintln!("SKIPPED: no attach.wtd");
+        return;
+    };
+    let types = WeaponTypes::parse(&wtd).unwrap();
+    // (race, weapon set, type folder code, mirror bit, drawn bone and scale, sheathed bone), read from the files
+    for (race, set, kind, mirror, drawn, drawn_scale, sheathed) in [
+        ("c0501", 202u32, "swd", false, "n_buki_r", 1.1f32, "j_buki_kosi_l"),
+        ("c0501", 101, "sld", true, "n_buki_tate_l", 1.1, "j_buki_sebo_l"),
+        ("c0501", 8009, "2sp", false, "n_buki_l", 1.1, "j_buki_sebo_r"),
+        ("c0601", 901, "stf", false, "n_buki_r", 1.0, "j_buki_kosi_l"),
+        ("c0504", 1703, "2bs", false, "n_buki_r", 1.0, "j_kosi"),
+    ] {
+        let t = AttachTable::parse(&std::fs::read(base.join(format!("attachoffset/{race}.atch"))).unwrap()).unwrap();
+        let code = types.stored_code(set);
+        assert_eq!(types.folder_code(set), kind, "{race} w{set}");
+        assert_eq!(t.mirror_bit(code), Some(mirror), "{race} w{set} mirror bit");
+        let d = t.state(code, 0).unwrap();
+        assert_eq!((d.bone.as_str(), d.scale, d.position, d.euler), (drawn, drawn_scale, [0.0; 3], [0.0; 3]), "{race} w{set} drawn");
+        assert_eq!(t.state(code, 1).unwrap().bone, sheathed, "{race} w{set} sheathed");
+    }
+    // the mirror image of a state flips the side of its bone, z and the x / y angles
+    let m = AttachTable::parse(&std::fs::read(base.join("attachoffset/c0501.atch")).unwrap()).unwrap();
+    let s = m.state(types.stored_code(101), 1).unwrap();
+    let r = s.mirrored();
+    assert_eq!((r.bone.as_str(), r.position[2], r.euler[0], r.euler[2]), ("j_buki_sebo_r", -s.position[2], -s.euler[0], s.euler[2]));
 }

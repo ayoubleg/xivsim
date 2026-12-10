@@ -35,6 +35,62 @@ walk_b = "chara/action/normal/walk_b.tmb"
 walk_l = "chara/action/normal/walk_l.tmb"
 walk_r = "chara/action/normal/walk_r.tmb"
 
+# Attach byte (ActionTimeline column at offset 15) of the battle rows above: the weapons' attach state the client sets when the timeline starts (1 drawn, 2 sheathed).
+[motion_attach.battle]
+dead = 1
+dead_pose = 1
+idle = 1
+run = 1
+run_l = 1
+run_r = 1
+sprint = 1
+walk = 1
+walk_b = 1
+walk_l = 1
+walk_r = 1
+
+# Attach byte (ActionTimeline column at offset 15) of the normal rows above: the weapons' attach state the client sets when the timeline starts (1 drawn, 2 sheathed).
+[motion_attach.normal]
+dead = 2
+dead_pose = 2
+idle = 2
+run = 2
+run_l = 2
+run_r = 2
+sprint = 2
+walk = 2
+walk_b = 2
+walk_l = 2
+walk_r = 2
+
+# Attach bytes of the start / end timeline rows of the player action 3 (the weapons' attach state the client sets when the timeline starts; 0 = unchanged).
+[motion_attach.action."3"]
+end = 0
+
+# Attach bytes of the start / end timeline rows of the player action 43 (the weapons' attach state the client sets when the timeline starts; 0 = unchanged).
+[motion_attach.action."43"]
+end = 1
+
+# Attach bytes of the start / end timeline rows of the player action 7533 (the weapons' attach state the client sets when the timeline starts; 0 = unchanged).
+[motion_attach.action."7533"]
+end = 1
+
+# Attach bytes of the start / end timeline rows of the player action 7537 (the weapons' attach state the client sets when the timeline starts; 0 = unchanged).
+[motion_attach.action."7537"]
+end = 1
+
+# Attach bytes of the start / end timeline rows of the player action 7548 (the weapons' attach state the client sets when the timeline starts; 0 = unchanged).
+[motion_attach.action."7548"]
+end = 1
+
+# Attach bytes of the start / end timeline rows of the player action 7559 (the weapons' attach state the client sets when the timeline starts; 0 = unchanged).
+[motion_attach.action."7559"]
+end = 1
+
+# Attach bytes of the start / end timeline rows of the player action 16152 (the weapons' attach state the client sets when the timeline starts; 0 = unchanged).
+[motion_attach.action."16152"]
+end = 1
+
 [race."c0101"]
 skeletons = [
   "chara/human/c0101/skeleton/base/b0001/skl_c0101b0001.sklb",

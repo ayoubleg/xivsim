@@ -180,10 +180,18 @@ pub struct BgInstance {
     pub attribute_mask: u32,
     pub attribute: u32,
     pub collision_config: i32,
+    /// Bytes `o+24..32` (0 on every BG instance of TEA and DSR): not read by the engine, which reads the four fields
+    /// below from `o+32` on (`docs/tech/npc-re/chara-visibility-exe.md` section 0 quater A).
+    pub reserved: [u8; 8],
+    /// Byte `o+32`: the model is drawn (1) or not (0).
     pub is_visible: u8,
+    /// Byte `o+33`: casts a shadow: 1 yes, 0 no, 2 unchanged (the model's own default).
     pub render_shadow_enabled: u8,
+    /// Byte `o+34`: casts a light shadow, same coding.
     pub render_light_shadow_enabled: u8,
+    /// Byte `o+35`.
     pub padding: u8,
+    /// Float `o+36`: clip distance of the model (0 = the value of the `.mdl`).
     pub render_model_clip_range: f32,
 }
 
@@ -201,17 +209,29 @@ pub struct LightInstance {
     /// R, G, B, A bytes.
     pub color: [u8; 4],
     pub intensity: f32,
+    /// Byte `+0x54` of the instance: bit `0x10` of the engine light's flag word.
     pub follows_directional_light: u8,
-    pub padding1: u8,
-    pub padding2: i16,
+    /// Byte `+0x55`: bit `0x20` of the engine light's flag word (read by the engine, role not established).
+    pub render_flag_20: u8,
+    /// Byte `+0x56`: bit `0x40` of the engine light's flag word (read by the engine, role not established).
+    pub render_flag_40: u8,
+    /// Byte `+0x57`: not read.
+    pub unused_57: u8,
     pub specular_enabled: u8,
+    /// Byte `+0x59`: bit `0x08`, the light is a candidate for the level's lighting ("BG shadow").
     pub bg_shadow_enabled: u8,
+    /// Byte `+0x5a`: bit `0x04`, the light may take a shadow slot ("character shadow").
     pub character_shadow_enabled: u8,
-    pub padding3: u8,
+    /// Byte `+0x5b`: copied to byte `+0x11d` of the engine light (role not established).
+    pub render_byte_11d: u8,
     pub shadow_clip_range: f32,
     pub plane_light_rotation_x: f32,
     pub plane_light_rotation_y: f32,
     pub merge_group_id: u16,
+    /// The 4 bytes at `+0x68` of the instance (`o+56`, the same bytes as `merge_group_id` and what follows it) as a float:
+    /// copied to `+0x110` of the engine light, the weight the engine multiplies the camera distance of a light by when it
+    /// ranks the lights for the shadow slots (`chara-visibility-exe.md` section 0 quater A and the ranking).
+    pub rank_weight: f32,
 }
 
 /// `VFXInstanceObject`: an effect placed in the level.
@@ -432,11 +452,12 @@ impl Instance {
                 attribute_mask: r.u32(o + 12, "BG attribute mask")?,
                 attribute: r.u32(o + 16, "BG attribute")?,
                 collision_config: r.i32(o + 20, "BG collision config")?,
-                is_visible: r.u8(o + 24, "BG visible")?,
-                render_shadow_enabled: r.u8(o + 25, "BG shadow")?,
-                render_light_shadow_enabled: r.u8(o + 26, "BG light shadow")?,
-                padding: r.u8(o + 27, "BG padding")?,
-                render_model_clip_range: r.f32(o + 28, "BG clip range")?,
+                reserved: std::array::from_fn(|i| r.u8(o + 24 + i, "BG reserved").unwrap_or(0)),
+                is_visible: r.u8(o + 32, "BG visible")?,
+                render_shadow_enabled: r.u8(o + 33, "BG shadow")?,
+                render_light_shadow_enabled: r.u8(o + 34, "BG light shadow")?,
+                padding: r.u8(o + 35, "BG padding")?,
+                render_model_clip_range: r.f32(o + 36, "BG clip range")?,
             }),
             asset_type::LAY_LIGHT => InstanceKind::Light(LightInstance {
                 light_type: r.i32(o, "light type")?,
@@ -449,16 +470,18 @@ impl Instance {
                 color: [r.u8(o + 28, "light colour")?, r.u8(o + 29, "light colour")?, r.u8(o + 30, "light colour")?, r.u8(o + 31, "light colour")?],
                 intensity: r.f32(o + 32, "light intensity")?,
                 follows_directional_light: r.u8(o + 36, "light follows directional")?,
-                padding1: r.u8(o + 37, "light padding")?,
-                padding2: r.u16(o + 38, "light padding")? as i16,
+                render_flag_20: r.u8(o + 37, "light flag 0x20")?,
+                render_flag_40: r.u8(o + 38, "light flag 0x40")?,
+                unused_57: r.u8(o + 39, "light unused")?,
                 specular_enabled: r.u8(o + 40, "light specular")?,
                 bg_shadow_enabled: r.u8(o + 41, "light bg shadow")?,
                 character_shadow_enabled: r.u8(o + 42, "light character shadow")?,
-                padding3: r.u8(o + 43, "light padding")?,
+                render_byte_11d: r.u8(o + 43, "light byte 11d")?,
                 shadow_clip_range: r.f32(o + 44, "light shadow clip")?,
                 plane_light_rotation_x: r.f32(o + 48, "plane light rotation")?,
                 plane_light_rotation_y: r.f32(o + 52, "plane light rotation")?,
                 merge_group_id: r.u16(o + 56, "light merge group")?,
+                rank_weight: r.f32(o + 56, "light rank weight")?,
             }),
             asset_type::VFX => InstanceKind::Vfx(VfxInstance {
                 asset_path: r.string_at(o, pos, "VFX asset path")?,

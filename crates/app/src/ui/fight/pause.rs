@@ -36,6 +36,8 @@ pub enum Page {
     Video,
     /// audio: sound effects and music, switches and volumes (`ui::audiomenu`), next to the video page
     Audio,
+    /// the game files the fights read: game folder, benchmark folder, switch (`ui::gamefiles`, native only)
+    Files,
     /// the key bindings (`ui::keys::screen`), reached from the settings page
     Keys,
     /// the players of a relay session (who sits where; the host's kick / seat actions)
@@ -76,7 +78,7 @@ impl PauseMenu {
             }
             (true, Page::Keys) => self.page = Page::Settings,
             (true, Page::Players) if self.rename.is_some() => self.rename = None,
-            (true, Page::Settings | Page::Video | Page::Audio | Page::Players | Page::Change) => self.page = Page::Main,
+            (true, Page::Settings | Page::Video | Page::Audio | Page::Files | Page::Players | Page::Change) => self.page = Page::Main,
             (true, Page::Main) => self.open = false,
         }
     }
@@ -101,6 +103,9 @@ pub enum Btn {
     Video,
     /// the audio page
     Audio,
+    /// the game files page (native)
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    Files,
     /// the key bindings page of the settings
     Keys,
     /// the players page (relay sessions)
@@ -164,14 +169,24 @@ impl Sel {
 /// The control at the right of a settings row: a check box for an on / off setting, else a selector (which also gets its
 /// value text). Returns the control, with `sel` on it.
 fn sel_control(kit: &mut Kit, row: Entity, sel: Sel) -> Entity {
+    let tip = match sel {
+        Sel::Vid(v) => v.help().map(|k| (super::super::kit::widgets::Tooltip(kit.tr.t(k)), super::super::kit::widgets::TipKey(k.to_string()))),
+        _ => None,
+    };
     if sel.is_toggle() {
         let b = kit.toggle_cell(row, false, LAYER, SEL_WIDTH);
         kit.commands.entity(b).insert(sel);
+        if let Some(t) = tip {
+            kit.commands.entity(b).insert(t);
+        }
         return b;
     }
     let (s, v) = kit.selector(row, "", LAYER, SEL_WIDTH);
     kit.commands.entity(s).insert(sel);
     kit.commands.entity(v).insert(SelValue(sel));
+    if let Some(t) = tip {
+        kit.commands.entity(s).insert(t);
+    }
     s
 }
 
@@ -289,6 +304,7 @@ pub fn update(
             Btn::Back => menu.back(),
             Btn::Video => menu.page = Page::Video,
             Btn::Audio => menu.page = Page::Audio,
+            Btn::Files => menu.page = Page::Files,
             Btn::Keys => menu.page = Page::Keys,
             Btn::Players => menu.page = Page::Players,
             Btn::Change if may_pause => {
@@ -482,7 +498,7 @@ pub fn update(
         (false, _) if choices.is_open() => vec![Hint::Navigate, Hint::Confirm, Hint::Back],
         (false, _) => super::hints_for(&shown, rig.free),
         (true, Page::Main | Page::Players) => vec![Hint::Navigate, Hint::Confirm, Hint::Back],
-        (true, Page::Settings | Page::Video | Page::Audio | Page::Change) =>vec![Hint::Navigate, Hint::Step, Hint::Confirm, Hint::Back],
+        (true, Page::Settings | Page::Video | Page::Audio | Page::Files | Page::Change) =>vec![Hint::Navigate, Hint::Step, Hint::Confirm, Hint::Back],
         (true, Page::Keys) => vec![Hint::Navigate, Hint::Confirm, Hint::Back],
     };
     if hints.0 != wanted_hints {
@@ -776,6 +792,7 @@ fn build(kit: &mut Kit, focus: &mut Focus, settings: &UiSettings, page: Page, ha
                 Page::Settings => "ui-pause-settings",
                 Page::Video => "ui-set-video",
                 Page::Audio => "ui-set-audio",
+                Page::Files => "ui-gf-title",
                 Page::Players | Page::Change | Page::Keys => unreachable!(),
             },
             LAYER,
@@ -828,6 +845,8 @@ fn build(kit: &mut Kit, focus: &mut Focus, settings: &UiSettings, page: Page, ha
             button(kit, body, "ui-pause-settings", Btn::Settings, false, true);
             button(kit, body, "ui-set-video", Btn::Video, false, true);
             button(kit, body, "ui-set-audio", Btn::Audio, false, true);
+            #[cfg(not(target_arch = "wasm32"))]
+            button(kit, body, "ui-gf-title", Btn::Files, false, true);
             if players.in_session {
                 button(kit, body, "ui-pause-players", Btn::Players, false, true);
             }
@@ -877,6 +896,13 @@ fn build(kit: &mut Kit, focus: &mut Focus, settings: &UiSettings, page: Page, ha
             first = super::super::audiomenu::rows(kit, body, settings, LAYER, SEL_WIDTH + 30.0);
             button(kit, body, "ui-pause-back", Btn::Back, false, true);
         }
+        Page::Files => {
+            #[cfg(not(target_arch = "wasm32"))]
+            {
+                first = super::super::gamefiles::rows(kit, body, settings, LAYER, SEL_WIDTH + 30.0);
+            }
+            button(kit, body, "ui-pause-back", Btn::Back, false, true);
+        }
     }
     focus.request = first;
 }
@@ -897,7 +923,8 @@ pub fn aid(shown: Res<Shown>, mut menu: ResMut<PauseMenu>, mut done: Local<bool>
     let raw = crate::game::args::raw_args();
     let get = |k: &str| raw.iter().position(|a| a == k).and_then(|i| raw.get(i + 1)).and_then(|v| v.parse::<f64>().ok());
     let (main, settings, players, video, keys, audio) = (get("--ui-menu-at"), get("--ui-menu-settings-at"), get("--ui-menu-players-at"), get("--ui-menu-video-at"), get("--ui-menu-keys-at"), get("--ui-menu-audio-at"));
-    let Some(at) = main.or(settings).or(players).or(video).or(keys).or(audio) else {
+    let files = get("--ui-menu-files-at");
+    let Some(at) = main.or(settings).or(players).or(video).or(keys).or(audio).or(files) else {
         *done = true;
         return;
     };
@@ -905,7 +932,9 @@ pub fn aid(shown: Res<Shown>, mut menu: ResMut<PauseMenu>, mut done: Local<bool>
         *done = true;
         menu.no_pause = raw.iter().any(|a| a == "--ui-menu-nopause");
         menu.open = true;
-        menu.page = if audio.is_some() && main.is_none() && settings.is_none() && players.is_none() && video.is_none() && keys.is_none() {
+        menu.page = if files.is_some() && audio.is_none() && main.is_none() && settings.is_none() && players.is_none() && video.is_none() && keys.is_none() {
+            Page::Files
+        } else if audio.is_some() && main.is_none() && settings.is_none() && players.is_none() && video.is_none() && keys.is_none() {
             Page::Audio
         } else if keys.is_some() && main.is_none() && settings.is_none() && players.is_none() && video.is_none() {
             Page::Keys

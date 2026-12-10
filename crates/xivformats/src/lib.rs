@@ -4,7 +4,8 @@
 //! glTF reader, the Meddle player export loader, and the animation formats: SKLB, PAP (Havok tagfile, skeletons,
 //! spline-compressed clips, pose sampling in [`anim`]) and TMB action timelines; level files: LGB layouts and SGB
 //! shared groups ([`layer`], [`lgb`], [`sgb`]) and the `.amb` SH ambient ([`amb`]); `.scd` sound files ([`scd`]: sound list,
-//! Ogg Vorbis extraction, MS-ADPCM decoding). The parsing code only sees byte slices, so it builds for
+//! Ogg Vorbis extraction, MS-ADPCM decoding); the dyes of a character ([`stain`] sheet, [`stm`] templates, [`dye`] applied to a
+//! material's colour table). The parsing code only sees byte slices, so it builds for
 //! `wasm32-unknown-unknown`; the bytes come from a [`source::GameSource`] (a directory on native, memory in the browser
 //! and in tests).
 //!
@@ -15,28 +16,54 @@
 
 pub mod amb;
 pub mod anim;
+pub mod appearance;
 pub mod avfx;
+mod bc7;
 pub mod bytes;
+pub mod chara;
+pub mod chara_dat;
+pub mod chara_ext;
+pub mod chara_legacy;
+pub mod chara_files;
+pub mod cmp;
+pub mod creator;
+pub mod dye;
 mod cursor;
 pub mod eid;
+pub mod eqp;
+pub mod est;
+pub mod excel;
 pub mod envb;
 pub mod fdt;
+pub mod glamourer;
+pub mod gmp;
 pub mod gltf;
 pub mod havok;
 pub mod imc;
+pub mod items;
 pub mod layer;
 pub mod lgb;
+pub mod library;
+pub mod look_design;
 pub mod mdl;
 pub mod meddle;
+pub mod meddle_look;
 pub mod mtrl;
 pub mod pap;
+pub mod pbd;
+pub mod replay_looks;
+pub mod robust;
 pub mod scd;
 pub mod sgb;
 pub mod sklb;
 pub mod source;
+pub mod stain;
+pub mod spm;
+pub mod stm;
 pub mod tex;
 pub mod tmb;
 pub mod uld;
+pub mod wardrobe;
 pub mod weapon;
 
 pub use source::{GameSource, MemSource};

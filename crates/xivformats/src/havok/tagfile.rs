@@ -140,9 +140,21 @@ enum Raw {
     Array(Vec<Raw>),
 }
 
+/// Bounds of a tagfile from an untrusted source (docs/tech/skin-share.md, audit). The 17 skeletons and 664 animations of the packs hold at most
+/// 1067 objects, 36 classes and 21 members per class, so these are 60, 28 and 12 times the largest real values.
+const MAX_OBJECTS: usize = 65_536;
+const MAX_CLASSES: usize = 1024;
+const MAX_MEMBERS: usize = 256;
+/// Objects times members of their class (each is a stored slot): 256 times the real maximum of about 12 000.
+const MAX_SLOTS: usize = 1 << 20;
+/// Nesting of structs inside structs (a class may name itself as a member type: without a bound the recursion runs to the end of the file).
+const MAX_DEPTH: u32 = 32;
+
 struct Reader<'a> {
     d: &'a [u8],
     pos: usize,
+    depth: u32,
+    slots: usize,
     version: i32,
     strings: Vec<String>,
     classes: Vec<Class>,
@@ -207,11 +219,15 @@ impl<'a> Reader<'a> {
     fn find_class(&self, name: &str) -> Result<usize> {
         self.classes.iter().position(|c| c.name == name).ok_or_else(|| self.err(format!("unknown class '{name}'")))
     }
-    fn new_object(&mut self, class: usize) -> ObjId {
+    fn new_object(&mut self, class: usize) -> Result<ObjId> {
         let n = self.classes[class].members.len();
+        self.slots = self.slots.saturating_add(n.max(1));
+        if self.objects.len() >= MAX_OBJECTS || self.slots > MAX_SLOTS {
+            return Err(self.err(format!("more than {MAX_OBJECTS} objects or {MAX_SLOTS} member slots")));
+        }
         self.objects.push(Object { class, fields: vec![None; n] });
         self.raw_fields.push((0..n).map(|_| None).collect());
-        self.objects.len() - 1
+        Ok(self.objects.len() - 1)
     }
 
     fn read_type(&mut self) -> Result<Class> {
@@ -220,6 +236,9 @@ impl<'a> Reader<'a> {
         let parent = self.packed()?;
         let count = self.packed()?;
         let parent = usize::try_from(parent).ok().filter(|&p| p < self.classes.len()).ok_or_else(|| self.err(format!("class '{name}': parent {parent} out of range")))?;
+        if self.classes.len() >= MAX_CLASSES || count.max(0) as usize > MAX_MEMBERS {
+            return Err(self.err(format!("class '{name}': {count} members, or more than {MAX_CLASSES} classes")));
+        }
         let mut own = Vec::new();
         for _ in 0..count.max(0) {
             let mname = self.string()?;
@@ -230,6 +249,9 @@ impl<'a> Reader<'a> {
         }
         let mut members = self.classes[parent].members.clone();
         members.extend(own.iter().cloned());
+        if members.len() > MAX_MEMBERS {
+            return Err(self.err(format!("class '{name}': {} members with its parents'", members.len())));
+        }
         Ok(Class { name, version, parent, own_members: own, members })
     }
 
@@ -238,7 +260,7 @@ impl<'a> Reader<'a> {
         let class = usize::try_from(t).ok().filter(|&c| c < self.classes.len()).ok_or_else(|| self.err(format!("object type {t} out of range")))?;
         let members = self.classes[class].members.clone();
         let exists = self.bit_field(members.len())?;
-        let id = self.new_object(class);
+        let id = self.new_object(class)?;
         for (i, m) in members.iter().enumerate() {
             let v = if exists[i] { Some(self.read_value(m)?) } else { default_value(m.bits).map(Raw::Done) };
             self.raw_fields[id][i] = v;
@@ -247,6 +269,20 @@ impl<'a> Reader<'a> {
     }
 
     fn read_value(&mut self, m: &Member) -> Result<Raw> {
+        self.depth += 1;
+        let r = if self.depth > MAX_DEPTH { Err(self.err(format!("member '{}': structs nested deeper than {MAX_DEPTH}", m.name))) } else { self.read_value_at_depth(m) };
+        self.depth -= 1;
+        r
+    }
+
+    fn read_array(&mut self, m: &Member, len: usize) -> Result<Vec<Raw>> {
+        self.depth += 1;
+        let r = if self.depth > MAX_DEPTH { Err(self.err(format!("member '{}': structs nested deeper than {MAX_DEPTH}", m.name))) } else { self.read_array_at_depth(m, len) };
+        self.depth -= 1;
+        r
+    }
+
+    fn read_value_at_depth(&mut self, m: &Member) -> Result<Raw> {
         let bits = m.bits;
         if kind::is_array(bits) {
             let len = self.packed()?;
@@ -273,7 +309,7 @@ impl<'a> Reader<'a> {
                 let target = self.find_class(m.class_name.as_deref().unwrap_or(""))?;
                 let tm = self.classes[target].members.clone();
                 let exists = self.bit_field(tm.len())?;
-                let id = self.new_object(target);
+                let id = self.new_object(target)?;
                 for (i, member) in tm.iter().enumerate() {
                     if !exists[i] {
                         continue;
@@ -291,7 +327,7 @@ impl<'a> Reader<'a> {
         })
     }
 
-    fn read_array(&mut self, m: &Member, len: usize) -> Result<Vec<Raw>> {
+    fn read_array_at_depth(&mut self, m: &Member, len: usize) -> Result<Vec<Raw>> {
         let base = kind::base(m.bits);
         let mut out = Vec::with_capacity(len.min(1 << 20));
         match base {
@@ -304,7 +340,7 @@ impl<'a> Reader<'a> {
                 let target = self.find_class(m.class_name.as_deref().unwrap_or(""))?;
                 let tm = self.classes[target].members.clone();
                 let exists = self.bit_field(tm.len())?;
-                let ids: Vec<ObjId> = (0..len).map(|_| self.new_object(target)).collect();
+                let ids: Vec<ObjId> = (0..len).map(|_| self.new_object(target)).collect::<Result<_>>()?;
                 for (j, member) in tm.iter().enumerate() {
                     if !exists[j] {
                         continue;
@@ -387,6 +423,8 @@ impl Tagfile {
         let mut r = Reader {
             d,
             pos: 0,
+            depth: 0,
+            slots: 0,
             version: 0,
             strings: vec!["string".into(), String::new()],
             classes: vec![Class { name: "object".into(), version: 0, parent: 0, own_members: Vec::new(), members: Vec::new() }],
@@ -597,10 +635,90 @@ pub(crate) mod tests {
     fn packed_ints_round_trip() {
         for v in [0, 1, -1, 31, 63, 64, -64, 1000, -1000, 123_456, 1 << 20] {
             let b = packed(v);
-            let mut r = Reader { d: &b, pos: 0, version: 3, strings: vec![], classes: vec![], remembered: vec![], objects: vec![], raw_fields: vec![] };
+            let mut r = Reader { d: &b, pos: 0, depth: 0, slots: 0, version: 3, strings: vec![], classes: vec![], remembered: vec![], objects: vec![], raw_fields: vec![] };
             assert_eq!(r.packed().unwrap(), v, "{v}");
             assert_eq!(r.pos, b.len());
         }
+    }
+
+    fn header() -> Vec<u8> {
+        let mut d = Vec::new();
+        d.extend(SIGNATURE_1.to_le_bytes());
+        d.extend(SIGNATURE_2.to_le_bytes());
+        d.extend(packed(TAG_FILE_INFO));
+        d.extend(packed(3));
+        d
+    }
+
+    /// A class that names itself as the type of a struct member: every level of the recursion costs the file one byte.
+    #[test]
+    fn a_struct_that_contains_itself_is_refused_not_followed_to_the_end_of_the_file() {
+        let mut d = header();
+        // class S { s: struct S } -- the class list is [object, S]; the member names class "S" by its own name (string 1 is "")
+        d.extend(packed(TAG_TYPE));
+        d.extend(string("S"));
+        d.extend(packed(0));
+        d.extend(packed(0));
+        d.extend(packed(1));
+        d.extend(string("s"));
+        d.extend(packed(kind::STRUCT as i32));
+        d.extend(packed(-2)); // "S" (strings: string, "", S, s)
+        d.extend(packed(TAG_OBJECT_REMEMBER));
+        d.extend(packed(1));
+        d.extend(std::iter::repeat(1u8).take(2_000_000)); // member present at every level
+        d.extend(packed(TAG_FILE_END));
+        let e = Tagfile::read(&d).unwrap_err().to_string();
+        assert!(e.contains("nested") || e.contains("not stored") || e.contains("unknown"), "{e}");
+    }
+
+    /// An array of structs stores nothing per element when no member is present: the length alone must not be believed.
+    #[test]
+    fn a_huge_struct_array_is_refused() {
+        let mut d = header();
+        d.extend(packed(TAG_TYPE));
+        d.extend(string("B"));
+        d.extend(packed(0));
+        d.extend(packed(0));
+        d.extend(packed(1));
+        d.extend(string("x"));
+        d.extend(packed(kind::INT as i32));
+        d.extend(packed(TAG_TYPE));
+        d.extend(string("Root"));
+        d.extend(packed(0));
+        d.extend(packed(0));
+        d.extend(packed(1));
+        d.extend(string("items"));
+        d.extend(packed((kind::STRUCT | kind::ARRAY) as i32));
+        d.extend(packed(-2)); // "B" (strings: string, "", B, x, Root, items)
+        d.extend(packed(TAG_OBJECT_REMEMBER));
+        d.extend(packed(2));
+        d.push(1);
+        d.extend(packed(2_000_000));
+        d.push(0); // no member of B stored
+        d.extend(vec![0u8; 400_000]); // the length passes the "fits in the file" slack (8 per byte)
+        d.extend(packed(TAG_FILE_END));
+        let e = Tagfile::read(&d).unwrap_err().to_string();
+        assert!(e.contains("objects"), "{e}");
+    }
+
+    #[test]
+    fn thousands_of_classes_and_members_are_refused() {
+        let mut d = header();
+        for i in 0..2000 {
+            d.extend(packed(TAG_TYPE));
+            d.extend(string(&format!("C{i}")));
+            d.extend(packed(0));
+            d.extend(packed(0));
+            d.extend(packed(0));
+        }
+        assert!(Tagfile::read(&d).unwrap_err().to_string().contains("classes"));
+        let mut d = header();
+        d.extend(packed(TAG_TYPE));
+        d.extend(string("Wide"));
+        d.extend(packed(0));
+        d.extend(packed(0));
+        d.extend(packed(100_000));
+        assert!(Tagfile::read(&d).unwrap_err().to_string().contains("members"));
     }
 
     #[test]

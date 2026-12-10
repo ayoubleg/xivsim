@@ -260,6 +260,7 @@ pub(super) fn build(app: &mut App) {
 #[allow(clippy::too_many_arguments)]
 fn follow_scene(
     scene: Option<Res<VfxScene>>,
+    gfx: Res<super::gfx::DecorGfx>,
     lighting: Option<Res<LevelLighting>>,
     support: Option<Res<CompressedImageFormatSupport>>,
     mut images: ResMut<Assets<Image>>,
@@ -268,8 +269,10 @@ fn follow_scene(
 ) {
     let Some(scene) = scene else { return };
     let bc = support.map(|s| s.0.contains(CompressedImageFormats::BC)).unwrap_or(false);
-    let mut want = CloudScene { key: scene.env.cloud, top: None, side: None, offset: lighting.map_or([0.0; 3], |l| l.offset) };
-    if let (Some(key), Some(src)) = (scene.env.cloud, scene.cloud.as_ref()) {
+    // the video setting "clouds" off: no key, no texture, nothing drawn
+    let cloud = scene.env.cloud.filter(|_| gfx.clouds);
+    let mut want = CloudScene { key: cloud, top: None, side: None, offset: lighting.map_or([0.0; 3], |l| l.offset) };
+    if let (Some(key), Some(src)) = (cloud, scene.cloud.as_ref()) {
         let mut load = |is_top: bool, n: u32, bytes: &std::sync::Arc<Vec<u8>>| -> Option<Handle<Image>> {
             cache
                 .entry((is_top, n))

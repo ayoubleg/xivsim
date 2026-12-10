@@ -12294,18 +12294,591 @@ model_vfx = ["chara/monster/m0708/obj/body/b0001/vfx/eff/vm0014.avfx"]
 
 [npc."13117"]
 names = ["haurchefant"]
-kind = "none"
-note = "ModelChara 3289 has type 1 model 501: a dressed human (race chara/human/c0501, BNpcCustomize 327, NpcEquip 2165), no single model file to collect"
+kind = "human"
+model_chara = 3289
+race = "c0501"
+race_lineage = ["c0501", "c0101"]
+scale = 1.0
+bnpc_customize = 327
+npc_equip = 2165
+deformer = "chara/xls/bonedeformer/human.pbd"
+color_table = "chara/xls/charamake/human.cmp"
+equipment_parameter = "chara/xls/equipmentparameter/equipmentparameter.eqp"
+dye_templates = ["chara/base_material/stainingtemplate.stm", "chara/base_material/stainingtemplate_gud.stm"]
+skeleton = ["chara/human/c0501/skeleton/base/b0001/skl_c0501b0001.sklb", "chara/human/c0501/skeleton/hair/h0002/skl_c0501h0002.sklb"]
+eid = "chara/human/c0501/skeleton/base/b0001/eid_c0501b0001.eid"
+atch = "chara/xls/attachoffset/c0501.atch"
+attach_types = "chara/xls/weapontype/attach.wtd"
+pap_resident = [
+  "chara/human/c0501/animation/a0001/bt_common/resident/idle.pap",
+  "chara/human/c0501/animation/a0001/bt_common/resident/move_a.pap",
+]
+pap_fallback = [
+  "chara/human/c0101/animation/a0001/bt_common/resident/move_b.pap",
+  "chara/human/c0101/animation/a0001/bt_common/pc_contentsaction/ded.pap",
+]
+pap_fallback_race = "c0101"
+open = [
+  "no face skeleton chara/human/c0501/skeleton/face/f0002/skl_c0501f0002.sklb: which skeleton the game gives this face set is not read from any table",
+  "no face pap chara/human/c0501/animation/f0002/resident/face.pap",
+]
+
+# BNpcCustomize columns as read (name = source field of the sheet); colours are indices, not RGB.
+[npc."13117".customize]
+Race = 2
+Gender = 0
+BodyType = 1
+Height = 75
+Tribe = 3
+Face = 2
+HairStyle = 2
+HairHighlight = 1
+SkinColor = 0
+EyeHeterochromia = 146
+HairColor = 154
+HairHighlightColor = 25
+FacialFeature = 96
+FacialFeatureColor = 6
+Eyebrows = 2
+EyeColor = 146
+EyeShape = 2
+Nose = 5
+Jaw = 3
+Mouth = 0
+LipColor = 0
+BustOrTone1 = 50
+ExtraFeature1 = 1
+ExtraFeature2OrBust = 50
+FacePaint = 0
+FacePaintColor = 0
+
+[[npc."13117".part]]
+slot = "body"
+kind = "body"
+mdl = "chara/human/c0101/obj/body/b0001/model/c0101b0001_top.mdl"
+race_code = "c0101"
+set = 1
+variant = 1
+source = "obj/body/b0001 (the game holds the body under the first race of the lineage that ships it)"
+materials = [
+  "chara/human/c0101/obj/body/b0001/material/v0001/mt_c0101b0001_a.mtrl",
+]
+
+[[npc."13117".part]]
+slot = "face"
+kind = "face"
+mdl = "chara/human/c0501/obj/face/f0002/model/c0501f0002_fac.mdl"
+race_code = "c0501"
+set = 2
+variant = 1
+source = "BNpcCustomize.Face"
+materials = [
+  "chara/human/c0501/obj/face/f0002/material/mt_c0501f0002_fac_a.mtrl",
+  "chara/human/c0501/obj/face/f0002/material/mt_c0501f0002_iri_a.mtrl",
+  "chara/human/c0501/obj/face/f0002/material/mt_c0501f0002_etc_a.mtrl",
+  "chara/human/c0501/obj/face/f0002/material/mt_c0501f0002_etc_c.mtrl",
+  "chara/human/c0501/obj/face/f0002/material/mt_c0501f0002_etc_b.mtrl",
+]
+
+[[npc."13117".part]]
+slot = "hair"
+kind = "hair"
+mdl = "chara/human/c0501/obj/hair/h0002/model/c0501h0002_hir.mdl"
+race_code = "c0501"
+set = 2
+variant = 1
+source = "BNpcCustomize.HairStyle"
+materials = [
+  "chara/human/c0501/obj/hair/h0002/material/v0001/mt_c0501h0002_hir_a.mtrl",
+]
+
+[[npc."13117".part]]
+slot = "body"
+kind = "equipment"
+mdl = "chara/equipment/e0015/model/c0101e0015_top.mdl"
+race_code = "c0101"
+set = 15
+variant = 156
+source = "NpcEquip.ModelBody (set 15, variant 156)"
+imc = "chara/equipment/e0015/e0015.imc"
+imc_material_id = 50
+imc_attribute_mask = 1023
+imc_vfx_id = 0
+materials = [
+  "chara/equipment/e0015/material/v0050/mt_c0101e0015_top_a.mtrl",
+]
+
+[[npc."13117".part]]
+slot = "hands"
+kind = "equipment"
+mdl = "chara/equipment/e0011/model/c0101e0011_glv.mdl"
+race_code = "c0101"
+set = 11
+variant = 182
+source = "NpcEquip.ModelHands (set 11, variant 182)"
+imc = "chara/equipment/e0011/e0011.imc"
+imc_material_id = 47
+imc_attribute_mask = 1023
+imc_vfx_id = 0
+materials = [
+  "chara/equipment/e0011/material/v0047/mt_c0101e0011_glv_a.mtrl",
+]
+
+[[npc."13117".part]]
+slot = "legs"
+kind = "equipment"
+mdl = "chara/equipment/e0015/model/c0101e0015_dwn.mdl"
+race_code = "c0101"
+set = 15
+variant = 70
+source = "NpcEquip.ModelLegs (set 15, variant 70)"
+imc = "chara/equipment/e0015/e0015.imc"
+imc_material_id = 21
+imc_attribute_mask = 1023
+imc_vfx_id = 0
+materials = [
+  "chara/equipment/e0015/material/v0021/mt_c0101e0015_dwn_a.mtrl",
+]
+
+[[npc."13117".part]]
+slot = "feet"
+kind = "equipment"
+mdl = "chara/equipment/e0015/model/c0101e0015_sho.mdl"
+race_code = "c0101"
+set = 15
+variant = 160
+source = "NpcEquip.ModelFeet (set 15, variant 160)"
+imc = "chara/equipment/e0015/e0015.imc"
+imc_material_id = 43
+imc_attribute_mask = 1023
+imc_vfx_id = 0
+materials = [
+  "chara/equipment/e0015/material/v0043/mt_c0101e0015_sho_a.mtrl",
+]
+
+[[npc."13117".part]]
+slot = "main_hand"
+kind = "weapon"
+mdl = "chara/weapon/w0202/obj/body/b0001/model/w0202b0001.mdl"
+race_code = "w0202"
+set = 202
+type = 1
+variant = 5
+source = "NpcEquip.ModelMainHand (set 202, type 1, variant 5)"
+imc = "chara/weapon/w0202/obj/body/b0001/b0001.imc"
+imc_material_id = 5
+imc_attribute_mask = 1022
+imc_vfx_id = 0
+materials = [
+  "chara/weapon/w0202/obj/body/b0001/material/v0005/mt_w0202b0001_a.mtrl",
+]
+
+[[npc."13117".part]]
+slot = "off_hand"
+kind = "weapon"
+mdl = "chara/weapon/w0101/obj/body/b0009/model/w0101b0009.mdl"
+race_code = "w0101"
+set = 101
+type = 9
+variant = 2
+source = "NpcEquip.ModelOffHand (set 101, type 9, variant 2)"
+imc = "chara/weapon/w0101/obj/body/b0009/b0009.imc"
+imc_material_id = 2
+imc_attribute_mask = 1020
+imc_vfx_id = 0
+materials = [
+  "chara/weapon/w0101/obj/body/b0009/material/v0002/mt_w0101b0009_a.mtrl",
+]
 
 [npc."13118"]
 names = ["ysayle"]
-kind = "none"
-note = "ModelChara 3290 has type 1 model 601: a dressed human (race chara/human/c0601, BNpcCustomize 1045, NpcEquip 2166), no single model file to collect"
+kind = "human"
+model_chara = 3290
+race = "c0601"
+race_lineage = [
+  "c0601",
+  "c0201",
+  "c0101",
+]
+scale = 1.0
+bnpc_customize = 1045
+npc_equip = 2166
+deformer = "chara/xls/bonedeformer/human.pbd"
+color_table = "chara/xls/charamake/human.cmp"
+equipment_parameter = "chara/xls/equipmentparameter/equipmentparameter.eqp"
+dye_templates = ["chara/base_material/stainingtemplate.stm", "chara/base_material/stainingtemplate_gud.stm"]
+skeleton = [
+  "chara/human/c0601/skeleton/base/b0001/skl_c0601b0001.sklb",
+  "chara/human/c0601/skeleton/face/f0202/skl_c0601f0202.sklb",
+  "chara/human/c0601/skeleton/hair/h0202/skl_c0601h0202.sklb",
+]
+eid = "chara/human/c0601/skeleton/base/b0001/eid_c0601b0001.eid"
+atch = "chara/xls/attachoffset/c0601.atch"
+attach_types = "chara/xls/weapontype/attach.wtd"
+pap_resident = [
+  "chara/human/c0601/animation/a0001/bt_common/resident/idle.pap",
+  "chara/human/c0601/animation/a0001/bt_common/resident/move_a.pap",
+]
+pap_fallback = [
+  "chara/human/c0101/animation/a0001/bt_common/resident/move_b.pap",
+  "chara/human/c0101/animation/a0001/bt_common/pc_contentsaction/ded.pap",
+]
+pap_fallback_race = "c0101"
+face_pap = ["chara/human/c0601/animation/f0202/resident/face.pap"]
+
+# BNpcCustomize columns as read (name = source field of the sheet); colours are indices, not RGB.
+[npc."13118".customize]
+Race = 2
+Gender = 1
+BodyType = 1
+Height = 50
+Tribe = 4
+Face = 202
+HairStyle = 202
+HairHighlight = 1
+SkinColor = 88
+EyeHeterochromia = 1
+HairColor = 0
+HairHighlightColor = 0
+FacialFeature = 0
+FacialFeatureColor = 0
+Eyebrows = 0
+EyeColor = 1
+EyeShape = 0
+Nose = 0
+Jaw = 0
+Mouth = 128
+LipColor = 195
+BustOrTone1 = 50
+ExtraFeature1 = 1
+ExtraFeature2OrBust = 50
+FacePaint = 0
+FacePaintColor = 0
+
+[[npc."13118".part]]
+slot = "body"
+kind = "body"
+mdl = "chara/human/c0101/obj/body/b0001/model/c0101b0001_top.mdl"
+race_code = "c0101"
+set = 1
+variant = 1
+source = "obj/body/b0001 (the game holds the body under the first race of the lineage that ships it)"
+materials = [
+  "chara/human/c0101/obj/body/b0001/material/v0001/mt_c0101b0001_a.mtrl",
+]
+
+[[npc."13118".part]]
+slot = "face"
+kind = "face"
+mdl = "chara/human/c0601/obj/face/f0202/model/c0601f0202_fac.mdl"
+race_code = "c0601"
+set = 202
+variant = 1
+source = "BNpcCustomize.Face"
+materials = [
+  "chara/human/c0601/obj/face/f0202/material/mt_c0601f0202_fac_a.mtrl",
+  "chara/human/c0601/obj/face/f0202/material/mt_c0601f0202_etc_a.mtrl",
+  "chara/human/c0601/obj/face/f0202/material/mt_c0601f0202_iri_a.mtrl",
+]
+
+[[npc."13118".part]]
+slot = "hair"
+kind = "hair"
+mdl = "chara/human/c0601/obj/hair/h0202/model/c0601h0202_hir.mdl"
+race_code = "c0601"
+set = 202
+variant = 1
+source = "BNpcCustomize.HairStyle"
+materials = [
+  "chara/human/c0601/obj/hair/h0202/material/v0001/mt_c0601h0202_hir_a.mtrl",
+]
+
+[[npc."13118".part]]
+slot = "body"
+kind = "equipment"
+mdl = "chara/equipment/e9084/model/c0601e9084_top.mdl"
+race_code = "c0601"
+set = 9084
+variant = 1
+source = "NpcEquip.ModelBody (set 9084, variant 1)"
+imc = "chara/equipment/e9084/e9084.imc"
+imc_material_id = 1
+imc_attribute_mask = 1023
+imc_vfx_id = 0
+materials = [
+  "chara/equipment/e9084/material/v0001/mt_c0601e9084_top_a.mtrl",
+  "chara/equipment/e9084/material/v0001/mt_c0601e9084_top_b.mtrl",
+]
+
+[[npc."13118".part]]
+slot = "hands"
+kind = "equipment"
+mdl = "chara/equipment/e0120/model/c0101e0120_glv.mdl"
+race_code = "c0101"
+set = 120
+variant = 6
+source = "NpcEquip.ModelHands (set 120, variant 6)"
+imc = "chara/equipment/e0120/e0120.imc"
+imc_material_id = 6
+imc_attribute_mask = 1023
+imc_vfx_id = 0
+materials = [
+  "chara/human/c0201/obj/body/b0001/material/v0001/mt_c0201b0001_a.mtrl",
+  "chara/equipment/e0120/material/v0006/mt_c0101e0120_glv_a.mtrl",
+]
+
+[[npc."13118".part]]
+slot = "legs"
+kind = "equipment"
+mdl = "chara/equipment/e0119/model/c0201e0119_dwn.mdl"
+race_code = "c0201"
+set = 119
+variant = 5
+source = "NpcEquip.ModelLegs (set 119, variant 5)"
+imc = "chara/equipment/e0119/e0119.imc"
+imc_material_id = 4
+imc_attribute_mask = 1023
+imc_vfx_id = 0
+materials = [
+  "chara/equipment/e0119/material/v0004/mt_c0201e0119_dwn_a.mtrl",
+  "chara/human/c0201/obj/body/b0001/material/v0001/mt_c0201b0001_a.mtrl",
+]
+
+[[npc."13118".part]]
+slot = "feet"
+kind = "equipment"
+mdl = "chara/equipment/e0120/model/c0101e0120_sho.mdl"
+race_code = "c0101"
+set = 120
+variant = 6
+source = "NpcEquip.ModelFeet (set 120, variant 6)"
+imc = "chara/equipment/e0120/e0120.imc"
+imc_material_id = 6
+imc_attribute_mask = 1023
+imc_vfx_id = 0
+materials = [
+  "chara/equipment/e0120/material/v0006/mt_c0101e0120_sho_a.mtrl",
+]
+
+[[npc."13118".part]]
+slot = "main_hand"
+kind = "weapon"
+mdl = "chara/weapon/w0901/obj/body/b0001/model/w0901b0001.mdl"
+race_code = "w0901"
+set = 901
+type = 1
+variant = 20
+source = "NpcEquip.ModelMainHand (set 901, type 1, variant 20)"
+imc = "chara/weapon/w0901/obj/body/b0001/b0001.imc"
+imc_material_id = 20
+imc_attribute_mask = 1019
+imc_vfx_id = 0
+materials = [
+  "chara/weapon/w0901/obj/body/b0001/material/v0020/mt_w0901b0001_a.mtrl",
+]
 
 [npc."13119"]
 names = ["estinien"]
-kind = "none"
-note = "ModelChara 3291 has type 1 model 501: a dressed human (race chara/human/c0501, BNpcCustomize 1046, NpcEquip 2244), no single model file to collect"
+kind = "human"
+model_chara = 3291
+race = "c0501"
+race_lineage = ["c0501", "c0101"]
+scale = 1.0
+bnpc_customize = 1046
+npc_equip = 2244
+deformer = "chara/xls/bonedeformer/human.pbd"
+color_table = "chara/xls/charamake/human.cmp"
+equipment_parameter = "chara/xls/equipmentparameter/equipmentparameter.eqp"
+dye_templates = ["chara/base_material/stainingtemplate.stm", "chara/base_material/stainingtemplate_gud.stm"]
+skeleton = [
+  "chara/human/c0501/skeleton/base/b0001/skl_c0501b0001.sklb",
+  "chara/human/c0501/skeleton/face/f0208/skl_c0501f0208.sklb",
+  "chara/human/c0501/skeleton/hair/h0005/skl_c0501h0005.sklb",
+]
+eid = "chara/human/c0501/skeleton/base/b0001/eid_c0501b0001.eid"
+atch = "chara/xls/attachoffset/c0501.atch"
+attach_types = "chara/xls/weapontype/attach.wtd"
+pap_resident = [
+  "chara/human/c0501/animation/a0001/bt_common/resident/idle.pap",
+  "chara/human/c0501/animation/a0001/bt_common/resident/move_a.pap",
+]
+pap_fallback = [
+  "chara/human/c0101/animation/a0001/bt_common/resident/move_b.pap",
+  "chara/human/c0101/animation/a0001/bt_common/pc_contentsaction/ded.pap",
+]
+pap_fallback_race = "c0101"
+face_pap = ["chara/human/c0501/animation/f0208/resident/face.pap"]
+
+# BNpcCustomize columns as read (name = source field of the sheet); colours are indices, not RGB.
+[npc."13119".customize]
+Race = 2
+Gender = 0
+BodyType = 1
+Height = 50
+Tribe = 3
+Face = 208
+HairStyle = 5
+HairHighlight = 1
+SkinColor = 74
+EyeHeterochromia = 6
+HairColor = 161
+HairHighlightColor = 0
+FacialFeature = 0
+FacialFeatureColor = 1
+Eyebrows = 2
+EyeColor = 6
+EyeShape = 129
+Nose = 4
+Jaw = 0
+Mouth = 1
+LipColor = 0
+BustOrTone1 = 50
+ExtraFeature1 = 1
+ExtraFeature2OrBust = 50
+FacePaint = 0
+FacePaintColor = 1
+
+[[npc."13119".part]]
+slot = "body"
+kind = "body"
+mdl = "chara/human/c0101/obj/body/b0001/model/c0101b0001_top.mdl"
+race_code = "c0101"
+set = 1
+variant = 1
+source = "obj/body/b0001 (the game holds the body under the first race of the lineage that ships it)"
+materials = [
+  "chara/human/c0101/obj/body/b0001/material/v0001/mt_c0101b0001_a.mtrl",
+]
+
+[[npc."13119".part]]
+slot = "face"
+kind = "face"
+mdl = "chara/human/c0501/obj/face/f0208/model/c0501f0208_fac.mdl"
+race_code = "c0501"
+set = 208
+variant = 1
+source = "BNpcCustomize.Face"
+materials = [
+  "chara/human/c0501/obj/face/f0208/material/mt_c0501f0208_fac_a.mtrl",
+  "chara/human/c0501/obj/face/f0208/material/mt_c0501f0208_iri_a.mtrl",
+  "chara/human/c0501/obj/face/f0208/material/mt_c0501f0208_etc_a.mtrl",
+  "chara/human/c0501/obj/face/f0208/material/mt_c0501f0208_etc_b.mtrl",
+  "chara/human/c0501/obj/face/f0208/material/mt_c0501f0208_etc_c.mtrl",
+]
+
+[[npc."13119".part]]
+slot = "hair"
+kind = "hair"
+mdl = "chara/human/c0501/obj/hair/h0005/model/c0501h0005_hir.mdl"
+race_code = "c0501"
+set = 5
+variant = 1
+source = "BNpcCustomize.HairStyle"
+materials = [
+  "chara/human/c0501/obj/hair/h0005/material/v0001/mt_c0501h0005_hir_a.mtrl",
+]
+
+[[npc."13119".part]]
+slot = "head"
+kind = "equipment"
+mdl = "chara/equipment/e9105/model/c0501e9105_met.mdl"
+race_code = "c0501"
+set = 9105
+variant = 2
+source = "NpcEquip.ModelHead (set 9105, variant 2)"
+imc = "chara/equipment/e9105/e9105.imc"
+imc_material_id = 2
+imc_attribute_mask = 1023
+imc_vfx_id = 0
+materials = [
+  "chara/equipment/e9105/material/v0002/mt_c0101e9105_met_a.mtrl",
+]
+
+[[npc."13119".part]]
+slot = "body"
+kind = "equipment"
+mdl = "chara/equipment/e9115/model/c0501e9115_top.mdl"
+race_code = "c0501"
+set = 9115
+variant = 1
+source = "NpcEquip.ModelBody (set 9115, variant 1)"
+imc = "chara/equipment/e9115/e9115.imc"
+imc_material_id = 1
+imc_attribute_mask = 1022
+imc_vfx_id = 0
+materials = [
+  "chara/human/c0101/obj/body/b0001/material/v0001/mt_c0101b0001_a.mtrl",
+  "chara/equipment/e9115/material/v0001/mt_c0501e9115_top_a.mtrl",
+  "chara/equipment/e9115/material/v0001/mt_c0501e9115_top_b.mtrl",
+]
+
+[[npc."13119".part]]
+slot = "hands"
+kind = "equipment"
+mdl = "chara/equipment/e9115/model/c0501e9115_glv.mdl"
+race_code = "c0501"
+set = 9115
+variant = 1
+source = "NpcEquip.ModelHands (set 9115, variant 1)"
+imc = "chara/equipment/e9115/e9115.imc"
+imc_material_id = 1
+imc_attribute_mask = 1022
+imc_vfx_id = 0
+materials = [
+  "chara/equipment/e9115/material/v0001/mt_c0501e9115_glv_a.mtrl",
+  "chara/human/c0101/obj/body/b0001/material/v0001/mt_c0101b0001_a.mtrl",
+  "chara/equipment/e9115/material/v0001/mt_c0501e9115_glv_b.mtrl",
+]
+
+[[npc."13119".part]]
+slot = "legs"
+kind = "equipment"
+mdl = "chara/equipment/e0036/model/c0101e0036_dwn.mdl"
+race_code = "c0101"
+set = 36
+variant = 7
+source = "NpcEquip.ModelLegs (set 36, variant 7)"
+imc = "chara/equipment/e0036/e0036.imc"
+imc_material_id = 7
+imc_attribute_mask = 1023
+imc_vfx_id = 0
+materials = [
+  "chara/equipment/e0036/material/v0007/mt_c0101e0036_dwn_a.mtrl",
+  "chara/human/c0101/obj/body/b0001/material/v0001/mt_c0101b0001_a.mtrl",
+]
+
+[[npc."13119".part]]
+slot = "feet"
+kind = "equipment"
+mdl = "chara/equipment/e0036/model/c0101e0036_sho.mdl"
+race_code = "c0101"
+set = 36
+variant = 7
+source = "NpcEquip.ModelFeet (set 36, variant 7)"
+imc = "chara/equipment/e0036/e0036.imc"
+imc_material_id = 7
+imc_attribute_mask = 1023
+imc_vfx_id = 0
+materials = [
+  "chara/equipment/e0036/material/v0007/mt_c0101e0036_sho_a.mtrl",
+]
+
+[[npc."13119".part]]
+slot = "main_hand"
+kind = "weapon"
+mdl = "chara/weapon/w8009/obj/body/b0001/model/w8009b0001.mdl"
+race_code = "w8009"
+set = 8009
+type = 1
+variant = 1
+source = "NpcEquip.ModelMainHand (set 8009, type 1, variant 1)"
+imc = "chara/weapon/w8009/obj/body/b0001/b0001.imc"
+imc_material_id = 1
+imc_attribute_mask = 1023
+imc_vfx_id = 0
+materials = [
+  "chara/weapon/w8009/obj/body/b0001/material/v0001/mt_w8009b0001_a.mtrl",
+]
 
 [npc."13238"]
 names = ["scarletprice"]
@@ -12802,8 +13375,205 @@ note = "ModelChara 0 has type 1 model 0: no collectable model"
 
 [npc."13769"]
 names = ["alphinaud"]
-kind = "none"
-note = "ModelChara 3499 has type 1 model 504: a dressed human (race chara/human/c0504, BNpcCustomize 516, NpcEquip 964), no single model file to collect"
+kind = "human"
+model_chara = 3499
+race = "c0504"
+race_lineage = [
+  "c0504",
+  "c0104",
+  "c0101",
+]
+scale = 1.0
+bnpc_customize = 516
+npc_equip = 964
+deformer = "chara/xls/bonedeformer/human.pbd"
+color_table = "chara/xls/charamake/human.cmp"
+equipment_parameter = "chara/xls/equipmentparameter/equipmentparameter.eqp"
+dye_templates = ["chara/base_material/stainingtemplate.stm", "chara/base_material/stainingtemplate_gud.stm"]
+skeleton = ["chara/human/c0504/skeleton/base/b0001/skl_c0504b0001.sklb"]
+eid = "chara/human/c0504/skeleton/base/b0001/eid_c0504b0001.eid"
+atch = "chara/xls/attachoffset/c0504.atch"
+attach_types = "chara/xls/weapontype/attach.wtd"
+pap_fallback = [
+  "chara/human/c0101/animation/a0001/bt_common/resident/idle.pap",
+  "chara/human/c0101/animation/a0001/bt_common/resident/move_a.pap",
+  "chara/human/c0101/animation/a0001/bt_common/resident/move_b.pap",
+  "chara/human/c0101/animation/a0001/bt_common/pc_contentsaction/ded.pap",
+]
+pap_fallback_race = "c0101"
+open = [
+  "no face skeleton chara/human/c0504/skeleton/face/f0201/skl_c0504f0201.sklb: which skeleton the game gives this face set is not read from any table",
+  "no hair skeleton chara/human/c0504/skeleton/hair/h0201/skl_c0504h0201.sklb: which skeleton the game gives this hair set is not read from any table",
+  "no face pap chara/human/c0504/animation/f0201/resident/face.pap",
+]
+
+# BNpcCustomize columns as read (name = source field of the sheet); colours are indices, not RGB.
+[npc."13769".customize]
+Race = 2
+Gender = 0
+BodyType = 4
+Height = 50
+Tribe = 3
+Face = 201
+HairStyle = 201
+HairHighlight = 1
+SkinColor = 0
+EyeHeterochromia = 146
+HairColor = 0
+HairHighlightColor = 0
+FacialFeature = 0
+FacialFeatureColor = 0
+Eyebrows = 0
+EyeColor = 146
+EyeShape = 0
+Nose = 0
+Jaw = 0
+Mouth = 0
+LipColor = 0
+BustOrTone1 = 50
+ExtraFeature1 = 1
+ExtraFeature2OrBust = 50
+FacePaint = 0
+FacePaintColor = 0
+
+[[npc."13769".part]]
+slot = "body"
+kind = "body"
+mdl = "chara/human/c0101/obj/body/b0001/model/c0101b0001_top.mdl"
+race_code = "c0101"
+set = 1
+variant = 1
+source = "obj/body/b0001 (the game holds the body under the first race of the lineage that ships it)"
+materials = [
+  "chara/human/c0101/obj/body/b0001/material/v0001/mt_c0101b0001_a.mtrl",
+]
+
+[[npc."13769".part]]
+slot = "face"
+kind = "face"
+mdl = "chara/human/c0504/obj/face/f0201/model/c0504f0201_fac.mdl"
+race_code = "c0504"
+set = 201
+variant = 1
+source = "BNpcCustomize.Face"
+materials = [
+  "chara/human/c0504/obj/face/f0201/material/mt_c0504f0201_fac_a.mtrl",
+  "chara/human/c0504/obj/face/f0201/material/mt_c0504f0201_iri_a.mtrl",
+  "chara/human/c0504/obj/face/f0201/material/mt_c0504f0201_etc_a.mtrl",
+  "chara/human/c0504/obj/face/f0201/material/mt_c0504f0201_acc_b.mtrl",
+  "chara/human/c0504/obj/face/f0201/material/mt_c0504f0201_etc_b.mtrl",
+]
+
+[[npc."13769".part]]
+slot = "hair"
+kind = "hair"
+mdl = "chara/human/c0504/obj/hair/h0201/model/c0504h0201_hir.mdl"
+race_code = "c0504"
+set = 201
+variant = 1
+source = "BNpcCustomize.HairStyle"
+materials = [
+  "chara/human/c0504/obj/hair/h0201/material/v0001/mt_c0504h0201_acc_b.mtrl",
+  "chara/human/c0504/obj/hair/h0201/material/v0001/mt_c0504h0201_hir_a.mtrl",
+]
+
+[[npc."13769".part]]
+slot = "head"
+kind = "equipment"
+mdl = "chara/equipment/e9103/model/c0504e9103_met.mdl"
+race_code = "c0504"
+set = 9103
+variant = 1
+source = "NpcEquip.ModelHead (set 9103, variant 1)"
+imc = "chara/equipment/e9103/e9103.imc"
+imc_material_id = 1
+imc_attribute_mask = 1023
+imc_vfx_id = 0
+materials = [
+  "chara/equipment/e9103/material/v0001/mt_c0504e9103_met_a.mtrl",
+]
+
+[[npc."13769".part]]
+slot = "body"
+kind = "equipment"
+mdl = "chara/equipment/e9103/model/c0504e9103_top.mdl"
+race_code = "c0504"
+set = 9103
+variant = 1
+source = "NpcEquip.ModelBody (set 9103, variant 1)"
+imc = "chara/equipment/e9103/e9103.imc"
+imc_material_id = 1
+imc_attribute_mask = 1023
+imc_vfx_id = 0
+materials = [
+  "chara/equipment/e9103/material/v0001/mt_c0504e9103_top_a.mtrl",
+]
+
+[[npc."13769".part]]
+slot = "hands"
+kind = "equipment"
+mdl = "chara/equipment/e9903/model/c0101e9903_glv.mdl"
+race_code = "c0101"
+set = 9903
+variant = 1
+source = "NpcEquip.ModelHands (set 9903, variant 1)"
+imc = "chara/equipment/e9903/e9903.imc"
+imc_material_id = 1
+imc_attribute_mask = 1023
+imc_vfx_id = 0
+materials = [
+  "chara/human/c0104/obj/body/b0001/material/v0001/mt_c0104b0001_a.mtrl",
+]
+
+[[npc."13769".part]]
+slot = "legs"
+kind = "equipment"
+mdl = "chara/equipment/e9103/model/c0504e9103_dwn.mdl"
+race_code = "c0504"
+set = 9103
+variant = 1
+source = "NpcEquip.ModelLegs (set 9103, variant 1)"
+imc = "chara/equipment/e9103/e9103.imc"
+imc_material_id = 1
+imc_attribute_mask = 1023
+imc_vfx_id = 0
+materials = [
+  "chara/equipment/e9103/material/v0001/mt_c0504e9103_dwn_a.mtrl",
+]
+
+[[npc."13769".part]]
+slot = "feet"
+kind = "equipment"
+mdl = "chara/equipment/e9903/model/c0101e9903_sho.mdl"
+race_code = "c0101"
+set = 9903
+variant = 1
+source = "NpcEquip.ModelFeet (set 9903, variant 1)"
+imc = "chara/equipment/e9903/e9903.imc"
+imc_material_id = 1
+imc_attribute_mask = 1023
+imc_vfx_id = 0
+materials = [
+  "chara/human/c0104/obj/body/b0001/material/v0001/mt_c0104b0001_a.mtrl",
+  "chara/equipment/e9903/material/v0001/mt_c0101e9903_sho_a.mtrl",
+]
+
+[[npc."13769".part]]
+slot = "main_hand"
+kind = "weapon"
+mdl = "chara/weapon/w1703/obj/body/b0001/model/w1703b0001.mdl"
+race_code = "w1703"
+set = 1703
+type = 1
+variant = 1
+source = "NpcEquip.ModelMainHand (set 1703, type 1, variant 1)"
+imc = "chara/weapon/w1703/obj/body/b0001/b0001.imc"
+imc_material_id = 1
+imc_attribute_mask = 1023
+imc_vfx_id = 0
+materials = [
+  "chara/weapon/w1703/obj/body/b0001/material/v0001/mt_w1703b0001_a.mtrl",
+]
 
 [npc."13920"]
 names = ["meteor_circle"]
@@ -18138,4 +18908,592 @@ textures = [
   "chara/monster/m9994/obj/body/b0001/texture/v01_m9994b0001_n.tex",
   "chara/monster/m9994/obj/body/b0001/texture/v01_m9994b0001_s.tex",
   "chara/common/texture/common_id.tex",
+]
+
+[model."chara/equipment/e0011/model/c0101e0011_glv.mdl"]
+materials = [
+  "chara/equipment/e0011/material/v0047/mt_c0101e0011_glv_a.mtrl",
+]
+
+[model."chara/equipment/e0015/model/c0101e0015_dwn.mdl"]
+materials = [
+  "chara/equipment/e0015/material/v0021/mt_c0101e0015_dwn_a.mtrl",
+]
+
+[model."chara/equipment/e0015/model/c0101e0015_sho.mdl"]
+materials = [
+  "chara/equipment/e0015/material/v0043/mt_c0101e0015_sho_a.mtrl",
+]
+
+[model."chara/equipment/e0015/model/c0101e0015_top.mdl"]
+materials = [
+  "chara/equipment/e0015/material/v0050/mt_c0101e0015_top_a.mtrl",
+]
+
+[model."chara/equipment/e0036/model/c0101e0036_dwn.mdl"]
+materials = [
+  "chara/equipment/e0036/material/v0007/mt_c0101e0036_dwn_a.mtrl",
+  "chara/human/c0101/obj/body/b0001/material/v0001/mt_c0101b0001_a.mtrl",
+]
+
+[model."chara/equipment/e0036/model/c0101e0036_sho.mdl"]
+materials = [
+  "chara/equipment/e0036/material/v0007/mt_c0101e0036_sho_a.mtrl",
+]
+
+[model."chara/equipment/e0119/model/c0201e0119_dwn.mdl"]
+materials = [
+  "chara/equipment/e0119/material/v0004/mt_c0201e0119_dwn_a.mtrl",
+  "chara/human/c0201/obj/body/b0001/material/v0001/mt_c0201b0001_a.mtrl",
+]
+
+[model."chara/equipment/e0120/model/c0101e0120_glv.mdl"]
+materials = [
+  "chara/human/c0201/obj/body/b0001/material/v0001/mt_c0201b0001_a.mtrl",
+  "chara/equipment/e0120/material/v0006/mt_c0101e0120_glv_a.mtrl",
+]
+
+[model."chara/equipment/e0120/model/c0101e0120_sho.mdl"]
+materials = [
+  "chara/equipment/e0120/material/v0006/mt_c0101e0120_sho_a.mtrl",
+]
+
+[model."chara/equipment/e9084/model/c0601e9084_top.mdl"]
+materials = [
+  "chara/equipment/e9084/material/v0001/mt_c0601e9084_top_a.mtrl",
+  "chara/equipment/e9084/material/v0001/mt_c0601e9084_top_b.mtrl",
+]
+
+[model."chara/equipment/e9103/model/c0504e9103_dwn.mdl"]
+materials = [
+  "chara/equipment/e9103/material/v0001/mt_c0504e9103_dwn_a.mtrl",
+]
+
+[model."chara/equipment/e9103/model/c0504e9103_met.mdl"]
+materials = [
+  "chara/equipment/e9103/material/v0001/mt_c0504e9103_met_a.mtrl",
+]
+
+[model."chara/equipment/e9103/model/c0504e9103_top.mdl"]
+materials = [
+  "chara/equipment/e9103/material/v0001/mt_c0504e9103_top_a.mtrl",
+]
+
+[model."chara/equipment/e9105/model/c0501e9105_met.mdl"]
+materials = [
+  "chara/equipment/e9105/material/v0002/mt_c0101e9105_met_a.mtrl",
+]
+
+[model."chara/equipment/e9115/model/c0501e9115_glv.mdl"]
+materials = [
+  "chara/equipment/e9115/material/v0001/mt_c0501e9115_glv_a.mtrl",
+  "chara/human/c0101/obj/body/b0001/material/v0001/mt_c0101b0001_a.mtrl",
+  "chara/equipment/e9115/material/v0001/mt_c0501e9115_glv_b.mtrl",
+]
+
+[model."chara/equipment/e9115/model/c0501e9115_top.mdl"]
+materials = [
+  "chara/human/c0101/obj/body/b0001/material/v0001/mt_c0101b0001_a.mtrl",
+  "chara/equipment/e9115/material/v0001/mt_c0501e9115_top_a.mtrl",
+  "chara/equipment/e9115/material/v0001/mt_c0501e9115_top_b.mtrl",
+]
+
+[model."chara/equipment/e9903/model/c0101e9903_glv.mdl"]
+materials = [
+  "chara/human/c0104/obj/body/b0001/material/v0001/mt_c0104b0001_a.mtrl",
+]
+
+[model."chara/equipment/e9903/model/c0101e9903_sho.mdl"]
+materials = [
+  "chara/human/c0104/obj/body/b0001/material/v0001/mt_c0104b0001_a.mtrl",
+  "chara/equipment/e9903/material/v0001/mt_c0101e9903_sho_a.mtrl",
+]
+
+[model."chara/human/c0101/obj/body/b0001/model/c0101b0001_top.mdl"]
+materials = [
+  "chara/human/c0101/obj/body/b0001/material/v0001/mt_c0101b0001_a.mtrl",
+]
+
+[model."chara/human/c0501/obj/face/f0002/model/c0501f0002_fac.mdl"]
+materials = [
+  "chara/human/c0501/obj/face/f0002/material/mt_c0501f0002_fac_a.mtrl",
+  "chara/human/c0501/obj/face/f0002/material/mt_c0501f0002_iri_a.mtrl",
+  "chara/human/c0501/obj/face/f0002/material/mt_c0501f0002_etc_a.mtrl",
+  "chara/human/c0501/obj/face/f0002/material/mt_c0501f0002_etc_c.mtrl",
+  "chara/human/c0501/obj/face/f0002/material/mt_c0501f0002_etc_b.mtrl",
+]
+
+[model."chara/human/c0501/obj/face/f0208/model/c0501f0208_fac.mdl"]
+materials = [
+  "chara/human/c0501/obj/face/f0208/material/mt_c0501f0208_fac_a.mtrl",
+  "chara/human/c0501/obj/face/f0208/material/mt_c0501f0208_iri_a.mtrl",
+  "chara/human/c0501/obj/face/f0208/material/mt_c0501f0208_etc_a.mtrl",
+  "chara/human/c0501/obj/face/f0208/material/mt_c0501f0208_etc_b.mtrl",
+  "chara/human/c0501/obj/face/f0208/material/mt_c0501f0208_etc_c.mtrl",
+]
+
+[model."chara/human/c0501/obj/hair/h0002/model/c0501h0002_hir.mdl"]
+materials = [
+  "chara/human/c0501/obj/hair/h0002/material/v0001/mt_c0501h0002_hir_a.mtrl",
+]
+
+[model."chara/human/c0501/obj/hair/h0005/model/c0501h0005_hir.mdl"]
+materials = [
+  "chara/human/c0501/obj/hair/h0005/material/v0001/mt_c0501h0005_hir_a.mtrl",
+]
+
+[model."chara/human/c0504/obj/face/f0201/model/c0504f0201_fac.mdl"]
+materials = [
+  "chara/human/c0504/obj/face/f0201/material/mt_c0504f0201_fac_a.mtrl",
+  "chara/human/c0504/obj/face/f0201/material/mt_c0504f0201_iri_a.mtrl",
+  "chara/human/c0504/obj/face/f0201/material/mt_c0504f0201_etc_a.mtrl",
+  "chara/human/c0504/obj/face/f0201/material/mt_c0504f0201_acc_b.mtrl",
+  "chara/human/c0504/obj/face/f0201/material/mt_c0504f0201_etc_b.mtrl",
+]
+
+[model."chara/human/c0504/obj/hair/h0201/model/c0504h0201_hir.mdl"]
+materials = [
+  "chara/human/c0504/obj/hair/h0201/material/v0001/mt_c0504h0201_acc_b.mtrl",
+  "chara/human/c0504/obj/hair/h0201/material/v0001/mt_c0504h0201_hir_a.mtrl",
+]
+
+[model."chara/human/c0601/obj/face/f0202/model/c0601f0202_fac.mdl"]
+materials = [
+  "chara/human/c0601/obj/face/f0202/material/mt_c0601f0202_fac_a.mtrl",
+  "chara/human/c0601/obj/face/f0202/material/mt_c0601f0202_etc_a.mtrl",
+  "chara/human/c0601/obj/face/f0202/material/mt_c0601f0202_iri_a.mtrl",
+]
+
+[model."chara/human/c0601/obj/hair/h0202/model/c0601h0202_hir.mdl"]
+materials = [
+  "chara/human/c0601/obj/hair/h0202/material/v0001/mt_c0601h0202_hir_a.mtrl",
+]
+
+[model."chara/weapon/w0101/obj/body/b0009/model/w0101b0009.mdl"]
+materials = [
+  "chara/weapon/w0101/obj/body/b0009/material/v0002/mt_w0101b0009_a.mtrl",
+]
+
+[model."chara/weapon/w0202/obj/body/b0001/model/w0202b0001.mdl"]
+materials = [
+  "chara/weapon/w0202/obj/body/b0001/material/v0005/mt_w0202b0001_a.mtrl",
+]
+
+[model."chara/weapon/w0901/obj/body/b0001/model/w0901b0001.mdl"]
+materials = [
+  "chara/weapon/w0901/obj/body/b0001/material/v0020/mt_w0901b0001_a.mtrl",
+]
+
+[model."chara/weapon/w1703/obj/body/b0001/model/w1703b0001.mdl"]
+materials = [
+  "chara/weapon/w1703/obj/body/b0001/material/v0001/mt_w1703b0001_a.mtrl",
+]
+
+[model."chara/weapon/w8009/obj/body/b0001/model/w8009b0001.mdl"]
+materials = [
+  "chara/weapon/w8009/obj/body/b0001/material/v0001/mt_w8009b0001_a.mtrl",
+]
+
+[material."chara/equipment/e0011/material/v0047/mt_c0101e0011_glv_a.mtrl"]
+shader = "shader/sm5/shpk/characterlegacy.shpk"
+textures = [
+  "chara/equipment/e0011/texture/v12_c0101e0011_glv_d.tex",
+  "chara/equipment/e0011/texture/v12_c0101e0011_glv_n.tex",
+  "chara/equipment/e0011/texture/v12_c0101e0011_glv_s.tex",
+  "chara/equipment/e0011/texture/v12_c0101e0011_glv_id.tex",
+]
+
+[material."chara/equipment/e0015/material/v0021/mt_c0101e0015_dwn_a.mtrl"]
+shader = "shader/sm5/shpk/characterlegacy.shpk"
+textures = [
+  "chara/equipment/e0015/texture/v21_c0101e0015_dwn_d.tex",
+  "chara/equipment/e0015/texture/v21_c0101e0015_dwn_n.tex",
+  "chara/equipment/e0015/texture/v21_c0101e0015_dwn_s.tex",
+  "chara/equipment/e0015/texture/v21_c0101e0015_dwn_id.tex",
+]
+
+[material."chara/equipment/e0015/material/v0043/mt_c0101e0015_sho_a.mtrl"]
+shader = "shader/sm5/shpk/characterlegacy.shpk"
+textures = [
+  "chara/equipment/e0015/texture/v08_c0101e0015_sho_d.tex",
+  "chara/equipment/e0015/texture/v08_c0101e0015_sho_n.tex",
+  "chara/equipment/e0015/texture/v08_c0101e0015_sho_s.tex",
+  "chara/equipment/e0015/texture/v08_c0101e0015_sho_id.tex",
+]
+
+[material."chara/equipment/e0015/material/v0050/mt_c0101e0015_top_a.mtrl"]
+shader = "shader/sm5/shpk/characterlegacy.shpk"
+textures = [
+  "chara/equipment/e0015/texture/v08_c0101e0015_top_d.tex",
+  "chara/equipment/e0015/texture/v08_c0101e0015_top_n.tex",
+  "chara/equipment/e0015/texture/v08_c0101e0015_top_s.tex",
+  "chara/equipment/e0015/texture/v08_c0101e0015_top_id.tex",
+]
+
+[material."chara/equipment/e0036/material/v0007/mt_c0101e0036_dwn_a.mtrl"]
+shader = "shader/sm5/shpk/characterlegacy.shpk"
+textures = [
+  "chara/equipment/e0036/texture/v02_c0101e0036_dwn_d.tex",
+  "chara/equipment/e0036/texture/v05_c0101e0036_dwn_n.tex",
+  "chara/equipment/e0036/texture/v02_c0101e0036_dwn_s.tex",
+  "chara/equipment/e0036/texture/v05_c0101e0036_dwn_id.tex",
+]
+
+[material."chara/equipment/e0036/material/v0007/mt_c0101e0036_sho_a.mtrl"]
+shader = "shader/sm5/shpk/characterlegacy.shpk"
+textures = [
+  "chara/equipment/e0036/texture/v01_c0101e0036_sho_d.tex",
+  "chara/equipment/e0036/texture/v05_c0101e0036_sho_n.tex",
+  "chara/equipment/e0036/texture/v01_c0101e0036_sho_s.tex",
+  "chara/equipment/e0036/texture/v05_c0101e0036_sho_id.tex",
+]
+
+[material."chara/equipment/e0119/material/v0004/mt_c0201e0119_dwn_a.mtrl"]
+shader = "shader/sm5/shpk/characterlegacy.shpk"
+textures = [
+  "chara/equipment/e0119/texture/v01_c0201e0119_dwn_n.tex",
+  "chara/equipment/e0119/texture/v01_c0201e0119_dwn_m.tex",
+  "chara/equipment/e0119/texture/v01_c0201e0119_dwn_id.tex",
+]
+
+[material."chara/equipment/e0120/material/v0006/mt_c0101e0120_glv_a.mtrl"]
+shader = "shader/sm5/shpk/characterlegacy.shpk"
+textures = [
+  "chara/equipment/e0120/texture/v01_c0101e0120_glv_n.tex",
+  "chara/equipment/e0120/texture/v01_c0101e0120_glv_m.tex",
+  "chara/equipment/e0120/texture/v01_c0101e0120_glv_id.tex",
+]
+
+[material."chara/equipment/e0120/material/v0006/mt_c0101e0120_sho_a.mtrl"]
+shader = "shader/sm5/shpk/characterlegacy.shpk"
+textures = [
+  "chara/equipment/e0120/texture/v01_c0101e0120_sho_n.tex",
+  "chara/equipment/e0120/texture/v01_c0101e0120_sho_m.tex",
+  "chara/equipment/e0120/texture/v01_c0101e0120_sho_id.tex",
+]
+
+[material."chara/equipment/e9084/material/v0001/mt_c0601e9084_top_a.mtrl"]
+shader = "shader/sm5/shpk/characterlegacy.shpk"
+textures = [
+  "chara/equipment/e9084/texture/v01_c0601e9084_top_norm.tex",
+  "chara/equipment/e9084/texture/v01_c0601e9084_top_mult.tex",
+  "chara/equipment/e9084/texture/v01_c0601e9084_top_id.tex",
+]
+
+[material."chara/equipment/e9084/material/v0001/mt_c0601e9084_top_b.mtrl"]
+shader = "shader/sm5/shpk/skin.shpk"
+textures = [
+  "chara/human/c0201/obj/body/b0001/texture/c0201b0001_base.tex",
+  "chara/human/c0201/obj/body/b0001/texture/c0201b0001_norm.tex",
+  "chara/common/texture/skin_mask.tex",
+]
+
+[material."chara/equipment/e9103/material/v0001/mt_c0504e9103_dwn_a.mtrl"]
+shader = "shader/sm5/shpk/character.shpk"
+textures = [
+  "chara/equipment/e9103/texture/v01_c0504e9103_dwn_norm.tex",
+  "chara/equipment/e9103/texture/v01_c0504e9103_dwn_mask.tex",
+  "chara/equipment/e9103/texture/v01_c0504e9103_dwn_id.tex",
+]
+
+[material."chara/equipment/e9103/material/v0001/mt_c0504e9103_met_a.mtrl"]
+shader = "shader/sm5/shpk/character.shpk"
+textures = [
+  "chara/equipment/e9103/texture/v01_c0504e9103_met_norm.tex",
+  "chara/equipment/e9103/texture/v01_c0504e9103_met_mask.tex",
+  "chara/equipment/e9103/texture/v01_c0504e9103_met_id.tex",
+]
+
+[material."chara/equipment/e9103/material/v0001/mt_c0504e9103_top_a.mtrl"]
+shader = "shader/sm5/shpk/character.shpk"
+textures = [
+  "chara/equipment/e9103/texture/v01_c0504e9103_top_mask.tex",
+  "chara/equipment/e9103/texture/v01_c0504e9103_top_id.tex",
+  "chara/equipment/e9103/texture/v01_c0504e9103_top_norm.tex",
+]
+
+[material."chara/equipment/e9105/material/v0002/mt_c0101e9105_met_a.mtrl"]
+shader = "shader/sm5/shpk/characterlegacy.shpk"
+textures = [
+  "chara/equipment/e9105/texture/v01_c0101e9105_met_d.tex",
+  "chara/equipment/e9105/texture/v01_c0101e9105_met_n.tex",
+  "chara/equipment/e9105/texture/v01_c0101e9105_met_s.tex",
+  "chara/equipment/e9105/texture/v01_c0101e9105_met_id.tex",
+]
+
+[material."chara/equipment/e9115/material/v0001/mt_c0501e9115_glv_a.mtrl"]
+shader = "shader/sm5/shpk/characterlegacy.shpk"
+textures = [
+  "chara/equipment/e9115/texture/v01_c0501e9115_glv_d.tex",
+  "chara/equipment/e9115/texture/v01_c0501e9115_glv_n.tex",
+  "chara/equipment/e9115/texture/v01_c0501e9115_glv_s.tex",
+  "chara/equipment/e9115/texture/v01_c0501e9115_glv_id.tex",
+]
+
+[material."chara/equipment/e9115/material/v0001/mt_c0501e9115_glv_b.mtrl"]
+shader = "shader/sm5/shpk/characterlegacy.shpk"
+textures = [
+  "chara/equipment/e9115/texture/v01_c0501e9115_glv_b_d.tex",
+  "chara/equipment/e9115/texture/v01_c0501e9115_glv_b_n.tex",
+  "chara/equipment/e9115/texture/v01_c0501e9115_glv_b_s.tex",
+  "chara/equipment/e9115/texture/v01_c0501e9115_glv_b_id.tex",
+]
+
+[material."chara/equipment/e9115/material/v0001/mt_c0501e9115_top_a.mtrl"]
+shader = "shader/sm5/shpk/characterlegacy.shpk"
+textures = [
+  "chara/equipment/e9115/texture/v01_c0501e9115_top_d.tex",
+  "chara/equipment/e9115/texture/v01_c0501e9115_top_n.tex",
+  "chara/equipment/e9115/texture/v01_c0501e9115_top_s.tex",
+  "chara/equipment/e9115/texture/v01_c0501e9115_top_id.tex",
+]
+
+[material."chara/equipment/e9115/material/v0001/mt_c0501e9115_top_b.mtrl"]
+shader = "shader/sm5/shpk/characterlegacy.shpk"
+textures = [
+  "chara/equipment/e9115/texture/v01_c0501e9115_top_b_d.tex",
+  "chara/equipment/e9115/texture/v01_c0501e9115_top_b_n.tex",
+  "chara/equipment/e9115/texture/v01_c0501e9115_top_b_s.tex",
+  "chara/equipment/e9115/texture/v01_c0501e9115_top_b_id.tex",
+]
+
+[material."chara/equipment/e9903/material/v0001/mt_c0101e9903_sho_a.mtrl"]
+shader = "shader/sm5/shpk/character.shpk"
+textures = [
+  "chara/equipment/e9903/texture/v01_c0101e9903_sho_norm.tex",
+  "chara/equipment/e9903/texture/v01_c0101e9903_sho_mask.tex",
+  "chara/equipment/e9903/texture/v01_c0101e9903_sho_id.tex",
+]
+
+[material."chara/human/c0101/obj/body/b0001/material/v0001/mt_c0101b0001_a.mtrl"]
+shader = "shader/sm5/shpk/skin.shpk"
+textures = [
+  "chara/human/c0101/obj/body/b0001/texture/c0101b0001_base.tex",
+  "chara/human/c0101/obj/body/b0001/texture/c0101b0001_norm.tex",
+  "chara/common/texture/skin_mask.tex",
+]
+
+[material."chara/human/c0104/obj/body/b0001/material/v0001/mt_c0104b0001_a.mtrl"]
+shader = "shader/sm5/shpk/skin.shpk"
+textures = [
+  "chara/human/c0104/obj/body/b0001/texture/c0104b0001_base.tex",
+  "chara/human/c0104/obj/body/b0001/texture/c0104b0001_norm.tex",
+  "chara/common/texture/skin_mask.tex",
+]
+
+[material."chara/human/c0201/obj/body/b0001/material/v0001/mt_c0201b0001_a.mtrl"]
+shader = "shader/sm5/shpk/skin.shpk"
+textures = [
+  "chara/human/c0201/obj/body/b0001/texture/c0201b0001_base.tex",
+  "chara/human/c0201/obj/body/b0001/texture/c0201b0001_norm.tex",
+  "chara/common/texture/skin_mask.tex",
+]
+
+[material."chara/human/c0501/obj/face/f0002/material/mt_c0501f0002_etc_a.mtrl"]
+shader = "shader/sm5/shpk/hair.shpk"
+textures = [
+  "chara/human/c0501/obj/face/f0002/texture/c0501f0002_etc_norm.tex",
+  "chara/human/c0501/obj/face/f0002/texture/c0501f0002_etc_mask.tex",
+]
+
+[material."chara/human/c0501/obj/face/f0002/material/mt_c0501f0002_etc_b.mtrl"]
+shader = "shader/sm5/shpk/hair.shpk"
+textures = [
+  "chara/human/c0501/obj/face/f0002/texture/c0501f0002_etc_norm.tex",
+  "chara/human/c0501/obj/face/f0002/texture/c0501f0002_etc_mask.tex",
+]
+
+[material."chara/human/c0501/obj/face/f0002/material/mt_c0501f0002_etc_c.mtrl"]
+shader = "shader/sm5/shpk/characterocclusion.shpk"
+textures = ["chara/common/texture/eye/eyelids_shadow.tex"]
+
+[material."chara/human/c0501/obj/face/f0002/material/mt_c0501f0002_fac_a.mtrl"]
+shader = "shader/sm5/shpk/skin.shpk"
+textures = [
+  "chara/human/c0501/obj/face/f0002/texture/c0501f0002_fac_base.tex",
+  "chara/human/c0501/obj/face/f0002/texture/c0501f0002_fac_norm.tex",
+  "chara/human/c0501/obj/face/f0001/texture/c0501f0001_fac_mask.tex",
+]
+
+[material."chara/human/c0501/obj/face/f0002/material/mt_c0501f0002_iri_a.mtrl"]
+shader = "shader/sm5/shpk/iris.shpk"
+textures = [
+  "chara/common/texture/eye/eye09_base.tex",
+  "chara/common/texture/eye/eye01_norm.tex",
+  "chara/common/texture/eye/eye01_mask.tex",
+]
+
+[material."chara/human/c0501/obj/face/f0208/material/mt_c0501f0208_etc_a.mtrl"]
+shader = "shader/sm5/shpk/hair.shpk"
+textures = [
+  "chara/human/c0501/obj/face/f0001/texture/c0501f0001_etc_norm.tex",
+  "chara/human/c0501/obj/face/f0001/texture/c0501f0001_etc_mask.tex",
+]
+
+[material."chara/human/c0501/obj/face/f0208/material/mt_c0501f0208_etc_b.mtrl"]
+shader = "shader/sm5/shpk/hair.shpk"
+textures = [
+  "chara/human/c0501/obj/face/f0001/texture/c0501f0001_etc_norm.tex",
+  "chara/human/c0501/obj/face/f0001/texture/c0501f0001_etc_mask.tex",
+]
+
+[material."chara/human/c0501/obj/face/f0208/material/mt_c0501f0208_etc_c.mtrl"]
+shader = "shader/sm5/shpk/characterocclusion.shpk"
+textures = ["chara/common/texture/eye/eyelids_shadow.tex"]
+
+[material."chara/human/c0501/obj/face/f0208/material/mt_c0501f0208_fac_a.mtrl"]
+shader = "shader/sm5/shpk/skin.shpk"
+textures = [
+  "chara/human/c0501/obj/face/f0001/texture/c0501f0001_fac_base.tex",
+  "chara/human/c0501/obj/face/f0208/texture/c0501f0208_fac_norm.tex",
+  "chara/human/c0501/obj/face/f0001/texture/c0501f0001_fac_mask.tex",
+]
+
+[material."chara/human/c0501/obj/face/f0208/material/mt_c0501f0208_iri_a.mtrl"]
+shader = "shader/sm5/shpk/iris.shpk"
+textures = [
+  "chara/common/texture/eye/eye01_base.tex",
+  "chara/common/texture/eye/eye01_norm.tex",
+  "chara/common/texture/eye/eye01_mask.tex",
+]
+
+[material."chara/human/c0501/obj/hair/h0002/material/v0001/mt_c0501h0002_hir_a.mtrl"]
+shader = "shader/sm5/shpk/hair.shpk"
+textures = [
+  "chara/human/c0501/obj/hair/h0002/texture/c0501h0002_hir_norm.tex",
+  "chara/human/c0501/obj/hair/h0002/texture/c0501h0002_hir_mask.tex",
+]
+
+[material."chara/human/c0501/obj/hair/h0005/material/v0001/mt_c0501h0005_hir_a.mtrl"]
+shader = "shader/sm5/shpk/hair.shpk"
+textures = [
+  "chara/human/c0501/obj/hair/h0005/texture/c0501h0005_hir_norm.tex",
+  "chara/human/c0501/obj/hair/h0005/texture/c0501h0005_hir_mask.tex",
+]
+
+[material."chara/human/c0504/obj/face/f0201/material/mt_c0504f0201_acc_b.mtrl"]
+shader = "shader/sm5/shpk/characterlegacy.shpk"
+textures = [
+  "chara/human/c0504/obj/face/f0201/texture/c0504f0201_acc_base.tex",
+  "chara/human/c0504/obj/face/f0201/texture/c0504f0201_acc_norm.tex",
+  "chara/human/c0504/obj/face/f0201/texture/c0504f0201_acc_spec.tex",
+  "chara/common/texture/common_id.tex",
+]
+
+[material."chara/human/c0504/obj/face/f0201/material/mt_c0504f0201_etc_a.mtrl"]
+shader = "shader/sm5/shpk/hair.shpk"
+textures = [
+  "chara/human/c0504/obj/face/f0201/texture/c0504f0201_etc_norm.tex",
+  "chara/human/c0504/obj/face/f0201/texture/c0504f0201_etc_mask.tex",
+]
+
+[material."chara/human/c0504/obj/face/f0201/material/mt_c0504f0201_etc_b.mtrl"]
+shader = "shader/sm5/shpk/characterocclusion.shpk"
+textures = ["chara/common/texture/eye/eyelids_shadow.tex"]
+
+[material."chara/human/c0504/obj/face/f0201/material/mt_c0504f0201_fac_a.mtrl"]
+shader = "shader/sm5/shpk/skin.shpk"
+textures = [
+  "chara/human/c0504/obj/face/f0201/texture/c0504f0201_fac_base.tex",
+  "chara/human/c0504/obj/face/f0201/texture/c0504f0201_fac_norm.tex",
+  "chara/human/c0504/obj/face/f0201/texture/c0504f0201_fac_mask.tex",
+]
+
+[material."chara/human/c0504/obj/face/f0201/material/mt_c0504f0201_iri_a.mtrl"]
+shader = "shader/sm5/shpk/iris.shpk"
+textures = [
+  "chara/common/texture/eye/eye01_base.tex",
+  "chara/common/texture/eye/eye01_norm.tex",
+  "chara/common/texture/eye/eye01_mask.tex",
+]
+
+[material."chara/human/c0504/obj/hair/h0201/material/v0001/mt_c0504h0201_acc_b.mtrl"]
+shader = "shader/sm5/shpk/character.shpk"
+textures = [
+  "chara/human/c0504/obj/hair/h0201/texture/c0504h0201_acc_base.tex",
+  "chara/human/c0504/obj/hair/h0201/texture/c0504h0201_acc_norm.tex",
+  "chara/human/c0504/obj/hair/h0201/texture/c0504h0201_acc_id.tex",
+  "chara/human/c0504/obj/hair/h0201/texture/c0504h0201_acc_mask.tex",
+]
+
+[material."chara/human/c0504/obj/hair/h0201/material/v0001/mt_c0504h0201_hir_a.mtrl"]
+shader = "shader/sm5/shpk/hair.shpk"
+textures = [
+  "chara/human/c0504/obj/hair/h0201/texture/c0504h0201_hir_norm.tex",
+  "chara/human/c0504/obj/hair/h0201/texture/c0504h0201_hir_mask.tex",
+]
+
+[material."chara/human/c0601/obj/face/f0202/material/mt_c0601f0202_etc_a.mtrl"]
+shader = "shader/sm5/shpk/hair.shpk"
+textures = [
+  "chara/human/c0601/obj/face/f0202/texture/c0601f0202_etc_norm.tex",
+  "chara/human/c0601/obj/face/f0202/texture/c0601f0202_etc_mask.tex",
+]
+
+[material."chara/human/c0601/obj/face/f0202/material/mt_c0601f0202_fac_a.mtrl"]
+shader = "shader/sm5/shpk/skin.shpk"
+textures = [
+  "chara/human/c0601/obj/face/f0202/texture/c0601f0202_fac_base.tex",
+  "chara/human/c0601/obj/face/f0202/texture/c0601f0202_fac_norm.tex",
+  "chara/human/c0601/obj/face/f0202/texture/c0601f0202_fac_mask.tex",
+]
+
+[material."chara/human/c0601/obj/face/f0202/material/mt_c0601f0202_iri_a.mtrl"]
+shader = "shader/sm5/shpk/iris.shpk"
+textures = [
+  "chara/common/texture/eye/eye10_base.tex",
+  "chara/common/texture/eye/eye01_norm.tex",
+  "chara/common/texture/eye/eye01_mask.tex",
+]
+
+[material."chara/human/c0601/obj/hair/h0202/material/v0001/mt_c0601h0202_hir_a.mtrl"]
+shader = "shader/sm5/shpk/hair.shpk"
+textures = [
+  "chara/human/c0601/obj/hair/h0202/texture/c0601h0202_hir_norm.tex",
+  "chara/human/c0601/obj/hair/h0202/texture/c0601h0202_hir_mask.tex",
+]
+
+[material."chara/weapon/w0101/obj/body/b0009/material/v0002/mt_w0101b0009_a.mtrl"]
+shader = "shader/sm5/shpk/characterlegacy.shpk"
+textures = [
+  "chara/weapon/w0101/obj/body/b0009/texture/v02_w0101b0009_d.tex",
+  "chara/weapon/w0101/obj/body/b0009/texture/v02_w0101b0009_n.tex",
+  "chara/weapon/w0101/obj/body/b0009/texture/v02_w0101b0009_s.tex",
+  "chara/weapon/w0101/obj/body/b0009/texture/v02_w0101b0009_id.tex",
+]
+
+[material."chara/weapon/w0202/obj/body/b0001/material/v0005/mt_w0202b0001_a.mtrl"]
+shader = "shader/sm5/shpk/characterlegacy.shpk"
+textures = [
+  "chara/weapon/w0202/obj/body/b0001/texture/v07_w0202b0001_d.tex",
+  "chara/weapon/w0202/obj/body/b0001/texture/v07_w0202b0001_n.tex",
+  "chara/weapon/w0202/obj/body/b0001/texture/v07_w0202b0001_s.tex",
+  "chara/weapon/w0202/obj/body/b0001/texture/v07_w0202b0001_id.tex",
+]
+
+[material."chara/weapon/w0901/obj/body/b0001/material/v0020/mt_w0901b0001_a.mtrl"]
+shader = "shader/sm5/shpk/characterlegacy.shpk"
+textures = [
+  "chara/weapon/w0901/obj/body/b0001/texture/v27_w0901b0001_d.tex",
+  "chara/weapon/w0901/obj/body/b0001/texture/v27_w0901b0001_n.tex",
+  "chara/weapon/w0901/obj/body/b0001/texture/v27_w0901b0001_s.tex",
+  "chara/weapon/w0901/obj/body/b0001/texture/v27_w0901b0001_id.tex",
+]
+
+[material."chara/weapon/w1703/obj/body/b0001/material/v0001/mt_w1703b0001_a.mtrl"]
+shader = "shader/sm5/shpk/character.shpk"
+textures = [
+  "chara/weapon/w1703/obj/body/b0001/texture/v01_w1703b0001_base.tex",
+  "chara/weapon/w1703/obj/body/b0001/texture/v01_w1703b0001_norm.tex",
+  "chara/weapon/w1703/obj/body/b0001/texture/v01_w1703b0001_mask.tex",
+  "chara/weapon/w1703/obj/body/b0001/texture/v01_w1703b0001_id.tex",
+]
+
+[material."chara/weapon/w8009/obj/body/b0001/material/v0001/mt_w8009b0001_a.mtrl"]
+shader = "shader/sm5/shpk/characterlegacy.shpk"
+textures = [
+  "chara/weapon/w8009/obj/body/b0001/texture/v01_w8009b0001_d.tex",
+  "chara/weapon/w8009/obj/body/b0001/texture/v01_w8009b0001_n.tex",
+  "chara/weapon/w8009/obj/body/b0001/texture/v01_w8009b0001_s.tex",
+  "chara/weapon/w8009/obj/body/b0001/texture/v01_w8009b0001_id.tex",
 ]

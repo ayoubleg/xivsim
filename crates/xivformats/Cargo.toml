@@ -13,6 +13,11 @@ description = "Readers for the game's native file formats (AVFX, TEX/ATEX, MDL, 
 [dependencies]
 thiserror = { workspace = true }
 serde_json = { workspace = true }
+# miniz_oxide (MIT / Zlib / Apache-2.0) inflates the gzip stream of a shared plugin design (`glamourer`); the extract crate
+# already depends on it, so Cargo.lock only gains the edge. Pure Rust, builds for wasm32.
+miniz_oxide = "0.8"
 
 [dev-dependencies]
 png = "0.18"
+# the game-file tests read the real archives (skipped when no game folder is given)
+xivsim-extract = { path = "../extract" }

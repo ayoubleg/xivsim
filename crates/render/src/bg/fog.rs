@@ -219,6 +219,7 @@ impl FogBlock {
 /// shared fog buffer when its words change (one weather change, or each frame of a transition).
 pub(crate) fn update_fog(
     scene: Option<Res<crate::VfxScene>>,
+    gfx: Res<super::gfx::DecorGfx>,
     cameras: Query<&Projection, With<Camera3d>>,
     mut lighting: ResMut<LevelLighting>,
     mut buffers: ResMut<Assets<ShaderBuffer>>,
@@ -226,7 +227,8 @@ pub(crate) fn update_fog(
     let Some(scene) = scene else { return };
     // the plane the table is cut at (`far`, `H` of fog-lut.md s.4): the far plane of the sim's camera (run-time value OPEN)
     let far = cameras.iter().find_map(|p| if let Projection::Perspective(p) = p { Some(p.far) } else { None }).unwrap_or(1000.0);
-    let block = FogBlock::of(scene.env.fog.as_ref(), &super::sun::Sun::of(scene.env.light.as_ref()), lighting.fog_y_offset, scene.env.shaft.as_ref(), far, exposure(scene.env.k[5]));
+    // the video setting "fog" off: the level shader gets no fog key (the sun and shaft words of the block stay)
+    let block = FogBlock::of(scene.env.fog.as_ref().filter(|_| gfx.fog != super::gfx::FogDetail::Off), &super::sun::Sun::of(scene.env.light.as_ref()), lighting.fog_y_offset, scene.env.shaft.as_ref(), far, exposure(scene.env.k[5]));
     if block != lighting.fog_block {
         lighting.fog_block = block;
         let _ = buffers.insert(&lighting.fog, block.buffer());

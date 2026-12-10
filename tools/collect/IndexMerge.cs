@@ -80,7 +80,7 @@ static class IndexMerge
 
     /// <summary>Roots written by `collect players` (races, players, weapon tables, motion tables, icons of the jobs / actions /
     /// statuses of the party). Not `action_icon`: that is `collect ui`'s.</summary>
-    public static readonly HashSet<string> PlayersRoots = new(StringComparer.Ordinal) { "weapons", "motion", "race", "player", "job", "action", "status" };
+    public static readonly HashSet<string> PlayersRoots = new(StringComparer.Ordinal) { "weapons", "motion", "motion_attach", "race", "player", "job", "action", "status" };
 
     /// <summary>Roots written by `collect pack` into the index of a fight.</summary>
     public static readonly HashSet<string> PackRoots = new(StringComparer.Ordinal)

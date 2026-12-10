@@ -15,6 +15,9 @@ pub mod bench;
 pub(crate) mod control;
 pub mod fonts;
 pub mod fx;
+/// The installed game as the last-rank source of the pack's game files (option, off by default).
+#[cfg(not(target_arch = "wasm32"))]
+pub mod gamedir_source;
 pub mod load;
 pub mod net;
 pub(crate) mod overlay;
@@ -23,6 +26,7 @@ mod pace;
 mod placeholders;
 mod scene;
 pub mod shapes;
+pub mod skinshare;
 pub mod solo;
 pub mod webio;
 
@@ -324,6 +328,9 @@ pub fn install(app: &mut App) {
             )
                 .chain()
         });
+    // the installed game as the last-rank source of the game files (docs/tech/game-dir-source.md; off unless `--game-fallback`)
+    #[cfg(not(target_arch = "wasm32"))]
+    gamedir_source::install_if_requested(app);
     // game models on the entities (docs/tech/render-models.md)
     bench::register(app);
     // measurement switches (docs/tech/perf.md): `--read-seq` reads the model files one at a time, `--no-pace` keeps the frame rate while loading
@@ -332,7 +339,12 @@ pub fn install(app: &mut App) {
     }
     #[cfg(target_arch = "wasm32")]
     pace::register(app, args::raw_args().iter().any(|a| a == "--no-pace"));
+    // web: the loaders cut their decoding in slices (docs/tech/web.md, "Chargement sans tâche longue")
+    #[cfg(target_arch = "wasm32")]
+    let _ = xivsim_render::model::load::YIELD.set(|| Box::pin(webio::sleep_ms(0)));
     app.add_plugins(actors::ActorsPlugin);
+    // the personal looks of the players, shared through the session (docs/tech/skin-share.md)
+    app.add_plugins(skinshare::SkinSharePlugin);
     // the game's arena of the current phase, placeholder floor as fallback (docs/tech/arena.md)
     app.add_plugins(arena::ArenaPlugin);
     // game VFX driven by the view and its events (docs/tech/vfx-in-fight.md)
@@ -386,6 +398,7 @@ pub fn reset(world: &mut World) {
     reset_resource::<placeholders::PhDrawn>(world);
     reset_resource::<FrameStats>(world);
     actors::reset(world);
+    skinshare::reset(world);
     arena::reset(world);
     fx::reset(world);
     audio::reset(world);
@@ -727,7 +740,7 @@ fn boot_carried(world: &mut World, a: &GameArgs) {
 }
 
 /// Sends the outbox, polls host and client with the real clock, copies the interpolated view out.
-fn session_step(
+pub(crate) fn session_step(
     solo: Option<NonSendMut<Solo>>,
     st: Option<Res<Static>>,
     real: Res<Time<Real>>,
@@ -1071,6 +1084,9 @@ fn shots(
 /// Frames before this many real seconds are left out of the summary (pipelines compile, pack mounts).
 const WARMUP_SECS: f64 = 2.0;
 
+/// A frame longer than this (30 fps) counts as a hitch in the run summary.
+const SLOW_FRAME_SECS: f64 = 0.033;
+
 #[derive(Resource, Default)]
 struct FrameStats {
     window_frames: u32,
@@ -1079,6 +1095,8 @@ struct FrameStats {
     run_frames: u64,
     run_secs: f64,
     run_max: f64,
+    /// frames longer than [`SLOW_FRAME_SECS`] in the run (hitches)
+    run_slow: u64,
     session_us: u64,
     sync_us: u64,
     done: bool,
@@ -1106,6 +1124,7 @@ fn frame_stats(
         stats.run_frames += 1;
         stats.run_secs += dt;
         stats.run_max = stats.run_max.max(dt);
+        stats.run_slow += u64::from(dt > SLOW_FRAME_SECS);
         stats.session_us += costs.session_us;
         stats.sync_us += costs.sync_us;
     }
@@ -1139,10 +1158,11 @@ fn frame_stats(
         let n = stats.run_frames.max(1) as f64;
         let avg = if stats.run_frames > 0 { 1000.0 * stats.run_secs / n } else { 0.0 };
         info!(
-            "XIVSIM_SUMMARY frames={} avg_frame_ms={avg:.3} avg_fps={:.1} max_frame_ms={:.3} session_ms={:.3} sync_ms={:.3} (first {WARMUP_SECS} s and the time after the end excluded)",
+            "XIVSIM_SUMMARY frames={} avg_frame_ms={avg:.3} avg_fps={:.1} max_frame_ms={:.3} frames_over_33ms={} session_ms={:.3} sync_ms={:.3} (first {WARMUP_SECS} s and the time after the end excluded)",
             stats.run_frames,
             if avg > 0.0 { 1000.0 / avg } else { 0.0 },
             1000.0 * stats.run_max,
+            stats.run_slow,
             stats.session_us as f64 / n / 1000.0,
             stats.sync_us as f64 / n / 1000.0
         );
