@@ -1,0 +1,2 @@
+# Multiplayer compares the exact bytes of pack scripts and configuration.
+packs/** -text whitespace=cr-at-eol
