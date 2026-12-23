@@ -78,7 +78,7 @@ fn vow_pass() {
             hits.push(r);
         }
     }
-    effect("nidhogg", ids::AID_MORTAL_VOW_PASS, [h]);
+    helper_impact("vow_pass_" + this.v_n, ids::AID_MORTAL_VOW_PASS, at, face(h), hits);
     if hits.len() == 0 {
         fail(t("dsr-p6-fail-vow-none", #{ who: role_ref(h) }));
         return;
@@ -105,8 +105,8 @@ fn vow_pass() {
 fn akh_afah_land() {
     let s1 = alive_in_circle(pos("h1"), p::AKH_R);
     let s2 = alive_in_circle(pos("h2"), p::AKH_R);
-    effect("nidhogg", ids::AID_AKH_AFAH_N_AOE, s1);
-    effect("hraesvelgr", ids::AID_AKH_AFAH_H_AOE, s2);
+    player_aoe("nidhogg", ids::AID_AKH_AFAH_N_AOE, "h1", s1);
+    player_aoe("hraesvelgr", ids::AID_AKH_AFAH_H_AOE, "h2", s2);
     show_circle(pos("h1"), p::AKH_R, 0.6);
     show_circle(pos("h2"), p::AKH_R, 0.6);
     for r in s1 {

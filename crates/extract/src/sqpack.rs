@@ -16,6 +16,7 @@
 //!   detail, behind a 0x44-byte `.mdl` header rebuilt from the entry header.
 
 use std::collections::HashMap;
+#[cfg(not(target_arch = "wasm32"))]
 use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -92,15 +93,42 @@ struct Chunk {
     by_path: HashMap<u32, u32>,
 }
 
+#[cfg(not(target_arch = "wasm32"))]
+fn has_file(path: &Path) -> Result<bool, ReadError> {
+    Ok(path.is_file())
+}
+
+#[cfg(target_arch = "wasm32")]
+mod worker;
+#[cfg(target_arch = "wasm32")]
+use worker::{has_file, read_at, File};
+#[cfg(not(target_arch = "wasm32"))]
+mod texture_cache;
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) use texture_cache::TextureCache;
+#[cfg(not(target_arch = "wasm32"))]
+pub use texture_cache::TextureCacheStats;
+
 fn read_table(path: &Path, entry: usize) -> Result<Vec<u8>, ReadError> {
-    let b = std::fs::read(path).map_err(|e| ReadError::Io(format!("{}: {e}", path.display())))?;
+    #[cfg(target_arch = "wasm32")]
+    let mut b = worker::read(path, 0, 0)?;
+    #[cfg(not(target_arch = "wasm32"))]
+    let mut b = std::fs::read(path).map_err(|e| ReadError::Io(format!("{}: {e}", path.display())))?;
     if b.len() < 0x10 || &b[..6] != b"SqPack" {
         return Err(inv(format!("{}: not a sqpack index", path.display())));
     }
     let h = u32le(&b, 0x0C)? as usize;
-    let (off, size) = (u32le(&b, h + 8)? as usize, u32le(&b, h + 12)? as usize);
-    let t = b.get(off..off + size).ok_or_else(|| inv(format!("{}: index table outside the file", path.display())))?;
-    Ok(t[..size - size % entry].to_vec())
+    let index = b.get(h..).ok_or_else(|| inv("index header outside the file"))?;
+    let (off, size) = (u32le(index, 8)? as usize, u32le(index, 12)? as usize);
+    if off > b.len() || size > b.len() - off {
+        return Err(inv(format!("{}: index table outside the file", path.display())));
+    }
+    // Reuse the index allocation. Large character indexes would otherwise briefly need
+    // both the complete container and another copy of its table in Wasm memory.
+    let len = size - size % entry;
+    b.copy_within(off..off + len, 0);
+    b.truncate(len);
+    Ok(b)
 }
 
 impl Chunk {
@@ -110,7 +138,7 @@ impl Chunk {
         // `.index` is optional: some installations (the 8.0 benchmark) ship `.index2` only, and the lookup by whole
         // path is then the only one
         let i1 = with("index");
-        if i1.is_file() {
+        if has_file(&i1)? {
             let t = read_table(&i1, 16)?;
             c.by_folder_file.reserve(t.len() / 16);
             for e in t.chunks_exact(16) {
@@ -118,7 +146,7 @@ impl Chunk {
             }
         }
         let i2 = with("index2");
-        if i2.is_file() {
+        if has_file(&i2)? {
             let t = read_table(&i2, 8)?;
             c.by_path.reserve(t.len() / 8);
             for e in t.chunks_exact(8) {
@@ -147,18 +175,55 @@ pub struct SqPack {
     dats: Mutex<HashMap<PathBuf, Arc<File>>>,
     /// files laid over this installation, asked first (docs/tech/chara-import.md section 20.5)
     overlay: Option<Box<crate::overlay::Overlay>>,
+    #[cfg(not(target_arch = "wasm32"))]
+    texture_cache: Option<Arc<TextureCache>>,
 }
 
 impl SqPack {
     /// `root` is the `sqpack` folder (the one that holds `ffxiv/`).
     pub fn open(root: &Path) -> SqPack {
-        SqPack { root: root.to_path_buf(), chunks: Mutex::default(), dats: Mutex::default(), overlay: None }
+        SqPack {
+            root: root.to_path_buf(),
+            chunks: Mutex::default(),
+            dats: Mutex::default(),
+            overlay: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            texture_cache: None,
+        }
     }
 
     /// The same installation with `overlay` laid over it: a file the overlay has is read from it, the others from the installation.
     pub fn with_overlay(mut self, overlay: crate::overlay::Overlay) -> SqPack {
         self.overlay = Some(Box::new(overlay));
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(cache) = self.texture_cache.clone() {
+            self.set_texture_cache(&cache);
+        }
         self
+    }
+
+    /// Cache decompressed archive textures under an application-owned directory across sessions.
+    /// Unavailable cache storage leaves normal archive reads enabled.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn with_texture_cache(mut self, directory: &Path) -> Self {
+        if let Some(cache) = TextureCache::open(directory) {
+            self.set_texture_cache(&Arc::new(cache));
+        }
+        self
+    }
+
+    /// Counters for this cache instance, including any archive overlays.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn texture_cache_stats(&self) -> Option<TextureCacheStats> {
+        self.texture_cache.as_ref().map(|cache| cache.stats())
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn set_texture_cache(&mut self, cache: &Arc<TextureCache>) {
+        if let Some(overlay) = &mut self.overlay {
+            overlay.set_texture_cache(cache);
+        }
+        self.texture_cache = Some(Arc::clone(cache));
     }
 
     /// Whether an overlay is laid over this installation.
@@ -180,8 +245,8 @@ impl SqPack {
         // the game prefers is not established.
         for n in 0..=255u8 {
             let stem = repo.join(format!("{cat:02x}{ex:02x}{n:02x}.win32"));
-            let has = |ext: &str| PathBuf::from(format!("{}.{ext}", stem.display())).is_file();
-            if has("index") || has("index2") {
+            let has = |ext: &str| has_file(&PathBuf::from(format!("{}.{ext}", stem.display())));
+            if has("index")? || has("index2")? {
                 v.push(Chunk::load(stem)?);
             }
         }
@@ -190,13 +255,13 @@ impl SqPack {
         Ok(v)
     }
 
-    fn dat(&self, path: PathBuf) -> Result<Arc<File>, ReadError> {
+    fn dat(&self, path: &Path) -> Result<Arc<File>, ReadError> {
         let mut m = self.dats.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some(f) = m.get(&path) {
+        if let Some(f) = m.get(path) {
             return Ok(f.clone());
         }
-        let f = Arc::new(File::open(&path).map_err(|e| ReadError::Io(format!("{}: {e}", path.display())))?);
-        m.insert(path, f.clone());
+        let f = Arc::new(File::open(path).map_err(|e| ReadError::Io(format!("{}: {e}", path.display())))?);
+        m.insert(path.to_path_buf(), f.clone());
         Ok(f)
     }
 
@@ -224,14 +289,21 @@ impl SqPack {
         let chunks = self.chunks(cat, expansion(&path))?;
         for c in chunks.iter() {
             if let Some(d) = c.find(&path) {
-                let dat = self.dat(PathBuf::from(format!("{}.dat{}", c.stem.display(), (d >> 1) & 7)))?;
-                return read_entry(&dat, (d & !0xF) as u64 * 8);
+                let dat_path = PathBuf::from(format!("{}.dat{}", c.stem.display(), (d >> 1) & 7));
+                let dat = self.dat(&dat_path)?;
+                let offset = (d & !0xF) as u64 * 8;
+                #[cfg(not(target_arch = "wasm32"))]
+                if let Some(cache) = self.texture_cache.as_ref().filter(|_| path.ends_with(".tex")) {
+                    return cache.read_texture(&dat, &dat_path, offset);
+                }
+                return read_entry(&dat, offset);
             }
         }
         Err(ReadError::NotFound)
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn read_at(f: &File, mut off: u64, len: usize) -> Result<Vec<u8>, ReadError> {
     let mut v = vec![0u8; len];
     let mut buf = &mut v[..];
@@ -253,29 +325,91 @@ fn read_at(f: &File, mut off: u64, len: usize) -> Result<Vec<u8>, ReadError> {
     Ok(v)
 }
 
+/// One bounded read-ahead window per open dat file. A single worker read normally serves
+/// the entry header, block table, and several consecutive 16 KiB compressed blocks.
+#[cfg(any(test, target_arch = "wasm32"))]
+#[derive(Default)]
+struct ReadWindow {
+    start: u64,
+    data: Vec<u8>,
+}
+
+#[cfg(any(test, target_arch = "wasm32"))]
+impl ReadWindow {
+    fn read(&mut self, off: u64, len: usize, mut fetch: impl FnMut(usize) -> Result<Vec<u8>, ReadError>) -> Result<Vec<u8>, ReadError> {
+        const WINDOW: usize = 64 * 1024;
+        if len == 0 {
+            return Ok(Vec::new());
+        }
+        if let Some(slice) = off.checked_sub(self.start)
+            .and_then(|n| usize::try_from(n).ok())
+            .and_then(|n| self.data.get(n..))
+            .and_then(|s| s.get(..len))
+        {
+            return Ok(slice.to_vec());
+        }
+        // Some readers reject an overrun rather than returning a short final slice.
+        let data = if len < WINDOW { fetch(WINDOW).or_else(|_| fetch(len))? } else { fetch(len)? };
+        if data.len() < len {
+            return Err(inv("read past the end of a .dat file"));
+        }
+        if len >= WINDOW {
+            return Ok(data);
+        }
+        self.start = off;
+        self.data = data;
+        Ok(self.data[..len].to_vec())
+    }
+}
+
+struct BlockHeader {
+    header_len: usize,
+    compressed: u32,
+    decoded_len: u32,
+}
+
+impl BlockHeader {
+    fn parse(h: &[u8]) -> Result<Self, ReadError> {
+        let (header_len, compressed, decoded_len) = (u32le(h, 0)? as usize, u32le(h, 8)?, u32le(h, 12)?);
+        if decoded_len > 64 << 20 {
+            return Err(inv("block larger than 64 MiB"));
+        }
+        Ok(Self { header_len, compressed, decoded_len })
+    }
+
+    fn payload_len(&self) -> usize {
+        if self.compressed == 32000 { self.decoded_len as usize } else { self.compressed as usize }
+    }
+
+    fn append(&self, raw: &[u8], out: &mut Vec<u8>) -> Result<u32, ReadError> {
+        if self.compressed == 32000 {
+            out.extend_from_slice(raw);
+        } else {
+            let data = miniz_oxide::inflate::decompress_to_vec_with_limit(raw, self.decoded_len as usize)
+                .map_err(|e| inv(format!("deflate: {e}")))?;
+            if data.len() != self.decoded_len as usize {
+                return Err(inv("block shorter than announced"));
+            }
+            out.extend_from_slice(&data);
+        }
+        Ok(self.decoded_len)
+    }
+}
+
 /// Appends the content of the block at `off` to `out`; returns the number of bytes added.
 fn read_block(f: &File, off: u64, out: &mut Vec<u8>) -> Result<u32, ReadError> {
-    let h = read_at(f, off, 16)?;
-    let (hsize, csize, usize_) = (u32le(&h, 0)?, u32le(&h, 8)?, u32le(&h, 12)?);
-    if usize_ > 64 << 20 {
-        return Err(inv("block larger than 64 MiB"));
-    }
-    if csize == 32000 {
-        out.extend(read_at(f, off + hsize as u64, usize_ as usize)?);
-        return Ok(usize_);
-    }
-    let raw = read_at(f, off + hsize as u64, csize as usize)?;
-    let data = miniz_oxide::inflate::decompress_to_vec_with_limit(&raw, usize_ as usize).map_err(|e| inv(format!("deflate: {e}")))?;
-    if data.len() != usize_ as usize {
-        return Err(inv("block shorter than announced"));
-    }
-    out.extend(data);
-    Ok(usize_)
+    let header = BlockHeader::parse(&read_at(f, off, 16)?)?;
+    let raw = read_at(f, off + header.header_len as u64, header.payload_len())?;
+    header.append(&raw, out)
 }
 
 fn read_entry(f: &File, off: u64) -> Result<Vec<u8>, ReadError> {
     let head = read_at(f, off, 24)?;
-    let (hsize, kind, raw_size, blocks) = (u32le(&head, 0)?, u32le(&head, 4)?, u32le(&head, 8)?, u32le(&head, 20)?);
+    decode_entry(f, off, &head)
+}
+
+fn decode_entry(f: &File, off: u64, head: &[u8]) -> Result<Vec<u8>, ReadError> {
+    let (hsize, kind, raw_size, blocks) = (u32le(head, 0)?, u32le(head, 4)?, u32le(head, 8)?, u32le(head, 20)?);
     if !(24..=1 << 20).contains(&hsize) {
         return Err(inv(format!("entry header of {hsize} bytes")));
     }
@@ -304,10 +438,22 @@ fn read_entry(f: &File, off: u64) -> Result<Vec<u8>, ReadError> {
 /// Texture entry: per mip level (offset, compressed size, size, first block, block count), then the compressed size
 /// of every block. The bytes before the first level are the `.tex` header, stored as is.
 fn read_texture(f: &File, h: &[u8], base: u64, lods: usize, out: &mut Vec<u8>) -> Result<(), ReadError> {
-    let sizes = 24 + lods * 20;
     if lods == 0 {
         return Ok(());
     }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let start = out.len();
+        if let Some(result) = read_texture_contiguous(f, h, base, lods, out) {
+            return result;
+        }
+        out.truncate(start);
+    }
+    read_texture_blocks(f, h, base, lods, out)
+}
+
+fn read_texture_blocks(f: &File, h: &[u8], base: u64, lods: usize, out: &mut Vec<u8>) -> Result<(), ReadError> {
+    let sizes = 24 + lods * 20;
     let header_len = u32le(h, 24)?;
     out.extend(read_at(f, base, header_len as usize)?);
     for i in 0..lods {
@@ -323,6 +469,62 @@ fn read_texture(f: &File, h: &[u8], base: u64, lods: usize, out: &mut Vec<u8>) -
         }
     }
     Ok(())
+}
+
+/// Native files support positional range reads. Only batch a texture if both
+/// tables agree about the full contiguous extent. Entries with irregular layout,
+/// incomplete trailing padding, or a block spanning its stride use the block reader.
+#[cfg(not(target_arch = "wasm32"))]
+fn read_texture_contiguous(f: &File, h: &[u8], base: u64, lods: usize, out: &mut Vec<u8>) -> Option<Result<(), ReadError>> {
+    const LIMIT: usize = 16 * 1024 * 1024;
+    let (mips, strides) = h.get(24..)?.split_at_checked(lods.checked_mul(20)?)?;
+    let prefix = u32le(mips, 0).ok()? as usize;
+    if prefix > LIMIT {
+        return None;
+    }
+    let mut end = prefix;
+    let mut runs = Vec::new();
+    for mip in mips.chunks_exact(20) {
+        let size = u32le(mip, 4).ok()? as usize;
+        if size == 0 {
+            continue;
+        }
+        if u32le(mip, 0).ok()? as usize != end || size > LIMIT - end {
+            return None;
+        }
+        let first = (u32le(mip, 12).ok()? as usize).checked_mul(2)?;
+        let count = (u32le(mip, 16).ok()? as usize).checked_mul(2)?;
+        let run = strides.get(first..first.checked_add(count)?)?;
+        let sum = run.chunks_exact(2).try_fold(0usize, |sum, stride| {
+            let len = u16le(stride, 0).ok()? as usize;
+            let total = sum.checked_add(len)?;
+            (len >= 16 && total <= size).then_some(total)
+        })?;
+        if sum != size {
+            return None;
+        }
+        runs.push(run);
+        end += size;
+    }
+
+    let range = read_at(f, base, end).ok()?;
+    let (texture_header, mut blocks) = range.split_at(prefix);
+    out.extend_from_slice(texture_header);
+    for run in runs {
+        for stride in run.chunks_exact(2) {
+            let (block, tail) = blocks.split_at_checked(u16le(stride, 0).ok()? as usize)?;
+            blocks = tail;
+            let header = match BlockHeader::parse(block) {
+                Ok(header) => header,
+                Err(err) => return Some(Err(err)),
+            };
+            let raw = block.get(header.header_len..header.header_len.checked_add(header.payload_len())?)?;
+            if let Err(err) = header.append(raw, out) {
+                return Some(Err(err));
+            }
+        }
+    }
+    Some(Ok(()))
 }
 
 /// Model entry. Field offsets in the entry header (`ModelBlock` of Lumina): sizes at 0x18, compressed sizes at 0x44,
@@ -383,9 +585,23 @@ fn read_model(f: &File, h: &[u8], base: u64, out: &mut Vec<u8>) -> Result<(), Re
     Ok(())
 }
 
-#[cfg(test)]
+#[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
     use super::*;
+
+    #[test]
+    fn range_window_groups_headers_and_payloads_and_checks_eof() {
+        let mut window = ReadWindow::default();
+        let base = (1_u64 << 32) + 32;
+        let payload = vec![42; 256];
+        let head = window.read(base, 24, |_| Ok(payload.clone())).unwrap();
+        assert_eq!(head, [42; 24]);
+        assert_eq!(window.read(base + 128, 128, |_| panic!("cache miss")).unwrap(), [42; 128]);
+        assert!(window.read(base + 256, 1, |_| Ok(vec![])).is_err());
+        assert!(window.read(base + 256, 0, |_| panic!("zero length reads the whole file")).unwrap().is_empty());
+        let last = window.read(1, 4, |n| if n == 4 { Ok(vec![7; n]) } else { Err(inv("past EOF")) }).unwrap();
+        assert_eq!(last, [7; 4]);
+    }
 
     #[test]
     fn path_to_category_and_expansion() {
@@ -403,7 +619,7 @@ mod tests {
     }
 
     /// An index file of the given table (`entry` bytes per row), shaped as `read_table` expects.
-    fn index_file(rows: &[Vec<u8>]) -> Vec<u8> {
+    pub(super) fn index_file(rows: &[Vec<u8>]) -> Vec<u8> {
         let mut b = vec![0u8; 0x400];
         b[..6].copy_from_slice(b"SqPack");
         b[0x0C..0x10].copy_from_slice(&0x400u32.to_le_bytes());
@@ -436,6 +652,107 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
         d
+    }
+
+    #[test]
+    fn contiguous_texture_batches_mips_and_preserves_partial_padding_fallback() {
+        struct Scratch(PathBuf);
+        impl Drop for Scratch {
+            fn drop(&mut self) {
+                let _ = std::fs::remove_dir_all(&self.0);
+            }
+        }
+
+        let root = Scratch(scratch("contiguous-texture"));
+        let path = root.0.join("texture.dat0");
+        let tex_header = b"texture header";
+        let stored = b"uncompressed mip";
+        let compressed = b"a compressed mip a compressed mip a compressed mip";
+        let deflate = miniz_oxide::deflate::compress_to_vec(compressed, 6);
+        let mip0 = 16 + stored.len() as u32;
+        let mip1 = 16 + deflate.len() as u32 + 3;
+        let header_len = tex_header.len() as u32;
+        let mut bytes = Vec::new();
+        for word in [
+            68u32, 4, (tex_header.len() + stored.len() + compressed.len()) as u32, 0, 0, 2,
+            header_len, mip0, stored.len() as u32, 0, 1,
+            header_len + mip0, mip1, compressed.len() as u32, 1, 1,
+        ] {
+            bytes.extend(word.to_le_bytes());
+        }
+        bytes.extend((mip0 as u16).to_le_bytes());
+        bytes.extend((mip1 as u16).to_le_bytes());
+        bytes.extend(tex_header);
+        for word in [16u32, 0, 32000, stored.len() as u32] {
+            bytes.extend(word.to_le_bytes());
+        }
+        bytes.extend(stored);
+        for word in [16u32, 0, deflate.len() as u32, compressed.len() as u32] {
+            bytes.extend(word.to_le_bytes());
+        }
+        bytes.extend(deflate);
+        bytes.extend([0; 3]);
+        let expected = [tex_header.as_slice(), stored, compressed].concat();
+
+        std::fs::write(&path, &bytes).unwrap();
+        let dat = File::open(&path).unwrap();
+        let mut grouped = Vec::new();
+        read_texture_contiguous(&dat, &bytes[..68], 68, 2, &mut grouped).unwrap().unwrap();
+        assert_eq!(grouped, expected);
+        drop(dat);
+
+        std::fs::write(&path, &bytes[..bytes.len() - 3]).unwrap();
+        let dat = File::open(&path).unwrap();
+        assert!(read_texture_contiguous(&dat, &bytes[..68], 68, 2, &mut Vec::new()).is_none());
+        assert_eq!(read_entry(&dat, 0).unwrap(), expected);
+        drop(dat);
+
+        // The last block's data extends outside the stride in the compressed-size table.
+        // The block reader still follows its own block header and returns all its payload.
+        bytes[48..52].copy_from_slice(&(mip1 - 4).to_le_bytes());
+        bytes[66..68].copy_from_slice(&((mip1 - 4) as u16).to_le_bytes());
+        std::fs::write(&path, &bytes).unwrap();
+        let dat = File::open(&path).unwrap();
+        assert!(read_texture_contiguous(&dat, &bytes[..68], 68, 2, &mut Vec::new()).is_none());
+        assert_eq!(read_entry(&dat, 0).unwrap(), expected);
+    }
+
+    #[test]
+    fn benchmark_texture_inventory_matches_block_reader() {
+        let (Ok(game), Ok(inventory)) = (std::env::var("XIVSIM_BENCH_GAME_DIR"), std::env::var("XIVSIM_BENCH_TEX_INVENTORY")) else { return };
+        let game = crate::locate::game_dir(Path::new(&game)).expect("Evercold game folder");
+        let sq = SqPack::open(&game.join("sqpack"));
+        let inventory = std::fs::read_to_string(inventory).expect("benchmark texture inventory");
+        let (mut verified, mut batched) = (0, 0);
+        for line in inventory.lines().skip(1) {
+            let path = line.split('\t').next().unwrap();
+            let chunks = sq.chunks(category(path).unwrap(), expansion(path)).unwrap();
+            let (chunk, d) = chunks.iter().find_map(|c| c.find(path).map(|d| (c, d))).unwrap();
+            let dat_path = PathBuf::from(format!("{}.dat{}", chunk.stem.display(), (d >> 1) & 7));
+            let dat = sq.dat(&dat_path).unwrap();
+            let offset = (d & !0xF) as u64 * 8;
+            let entry = read_at(&dat, offset, 24).unwrap();
+            let hsize = u32le(&entry, 0).unwrap() as usize;
+            assert_eq!(u32le(&entry, 4).unwrap(), 4, "{path}");
+            let raw_size = u32le(&entry, 8).unwrap() as usize;
+            let lods = u32le(&entry, 20).unwrap() as usize;
+            let header = read_at(&dat, offset, hsize).unwrap();
+            let base = offset + hsize as u64;
+            let mut reference = Vec::new();
+            if lods != 0 {
+                read_texture_blocks(&dat, &header, base, lods, &mut reference).unwrap();
+            }
+            reference.resize(reference.len().max(raw_size), 0);
+            if let Some(result) = read_texture_contiguous(&dat, &header, base, lods, &mut Vec::new()) {
+                result.unwrap();
+                batched += 1;
+            }
+            let decoded = sq.read(path).unwrap();
+            assert!(decoded == reference, "binary difference in {path}");
+            verified += 1;
+        }
+        assert!(verified > 0);
+        eprintln!("{verified} textures matched the block reader byte-for-byte; {batched} batched");
     }
 
     /// A chunk with `.index2` and `.dat0` only (no `.index`), another chunk number with a gap before it, and a

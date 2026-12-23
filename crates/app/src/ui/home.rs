@@ -1,12 +1,15 @@
 //! Home board (`xivsim` with no fight flag, or `--home`; web: the page without fight parameters). A fight selector
 //! (the packs found under `packs/`; native: the folder is listed; web: the archives the hosting site lists in `/api/site`
 //! (the full one of each fight when it has one), else the ids of `packs/index.json`, else `packs/tea` alone; default:
-//! the last fight started, else tea, else the first) over one panel of the picked fight, with selectors for
+//! the last fight started, else a complete install, preferring TEA on ties) over one panel of the picked fight, with selectors for
 //! phase, mechanic (or the whole phase from a start point), strat and seat (or spectate), and Start. Settings: language
-//! EN / FR applied live, UI scale, telegraph colour preset (placeholder, saved, not applied yet), key list.
+//! EN / FR applied live, UI scale, telegraph display preset, key list.
 //!
 //! Start opens the fight with the chosen options in the same window (`shell`: the board goes away, the fight is built
 //! from the options the board turns into a command line). The fight's pause menu (Escape) comes back here the same way.
+
+mod modal;
+mod updates;
 
 use std::sync::{Arc, Mutex};
 
@@ -46,6 +49,9 @@ pub(crate) struct Packs {
     built: bool,
     /// the packs were asked for (once per run of the app: they stay loaded when a fight is left for the board)
     asked: bool,
+    /// The local installation can be selected or disabled after the web board has mounted.
+    #[cfg(target_arch = "wasm32")]
+    requested_local: bool,
     /// the first listing of the packs came in (the list may be empty: nothing installed)
     listed: bool,
     /// the packs this sim refused for its version gate (P020 / P021): the mount error of each, said on the board
@@ -53,15 +59,27 @@ pub(crate) struct Packs {
 }
 
 /// The id of the pack an error text of its mount talks about (`<id>:pack.toml:...`), empty when it does not say.
-/// The button that opens the character creator (native only).
-#[cfg(not(target_arch = "wasm32"))]
+/// The button that opens the character creator.
 #[derive(Component)]
 struct CreatorBtn;
 
-#[cfg(not(target_arch = "wasm32"))]
-fn open_creator(mut acts: MessageReader<Activate>, q: Query<(), With<CreatorBtn>>, mut goto: ResMut<Goto>) {
+#[cfg(target_arch = "wasm32")]
+#[derive(Component)]
+struct GameFilesBtn;
+
+#[cfg(target_arch = "wasm32")]
+fn open_game_files(mut acts: MessageReader<Activate>, q: Query<(), With<GameFilesBtn>>) {
     if acts.read().any(|a| q.contains(a.0)) {
-        goto.0 = Some(Next::Creator);
+        crate::game::webio::open_game_files();
+    }
+}
+
+fn open_creator(mut acts: MessageReader<Activate>, q: Query<(), With<CreatorBtn>>, #[cfg(not(target_arch = "wasm32"))] mut goto: ResMut<Goto>) {
+    if acts.read().any(|a| q.contains(a.0)) {
+        #[cfg(not(target_arch = "wasm32"))]
+        { goto.0 = Some(Next::Creator); }
+        #[cfg(target_arch = "wasm32")]
+        crate::game::webio::open_library();
     }
 }
 
@@ -212,6 +230,7 @@ pub(crate) enum Sel {
     Start,
     Strat,
     Seat,
+    Tanks,
     Lang,
     Scale,
     Telegraph,
@@ -220,6 +239,7 @@ pub(crate) enum Sel {
     /// training: prevented deaths of the seats a person pilots / of the bot seats (R10 / R12)
     ImmPlayers,
     ImmBots,
+    AutoCheckUpdates,
     /// the pack's own option number i (`[[option]]` of its pack.toml)
     Opt(usize),
     /// a video setting (`ui::video`)
@@ -253,9 +273,18 @@ fn gate_sync(packs: Res<Packs>, pick: Res<Pick>, tr: Res<Tr>, mut q: Query<(&mut
     }
 }
 
-/// A pack-option row of the settings (or its heading, index 0): shown only when the picked fight declares that option.
+/// Only show selectors the chosen encounter supports.
 #[derive(Component)]
-struct OptRow(usize);
+enum OptRow {
+    Pack(usize),
+    Tanks,
+}
+
+fn tank_selection(p: &Pack, s: &UiSettings) -> (Vec<[String; 2]>, usize) {
+    let pairs = p.tank_pairs();
+    let current = s.tank_pairs.get(p.id()).and_then(|saved| pairs.iter().position(|pair| pair == saved)).unwrap_or(0);
+    (pairs, current)
+}
 
 /// Selectors back to the first choice of the picked fight (its default strat), as at the first start of the board.
 pub(crate) fn reset_for(pick: &mut Pick, p: &Pack) {
@@ -269,7 +298,7 @@ impl Sel {
     /// The on / off settings: a check box, not a selector (the check boxes carry their `Sel`).
     pub(crate) fn is_toggle(self) -> bool {
         match self {
-            Sel::ImmPlayers | Sel::ImmBots | Sel::Opt(_) => true,
+            Sel::ImmPlayers | Sel::ImmBots | Sel::AutoCheckUpdates | Sel::Opt(_) => true,
             Sel::Vid(v) => video::is_toggle(v),
             _ => false,
         }
@@ -281,6 +310,7 @@ fn toggle_value(sel: Sel, p: &Pack, s: &UiSettings) -> Option<bool> {
     match sel {
         Sel::ImmPlayers => Some(s.immortal_players),
         Sel::ImmBots => Some(s.immortal_bots),
+        Sel::AutoCheckUpdates => Some(s.auto_check_updates),
         Sel::Opt(i) => Some(opt_value(p, s, i)),
         Sel::Vid(v) => video::toggled(v, s),
         _ => None,
@@ -342,6 +372,10 @@ struct Card;
 #[derive(Component)]
 pub(crate) struct HomePage;
 
+/// Only one board is visible. Both need the same wheel, finger and keyboard scroll.
+#[derive(Component)]
+pub(crate) struct BoardScroll;
+
 /// The board's 2D camera: it makes way for the lobby scene's 3D camera (`game::backdrop`) and comes back with no scene.
 #[derive(Component)]
 pub(crate) struct HomeCamera;
@@ -368,25 +402,41 @@ fn board_on(screen: Res<crate::shell::Screen>, bd: Res<crate::game::backdrop::Ba
     *screen == crate::shell::Screen::Home && bd.shot.is_none()
 }
 
-fn scroll_page(mut wheel: MessageReader<bevy::input::mouse::MouseWheel>, mut page: Query<(&mut ScrollPosition, &mut Node, &ComputedNode, &UiGlobalTransform), With<HomePage>>, mut touch: ResMut<kit::touch::TouchMode>, compact: Res<kit::touch::Compact>, windows: Query<&Window, With<bevy::window::PrimaryWindow>>, scale: Res<UiScale>, mut cards: Query<&mut Node, (With<Card>, Without<HomePage>)>, drop: Res<kit::DropState>, theme: Res<kit::Theme>, focus: Res<Focus>, nodes: Query<(&ComputedNode, &UiGlobalTransform), Without<HomePage>>, mut last: Local<Option<Entity>>) {
+fn scroll_page(
+    mut wheel: MessageReader<bevy::input::mouse::MouseWheel>,
+    mut page: Query<(Entity, &mut ScrollPosition, &mut Node, &ComputedNode, &UiGlobalTransform, Has<HomePage>), With<BoardScroll>>,
+    touch: Res<kit::touch::TouchMode>,
+    compact: Res<kit::touch::Compact>,
+    windows: Query<&Window, With<bevy::window::PrimaryWindow>>,
+    scale: Res<UiScale>,
+    mut cards: Query<&mut Node, (With<Card>, Without<BoardScroll>)>,
+    drop: Res<kit::DropState>,
+    theme: Res<kit::Theme>,
+    focus: Res<Focus>,
+    nodes: Query<(&ComputedNode, &UiGlobalTransform), Without<BoardScroll>>,
+    mut last: Local<Option<(Entity, Option<Entity>, Vec2)>>,
+    settings_window: Res<modal::WindowState>,
+) {
     use bevy::input::mouse::MouseScrollUnit;
     let mut dy: f32 = wheel.read().map(|w| if w.unit == MouseScrollUnit::Line { w.y * 40.0 } else { w.y }).sum();
     // a finger drags the page (physical px to UI units)
-    let drag = std::mem::take(&mut touch.drag);
-    if let Some((_, _, n, _)) = page.iter().next() {
-        dy += drag.y * n.inverse_scale_factor();
-    }
-    // narrow window: less margin around the board
-    let pad = if compact.on { UiRect::new(px(12), px(12), px(16), px(24)) } else { UiRect::new(px(48), px(48), px(32), px(64)) };
-    for (_, mut node, _, _) in &mut page {
-        if node.padding != pad {
-            node.padding = pad;
-        }
+    let drag = touch.drag;
+    let Some((entity, mut sp, mut node, n, tf, home)) = page.iter_mut().find(|(_, _, node, ..)| node.display != Display::None) else { return };
+    dy += drag.y * n.inverse_scale_factor();
+    let pad = match (home, compact.on) {
+        (true, false) => UiRect::new(px(48), px(48), px(32), px(64)),
+        (false, false) => UiRect::new(px(24), px(24), px(24), px(64)),
+        (true, true) => UiRect::new(px(12), px(12), px(16), px(24)),
+        (false, true) => UiRect::new(px(6), px(6), px(10), px(40)),
+    };
+    if node.padding != pad {
+        node.padding = pad;
     }
     if let Ok(w) = windows.single() {
-        let avail = (w.width() / scale.0.max(0.1) - if compact.on { 24.0 } else { 96.0 }).max(200.0);
-        // panels never wider than the window, never narrower than they can be drawn (the geometry's tokens)
+        let avail = (w.width() / scale.0.max(0.1) - if compact.on { 24.0 } else { 96.0 }).max(0.0);
         let (maxw, minw) = (theme.geo.panel_max.min(avail), theme.geo.panel_min.min(avail));
+        // Fit two cards side by side in landscape whenever there is room for their minimum widths.
+        let basis = if compact.on && !compact.portrait { minw } else { (theme.geo.panel_min * 1.25).min(avail) };
         for mut n in &mut cards {
             if n.max_width != px(maxw) {
                 n.max_width = px(maxw);
@@ -394,39 +444,36 @@ fn scroll_page(mut wheel: MessageReader<bevy::input::mouse::MouseWheel>, mut pag
             if n.min_width != px(minw) {
                 n.min_width = px(minw);
             }
-        }
-    }
-    // the window or the scale shrank the content: the scroll stays inside it
-    for (mut sp, _, n, _) in &mut page {
-        let max = ((n.content_size().y - n.size().y) * n.inverse_scale_factor()).max(0.0);
-        if sp.y > max {
-            sp.y = max;
-        }
-    }
-    // the control the keyboard / pad moved to stays in view
-    if *last != focus.entity {
-        *last = focus.entity;
-        if let Some((fnode, ftf)) = focus.entity.and_then(|f| nodes.get(f).ok()) {
-            for (mut sp, _, n, tf) in &mut page {
-                let max = ((n.content_size().y - n.size().y) * n.inverse_scale_factor()).max(0.0);
-                let (fmin, fsize) = kit::input::rect_of(fnode, ftf);
-                let (amin, asize) = kit::input::rect_of(n, tf);
-                let over = (amin.y + 4.0) - fmin.y;
-                let under = (fmin.y + fsize.y) - (amin.y + asize.y - 4.0);
-                if over > 0.0 {
-                    sp.y = (sp.y - over).max(0.0);
-                } else if under > 0.0 {
-                    sp.y = (sp.y + under).min(max);
-                }
+            if n.flex_basis != px(basis) {
+                n.flex_basis = px(basis);
             }
         }
     }
-    // an open list takes the wheel
-    if dy == 0.0 || drop.open {
+    let max = ((n.content_size().y - n.size().y) * n.inverse_scale_factor()).max(0.0);
+    if sp.y > max {
+        sp.y = max;
+    }
+    if settings_window.open.is_some() || drop.open {
         return;
     }
-    for (mut sp, _, n, _) in &mut page {
-        let max = ((n.content_size().y - n.size().y) * n.inverse_scale_factor()).max(0.0);
+    // Reveal keyboard or pad focus again if the viewport was resized while the control was focused.
+    let focused = focus.entity.filter(|_| focus.visible);
+    let view = (entity, focused, n.size() * n.inverse_scale_factor());
+    if *last != Some(view) {
+        *last = Some(view);
+        if let Some((fnode, ftf)) = focused.and_then(|f| nodes.get(f).ok()).filter(|(node, _)| node.size().y > 0.0) {
+            let (fmin, fsize) = kit::input::rect_of(fnode, ftf);
+            let (amin, asize) = kit::input::rect_of(n, tf);
+            let over = (amin.y + 4.0) - fmin.y;
+            let under = (fmin.y + fsize.y) - (amin.y + asize.y - 4.0);
+            if over > 0.0 {
+                sp.y = (sp.y - over).max(0.0);
+            } else if under > 0.0 {
+                sp.y = (sp.y + under).min(max);
+            }
+        }
+    }
+    if dy != 0.0 {
         sp.y = (sp.y - dy).clamp(0.0, max);
     }
 }
@@ -471,13 +518,17 @@ pub fn install(app: &mut App) {
         .insert_resource(Shot { path: shot, exit_after })
         .add_systems(HomeEnter, setup)
         .add_systems(Update, (receive, build, react, mp_react, paste_react, scroll_page, take_shot, apply_mode, title_sync, gate_sync).run_if(board_on));
-    #[cfg(not(target_arch = "wasm32"))]
     app.add_systems(Update, open_creator.run_if(board_on));
+    #[cfg(target_arch = "wasm32")]
+    app.add_systems(Update, open_game_files.run_if(board_on));
     super::lobby::install(app);
     // key bindings: the table of the actions, the screen that changes them (home window and pause page)
     let bindings = super::keys::Bindings::from_saved(&s.keys);
     app.insert_resource(bindings);
     super::keys::screen::install(app);
+    modal::install(app);
+    updates::install(app);
+    super::party::install(app);
 }
 
 /// Before the board is shown (again): it is built anew, the packs are asked for once, a relay session that ended
@@ -486,10 +537,7 @@ pub fn before_enter(world: &mut World, back: Option<crate::shell::MpBack>) {
     {
         let mut packs = world.resource_mut::<Packs>();
         packs.built = false;
-        if !std::mem::replace(&mut packs.asked, true) {
-            let inbox = packs.inbox.clone();
-            start_loading(&inbox);
-        }
+        request_packs(&mut packs);
     }
     // the lobby of a session left behind is closed; the board is shown as it was
     world.resource_mut::<super::lobby::Lobby>().open = false;
@@ -520,6 +568,8 @@ fn setup(mut commands: Commands, mut hints: ResMut<Hints>, mut owner: ResMut<Key
         return;
     }
     touch.drag_scroll = true;
+    touch.drag = Vec2::ZERO;
+    touch.zone = None;
     owner.menu_screen = true;
     owner.tab_targets = false;
     hints.0 = vec![Hint::Navigate, Hint::Step, Hint::Confirm, Hint::Back];
@@ -550,7 +600,8 @@ pub(crate) fn pack_root() -> String {
 }
 
 fn start_loading(inbox: &Arc<Mutex<Option<Loaded>>>) {
-    let inbox = inbox.clone();
+    #[cfg(target_arch = "wasm32")]
+    let inbox = Arc::downgrade(inbox);
     let root = pack_root();
     #[cfg(not(target_arch = "wasm32"))]
     {
@@ -586,21 +637,41 @@ fn start_loading(inbox: &Arc<Mutex<Option<Loaded>>>) {
         if let Some((_, Err(e))) = first {
             out.push(Err(e));
         }
-        *inbox.lock().unwrap() = Some(out);
+        // A later source selection replaces the inbox. Ignore obsolete results
+        // for the lobby as well as for the board.
+        if let Some(inbox) = inbox.upgrade() {
+            crate::game::net::remember_archives(&site, at);
+            *inbox.lock().unwrap() = Some(out);
+        }
     });
 }
 
+fn request_packs(packs: &mut Packs) {
+    #[cfg(target_arch = "wasm32")]
+    {
+        let local = crate::game::webio::local_combat();
+        if packs.asked && packs.requested_local != local {
+            // Same fight ids and logic. Keep the current selection while the
+            // matching full or public archives are being opened.
+            packs.inbox = Arc::default();
+            packs.asked = false;
+            packs.listed = false;
+        }
+        packs.requested_local = local;
+    }
+    if !std::mem::replace(&mut packs.asked, true) {
+        start_loading(&packs.inbox);
+    }
+}
+
 fn receive(mut packs: ResMut<Packs>) {
-    drain_packs(&mut packs);
+    ensure_packs(&mut packs);
 }
 
 /// The fight list is wanted outside the board (the pause menu's "change fight" page): asked once, then picked up as
 /// it arrives (the board's own system only runs on the board).
 pub(crate) fn ensure_packs(packs: &mut Packs) {
-    if !std::mem::replace(&mut packs.asked, true) {
-        let inbox = packs.inbox.clone();
-        start_loading(&inbox);
-    }
+    request_packs(packs);
     drain_packs(packs);
 }
 
@@ -669,11 +740,19 @@ pub(crate) fn point_at(pick: &mut Pick, packs: &Packs, pack: &str, mode: &xivsim
 fn drain_packs(packs: &mut Packs) {
     let Some(list) = packs.inbox.lock().unwrap().take() else { return };
     packs.listed = true;
+    packs.refused.clear();
     for r in list {
         match r {
             // a base pack (no phase) is not a fight
             Ok((dir, p)) if !p.phases.is_empty() => match Localizer::new(&p, None) {
-                Ok(l) => packs.list.push((dir, Arc::new(p), l)),
+                Ok(l) => {
+                    #[cfg(target_arch = "wasm32")]
+                    if let Some(old) = packs.list.iter_mut().find(|(_, old, _)| old.id() == p.id()) {
+                        *old = (dir, Arc::new(p), l);
+                        continue;
+                    }
+                    packs.list.push((dir, Arc::new(p), l));
+                }
                 Err(e) => warn!("XIVSIM_HOME {dir}: {e:?}"),
             },
             Ok(_) => {}
@@ -710,9 +789,14 @@ pub(crate) fn choices_of(sel: Sel, pick: &Pick, packs: &Packs, tr: &Tr, s: &UiSe
         Sel::Start => (ph.map(|ph| ph.starts.iter().map(|s| t(&s.label)).collect()).unwrap_or_default(), pick.start),
         Sel::Strat => (p.strats.values().map(|s| t(&s.label)).collect(), pick.strat),
         Sel::Seat => ((0..9).map(|i| seat_key(i).map(|s| t(&format!("role-short-{}", s.key()))).unwrap_or_else(|| tr.t("ui-home-spectate"))).collect(), pick.seat),
+        Sel::Tanks => {
+            let (pairs, current) = tank_selection(p, s);
+            if pairs.is_empty() { return (vec!["—".into()], 0); }
+            (pairs.iter().map(|pair| pair.join(" / ")).collect(), current)
+        }
         Sel::Lang => (LANGS.iter().map(|l| tr.t(&format!("ui-lang-{l}"))).collect(), LANGS.iter().position(|l| *l == tr.lang).unwrap_or(0)),
         Sel::Scale => (settings::scale_labels(tr),settings::scale_index(s.scale)),
-        Sel::Telegraph => ((0..3).map(|i| tr.t(&format!("ui-tg-preset-{i}"))).collect(), s.telegraph_preset as usize),
+        Sel::Telegraph => ((0..settings::TELEGRAPH_PRESETS).map(|i| tr.t(&format!("ui-tg-preset-{i}"))).collect(), s.telegraph_preset as usize),
         Sel::KbLayout => {
             let auto = tr.ta("ui-keys-layout-auto", vec![("layout", xivsim_sim_core::TextArg::Raw(super::keys::Layout::for_lang(&tr.lang).id().to_ascii_uppercase()))]);
             let mut v = vec![auto];
@@ -721,16 +805,29 @@ pub(crate) fn choices_of(sel: Sel, pick: &Pick, packs: &Packs, tr: &Tr, s: &UiSe
         }
         Sel::ImmPlayers => on_off(s.immortal_players),
         Sel::ImmBots => on_off(s.immortal_bots),
+        Sel::AutoCheckUpdates => on_off(s.auto_check_updates),
         Sel::Opt(i) => on_off(opt_value(p, s, i)),
         Sel::Vid(v) => video::choices(v, tr, s),
     }
+}
+
+fn fit_control(kit: &mut Kit, control: Entity, width: Val) {
+    kit.commands.entity(control).entry::<Node>().and_modify(move |mut n| {
+        n.width = width;
+        n.min_width = px(0);
+        n.max_width = percent(100);
+    });
 }
 
 fn row(kit: &mut Kit, parent: Entity, label: &str, sel: Sel, sel_w: f32) -> Entity {
     // narrow card: the selector wraps under its label
     let r = kit.node(parent, Node { column_gap: px(12), row_gap: px(4), flex_wrap: FlexWrap::Wrap, align_items: AlignItems::Center, justify_content: JustifyContent::SpaceBetween, ..default() });
     let ink = kit.theme.ink_2;
-    kit.label(r, label, true, Style::Label, ink);
+    let label = kit.label(r, label, true, Style::Label, ink);
+    kit.setting_label(label);
+    if sel == Sel::Tanks {
+        kit.commands.entity(r).insert(OptRow::Tanks);
+    }
     let tip = match sel {
         Sel::Vid(v) => v.help().map(|k| (super::kit::widgets::Tooltip(kit.tr.t(k)), super::kit::widgets::TipKey(k.to_string()))),
         _ => None,
@@ -744,8 +841,11 @@ fn row(kit: &mut Kit, parent: Entity, label: &str, sel: Sel, sel_w: f32) -> Enti
         }
         return b;
     }
-    let (s, v) = kit.selector(r, "", 0, sel_w);
+    let (s, v) = kit.setting_selector(r, 0, sel_w);
     kit.commands.entity(s).insert(sel);
+    if matches!(sel, Sel::Vid(Vid::Theme)) {
+        kit.commands.entity(s).insert(kit::dropdown::CloseOnChoiceCountChange);
+    }
     kit.commands.entity(v).insert(SelValue(sel));
     if let Some(t) = tip {
         kit.commands.entity(s).insert(t);
@@ -753,7 +853,16 @@ fn row(kit: &mut Kit, parent: Entity, label: &str, sel: Sel, sel_w: f32) -> Enti
     s
 }
 
-fn build(mut kit: Kit, mut packs: ResMut<Packs>, mut focus: ResMut<Focus>, set: Res<UiSettings>, mut pick: ResMut<Pick>, mp: Res<Mp>) {
+/// The preview starts loading immediately. Don't send a fresh DSR install to the
+/// game archives for an unrelated embedded TEA preview.
+fn initial_pack<'a>(last: &str, ids: impl Iterator<Item = &'a str> + Clone, complete: impl Fn(usize) -> bool) -> usize {
+    if let Some(saved) = ids.clone().position(|id| id == last) {
+        return saved;
+    }
+    ids.enumerate().min_by_key(|&(i, id)| (!complete(i), id != "tea")).map_or(0, |(i, _)| i)
+}
+
+fn build(mut kit: Kit, mut packs: ResMut<Packs>, mut focus: ResMut<Focus>, set: Res<UiSettings>, mut pick: ResMut<Pick>, mp: Res<Mp>, video_tab: Res<video::sections::Current>, lobby: Res<super::lobby::Lobby>) {
     if packs.built || packs.list.is_empty() && packs.inbox.lock().unwrap().is_some() {
         return;
     }
@@ -764,8 +873,15 @@ fn build(mut kit: Kit, mut packs: ResMut<Packs>, mut focus: ResMut<Focus>, set: 
     // the pack's default strat first (the board comes back with the last pick)
     if !std::mem::replace(&mut pick.inited, true) {
         pick.chain = true;
-        // the last fight started, else TEA when installed, else the first
-        pick.pack = [set.last_pack.as_str(), "tea"].iter().find_map(|id| packs.list.iter().position(|(_, p, _)| p.id() == *id)).unwrap_or(0);
+        pick.pack = initial_pack(&set.last_pack, packs.list.iter().map(|(_, p, _)| p.id()), |i| {
+            #[cfg(not(target_arch = "wasm32"))]
+            {
+                let (loc, pack, _) = &packs.list[i];
+                super::gamefiles::complete_pack(loc, pack)
+            }
+            #[cfg(target_arch = "wasm32")]
+            { let _ = i; true }
+        });
         if let Some((_, p, _)) = packs.list.get(pick.pack) {
             reset_for(&mut pick, p);
         }
@@ -778,16 +894,17 @@ fn build(mut kit: Kit, mut packs: ResMut<Packs>, mut focus: ResMut<Focus>, set: 
         .commands
         .spawn((
             HomePage,
+            BoardScroll,
             ScrollPosition::default(),
             // the board is taller than a small window or a large interface scale: the wheel scrolls it
             Node { width: percent(100), height: percent(100), flex_direction: FlexDirection::Column, padding: UiRect::new(px(48), px(48), px(32), px(64)), row_gap: px(18), overflow: Overflow::scroll_y(), ..default() },
             BackgroundGradient(vec![Gradient::Radial(RadialGradient::new(UiPosition::TOP, RadialGradientShape::FarthestCorner, vec![ColorStop::percent(th.bg_glow, 0.0), ColorStop::percent(Color::NONE, 60.0)]))]),
         ))
         .id();
-    let head = kit.node(page, Node { flex_direction: FlexDirection::Column, ..default() });
+    let head = kit.node(page, Node { flex_direction: FlexDirection::Column, flex_shrink: 0.0, ..default() });
     kit.label(head, "ui-home-kicker", true, Style::Label, th.accent);
     let title = kit.label(head, "ui-home-title", true, Style::H1, th.ink);
-    kit.commands.entity(title).insert(HomeTitle);
+    kit.commands.entity(title).insert((HomeTitle, TextLayout::default()));
     // the board is a grid of equal columns that share the same top, width and inner margins; nothing scrolls at 1080p:
     // 1. what the board is for + the fight, 2. the session (create / join only), 3. the settings then the sound, 4. the graphics
     let cols = kit.node(page, Node { column_gap: px(24), row_gap: px(18), flex_wrap: FlexWrap::Wrap, align_items: AlignItems::FlexStart, flex_shrink: 0.0, ..default() });
@@ -800,8 +917,7 @@ fn build(mut kit: Kit, mut packs: ResMut<Packs>, mut focus: ResMut<Focus>, set: 
     let (_, modeb) = kit.panel(Some(col_fight), None, Look::Panel, default());
     kit.commands.entity(modeb).insert(inner.clone());
     let mode_sel = row(&mut kit, modeb, "ui-home-mode", Sel::Mode, 240.0);
-    // the character creator reads the player's game folder: not in a browser
-    #[cfg(not(target_arch = "wasm32"))]
+    // On the web the creator also opens the local SqPack picker.
     {
         let b = kit.button(modeb, "ui-home-creator", false);
         kit.commands.entity(b).insert(CreatorBtn);
@@ -812,37 +928,39 @@ fn build(mut kit: Kit, mut packs: ResMut<Packs>, mut focus: ResMut<Focus>, set: 
     kit.commands.entity(body).insert(inner.clone());
     row(&mut kit, body, "ui-home-fight", Sel::Fight, 240.0);
     let meta = kit.text(body, "", Style::Small, th.ink_3);
-    kit.commands.entity(meta).insert(PackMeta);
+    kit.commands.entity(meta).insert((PackMeta, TextLayout::default()));
     // local progress over the pack: mechanics cleared at least once / all mechanics
     let prog = kit.text(body, "", Style::Small, th.accent);
-    kit.commands.entity(prog).insert(PackProgress);
+    kit.commands.entity(prog).insert((PackProgress, TextLayout::default()));
     let gate = kit.text(body, "", Style::Small, th.fail);
     kit.commands.entity(gate).insert((GateNote, Node { display: Display::None, max_width: px(th.geo.panel_max - 32.0), ..default() }, TextLayout::default()));
     row(&mut kit, body, "ui-home-chain", Sel::Chain, 240.0);
     let note = kit.label(body, "ui-home-chain-note", false, Style::Small, th.ink_3);
-    // one line at the right, like the progress line below: a wrapping text sized by the probe's (Barlow) box lost its height
-    // and width under the game font (the note drew over the next row, one word wide)
-    kit.commands.entity(note).insert(Node { align_self: AlignSelf::FlexEnd, ..default() });
+    let right_wrap = TextLayout::new(Justify::Right, bevy::text::LineBreak::WordOrCharacter);
+    kit.commands.entity(note).insert((Node { width: percent(100), ..default() }, right_wrap));
     row(&mut kit, body, "ui-home-phase", Sel::Phase, 240.0);
     row(&mut kit, body, "ui-home-mech", Sel::Mech, 240.0);
     let pr = kit.text(body, "", Style::Small, th.ink_2);
-    kit.commands.entity(pr).insert((ProgressLine, Node { align_self: AlignSelf::FlexEnd, ..default() }));
+    kit.commands.entity(pr).insert((ProgressLine, Node { width: percent(100), ..default() }, right_wrap));
     row(&mut kit, body, "ui-home-start", Sel::Start, 240.0);
     row(&mut kit, body, "ui-home-strat", Sel::Strat, 240.0);
     row(&mut kit, body, "ui-home-seat", Sel::Seat, 240.0);
+    if packs.list.iter().any(|(_, p, _)| !p.tank_pairs().is_empty()) {
+        row(&mut kit, body, "ui-home-tanks", Sel::Tanks, 240.0);
+    }
     // the options the picked fight declares (its pack's, not the sim's); rows for the most options any fight declares,
     // the picked fight shows its own (`react`)
     {
         let most = packs.list.iter().map(|(_, p, _)| p.manifest.option.len()).max().unwrap_or(0);
         if most > 0 {
             let h = kit.label(body, "ui-set-pack-options", true, Style::Label, th.accent);
-            kit.commands.entity(h).insert(OptRow(0));
+            kit.commands.entity(h).insert(OptRow::Pack(0));
             for i in 0..most {
-                let r = kit.node(body, Node { column_gap: px(12), align_items: AlignItems::Center, justify_content: JustifyContent::SpaceBetween, ..default() });
-                kit.commands.entity(r).insert(OptRow(i));
+                let r = kit.node(body, Node { column_gap: px(12), row_gap: px(4), flex_wrap: FlexWrap::Wrap, align_items: AlignItems::Center, justify_content: JustifyContent::SpaceBetween, ..default() });
+                kit.commands.entity(r).insert(OptRow::Pack(i));
                 let ink = kit.theme.ink_2;
                 let l = kit.text(r, "", Style::Label, ink);
-                kit.commands.entity(l).insert(OptLabel(i));
+                kit.commands.entity(l).insert((OptLabel(i), TextLayout::default()));
                 let b = kit.toggle_cell(r, false, 0, 120.0);
                 kit.commands.entity(b).insert(Sel::Opt(i));
             }
@@ -862,18 +980,21 @@ fn build(mut kit: Kit, mut packs: ResMut<Packs>, mut focus: ResMut<Focus>, set: 
     kit.commands.entity(l).insert((wrap.clone(), TextLayout::default(), OnlyIn(&[Mode::Join])));
     kit.label(mpb, "ui-home-mp-nick", true, Style::Label, th.hud_label);
     let f = kit.field(mpb, "ui-home-mp-nick-hint", &mp.nick, 20, kit::field::accept_nick, false, 288.0, 0);
+    fit_control(&mut kit, f, percent(100));
     kit.commands.entity(f).insert(MpField::Nick);
     // join: the code, or the invitation link pasted whole
     let code_box = kit.node(mpb, Node { flex_direction: FlexDirection::Column, row_gap: px(8), ..default() });
     kit.commands.entity(code_box).insert(OnlyIn(&[Mode::Join]));
     kit.label(code_box, "ui-home-mp-code", true, Style::Label, th.hud_label);
-    let code_row = kit.node(code_box, Node { column_gap: px(th.gap), align_items: AlignItems::Center, ..default() });
+    let code_row = kit.node(code_box, Node { column_gap: px(th.gap), row_gap: px(4), flex_wrap: FlexWrap::Wrap, align_items: AlignItems::Center, ..default() });
     let f = kit.field_ex(code_row, "ui-home-mp-code-hint", &mp.code, crate::game::net::CODE_LEN, kit::field::accept_code, true, 190.0, 0, crate::game::net::extract_code);
+    fit_control(&mut kit, f, px(190));
     kit.commands.entity(f).insert(MpField::Code);
     let b = kit.button(code_row, "ui-home-mp-paste", false);
     kit.commands.entity(b).insert(MpBtn::Paste);
     kit.label(mpb, "ui-home-mp-server", true, Style::Label, th.hud_label);
     let f = kit.field(mpb, "ui-home-mp-server-hint", &mp.server, 60, kit::field::accept_addr, false, 288.0, 0);
+    fit_control(&mut kit, f, percent(100));
     kit.commands.entity(f).insert(MpField::Server);
     let b = kit.button(mpb, "ui-home-mp-host", false);
     kit.commands.entity(b).insert((MpBtn::Host, OnlyIn(&[Mode::Host])));
@@ -888,39 +1009,46 @@ fn build(mut kit: Kit, mut packs: ResMut<Packs>, mut focus: ResMut<Focus>, set: 
     kit.commands.entity(set).insert(inner.clone());
     row(&mut kit, set, "ui-set-lang", Sel::Lang, 240.0);
     row(&mut kit, set, "ui-set-scale", Sel::Scale, 240.0);
-    // the interface theme right under the language: one or two clicks away
-    row(&mut kit, set, Vid::Theme.label(), Sel::Vid(Vid::Theme), 240.0);
-    // player labels are a sim setting, not a fight's option: they sit here with the other interface settings
-    row(&mut kit, set, Vid::PlateLabel.label(), Sel::Vid(Vid::PlateLabel), 240.0);
+    for v in Vid::interface() {
+        row(&mut kit, set, v.label(), Sel::Vid(v), 240.0);
+    }
     row(&mut kit, set, "ui-set-telegraph", Sel::Telegraph, 240.0);
     // keyboard: the layout the key names are printed for, and the window that rebinds the keys (it has the layout too)
     row(&mut kit, set, "ui-set-kb-layout", Sel::KbLayout, 240.0);
     let b = kit.button(set, "ui-set-keys-open", false);
-    kit.commands.entity(b).insert(super::keys::screen::OpenKeys);
+    kit.commands.entity(b).insert(modal::Open::Keys);
+    let b = kit.button(set, "ui-party-title", false);
+    kit.commands.entity(b).insert(modal::Open::Party);
     // training settings of the fights started from here (a session host's choice reaches everyone); they are passed to
     // the fight window on Start / Host
     row(&mut kit, set, "ui-set-immortal-players", Sel::ImmPlayers, 120.0);
     row(&mut kit, set, "ui-set-immortal-bots", Sel::ImmBots, 120.0);
-    // audio settings under them (sound is only heard when an audio pack sits next to the fight's pack)
+    // audio settings under them (sound is only heard from the installed game or an audio pack next to the fight's pack)
     let (_, aud) = kit.panel(Some(col_set), Some("ui-set-audio"), Look::Panel, default());
     kit.commands.entity(aud).insert(inner.clone());
     super::audiomenu::rows(&mut kit, aud, &ui_set, 0, 240.0);
-    // the game files the fights read (native: the browser has no installation to read): game folder, benchmark folder, switch
+    // Both clients expose the local game-file setup beside the other settings.
+    let b = kit.button(set, "ui-gf-title", false);
     #[cfg(not(target_arch = "wasm32"))]
-    {
-        let (_, gf) = kit.panel(Some(col_set), Some("ui-gf-title"), Look::Panel, default());
-        kit.commands.entity(gf).insert(inner.clone());
-        super::gamefiles::rows(&mut kit, gf, &ui_set, 0, 240.0);
-    }
+    kit.commands.entity(b).insert(modal::Open::GameFiles);
+    #[cfg(target_arch = "wasm32")]
+    kit.commands.entity(b).insert(GameFilesBtn);
+    row(&mut kit, set, "ui-set-auto-updates", Sel::AutoCheckUpdates, 60.0);
+    let b = kit.button(set, "ui-update-check", false);
+    kit.commands.entity(b).insert(updates::CheckNow);
     // graphical settings: their own column, the same grid
     let col_gfx = kit.node(cols, col);
     kit.commands.entity(col_gfx).insert(Card);
     let (_, gfx) = kit.panel(Some(col_gfx), Some("ui-set-video"), Look::Panel, default());
     kit.commands.entity(gfx).insert(inner);
-    for v in Vid::graphics() {
-        row(&mut kit, gfx, v.label(), Sel::Vid(v), 240.0);
+    video::sections::build(&mut kit, gfx, 0, video_tab.0, ui_set.gfx_character_light, 240.0, |kit, parent, v| {
+        row(kit, parent, v.label(), Sel::Vid(v), 240.0)
+    });
+    // A code can open the lobby before the catalog arrives. Building the
+    // board behind it must not move keyboard focus to a hidden selector.
+    if !lobby.open && !mp.auto_lobby {
+        focus.request = Some(mode_sel);
     }
-    focus.request = Some(mode_sel);
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -937,17 +1065,27 @@ fn react(
     mut sels: Query<(&Sel, &mut Choices)>,
     starts: Query<(), With<StartBtn>>,
     mut vals: Query<(&SelValue, &mut Text), Without<ProgressLine>>,
-    (time, mut exit, mut goto, mut keys_window, mut lobby): (Res<Time<Real>>, MessageWriter<AppExit>, ResMut<Goto>, ResMut<super::keys::screen::HomeModal>, ResMut<super::lobby::Lobby>),
+    (time, mut goto, mut settings_window, mut lobby): (Res<Time<Real>>, ResMut<Goto>, ResMut<modal::WindowState>, ResMut<super::lobby::Lobby>),
     mut prog: Query<&mut Text, With<ProgressLine>>,
     mut labels: Query<(&OptLabel, &mut Text), (Without<ProgressLine>, Without<SelValue>)>,
-    (mut meta, mut cleared, mut rows, mut checks, mut boxes): (
+    (mut meta, mut cleared, mut rows, mut checks, mut boxes, mut last_theme_available): (
         Query<&mut Text, (With<PackMeta>, Without<PackProgress>, Without<ProgressLine>, Without<SelValue>, Without<OptLabel>)>,
         Query<&mut Text, (With<PackProgress>, Without<PackMeta>, Without<ProgressLine>, Without<SelValue>, Without<OptLabel>)>,
         Query<(&OptRow, &mut Node)>,
         MessageReader<CheckMsg>,
         Query<(&Sel, &mut Checkbox)>,
+        Local<bool>,
     ),
 ) {
+    for n in nav.read() {
+        if *n == NavMsg::Back {
+            if settings_window.open.is_some() {
+                settings_window.open = None;
+            } else if lobby.open {
+                lobby.open = false;
+            }
+        }
+    }
     let Some((_, p, _)) = packs.list.get(pick.pack) else { return };
     // an arrow / Left / Right steps by one; a pick in the list jumps to its choice
     let mut moves: Vec<(Sel, i32)> = steps.read().filter_map(|m| sels.get(m.entity).ok().map(|(s, _)| (*s, m.dir))).collect();
@@ -959,18 +1097,6 @@ fn react(
     for a in acts.read() {
         if starts.get(a.0).is_ok() {
             go = true;
-        }
-    }
-    for n in nav.read() {
-        // Escape inside the key bindings window only closes it
-        if *n == NavMsg::Back {
-            if lobby.open {
-                lobby.open = false;
-            } else if keys_window.open {
-                keys_window.open = false;
-            } else {
-                exit.write(AppExit::Success);
-            }
         }
     }
     let wrap = |v: usize, d: i32, n: usize| if n == 0 { 0 } else { (v as i32 + d).rem_euclid(n as i32) as usize };
@@ -1002,7 +1128,7 @@ fn react(
                 dirty.mark(time.elapsed_secs_f64());
             }
             Sel::Telegraph => {
-                s.telegraph_preset = wrap(s.telegraph_preset as usize, d, 3) as u8;
+                s.telegraph_preset = wrap(s.telegraph_preset as usize, d, settings::TELEGRAPH_PRESETS) as u8;
                 dirty.mark(time.elapsed_secs_f64());
             }
             Sel::KbLayout => {
@@ -1020,6 +1146,17 @@ fn react(
             Sel::ImmBots => {
                 s.immortal_bots = !s.immortal_bots;
                 dirty.mark(time.elapsed_secs_f64());
+            }
+            Sel::AutoCheckUpdates => {
+                s.auto_check_updates = !s.auto_check_updates;
+                dirty.mark(time.elapsed_secs_f64());
+            }
+            Sel::Tanks => {
+                let (pairs, cur) = tank_selection(p, &s);
+                if !pairs.is_empty() {
+                    s.tank_pairs.insert(p.id().into(), pairs[wrap(cur, d, pairs.len())].clone());
+                    dirty.mark(time.elapsed_secs_f64());
+                }
             }
             Sel::Opt(i) => {
                 if let Some(o) = p.manifest.option.get(i) {
@@ -1051,7 +1188,28 @@ fn react(
     }
     // the fight may have changed above
     let Some((dir, p, loc)) = packs.list.get(pick.pack) else { return };
-    if changed || vals.iter().any(|(_, t)| t.0.is_empty()) {
+    let theme_available = kit::gfx::available();
+    let theme_availability_changed = std::mem::replace(&mut *last_theme_available, theme_available) != theme_available;
+    let refresh = changed || vals.iter().any(|(_, t)| t.0.is_empty());
+    if refresh || theme_availability_changed {
+        let needs_update = |sel| refresh || matches!(sel, Sel::Vid(Vid::Theme));
+        for (sv, mut t) in &mut vals {
+            if needs_update(sv.0) {
+                let (items, cur) = choices_of(sv.0, &pick, &packs, &tr, &s);
+                let v = items.get(cur).cloned().unwrap_or_default();
+                if t.0 != v {
+                    t.0 = v;
+                }
+            }
+        }
+        for (sel, mut c) in &mut sels {
+            if needs_update(*sel) {
+                let (items, cur) = choices_of(*sel, &pick, &packs, &tr, &s);
+                Choices::set(&mut c, items, cur);
+            }
+        }
+    }
+    if refresh {
         let meta_line = tr.ta("ui-home-pack-meta", vec![("phases", xivsim_sim_core::TextArg::Int(p.phases.len() as i64)), ("strats", xivsim_sim_core::TextArg::Int(p.strats.len() as i64))]);
         // the declared version, the one a session compares with the host's
         let version_line = tr.ta("ui-home-pack-version", vec![("pack", xivsim_sim_core::TextArg::Raw(p.id().to_string())), ("version", xivsim_sim_core::TextArg::Raw(p.manifest.pack.version.clone()))]);
@@ -1071,7 +1229,11 @@ fn react(
             }
         }
         for (r, mut n) in &mut rows {
-            let d = if p.manifest.option.len() > r.0 { Display::Flex } else { Display::None };
+            let visible = match r {
+                OptRow::Pack(i) => p.manifest.option.len() > *i,
+                OptRow::Tanks => !p.tank_pairs().is_empty(),
+            };
+            let d = if visible { Display::Flex } else { Display::None };
             if n.display != d {
                 n.display = d;
             }
@@ -1081,17 +1243,6 @@ fn react(
             if t.0 != v {
                 t.0 = v;
             }
-        }
-        for (sv, mut t) in &mut vals {
-            let (items, cur) = choices_of(sv.0, &pick, &packs, &tr, &s);
-            let v = items.get(cur).cloned().unwrap_or_default();
-            if t.0 != v {
-                t.0 = v;
-            }
-        }
-        for (sel, mut c) in &mut sels {
-            let (items, cur) = choices_of(*sel, &pick, &packs, &tr, &s);
-            Choices::set(&mut c, items, cur);
         }
         let g = pick_key(&pick, p).and_then(|k| s.progress.get(&k).copied()).unwrap_or_default();
         let line = if g.tries == 0 {
@@ -1170,6 +1321,10 @@ pub(crate) fn fight_args(dir: &str, p: &Pack, pick: &Pick, lang: &str, set: &UiS
     }
     if let Some(seat) = seat_key(pick.seat) {
         args.push(("seat".into(), seat.key().to_string()));
+    }
+    let (pairs, current) = tank_selection(p, set);
+    if let Some(pair) = pairs.get(current) {
+        args.push(("tanks".into(), pair.join(".")));
     }
     if set.immortal_players {
         args.push(("immortal-players".into(), String::new()));
@@ -1335,6 +1490,59 @@ fn take_shot(mut sh: ResMut<Shot>, time: Res<Time<Real>>, mut commands: Commands
 #[cfg(test)]
 mod gate_tests {
     use super::*;
+
+    #[test]
+    fn preview_prefers_the_saved_fight_then_a_complete_pack_then_tea() {
+        let ids = ["dsr", "tea"];
+        assert_eq!(initial_pack("tea", ids.into_iter(), |_| panic!("saved selection should not inspect game files")), 1);
+        assert_eq!(initial_pack("", ids.into_iter(), |i| i == 0), 0);
+        assert_eq!(initial_pack("removed", ids.into_iter(), |i| i == 0), 0);
+        assert_eq!(initial_pack("", ids.into_iter(), |_| true), 1);
+        assert_eq!(initial_pack("", ids.into_iter(), |_| false), 1);
+    }
+
+    #[test]
+    #[cfg(not(target_arch = "wasm32"))]
+    fn tank_choice_reaches_the_run_and_is_scoped_to_its_fight() {
+        use crate::game::load::{load_native, run_request};
+        use xivsim_pack::PARTY_JOBS;
+        use xivsim_sim_core::OptionValue;
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../packs/dsr");
+        let pack = load_native(dir).unwrap();
+        let mut settings = UiSettings::default();
+        let pick = Pick { seat: 2, ..Default::default() };
+        let select = |s: &UiSettings| to_game_args(&fight_args(dir, &pack, &pick, "fr", s)).unwrap();
+        let default_args = select(&settings);
+        assert_eq!(default_args.tanks, Some(["WAR".into(), "PLD".into()]));
+        assert!(!run_request(&pack, &default_args).unwrap().options.contains_key(PARTY_JOBS));
+        let pair = ["PLD".to_owned(), "WAR".to_owned()];
+        settings.tank_pairs.insert("dsr".into(), pair.clone());
+        let mut args = select(&settings);
+        let request = run_request(&pack, &args).unwrap();
+        assert_eq!(request.options[PARTY_JOBS], OptionValue::Jobs([19, 21, 33, 40, 41, 42, 31, 25]));
+        assert_eq!(request.focus, Some(xivsim_sim_core::Slot::T2));
+        args.tanks = Some(["DRK".into(), "DRK".into()]);
+        assert!(run_request(&pack, &args).is_err());
+        let tea = load_native(concat!(env!("CARGO_MANIFEST_DIR"), "/../../packs/tea")).unwrap();
+        assert_eq!(tea.tank_pairs()[0], ["WAR", "GNB"]);
+        let tea_args = to_game_args(&fight_args("tea", &tea, &pick, "fr", &settings)).unwrap();
+        assert_eq!(tea_args.tanks, Some(["WAR".into(), "GNB".into()]));
+        assert!(run_request(&tea, &tea_args).is_ok());
+        let mut jobs = default_args;
+        jobs.tanks = Some(pair);
+        jobs.jobs = Some(["PLD", "WAR", "WHM", "SCH", "NIN", "RDM", "VPR", "DNC"].map(String::from));
+        let request = run_request(&pack, &jobs).unwrap();
+        let rows = [19, 21, 24, 28, 30, 35, 41, 38];
+        assert_eq!(request.options[PARTY_JOBS], OptionValue::Jobs(rows));
+        let mut defs = pack.run_defs("lpdu").unwrap();
+        pack.apply_jobs(&mut defs, request.options.get(PARTY_JOBS)).unwrap();
+        for s in xivsim_sim_core::Slot::ALL {
+            assert_eq!(defs.job_for(s, &Default::default()), Some(rows[s.index()]));
+            assert_eq!(defs.role_actions[s.key()].iter().any(|k| k == "starstorm"), s == xivsim_sim_core::Slot::M2);
+        }
+        jobs.tanks = Some(["WAR".into(), "DRK".into()]);
+        assert!(run_request(&pack, &jobs).is_err());
+    }
 
     #[test]
     fn each_gate_case_has_its_own_translated_line() {

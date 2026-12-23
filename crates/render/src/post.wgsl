@@ -45,49 +45,13 @@ fn fullscreen(@builtin(vertex_index) i: u32) -> FsOut {
 }
 
 // ENCODE: the opaque scene enters the stored domain (stored = sqrt(linear), post_chain section 4; bg_composite
-// o0.xyz = sqrt(colour) x 1.0, reverse33 Q1 1.3). Alpha 0: no glare share is known for the viewer's ground.
+// o0.xyz = sqrt(colour) x 1.0, reverse33 Q1 1.3). The alpha is what the opaque passes wrote: the glare ratio of the lit passes of
+// `character` / `characterlegacy` (xiv_model.wesl), 0 for every other family (docs/tech/npc-re/glare-exe.md section 9) and for the
+// clear (alpha 0). Bevy's scene stores it inverted (1 - alpha): what writes no glare alpha leaves 1.
 @fragment
 fn encode(in: FsOut) -> @location(0) vec4<f32> {
-    let c = textureLoad(src, vec2<i32>(in.pos.xy), 0).rgb;
-    return vec4<f32>(sqrt(max(c, vec3<f32>(0.0))), 0.0);
-}
-
-// SKY (bind group 1, only `encode_sky`): the background of the level. Sky.shcd (docs/tech/decor-re/sky-shader.md): the view
-// direction Dn of the pixel, X = dot(c21.xyz, Dn), h = |Dn.y + c21.w| / (1 + c21.w), S = tex3d(sSky1, (c23.x X + c22.x,
-// c23.y h + c22.y, c24.x)), out = c25.w (c25.rgb - c24.z S) + c24.z S. The game draws it into the stored (gamma-2) domain, as the
-// encode does for the level, and the level covers it where it wrote depth: here the sky is added where the depth is the
-// far value (reverse Z: 0), i.e. where the black clear colour stood.
-struct Sky {
-    world_from_clip: mat4x4<f32>,
-    eye: vec4<f32>,
-    c21: vec4<f32>,
-    c22: vec4<f32>,
-    c23: vec4<f32>,
-    c24: vec4<f32>,
-    c25: vec4<f32>,
-};
-@group(1) @binding(0) var<uniform> sky: Sky;
-@group(1) @binding(1) var sky_tex: texture_3d<f32>;
-@group(1) @binding(2) var sky_smp: sampler;
-@group(1) @binding(3) var scene_depth: texture_depth_2d;
-
-@fragment
-fn encode_sky(in: FsOut) -> @location(0) vec4<f32> {
-    let px = vec2<i32>(in.pos.xy);
-    let c = textureLoad(src, px, 0).rgb;
-    let depth = textureLoad(scene_depth, px, 0);
-    let size = vec2<f32>(post.size.xy);
-    let ndc = vec2<f32>(in.pos.x / size.x * 2.0 - 1.0, 1.0 - in.pos.y / size.y * 2.0);
-    let wp = sky.world_from_clip * vec4<f32>(ndc, 1.0, 1.0);
-    let dn = normalize(wp.xyz / wp.w - sky.eye.xyz);
-    let x = dot(sky.c21.xyz, dn);
-    let h = abs(dn.y + sky.c21.w) / (1.0 + sky.c21.w);
-    let uvw = vec3<f32>(sky.c23.x * x + sky.c22.x, sky.c23.y * h + sky.c22.y, sky.c24.x);
-    let s = textureSample(sky_tex, sky_smp, uvw).rgb * sky.c24.z;
-    // c25.w >= 1: the game draws the Clear pass instead (sky1.c l.729-764: `cClearColor = c25.rgb * c25.w * e`)
-    let sky_rgb = select(sky.c25.w * (sky.c25.rgb - s) + s, sky.c25.rgb * sky.c25.w, sky.c25.w >= 1.0);
-    let level = sqrt(max(c, vec3<f32>(0.0)));
-    return vec4<f32>(select(level, level + sky_rgb, depth <= 0.0), 0.0);
+    let c = textureLoad(src, vec2<i32>(in.pos.xy), 0);
+    return vec4<f32>(sqrt(max(c.rgb, vec3<f32>(0.0))), 1.0 - clamp(c.a, 0.0, 1.0));
 }
 
 fn decoded_lum(g: vec3<f32>) -> f32 {

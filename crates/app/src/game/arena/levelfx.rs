@@ -22,6 +22,7 @@ use xivsim_xvfx::math::{Basis, Vec3, Xform};
 use xivsim_xvfx::Runtime;
 
 use super::anim::VfxKey;
+use xivsim_sim_core::ArenaShape;
 use crate::game::shapes::to_world;
 
 /// What one level effect draws, in the Bevy world.
@@ -36,14 +37,20 @@ pub struct LevelReach {
 
 impl LevelReach {
     /// The mesh rule of `decor::apply` on the extent of the effect: `Some(false)` = it lies beyond the platform.
-    pub fn on_platform(&self, centre: Vec2, death_r: f32, edge: f32, height: f32) -> Option<bool> {
+    pub fn on_platform(&self, centre: Vec2, shape: ArenaShape, edge: f32, height: f32) -> Option<bool> {
         if self.pts.is_empty() {
             return None;
         }
-        let d = |p: &Vec2| p.distance(centre);
-        let inside = self.pts.iter().any(|p| d(p) <= death_r);
-        let reach = self.pts.iter().map(d).fold(0.0f32, f32::max);
-        Some(inside && self.bottom <= height && reach <= edge)
+        let mut inside = false;
+        let half = shape.half_extent() as f32;
+        for p in &self.pts {
+            let d2 = super::decor::extent2(shape, p.x - centre.x, p.y - centre.y);
+            if d2 > edge * edge {
+                return Some(false);
+            }
+            inside |= d2 <= half * half;
+        }
+        Some(inside && self.bottom <= height)
     }
 }
 
@@ -164,11 +171,14 @@ mod tests {
     #[test]
     fn a_ring_beyond_the_edge_is_not_on_the_platform_and_a_disc_on_it_is() {
         let ring = LevelReach { key: Default::default(), pts: (0..16).map(|i| Vec2::from_angle(i as f32 * 0.4) * 27.0).chain([Vec2::new(17.0, 0.0)]).collect(), bottom: -0.25 };
-        assert_eq!(ring.on_platform(Vec2::ZERO, 20.0, 25.0, 1.5), Some(false));
+        assert_eq!(ring.on_platform(Vec2::ZERO, ArenaShape::Circle { r: 20.0 }, 25.0, 1.5), Some(false));
         let border = LevelReach { key: Default::default(), pts: (0..16).map(|i| Vec2::from_angle(i as f32 * 0.4) * 19.5).collect(), bottom: 0.0 };
-        assert_eq!(border.on_platform(Vec2::ZERO, 20.0, 25.0, 1.5), Some(true));
+        assert_eq!(border.on_platform(Vec2::ZERO, ArenaShape::Circle { r: 20.0 }, 25.0, 1.5), Some(true));
+        let corner = LevelReach { key: Default::default(), pts: vec![Vec2::new(19., -19.)], bottom: 0. };
+        assert_eq!(corner.on_platform(Vec2::ZERO, ArenaShape::Square { half_width: 20. }, 21., 1.5), Some(true));
+        assert_eq!(corner.on_platform(Vec2::ZERO, ArenaShape::Circle { r: 20. }, 21., 1.5), Some(false));
         let high = LevelReach { key: Default::default(), pts: vec![Vec2::new(5.0, 0.0)], bottom: 9.0 };
-        assert_eq!(high.on_platform(Vec2::ZERO, 20.0, 25.0, 1.5), Some(false));
-        assert_eq!(LevelReach::default().on_platform(Vec2::ZERO, 20.0, 25.0, 1.5), None);
+        assert_eq!(high.on_platform(Vec2::ZERO, ArenaShape::Circle { r: 20.0 }, 25.0, 1.5), Some(false));
+        assert_eq!(LevelReach::default().on_platform(Vec2::ZERO, ArenaShape::Circle { r: 20.0 }, 25.0, 1.5), None);
     }
 }

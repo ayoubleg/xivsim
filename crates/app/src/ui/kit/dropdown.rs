@@ -36,6 +36,10 @@ pub struct Choices {
     pub current: usize,
 }
 
+/// Close the open list if this selector's choices are added or removed.
+#[derive(Component)]
+pub struct CloseOnChoiceCountChange;
+
 impl Choices {
     /// Sets the choices, touching the component only when something changed.
     pub fn set(this: &mut Mut<Choices>, items: Vec<String>, current: usize) {
@@ -61,6 +65,7 @@ pub struct DropState {
     pub(super) close: bool,
     owner: Option<Entity>,
     root: Option<Entity>,
+    choice_count: usize,
 }
 
 /// The scrim under the list (a click on it closes the list).
@@ -165,6 +170,7 @@ fn open(kit: &mut Kit, state: &mut DropState, focus: &mut Focus, owner: Entity, 
     state.close = false;
     state.owner = Some(owner);
     state.root = Some(root);
+    state.choice_count = choices.items.len();
 }
 
 /// Picks, clicks outside, Escape, the wheel; closes the list when its selector goes away.
@@ -173,12 +179,13 @@ pub fn drop_input(
     mut commands: Commands,
     mut acts: MessageReader<Activate>,
     mut wheel: MessageReader<MouseWheel>,
+    touch: Res<super::touch::TouchMode>,
     mut state: ResMut<DropState>,
     mut focus: ResMut<Focus>,
     mut picks: MessageWriter<PickMsg>,
     items: Query<&DropItem>,
     roots: Query<(), With<DropRoot>>,
-    owners: Query<Has<Disabled>, With<SelectorParts>>,
+    owners: Query<(&Choices, Has<Disabled>, Has<CloseOnChoiceCountChange>), With<SelectorParts>>,
     mut lists: Query<(&mut ScrollPosition, &ComputedNode), With<DropList>>,
 ) {
     let _cost = super::Cost::start();
@@ -188,8 +195,14 @@ pub fn drop_input(
         return;
     }
     let Some(owner) = state.owner else { return };
-    let mut close = std::mem::take(&mut state.close);
+    let (disabled, choices_changed) = owners.get(owner).map_or((true, false), |(choices, disabled, tracked)| {
+        (disabled, tracked && choices.items.len() != state.choice_count)
+    });
+    let mut close = std::mem::take(&mut state.close) || choices_changed;
     for a in acts.read() {
+        if choices_changed {
+            continue;
+        }
         if let Ok(i) = items.get(a.0) {
             info!("XIVSIM_INPUT selector pick {}", i.0);
             picks.write(PickMsg { entity: owner, index: i.0 });
@@ -199,18 +212,18 @@ pub fn drop_input(
         }
     }
     // the selector went away, or became unusable
-    if owners.get(owner).unwrap_or(true) {
+    if disabled {
         close = true;
     }
-    for w in wheel.read() {
+    let dy: f32 = wheel.read().map(|w| match w.unit {
+        MouseScrollUnit::Line => w.y * 36.0,
+        MouseScrollUnit::Pixel => w.y,
+    }).sum();
+    if dy != 0.0 || touch.drag.y != 0.0 {
         for (mut sp, n) in &mut lists {
             let k = n.inverse_scale_factor();
-            let step = match w.unit {
-                MouseScrollUnit::Line => w.y * 36.0,
-                MouseScrollUnit::Pixel => w.y,
-            };
             let max = ((n.content_size().y - n.size().y) * k).max(0.0);
-            sp.y = (sp.y - step).clamp(0.0, max);
+            sp.y = (sp.y - dy - touch.drag.y * k).clamp(0.0, max);
         }
     }
     if close {

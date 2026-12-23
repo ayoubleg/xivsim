@@ -54,7 +54,7 @@ hp = 32000
 mp = 10000
 
 [role.m2]
-job = "VPR"            # source folder m2_Rôdeurvipère; race Hyur Midlander c0101
+job = "MNK"            # the look players/m2.json (read from the replay: class 20, two fist weapons; the old Meddle folder m2_Rôdeurvipère is VPR); race Au Ra c1401
 player = "m2"
 mobility = 1
 reach = 3.0

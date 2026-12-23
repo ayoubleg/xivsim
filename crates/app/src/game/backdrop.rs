@@ -4,12 +4,12 @@
 //! It is the fight's own world: the same session (a host and a local client, every seat on a bot), the same systems
 //! of the level, the models and the effects, built by `shell::build_scene_schedule` without the interface and without the
 //! input of the player. The pack's `lobby.toml` says which phase and mechanic, the instant to hold, the camera and the
-//! screen effects to leave out. The host is sent to that instant (a seek) and paused; from then on only the rules'
-//! time stands still: the display clock (decor, effects, animations of the models) goes on, so the scene lives.
+//! screen effects to leave out. A still scene keeps its display clock moving. An intro plays a short stretch of
+//! the real timeline once, including its action events, then holds the resulting pose and effects.
 //!
 //! The scene follows the fight picked on the board (or the session's fight on the lobby screen); the graphics quality
 //! and the scenery setting follow their own live settings. Starting a fight tears it all down first (`end`).
-//! Natively only: the browser would download the game's files just to show the home board.
+//! The browser can use the installed game or a pack already cached locally.
 
 use std::sync::Arc;
 
@@ -79,6 +79,9 @@ impl SceneExt for SceneFile {
         if !(sc.at >= 0.0 && sc.at.is_finite()) {
             return Err("lobby.toml: `at` must be a time in seconds".into());
         }
+        if sc.play_from.is_some_and(|t| !(t >= 0.0 && t < sc.at)) {
+            return Err("lobby.toml: `play_from` must be a nonnegative time before `at`".into());
+        }
         if let Some(c) = sc.cut.iter().find(|c| !matches!(c.as_str(), "weather" | "time_stop")) {
             return Err(format!("lobby.toml: unknown screen effect {c:?} (weather, time_stop)"));
         }
@@ -121,8 +124,10 @@ enum Hold {
     /// sent to the instant, waiting for the seek to be done
     Seeking { target: u64 },
     /// paused asked, waiting for the host to say so
-    Pausing,
-    /// held: the display clock runs on from here
+    Pausing { intro: bool },
+    /// Let the arena, models and effects load before spending the one shot at the intro.
+    Preparing { since: f64, quiet: Option<f64> },
+    Playing,
     Held(Base),
 }
 
@@ -182,13 +187,29 @@ impl Backdrop {
     pub fn is_held(&self) -> bool {
         matches!(self.active, Some(Active { hold: Hold::Held(_), .. }))
     }
+
+    pub fn active(&self) -> bool {
+        self.active.is_some()
+    }
+
+    /// Once the scene is held, only the display clock advances. Keep selecting the
+    /// score at the held instant even if audio is loaded or re-enabled much later.
+    pub fn held_music_time(&self) -> Option<f64> {
+        let Hold::Held(base) = self.active.as_ref()?.hold else { return None };
+        Some((base.phase_tick as f64 + base.tick.fract()) / 60.0)
+    }
+
+    /// Never play the pull on the way to the initial seek. The preview has its
+    /// own clock, independent of the pause it sends to the local host.
+    pub fn audible(&self) -> bool {
+        self.active.as_ref().is_some_and(|a| {
+            a.file.scene.audio && matches!(a.hold, Hold::Preparing { .. } | Hold::Playing | Hold::Pausing { intro: false } | Hold::Held(_))
+        })
+    }
 }
 
-/// The scene asked for now: `(pack folder, pack)`, or nothing (no fight to show, the browser, a pack without scene).
+/// Only build a web preview from a local game or an already cached archive.
 fn wanted(world: &mut World) -> Option<(String, Arc<Pack>)> {
-    if cfg!(target_arch = "wasm32") {
-        return None;
-    }
     if world.resource::<Backdrop>().shot.is_some() {
         let mut bd = world.resource_mut::<Backdrop>();
         let shot = bd.shot.as_mut()?;
@@ -204,7 +225,12 @@ fn wanted(world: &mut World) -> Option<(String, Arc<Pack>)> {
             })
             .clone();
     }
-    crate::ui::home::scene_pack(world)
+    let scene = crate::ui::home::scene_pack(world)?;
+    #[cfg(target_arch = "wasm32")]
+    if !super::webio::preview_ready(&scene.0) {
+        return None;
+    }
+    Some(scene)
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -317,9 +343,20 @@ fn restore_home_camera(world: &mut World) {
     }
 }
 
-/// The held instant: the host is sent there, paused, and the display clock runs on from it; the screen effects the pack
-/// cuts are taken out of the view; no waymark is drawn.
-pub fn time(mut bd: ResMut<Backdrop>, mut shown: ResMut<Shown>, mut outbox: ResMut<Outbox>, st: Option<ResMut<Static>>, real: Res<Time<Real>>) {
+/// Wait out brief gaps between load requests. A missing asset cannot stall the intro forever.
+fn intro_ready(now: f64, since: f64, quiet: &mut Option<f64>, busy: bool) -> bool {
+    if busy {
+        *quiet = None;
+    }
+    now - since >= 90.0 || (!busy && now - *quiet.get_or_insert(now) >= 0.4)
+}
+
+/// The intro and its hold use only the preview's local host. The next fight starts from a fresh session.
+#[allow(clippy::too_many_arguments)]
+pub fn time(
+    mut bd: ResMut<Backdrop>, mut shown: ResMut<Shown>, mut outbox: ResMut<Outbox>, st: Option<ResMut<Static>>, real: Res<Time<Real>>,
+    models: Res<actors::Models>, fxs: Res<fx::FxState>, arena: Res<super::arena::ArenaState>, scene: Res<xivsim_render::VfxScene>,
+) {
     let Some(a) = bd.active.as_mut() else { return };
     if let Some(mut st) = st {
         if !st.waymarks.is_empty() {
@@ -327,14 +364,16 @@ pub fn time(mut bd: ResMut<Backdrop>, mut shown: ResMut<Shown>, mut outbox: ResM
         }
     }
     let now = real.elapsed_secs_f64();
-    let target_phase = (a.file.scene.at * 60.0).round() as u64;
+    let spec = &a.file.scene;
+    let target_phase = (spec.play_from.unwrap_or(spec.at) * 60.0).round() as u64;
+    let end_phase = (spec.at * 60.0).round() as u64;
     let running = shown.stage == Some(Stage::Running);
     if let (true, Some(v), Some(t)) = (running, &shown.view, &shown.time) {
         match a.hold {
             Hold::Wait => {
                 if v.phase_tick >= target_phase {
                     outbox.ctl.push(HostCtl::Pause);
-                    a.hold = Hold::Pausing;
+                    a.hold = Hold::Pausing { intro: spec.play_from.is_some() };
                 } else {
                     // the run starts at its own tick 0: the tick that shows the phase clock at `at`
                     let tick = t.tick + (target_phase - v.phase_tick);
@@ -345,22 +384,41 @@ pub fn time(mut bd: ResMut<Backdrop>, mut shown: ResMut<Shown>, mut outbox: ResM
             Hold::Seeking { target } => {
                 if !t.seeking && v.phase_tick >= target {
                     outbox.ctl.push(HostCtl::Pause);
-                    a.hold = Hold::Pausing;
+                    a.hold = Hold::Pausing { intro: spec.play_from.is_some() };
                 }
             }
-            Hold::Pausing => {
+            Hold::Pausing { intro } => {
                 if t.paused && !t.seeking {
-                    let base = Base { tick: shown.tick, phase_tick: v.phase_tick, run_tick: v.run_tick, real: now };
-                    info!("XIVSIM_LOBBY_SCENE held at phase time {:.2} s (tick {})", v.phase_tick as f64 / 60.0, t.tick);
-                    a.hold = Hold::Held(base);
+                    if intro && v.phase_tick < end_phase {
+                        a.hold = Hold::Preparing { since: now, quiet: None };
+                    } else {
+                        let base = Base { tick: shown.tick, phase_tick: v.phase_tick, run_tick: v.run_tick, real: now };
+                        info!("XIVSIM_LOBBY_SCENE held at phase time {:.2} s (tick {})", v.phase_tick as f64 / 60.0, t.tick);
+                        a.hold = Hold::Held(base);
+                    }
+                }
+            }
+            Hold::Preparing { since, ref mut quiet } => {
+                let busy = arena.busy() || fxs.busy() || scene.world.has_uploads()
+                    || models.states.values().any(|m| matches!(m, actors::ModelState::Loading));
+                if intro_ready(now, since, quiet, busy) {
+                    info!("XIVSIM_LOBBY_SCENE playing from {:.2} s", v.phase_tick as f64 / 60.0);
+                    outbox.ctl.push(HostCtl::Resume);
+                    a.hold = Hold::Playing;
+                }
+            }
+            Hold::Playing => {
+                if v.phase_tick >= end_phase {
+                    outbox.ctl.push(HostCtl::Pause);
+                    a.hold = Hold::Pausing { intro: false };
                 }
             }
             Hold::Held(_) => {}
         }
     }
-    // the display clock: the rules stand still, the decor, the effects and the animations of the models do not
+    // Keep a static scene alive. A one-shot intro holds the last pose instead.
     if let Hold::Held(b) = a.hold {
-        let total = b.tick + (now - b.real).max(0.0) * 60.0;
+        let total = if spec.play_from.is_some() { b.tick } else { b.tick + (now - b.real).max(0.0) * 60.0 };
         let more = (total.floor() - b.tick.floor()).max(0.0) as u64;
         shown.tick = total;
         if let Some(v) = shown.view.as_mut() {
@@ -471,9 +529,40 @@ mod tests {
         let f = scene_of_pack(&p).expect("lobby.toml is valid").expect("tea has a lobby scene");
         assert_eq!(f.scene.phase, "p3");
         assert_eq!(f.scene.mechanic.as_deref(), Some("temporal_stasis"));
+        assert!(f.scene.audio);
+        assert_eq!(f.scene.play_from, None);
         assert!(f.cuts("weather"));
         let a = GameArgs::from_list(&f.args("packs/tea", "en")).unwrap();
         assert_eq!(a.seat, None, "every seat is a bot");
+        let mut scene = Backdrop::default();
+        assert_eq!(scene.held_music_time(), None);
+        let base = Base { tick: 996.0, phase_tick: 996, run_tick: 996, real: 0.0 };
+        scene.active = Some(Active { dir: "packs/tea".into(), file: f, hold: Hold::Held(base) });
+        assert_eq!(scene.held_music_time(), Some(16.6));
+        scene.active.as_mut().unwrap().hold = Hold::Playing;
+        assert_eq!(scene.held_music_time(), None);
+    }
+
+    #[test]
+    fn dsr_plays_the_summon_once_before_strength_resolves() {
+        let p = super::super::load::load_native(concat!(env!("CARGO_MANIFEST_DIR"), "/../../packs/dsr")).unwrap();
+        let mut f = scene_of_pack(&p).unwrap().unwrap();
+        assert_eq!(f.scene.phase, "p2");
+        assert!(f.scene.audio);
+        assert!(f.scene.play_from.unwrap() < 22.97);
+        assert!((26.07..30.07).contains(&f.scene.at));
+        f.scene.play_from = Some(f.scene.at);
+        assert!(f.check(&p).is_err());
+    }
+
+    #[test]
+    fn intro_waits_for_a_quiet_window_between_loads() {
+        let mut quiet = None;
+        assert!(!intro_ready(1.0, 0.0, &mut quiet, false));
+        assert!(!intro_ready(1.3, 0.0, &mut quiet, true));
+        assert!(!intro_ready(1.6, 0.0, &mut quiet, false));
+        assert!(intro_ready(2.1, 0.0, &mut quiet, false));
+        assert!(intro_ready(91.0, 0.0, &mut quiet, true));
     }
 
     #[test]

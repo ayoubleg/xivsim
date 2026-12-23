@@ -53,7 +53,6 @@ fn switch_value() -> Option<String> {
 }
 
 /// The pack file of a role's look: `players/<folder>.json`, the folder being the one `party.toml` names for the role.
-#[cfg(not(target_arch = "wasm32"))]
 pub fn look_path(folder: &str) -> String {
     format!("players/{folder}.json")
 }
@@ -125,9 +124,15 @@ pub fn drive(mut models: ResMut<Models>, mut looks: ResMut<SeatLooks>, mut load:
             let inbox: Arc<Mutex<Option<Built>>> = Arc::default();
             let out = inbox.clone();
             let spawned = std::thread::Builder::new().name("assembled-party".into()).spawn(move || {
-                let texts = read_looks(&roots, &folders);
                 let manifest = read_manifest(&roots);
-                let r = build(roots, dir.as_deref(), overlay.as_deref(), &folders, texts, &manifest);
+                let r = if packed_party(&roots, &folders, &manifest) {
+                    // Same resolved indexes as the web renderer. No live appearance
+                    // resolution or second mount of the game archives is needed.
+                    build(roots, None, None, &folders, Vec::new(), &manifest)
+                } else {
+                    let texts = read_looks(&roots, &folders);
+                    build(roots, dir.as_deref(), overlay.as_deref(), &folders, texts, &manifest)
+                };
                 *out.lock().unwrap_or_else(|e| e.into_inner()) = Some(r);
             });
             *load = match spawned {
@@ -172,10 +177,8 @@ pub fn drive(mut models: ResMut<Models>, mut looks: ResMut<SeatLooks>, mut load:
     }
 }
 
-/// The web build: no archives and no resolver, only what the pack serves. `game/assembled.toml` is fetched through the pack reader
-/// (the fight layer first, then its base); each role it describes becomes a figure whose files are read, over HTTP, from the
-/// pack's `game/` folders by the model loader like any other model. A role the manifest lacks, and one whose files do not load
-/// (the model fails: `attach_models` skips a failed key), keeps its export, or the capsule when there is none.
+/// Full packs supply the ready-made manifest. Public packs keep the appearance JSONs.
+/// A local worker can resolve them without sending installation files to the server.
 #[cfg(target_arch = "wasm32")]
 pub fn drive(mut models: ResMut<Models>, mut looks: ResMut<SeatLooks>, mut load: Local<Load<WebBuilt>>, real: Res<Time<Real>>, st: Option<Res<Static>>, opts: Res<Opts>) {
     match &*load {
@@ -252,15 +255,26 @@ impl FileReader for LowerReader {
 #[cfg(target_arch = "wasm32")]
 async fn web_build(reader: &super::reader::PackReader, folders: &[(Slot, String)]) -> WebBuilt {
     use super::assembled_manifest;
-    let bytes = reader.read(assembled_manifest::PATH).await.map_err(|e| format!("the pack has no game/assembled.toml ({e}; when the file is served, regenerate each layer's game/files.json with tools/game-files.py)"))?;
-    let text = String::from_utf8(bytes).map_err(|e| format!("{}: {e}", assembled_manifest::PATH))?;
-    let manifest = assembled_manifest::Manifest::parse(&text)?;
+    let manifest = match reader.read(assembled_manifest::PATH).await {
+        Ok(bytes) => {
+            let text = String::from_utf8(bytes).map_err(|e| format!("{}: {e}", assembled_manifest::PATH))?;
+            assembled_manifest::Manifest::parse(&text)?
+        }
+        Err(_) => assembled_manifest::Manifest::default(),
+    };
     let (mut out, mut kept) = (Vec::new(), Vec::new());
     for (slot, folder) in folders {
-        let made = match manifest.players.get(folder) {
-            Some(e) => crate::game::skinshare::figure_index_with(&e.index, oid_of(*slot), false),
-            None => Err("no assembled.toml entry".into()),
-        };
+        let made = async {
+            let resolved;
+            let text = if let Some(entry) = manifest.players.get(folder) {
+                &entry.index
+            } else {
+                let bytes = reader.read(&look_path(folder)).await?;
+                resolved = crate::game::webio::party_index(&bytes).await?;
+                &resolved
+            };
+            crate::game::skinshare::figure_index_with(text, oid_of(*slot), false)
+        }.await;
         match made {
             Ok(ix) => out.push((*slot, ix)),
             Err(e) => kept.push((*slot, e)),
@@ -268,6 +282,25 @@ async fn web_build(reader: &super::reader::PackReader, folders: &[(Slot, String)
     }
     let shared = Arc::new(super::reader::PackReader { roots: reader.roots.clone() });
     Ok((out, kept, Arc::new(LowerReader(shared))))
+}
+
+/// Only trust a self-contained XPK. Loose looks remain editable and missing
+/// resources in legacy packs can still resolve against the installation.
+#[cfg(not(target_arch = "wasm32"))]
+fn packed_party(roots: &[String], folders: &[(Slot, String)], manifest: &Manifest) -> bool {
+    use xivsim_pack::xpk;
+    if roots.iter().any(|r| xpk::virtual_split(r).is_none()) {
+        return false;
+    }
+    let Some((loc, _)) = roots.first().and_then(|r| xpk::virtual_split(r)) else { return false };
+    let Ok(archive) = xpk::open_cached(loc) else { return false };
+    !archive.meta.public && folders.iter().all(|(_, folder)| {
+        manifest.players.get(folder).is_some_and(|entry| {
+            !entry.files.is_empty() && entry.files.iter().all(|f| {
+                archive.has(&format!("fight/game/{f}")) || archive.has(&format!("common/game/{f}"))
+            })
+        })
+    })
 }
 
 /// The look file of each role, from the first pack layer that has it (fight pack first, then its base); a role without one is left out.

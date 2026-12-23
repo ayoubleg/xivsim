@@ -68,7 +68,12 @@ pub const SUPPORTED_FORMATS: &[u32] = &[1];
 pub const MIN_FORMAT: u32 = 1;
 /// Version of the sim the `[pack].engine_min` / `engine_best` thresholds are compared with (gate.rs). Raised at each
 /// release, together with the version announced on the site.
-pub const SIM_VERSION: &str = "0.1.4";
+pub const SIM_VERSION: &str = "0.1.29";
+
+/// A run's starting jobs, before each player's own character takes precedence.
+pub const PARTY_JOBS: &str = "_party_jobs";
+
+pub mod jobs;
 /// Check rules that appeared after the first release (0.1.3), with the sim version that introduced them: for a pack
 /// whose `engine_best` is lower (or absent) they are warnings, not errors ([`Pack::relax`]).
 pub const RULES_SINCE: &[(&str, &str)] = &[("C003", "0.1.4"), ("S012", "0.1.4")];
@@ -105,6 +110,9 @@ pub struct IdsDef {
     /// [action] [tether] [icon] [misc] flattened (module `ids::`)
     pub consts: BTreeMap<String, i64>,
     pub npcs: BTreeMap<String, NpcDef>,
+    /// Explicit enemy_list = false. These actors can still be clicked or
+    /// focused without entering the hostile tab cycle or the enmity HUD.
+    pub off_enemy_list: BTreeSet<String>,
     pub statuses: BTreeMap<String, StatusDef>,
 }
 
@@ -155,7 +163,7 @@ pub struct PhaseFiles {
     pub entries: Vec<TimelineEntry>,
     /// params.toml (module `p::`), arrays of two numbers as `Vec2`
     pub params: BTreeMap<String, Value>,
-    /// boss.rhai then mechanics/*.rhai (alphabetical)
+    /// boss.rhai, declared shared mechanics, then the phase mechanics (alphabetical)
     pub scripts: Vec<PackPath>,
     /// "<layer>:<dir>/timeline.toml"
     pub timeline_file: String,
@@ -630,9 +638,8 @@ fn assemble(base: Option<Layer>, fight: Layer, diags: &mut Vec<Diagnostic>) -> P
     }
     // --- player actions (R7) -----------------------------------------------------------------------------------------
     for a in &manifest.action {
-        if action_effect(&a.effect).is_none() {
-            diags.push(Diagnostic::error("P011", "pack.toml", format!(
-                "action {}: effect {:?} is not \"knockback_immunity\" | \"sprint\" | \"provoke\" | \"shirk\" | \"invulnerability\"", a.key, a.effect)));
+        if let Err(why) = action_effect(a, &manifest.phase) {
+            diags.push(Diagnostic::error("P011", "pack.toml", format!("action {}: {why}", a.key)));
         }
     }
     for (role, keys) in &manifest.actions {
@@ -729,7 +736,7 @@ fn logic_hash(layers: &[&Layer], files: &BTreeMap<PackPath, ResolvedFile>) -> [u
     for (p, f) in files {
         let s = p.as_str();
         if s == "ids.toml" || s == "choices.toml" || s == "rules.toml" || s == "hp.toml" || s == "party.toml"
-            || (s.starts_with("phases/") && !s.ends_with("/hud_timeline.toml")) || s.starts_with("strats/") {
+            || (s.starts_with("phases/") && !s.ends_with("/hud_timeline.toml")) || s.starts_with("strats/") || s.starts_with("mechanics/") {
             feed(s, &f.bytes);
         }
     }
@@ -782,6 +789,9 @@ fn build_ids(layers: &[&Layer], merged: Option<&toml::Table>, file: &str, diags:
             diags.push(Diagnostic::error("I002", file, format!("[npc.{k}] has no `hitbox`")).near(&src, &near));
             continue;
         };
+        if n.enemy_list == Some(false) {
+            def.off_enemy_list.insert(k.clone());
+        }
         def.npcs.insert(k.clone(), NpcDef {
             oid,
             name_id,
@@ -810,6 +820,14 @@ fn build_party(layers: &[&Layer], merged: Option<&toml::Table>, file: &str, diag
     let mut roles = BTreeMap::new();
     let Some(t) = merged else { return (party, roles) };
     let Ok(pt) = toml::Value::Table(t.clone()).try_into::<schema::PartyToml>() else { return (party, roles) };
+    if !pt.movement.run_speed.is_finite() || pt.movement.run_speed <= 0.0
+        || !pt.movement.sprint_multiplier.is_finite() || pt.movement.sprint_multiplier < 1.0
+        || !(pt.movement.run_speed * pt.movement.sprint_multiplier).is_finite()
+    {
+        diags.push(Diagnostic::error("P011", file, "[movement] requires finite run_speed > 0 and sprint_multiplier >= 1"));
+    } else {
+        party.movement = pt.movement;
+    }
     if let Some(h) = pt.spawn.as_ref().and_then(|s| s.height) {
         party.height = h;
     }
@@ -880,13 +898,18 @@ fn build_phase(i: usize, ph: &schema::PhaseSection, files: &BTreeMap<PackPath, R
                 Some("off") => Some(DeathwallMode::Off),
                 Some(_) => None,
             };
-            if a.shape != "circle" || deathwall.is_none() {
+            let shape = match (a.shape.as_str(), a.radius, a.half_width) {
+                ("circle", Some(r), None) if r.is_finite() && r > 0.0 => Some(ArenaShape::Circle { r }),
+                ("square", None, Some(h)) if h.is_finite() && h > 0.0 => Some(ArenaShape::Square { half_width: h }),
+                _ => None,
+            };
+            if shape.is_none() || deathwall.is_none() || a.center.is_some_and(|c| !c.iter().all(|n| n.is_finite())) {
                 diags.push(Diagnostic::error("P011", "pack.toml", format!(
-                    "phase {}: arena shape must be \"circle\", deathwall listed_not_counted | counted | kill | off", ph.id)));
+                    "phase {}: use a finite center, circle with positive radius or square with positive half_width, deathwall listed_not_counted | counted | kill | off", ph.id)));
             }
             ArenaDef {
                 center: a.center.map(|c| Vec2::new(c[0], c[1])).unwrap_or(xivsim_sim_core::geom::CENTER),
-                shape: ArenaShape::Circle { r: a.radius },
+                shape: shape.unwrap_or_else(|| ArenaDef::default().shape),
                 deathwall: deathwall.unwrap_or(DeathwallMode::ListedNotCounted),
             }
         }
@@ -910,6 +933,18 @@ fn build_phase(i: usize, ph: &schema::PhaseSection, files: &BTreeMap<PackPath, R
     let mut scripts = Vec::new();
     if let Some(b) = PackPath::join(&dir, "boss.rhai").filter(|p| files.contains_key(p)) {
         scripts.push(b);
+    }
+    for name in &ph.shared_mechanics {
+        let path = PackPath::new(&format!("mechanics/{name}.rhai")).filter(|p| {
+            !name.is_empty() && name.bytes().all(|c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-'))
+                && files.contains_key(p) && !scripts.contains(p)
+        });
+        if let Some(path) = path {
+            scripts.push(path);
+        } else {
+            diags.push(Diagnostic::error("P011", "pack.toml",
+                format!("phase {}: missing, repeated or invalid shared mechanic {name:?} in mechanics/", ph.id)));
+        }
     }
     let mech_dir = format!("{dir}/mechanics/");
     let mut mechs: Vec<PackPath> = files
@@ -1282,7 +1317,8 @@ impl Pack {
                 .map(|a| xivsim_sim_core::AggroDef { speed: a.speed, melee_gap: a.melee_gap })
                 .unwrap_or_default(),
             actions: self.run_actions(),
-            role_actions: self.manifest.actions.clone(),
+            role_actions: self.role_actions(),
+            jobs: self.job_kits(),
             hp_curves: self.hp_curves.clone(),
             hp_gaps: self.hp_gaps.clone(),
             options: self.manifest.option.iter().filter_map(|o| {
@@ -1297,7 +1333,33 @@ impl Pack {
         })
     }
 
-    /// pack.toml [[action]] (R7); unknown effects were reported at load (P011) and are left out.
+    /// All distinct MT/OT pairs supported by this pack, with party.toml's default first.
+    pub fn tank_pairs(&self) -> Vec<[String; 2]> {
+        let mut jobs = Vec::new();
+        for action in self.manifest.action.iter().filter(|a| a.effect == "invulnerability") {
+            for job in &action.jobs {
+                if !jobs.contains(job) {
+                    jobs.push(job.clone());
+                }
+            }
+        }
+        let mut pairs = Vec::new();
+        for mt in &jobs {
+            for ot in &jobs {
+                if mt != ot {
+                    pairs.push([mt.clone(), ot.clone()]);
+                }
+            }
+        }
+        let default = ["t1", "t2"].map(|slot| self.party_roles.get(slot).and_then(|r| r.job.as_ref()));
+        if let Some(i) = pairs.iter().position(|[mt, ot]| [Some(mt), Some(ot)] == default) {
+            pairs.swap(0, i);
+            pairs
+        } else {
+            Vec::new()
+        }
+    }
+
     fn run_actions(&self) -> Vec<xivsim_sim_core::ActionDef> {
         self.manifest
             .action
@@ -1309,7 +1371,7 @@ impl Pack {
                     status: a.status,
                     duration: a.duration,
                     recast: a.recast,
-                    effect: action_effect(&a.effect)?,
+                    effect: action_effect(a, &self.manifest.phase).ok()?,
                 })
             })
             .collect()
@@ -1349,14 +1411,46 @@ impl Pack {
 }
 
 /// pack.toml `[[action]] effect` (R7).
-fn action_effect(s: &str) -> Option<xivsim_sim_core::ActionEffectKind> {
-    match s {
-        "knockback_immunity" => Some(xivsim_sim_core::ActionEffectKind::KnockbackImmunity),
-        "sprint" => Some(xivsim_sim_core::ActionEffectKind::Sprint),
-        "provoke" => Some(xivsim_sim_core::ActionEffectKind::Provoke),
-        "shirk" => Some(xivsim_sim_core::ActionEffectKind::Shirk),
-        "invulnerability" => Some(xivsim_sim_core::ActionEffectKind::Invulnerability),
-        _ => None,
+fn action_effect(a: &schema::ActionSection, phases: &[schema::PhaseSection]) -> Result<xivsim_sim_core::ActionEffectKind, String> {
+    use xivsim_sim_core::{fire_tick, ActionEffectKind as Effect};
+    if a.window.is_some() && !matches!(a.effect.as_str(), "tank_limit_break" | "ground_limit_break") {
+        return Err("window requires a limit break effect".into());
+    }
+    if a.ground.is_some() && a.effect != "ground_limit_break" {
+        return Err("ground targeting requires effect ground_limit_break".into());
+    }
+    match a.effect.as_str() {
+        "knockback_immunity" => Ok(Effect::KnockbackImmunity),
+        "sprint" => Ok(Effect::Sprint),
+        "provoke" => Ok(Effect::Provoke),
+        "shirk" => Ok(Effect::Shirk),
+        "invulnerability" => Ok(Effect::Invulnerability),
+        "tank_limit_break" | "ground_limit_break" => {
+            let w = a.window.as_ref().ok_or("limit break requires a window")?;
+            let phase = phases.iter().position(|p| p.id == w.phase).and_then(|i| u8::try_from(i).ok())
+                .ok_or_else(|| format!("unknown limit break phase {:?}", w.phase))?;
+            let (from, until) = (fire_tick(w.from), fire_tick(w.until));
+            if !w.from.is_finite() || !w.until.is_finite() || w.from < 0.0 || from >= until {
+                return Err("invalid limit break window, expected 0 <= from < until in phase seconds".into());
+            }
+            if !a.duration.is_finite() || a.duration <= 0.0 || !a.recast.is_finite() || a.recast < 0.0 {
+                return Err("invalid limit break duration or recast".into());
+            }
+            if a.effect == "ground_limit_break" {
+                let g = a.ground.as_ref().ok_or("ground_limit_break requires ground targeting")?;
+                if g.range == 0 || g.radius == 0 || !g.resolve.is_finite() || g.resolve <= 0.0 || g.resolve > a.duration {
+                    return Err("invalid ground action range, radius or resolution time".into());
+                }
+                return Ok(Effect::GroundLimitBreak {
+                    phase, from, until, range: g.range, radius: g.radius, resolve_ticks: fire_tick(g.resolve).max(1),
+                });
+            }
+            if a.status == 0 {
+                return Err("invalid tank limit break status".into());
+            }
+            Ok(Effect::TankLimitBreak { phase, from, until })
+        }
+        other => Err(format!("unknown effect {other:?} (knockback_immunity, sprint, provoke, shirk, invulnerability, tank_limit_break, ground_limit_break)")),
     }
 }
 

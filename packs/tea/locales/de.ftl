@@ -178,7 +178,7 @@ tea-opt-p2-ot-cleave-fail = Fehler (bleibt vorne)
 # P2:186
 tea-opt-p2-ot-shield-middle = In der Mitte
 tea-opt-p2-ot-shield-10 = 10° daneben (OK)
-tea-opt-p2-ot-shield-35 = 35° daneben (Fehler)
+tea-opt-p2-ot-shield-35 = 50° daneben (Fehler)
 # P2:187
 tea-opt-p2-ice-mt = MT (BJ)
 tea-opt-p2-ice-ot = OT (CC)
@@ -204,7 +204,7 @@ tea-npc-plasma-shield = Plasmaschild
 
 ## Boss-Zeilen (yell, text_en der Quelle)
 # P2:1336
-tea-p2-yell-final-judgment = Neues Kampfprotokoll wird initialisiert... Das letzte Urteil beginnt!
+tea-p2-yell-final-judgment = Prozess wird eröffnet ...
 
 ## Nisi-Buchstaben (LETTERS P2:61)
 tea-p2-letter-0 = α
@@ -369,7 +369,7 @@ tea-npc-plasmasphere-zone = Zone der Plasmasphäre
 
 ## Boss-Zeilen (yell, text_en der Quelle)
 # P3:700
-tea-p3-yell-creator = Ich bin Alexander... der Schöpfer. Ihr, die ihr euch als würdig erweisen wollt für euren Utopia... ihr werdet gerichtet.
+tea-p3-yell-creator = Ich bin Alexander ... der Schöpfer. Nehmt mein letztes Urteil an, auf dass ihr ins Paradies geführt werdet ...
 
 ## Zaubernamen in Fehlerzeilen (hit, SEQ:867)
 # P3:835, P3:1378, P3:1635
@@ -617,3 +617,7 @@ tea-option-lc-numbers-aid = Dauerhafte Grenzwertüberschreitungs-Nummern (Traini
 tea-option-lc-numbers-aid-desc = Hält die eigenen Grenzwertüberschreitungs-Nummern des Simulators während der ganzen Mechanik über den Köpfen (P2 Grenzwertüberschreitung, P3 Dimensionsspaltung), auch wenn die Zahleneffekte des Spiels angezeigt werden.
 tea-option-show-clone-text = Text über P4-Klonen (Trainingshilfe)
 tea-option-show-clone-text-desc = Zeigt über jeder Zukunftsprojektion von P4, was ihr Klon verlangt (die Worte, sobald sie enthüllt werden).
+
+tea-choice-p4-ig1-target = Sammelurteil 1: Ziel
+tea-choice-p4-ig2-target = Sammelurteil 2: Ziel
+tea-p4-fail-ig-no-target = Sammelurteil { $n } hatte kein lebendes Ziel.

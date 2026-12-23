@@ -4,28 +4,35 @@
 # (facts only), LPDU = the LPDU strat sheet + video. Trust order: LPDU > FFL > BM = BMR = LAY > AS > cactbot.
 
 # --- Arena / boss ---
-WEATHER = 47                      # déduit de l'image (p7_game_dragon_king : ciel (11,82,139), sol bleu vif (69,123,189) ; entrée 47 = lumière (153,199,255), ciel (10,74,102), brouillard (8,60,89) ; rendu du sim avec 47 : (0,5 ; 0,65 ; 1) contre (0,37 ; 0,65 ; 1) à l'image) ; recoupe AS. Jumelle : 146. docs/tech/dsr-decor.md « Météo par phase »
+# Replay 12/12: weather 47 with MapChange 765, immediate in all four transitions. It follows Alternative End (29752)
+# by 0.73–1.00 s and precedes layout 0x50 by 8.06–8.26 s. The played P7 starts near the layout cue.
+WEATHER = 47
+# First observed turns in the two 12 December recordings. The visual
+# follow resumes without changing any attack origin or target snapshot.
+FOLLOW_AFTER_SWORD_S = 3.0     # Exaflare 2.85–3.24 s, Gigaflare 2.91–3.13 s
+FOLLOW_AFTER_TOWERS_S = 1.32   # 7 gaps, 1.12–1.44 s after the last Akh Morn
 ARENA_R = 21.5                    # [AS DsrConstants ThordanArenaRadius 21.5, UNVERIFIED]; BM DSW2 module bounds BoundsCircle(21) is the default of the module: [to confirm]
 BOSS_AT = [100.0, 100.0]          # FFL: every Thordan cast of the phase that is not a helper's comes from (100.0 ; 100.0); BM / AS: he stays in the middle
-BOSS_FACING = 0.0                 # LPDU video: "the tank faces Thordan towards the A marker, north" at the start; FFL 28059 #1 facing north in 5 of 5 kills
+BOSS_FACING = 180.0               # All four 0x50 cues have him facing south. At the first Edge he faces the tank north (LPDU, FFL 5/5).
+ARRIVAL_TURN_S = 1.15             # First observed turn after 0x50 in the DATs: 1.022, 1.332, 1.065 and 1.247 s.
 HITBOX = 8.0                      # BM2 R8.000
 
-# --- Casts (FFL cast end - begincast, median of the 5 kills) ---
-EXA_CAST_S = 5.97                 # FFL 28059 begincast 4.06 -> cast 10.03 (5.97); BM ExaflaresEdge 6.0
-AKH_CAST_S = 5.97                 # FFL 28051 begincast 25.27 -> cast 31.24 (5.97); BM AkhMornsEdge 6.0
-GIGA_CAST_S = 7.98                # FFL 28057 begincast 49.72 -> cast 57.70 (7.98); BM GigaflaresEdge 8.0
-MORN_CAST_S = 10.0                # BM MornAfahsEdge 10.0 s cast [no FFL: the 5 kills end before it]
-TRINITY_S = 1.07                  # FFL 28062 cast 18.19 -> 28063 / 28064 / 28065 hits 19.26 (1.07, 5 of 5 kills); AS TrinitySwingLead 1.07
+# --- Cast bars (12 December replay ActorCast payloads) ---
+EXA_CAST_S = 5.7                  # 28059
+AKH_CAST_S = 5.7                  # 28051
+GIGA_CAST_S = 7.7                 # 28057
+MORN_CAST_S = 9.7                 # 28206
+HELPER_SOUTH = 180.0              # Akh Morn, Gigaflare and Morn Afah helper casts have XIV rotation 0 even when Thordan turns
 
 # --- Exaflare's Edge ---
 EXA_R = 6.0                       # BM P7ExaflaresEdge circle 6; AS ExaflareRadius 6; BM AID range 6 circle
 EXA_STEP = 7.0                    # BM advance 7 per explosion; AS ExaflareStep 7; FFL: the second explosion is 7.0 from the first (kill HAD7: (93.2 ; 95.8) -> (93.0 ; 102.8))
 EXA_SPOT = [[-6.93, -4.0], [6.93, -4.0], [0.0, 8.0]]   # [FFL 28060 caster positions, the same in 5 of 5 kills: (93.0 ; 96.0) (107.0 ; 96.0) (100.0 ; 108.0) with Thordan facing north; AS Spots (-6.93 ; -4) (6.93 ; -4) (0 ; 8); 8.0 from the centre] front left, front right, behind (relative to his facing)
 EXA_AT = [0.0, 1.94, 3.81, 5.69, 7.55, 9.42]   # [FFL 28060 / 28061 median instants after the first explosion: 10.93 12.87 14.74 16.61 18.49 20.35, series 2: 89.82 91.77 93.64 95.52 97.37 99.24; BM TimeToMove 1.9; AS 0 1.92 3.79 5.65 7.52 9.39]
-EXA_FIRST_S = 6.87                # FFL 28060 begincast 4.06 -> first explosion 10.93 (6.87); BM ExaflaresEdgeFirst 6.9 s cast
-AKH_FIRST_S = 0.71                # FFL 28051 cast 31.24 -> first tower hit 31.95 (0.71); BM towers "6.7 s cast"
-GIGA_FIRST_S = 8.98               # FFL 28057 begincast 49.72 -> first blast 58.70 (8.98); BM AOE1 9.0 s cast
-EXA_STEPS = 6                   # BM ExplosionsLeft 6 per line; FFL 28061 clusters #1 to #5 after the first (5 + the first = 6)
+EXA_FIRST_S = 6.87                # Delay to the first explosion in the FFL timeline (4.06 -> 10.93)
+EXA_HELPER_CAST_S = 6.6           # 28060 in both recordings
+EXA_EFFECT_MAX_R = 32.0           # 28061 centres observed up to 31.8, with the predicted centres from 32.7 absent
+EXA_STEPS = 6                     # One start plus up to five 28061 effects per line
 
 # --- Flames / Ice of Ascalon ---
 ASC_R = 8.0                       # BM P7FlamesIceOfAscalon circle 8 (Flames) and donut 8 to 50 (Ice); LAY "IN / OUT universal" uses the boss hitbox for the circle
@@ -42,18 +49,27 @@ TRINITY_MAX = 2                   # LPDU video: "you cannot receive more than tw
 TOWER_R = 4.0                     # BM P7AkhMornsEdge tower radius 4 (min 1, max 6 players); AID "range 4 circle tower"
 TOWER_MIN = 1                     # BM Towers.Add(pos, 4, 1, 6)
 TOWER_MAX = 6
+AKH_FIRST_S = 0.98                # Delay from the boss cast bar end to the first impact in the FFL timeline
+AKH_HELPER_CAST_S = 6.4           # 29452 / 29453 / 29454 in both recordings
 TOWER_REST_FIRST = 2.18           # FFL 28054 / 28055 first follow-up 34.13 - first hit 31.95 = 2.18; AS AkhMornSecondHitDelay 2.18
 TOWER_REST_EVERY = 1.07           # FFL 34.13 35.20 36.27 37.34 (1.07 apart); AS AkhMornHitInterval 1.07; BM "1.1 * (count - 2) - 0.1"
+AKH_VISUAL_LEAD_S = 0.78          # 28052 before its impact, median across 38 pulses in DAT C/D
+AKH_VISUAL_LAST_LEAD_S = 0.85     # 28053 instead of 28052 for the last pulse, median across 9 measured impact pairs in DAT C/D
 AKH_FOLLOW = [4, 5, 6]            # FFL 28054 clusters per series: 4, 5, 6 follow-ups (series 1, 2, 3); BM count 5, 6, 7 hits in all
+AKH_TOWER_TAIL_S = 0.05           # Keep the footprints through the hit tick despite separate timeline rounding of the first/last hits
 AKH_ICE_R = 7.2                   # [AS IceAkhMornRadius 7.2] distance from the centre to stand at inside the donut: FFL players at 7 (ice) / 9 (fire) from the centre in the towers
 AKH_FIRE_R = 9.0                  # [AS FlamesAkhMornRadius 9.0] outside the circle 8 of the Flames
 
 # --- Gigaflare's Edge ---
 GIGA_R = 20.0                     # BM P7GigaflaresEdge circle 20 ("TODO: verify falloff"); FFL: every player is 19.8 or more from the source at the hit (AS GigaflareLethalWithin 18, UNVERIFIED)
+GIGA_EFFECT_R = 50.0              # EffectRange in the action index, including the proximity damage outside the failure circle
 GIGA_AT = 14.0                    # FFL 28058 / 28114 / 28115 caster positions: 14.0 from the centre, on the three spot directions ((100 ; 86), (87.9 ; 107.0), (112.1 ; 107.0) facing south); AS GigaflareRadius 14
+GIGA_FIRST_S = 8.98               # Delay to first blast in the FFL timeline (49.72 -> 58.70)
 GIGA_HITS = [0.0, 4.0, 8.0]       # FFL 58.70 62.70 66.70 (4.00 apart), 138.67 142.68 146.68
-GIGA_OMEN_STAGGER = 1.0           # [AS GigaflareOmenStagger 1.0, UNVERIFIED] the three telegraphs appear one by one
+GIGA_HELPER_CAST_S = [8.7, 12.7, 16.7] # 28058 / 28114 / 28115 start together in both recordings
+GIGA_GUIDE_STAGGER = 1.0          # Stagger the practice circles to show the impact order
 
 # --- Morn Afah's Edge (enrage) ---
-MORN_TOWERS = [[-6.93, -4.0], [6.93, -4.0], [0.0, 8.0]]   # [AS HealersAndMainTankTakeTheFirstTowers: the three Edge spots; BM Towers.Add(caster.Position, 4)] three towers, radius 4; BM AID MornAfahsEdgeFirst1 / 2 / 3 "range 4 circle tower"
-MORN_FIRST_S = 10.7               # BM MornAfahsEdgeFirst 10.7 s cast; AS 257.60 - 246.91 = 10.69
+MORN_FIRST_S = 10.7               # Delay to first impact in the scenario timeline (BM / AS)
+MORN_HELPER_CAST_S = 10.4         # 29455 / 29456 / 29457 in the later recording
+MORN_RELEASE_S = 9.97             # LPDU EU wipe: 28206 effect 9.973 s after the opening cast, first tower hits 0.714 s later

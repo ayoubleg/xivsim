@@ -62,7 +62,7 @@ impl TextRenderer for KeyRenderer {
             .map(|(k, v)| {
                 let s = match v {
                     TextArg::Int(i) => i.to_string(),
-                    TextArg::Num { value, decimals } => godot_fixed(*value, *decimals),
+                    TextArg::Num { value, decimals } => format_fixed(*value, *decimals),
                     TextArg::Raw(s) => s.clone(),
                     TextArg::Role(s) => format!("role-{}", s.key()),
                     TextArg::Game(g) => format!("{:?}#{}", g.sheet, g.id),
@@ -77,7 +77,7 @@ impl TextRenderer for KeyRenderer {
 
 /// GDScript `"%.Nf" % value`: a tie is rounded AWAY from zero, not to even as Rust's `{:.N}` does (measured on ORA
 /// p2/m4: P2:1414 formats SHIELD_TOL_DEG = 22.5 with "%.0f" as "23"). 09-implementation-notes "tea-p2".
-pub fn godot_fixed(value: f64, decimals: u8) -> String {
+pub fn format_fixed(value: f64, decimals: u8) -> String {
     let d = decimals.min(16) as i32;
     let scale = 10f64.powi(d);
     let scaled = value * scale;
@@ -229,7 +229,7 @@ pub struct Header {
     pub human_controlled: Vec<String>,
     pub graphics: Option<HeaderGraphics>,
     pub args: Vec<String>,
-    pub godot: String,
+    pub engine: String,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -315,7 +315,7 @@ impl Header {
             human_controlled: Vec::new(),
             graphics: None,
             args: Vec::new(),
-            godot: String::new(),
+            engine: "xivsim".to_string(),
         }
     }
 
@@ -435,7 +435,7 @@ impl Header {
             None => o.null("graphics"),
         };
         o = o.raw("args", &arr(self.args.iter().map(|s| fmt_str(s))));
-        o.str("godot", &self.godot).end()
+        o.str("engine", &self.engine).end()
     }
 }
 

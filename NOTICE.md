@@ -13,6 +13,7 @@ included in a GPL-3.0-only work.
 
 | Origin | Licence | What xivsim took | Where |
 |---|---|---|---|
+| [Lemegeton](https://github.com/paissaheavyindustries/Lemegeton) by Paissa Heavy Industries | MIT, Copyright (c) 2019 Paissa Heavy Industries | DSR and TEA marker definitions, presets, priority rules and visual interface adapted to the simulator | `crates/app/src/lemegeton/` including the full licence in `LICENSE` and the About tab |
 | Waju-Sims (GDScript sim, `scenes/tea/**`, `tools/XivExport`) | GPL-3.0 (headers: "GNU General Public License 3.0") | The mechanics of the packs (Rhai scripts, timelines, tables and strat data are translated from the GDScript), the VFX simulation (`crates/xvfx` is a port of `xiv_vfx_*.gd`), the C# readers that the Rust format readers follow (`AvfxChunk.cs` is copied to `tools/collect`) | `packs/tea`, `packs/common`, `crates/xvfx`, `crates/xivformats`, `tools/collect/AvfxChunk.cs` |
 | VFXEditor (0ceal0t) | MIT | AVFX chunk tags, field layouts and enum values; TMB layout (through the Waju C# ports, origin headers kept) | `crates/xivformats/src/avfx/**`, `src/tmb.rs`, `tools/collect/AvfxChunk.cs` |
 | Lumina 7.7.2 (NotAdam and contributors) | WTFPL v2 (`LICENSE` of the repository and of the NuGet package; checked 2026-12-05) | Layouts of TEX, MDL, LGB / SGB (layer and scene chunks), IMC; field names. Also used as a NuGet package by `tools/collect` (not redistributed in source) | `crates/xivformats/src/{tex,mdl,imc,lgb,sgb,layer}.rs`, `tools/collect` |

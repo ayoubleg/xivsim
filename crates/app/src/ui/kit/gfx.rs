@@ -1,4 +1,4 @@
-//! The game's own interface art, read at run time from `packs/common/game/` (docs/tech/ui-game-assets.md): bitmap fonts
+//! The game's own interface art, read at run time from an installation or a mounted pack (docs/tech/ui-game-assets.md): bitmap fonts
 //! (FDT + `fontN.tex`), ULD layouts (parts of texture atlases, nine-grids, node trees) and their textures, with the
 //! `_hr1` (x2) texture when the interface scale asks for it. Nothing here is embedded in the binary and nothing is
 //! drawn by us: files that are missing mean "the game theme is not offered" ([`available`]).
@@ -26,9 +26,21 @@ use xivsim_xivformats::uld::{children_of, Node as UNode, NodeData, Uld};
 
 /// 0 = not probed yet, 1 = the game files are there, 2 = absent.
 static AVAIL: AtomicU8 = AtomicU8::new(0);
+#[cfg(target_arch = "wasm32")]
+static MOUNTED: AtomicU8 = AtomicU8::new(0);
 
-/// True when `packs/common/game/ui_index.toml` was found (the game theme can be offered).
+/// Public archives can contain the collector's index without any of its art.
+/// A real installation has no such index. Check files actually used by the UI.
+fn has_art(mut exists: impl FnMut(&str) -> bool) -> bool {
+    ["ui/uld/configsystem.uld", "common/font/axis_12.fdt", "common/font/font1.tex"]
+        .into_iter().all(&mut exists)
+}
+
 pub fn available() -> bool {
+    #[cfg(target_arch = "wasm32")]
+    if MOUNTED.load(Ordering::Relaxed) == 1 {
+        return true;
+    }
     AVAIL.load(Ordering::Relaxed) == 1
 }
 
@@ -39,20 +51,26 @@ pub fn probe(root: &str) {
     }
     #[cfg(not(target_arch = "wasm32"))]
     {
-        let ok = std::path::Path::new(&format!("{root}/common/game/ui_index.toml")).is_file();
+        let ok = has_art(|path| std::path::Path::new(&format!("{root}/common/game/{path}")).is_file());
         AVAIL.store(if ok { 1 } else { 2 }, Ordering::Relaxed);
     }
     #[cfg(target_arch = "wasm32")]
     {
+        let local = crate::game::webio::has_ui();
+        MOUNTED.store(local as u8, Ordering::Relaxed);
         AVAIL.store(2, Ordering::Relaxed);
-        // a page opened on an archive reads its game files through the archive: the folder is not asked for (it is a 404)
-        if crate::game::load::page_archive().is_some() {
+        // The archive and a connected local installation both supply their own files.
+        // Probing a loose folder on the hosted /play home screen would generate a 404.
+        if local || crate::game::load::page_archive().is_some() {
             return;
         }
         let url = format!("{root}/common/game/ui_index.toml");
         wasm_bindgen_futures::spawn_local(async move {
             use xivsim_pack::remote::Fetch;
-            if crate::game::load::WebFetch.fetch(&url).await.is_ok() {
+            // Code-only invitations and the hosted lobby have no ?pack= yet.
+            // Their catalog is prefetched by the page. A loose UI index is
+            // only meaningful on a server serving unpacked folders.
+            if crate::game::load::web_site_archives().await.is_empty() && crate::game::load::WebFetch.fetch(&url).await.is_ok() {
                 AVAIL.store(1, Ordering::Relaxed);
             }
         });
@@ -77,28 +95,23 @@ pub struct GameFiles {
     inbox: Inbox,
     #[cfg(not(target_arch = "wasm32"))]
     tx: Option<std::sync::mpsc::Sender<String>>,
-    #[cfg(not(target_arch = "wasm32"))]
-    roots: Arc<Mutex<Vec<String>>>,
-    #[cfg(not(target_arch = "wasm32"))]
-    pack: String,
+    #[cfg(target_arch = "wasm32")]
+    roots: Arc<Vec<String>>,
 }
 
 impl GameFiles {
-    fn new(root: String) -> GameFiles {
+    fn new(root: String, roots: Vec<String>) -> GameFiles {
         let inbox: Inbox = Arc::default();
-        #[cfg(not(target_arch = "wasm32"))]
-        let roots: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(vec![format!("{root}/common")]));
         #[cfg(not(target_arch = "wasm32"))]
         let tx = {
             let (tx, rx) = std::sync::mpsc::channel::<String>();
-            let (out, roots) = (inbox.clone(), roots.clone());
+            let out = inbox.clone();
             std::thread::Builder::new()
                 .name("xivsim-ui-gamefiles".into())
                 .spawn(move || {
                     while let Ok(p) = rx.recv() {
-                        let rs = roots.lock().unwrap().clone();
                         // layer roots may be folders or virtual roots inside an .xpk (`xpk::read_file` reads both)
-                        let b = rs.iter().find_map(|r| xivsim_pack::xpk::read_file(&format!("{r}/game/{p}")).ok());
+                        let b = roots.iter().find_map(|r| xivsim_pack::xpk::read_file(&format!("{r}/game/{p}")).ok());
                         out.lock().unwrap().push((p, b));
                     }
                 })
@@ -111,32 +124,19 @@ impl GameFiles {
             inbox,
             #[cfg(not(target_arch = "wasm32"))]
             tx,
-            #[cfg(not(target_arch = "wasm32"))]
-            roots,
-            #[cfg(not(target_arch = "wasm32"))]
-            pack: String::new(),
+            #[cfg(target_arch = "wasm32")]
+            roots: Arc::new(roots),
         }
-    }
-
-    /// Native: reads the game files from the layers of the mounted pack (a folder pack or an `.xpk`; fight layer first,
-    /// then the base) instead of only `<packs>/common`. Files found missing before are asked again.
-    #[cfg(not(target_arch = "wasm32"))]
-    pub fn use_pack(&mut self, loc: &str, base_id: Option<&str>) {
-        if self.pack == loc {
-            return;
-        }
-        self.pack = loc.to_string();
-        let roots = xivsim_pack::xpk::layer_roots(loc, base_id);
-        let ok = roots.iter().any(|r| xivsim_pack::xpk::read_file(&format!("{r}/game/ui_index.toml")).is_ok());
-        *self.roots.lock().unwrap() = roots;
-        if ok {
-            AVAIL.store(1, Ordering::Relaxed);
-        }
-        self.slots.retain(|_, s| !matches!(s, Slot::Missing));
     }
 
     /// The file when it is loaded (asks for it on the first call).
     pub fn get(&mut self, path: &str) -> Option<Arc<Vec<u8>>> {
+        // During a theme change a widget may still ask for a font after the local
+        // folder was disconnected. Never probe a loose URL or cache a miss while
+        // no UI source is mounted (including while the initial probe is pending).
+        if !available() {
+            return None;
+        }
         let key = path.to_ascii_lowercase();
         match self.slots.get(&key) {
             Some(Slot::Ready(b)) => return Some(b.clone()),
@@ -150,10 +150,24 @@ impl GameFiles {
         }
         #[cfg(target_arch = "wasm32")]
         {
-            let (out, url) = (self.inbox.clone(), format!("{}/common/game/{key}", self.root));
+            // Capture the source together with its inbox, before yielding to JS.
+            let local = crate::game::webio::has_ui();
+            let (out, roots) = (self.inbox.clone(), self.roots.clone());
             wasm_bindgen_futures::spawn_local(async move {
                 use xivsim_pack::remote::Fetch;
-                let b = crate::game::load::WebFetch.fetch(&url).await.ok().map(|b| b.to_vec());
+                let mut b = None;
+                if local {
+                    b = crate::game::webio::local_file(&format!("game/{key}")).await.ok().flatten();
+                }
+                for root in roots.iter() {
+                    if b.is_some() { break; }
+                    let url = format!("{root}/game/{key}");
+                    if let Some(result) = xivsim_pack::xpk_remote::read_virtual(&url).await {
+                        b = result.ok().flatten();
+                    } else if AVAIL.load(Ordering::Relaxed) == 1 {
+                        b = crate::game::load::WebFetch.fetch(&url).await.ok();
+                    }
+                }
                 out.lock().unwrap().push((key, b));
             });
         }
@@ -249,6 +263,60 @@ struct PartKey {
     hr: bool,
 }
 
+/// A clock has very few repeated strings over a whole fight. Keep the image on
+/// the label that owns it. When the dimensions match, Bevy updates the texture
+/// in place. A second label must never observe the first label's pixels.
+#[derive(Component, Default)]
+pub struct StreamingText(Option<Handle<Image>>);
+
+impl StreamingText {
+    fn write(&mut self, images: &mut Assets<Image>, mut image: Image) -> Handle<Image> {
+        image.asset_usage = RenderAssetUsages::default();
+        if let Some(h) = &self.0 {
+            if let Some(mut slot) = images.get_mut(h) {
+                *slot = image;
+                return h.clone();
+            }
+        }
+        let h = images.add(image);
+        self.0 = Some(h.clone());
+        h
+    }
+}
+
+/// The timeline counts down the same few seconds on several rows. Sharing
+/// those exact bitmaps avoids repeating the Gaussian blur for each occurrence.
+#[derive(Default)]
+struct TimerGlows {
+    style: Option<(String, f32, f32, Glow)>,
+    entries: HashMap<String, (Rendered, i32)>,
+    pixels: u64,
+}
+
+impl TimerGlows {
+    fn select(&mut self, font: &str, z: f32, sc: f32, glow: &Glow) {
+        if self.style.as_ref().is_some_and(|(f, scale, screen, g)| f == font && *scale == z && *screen == sc && g == glow) {
+            return;
+        }
+        self.entries.clear();
+        self.pixels = 0;
+        self.style = Some((font.to_owned(), z, sc, glow.clone()));
+    }
+
+    fn remember(&mut self, text: &str, bitmap: &(Rendered, i32)) {
+        const PIXELS: u64 = 1024 * 1024; // ≤4 MiB of RGBA pixels at every interface scale.
+        let size = bitmap.0.size;
+        let area = u64::from(size.x) * u64::from(size.y);
+        if area > PIXELS { return; }
+        if self.entries.len() >= 256 || self.pixels + area > PIXELS {
+            self.entries.clear();
+            self.pixels = 0;
+        }
+        self.entries.insert(text.to_string(), bitmap.clone());
+        self.pixels += area;
+    }
+}
+
 #[derive(Resource)]
 pub struct GameGfx {
     pub files: GameFiles,
@@ -257,6 +325,7 @@ pub struct GameGfx {
     font_tex: HashMap<usize, FontTex>,
     textures: HashMap<String, Option<Arc<Decoded>>>,
     texts: HashMap<TextKey, Option<Rendered>>,
+    timer_glows: TimerGlows,
     parts: HashMap<PartKey, Option<Rendered>>,
     /// the high resolution (x2) textures are used (interface scale x device scale >= 1.5)
     pub hr: bool,
@@ -327,10 +396,9 @@ fn resample_alpha(src: &[u8], sw: usize, sh: usize, dw: usize, dh: usize) -> Vec
 /// FDT sizes of each font family (`font_name`): the sheets the game ships and the pack collects.
 const FAMILIES: [(&str, &[u32]); 5] = [("axis", &[12, 14, 18, 36, 96]), ("miedingermid", &[10, 12, 14, 18, 36]), ("meidinger", &[16, 20, 40]), ("trumpgothic", &[184, 23, 34, 68]), ("jupiter", &[16, 20, 23, 45, 46, 90])];
 
-/// Pictograms the kit uses as text but no game font draws: the play / pause key (U+23EF: a triangle and two bars) and the
-/// fold arrow (U+25BE: a down triangle).
+/// Transport controls, fold arrows and selector arrows missing from the game fonts.
 pub fn has_pictogram(c: char) -> bool {
-    matches!(c, '\u{23EF}' | '\u{25BE}')
+    matches!(c, '\u{23EA}' | '\u{23EF}' | '\u{23E9}' | '\u{25B4}' | '\u{25BE}' | '\u{25C0}' | '\u{25B6}')
 }
 
 /// Whether the point (u, v) of the unit square (y down) is inside the pictogram `c`.
@@ -342,8 +410,17 @@ fn pictogram_covers(c: char, u: f32, v: f32) -> bool {
         !((d1 < 0.0 || d2 < 0.0 || d3 < 0.0) && (d1 > 0.0 || d2 > 0.0 || d3 > 0.0))
     };
     match c {
+        '\u{23EA}' | '\u{23E9}' => {
+            let x = if c == '\u{23EA}' { 1.0 - u } else { u };
+            tri((0.03, 0.10), (0.03, 0.90), (0.50, 0.50), (x, v))
+                || tri((0.51, 0.10), (0.51, 0.90), (0.98, 0.50), (x, v))
+        }
         '\u{23EF}' => tri((0.04, 0.1), (0.04, 0.9), (0.56, 0.5), (u, v)) || ((0.66..=0.78).contains(&u) || (0.84..=0.96).contains(&u)) && (0.1..=0.9).contains(&v),
+        '\u{25B4}' => tri((0.1, 0.75), (0.9, 0.75), (0.5, 0.2), (u, v)),
         '\u{25BE}' => tri((0.1, 0.25), (0.9, 0.25), (0.5, 0.8), (u, v)),
+        // the selector's step arrows
+        '\u{25C0}' => tri((0.8, 0.1), (0.8, 0.9), (0.2, 0.5), (u, v)),
+        '\u{25B6}' => tri((0.2, 0.1), (0.2, 0.9), (0.8, 0.5), (u, v)),
         _ => false,
     }
 }
@@ -358,20 +435,24 @@ pub struct Fit {
     pub pad: f32,
     /// the text's own box (width of the line, line height times the lines), logical
     pub text: Vec2,
-    /// rows between which the capitals of the font lie, from the top of the line box (logical); None until known
-    pub caps: Option<(f32, f32)>,
+    /// Vertical centre of the font's visible body relative to the line-box centre, in logical units.
+    pub optical_offset: Option<f32>,
 }
 
 impl GameGfx {
     pub fn new(root: String) -> GameGfx {
-        GameGfx { files: GameFiles::new(root), ulds: HashMap::new(), fonts: HashMap::new(), font_tex: HashMap::new(), textures: HashMap::new(), texts: HashMap::new(), parts: HashMap::new(), hr: false, sc: 1.0, picts: HashMap::new() }
+        let roots = vec![format!("{root}/common")];
+        Self::with_files(GameFiles::new(root, roots))
+    }
+
+    fn with_files(files: GameFiles) -> GameGfx {
+        GameGfx { files, ulds: HashMap::new(), fonts: HashMap::new(), font_tex: HashMap::new(), textures: HashMap::new(), texts: HashMap::new(), timer_glows: TimerGlows::default(), parts: HashMap::new(), hr: false, sc: 1.0, picts: HashMap::new() }
     }
 
     /// The sheet of the family of `font` to draw from, and the factor `z` (physical pixels per sheet pixel) it is resampled by.
     /// The layouts are in logical units, shown at `sc` physical pixels each, so the text must be `size x sc` physical pixels
-    /// high. A bitmap is never enlarged by repeating pixels: the smallest sheet at least that big is taken (1:1 when its
-    /// size is the target, else reduced by `z < 1` with an area filter); when no sheet is big enough the biggest is
-    /// enlarged by `z > 1` with a linear filter. The resampled bitmap then goes 1:1 on the screen.
+    /// high. AtkFontManager::FontSet::PickFont (140651cb0) walks the descending sheets
+    /// while size + 0.5 >= requested height. The largest is also the out-of-range fallback.
     pub fn pick_font(&self, font: &str) -> (String, f32) {
         let Some((fam, sz)) = font.rsplit_once('_') else { return (font.to_string(), 1.0) };
         let Ok(nominal) = sz.parse::<u32>() else { return (font.to_string(), 1.0) };
@@ -384,18 +465,14 @@ impl GameGfx {
         };
         let target = real(nominal) * self.sc;
         let by_size = |a: &u32, b: &u32| real(*a).total_cmp(&real(*b));
-        let sheet = sizes.iter().copied().filter(|&s| real(s) >= target * 0.99).min_by(by_size).or_else(|| sizes.iter().copied().max_by(by_size));
+        let sheet = sizes.iter().copied().filter(|&s| real(s) + 0.5 >= target).min_by(by_size).or_else(|| sizes.iter().copied().max_by(by_size));
         let s = sheet.unwrap_or(nominal);
-        let z = target / real(s);
-        // a sheet within 1 % of the target is drawn as it is
-        let z = if (z - 1.0).abs() < 0.01 { 1.0 } else { z };
-        (format!("{fam}_{s}"), z)
+        (format!("{fam}_{s}"), target / real(s))
     }
 
-    /// Rows (top, bottom exclusive) of a line box of `font` between which the capital H has ink, scanned in the sheet.
-    fn caps_of(&mut self, font: &str) -> Option<(i32, i32)> {
-        let fdt = self.font(font)?.fdt.clone();
-        let g = *fdt.glyph('H')?;
+    /// Centre of a reference glyph's ink in its FDT line box, scanned in the sheet.
+    fn glyph_center(&mut self, font: &str, c: char) -> Option<f32> {
+        let g = *self.font(font)?.fdt.glyph(c)?;
         if !self.page(g.texture_file()) {
             return None;
         }
@@ -409,24 +486,26 @@ impl GameGfx {
                 bot = bot.max(gy + 1);
             }
         }
-        (top <= bot).then_some((g.offset_y as i32 + top, g.offset_y as i32 + bot))
+        (top <= bot).then(|| g.offset_y as f32 + (top + bot) as f32 * 0.5)
     }
 
     /// `text` in the sheet [`GameGfx::pick_font`] chooses for `font`, ready to be laid on the screen.
-    pub fn text_fit(&mut self, images: &mut Assets<Image>, font: &str, text: &str, fill: [u8; 4], edge: [u8; 4]) -> Option<Fit> {
-        self.text_fit_w(images, font, text, fill, edge, 1)
+    pub fn text_fit(&mut self, images: &mut Assets<Image>, font: &str, text: &str, fill: [u8; 4], edge: [u8; 4], stream: Option<&mut StreamingText>) -> Option<Fit> {
+        self.text_fit_w(images, font, text, fill, edge, 1, stream)
     }
 
     /// [`Self::text_fit`] with an edge `edge_px` physical pixels wide (1..=[`PAD`]).
-    pub fn text_fit_w(&mut self, images: &mut Assets<Image>, font: &str, text: &str, fill: [u8; 4], edge: [u8; 4], edge_px: i32) -> Option<Fit> {
+    pub fn text_fit_w(&mut self, images: &mut Assets<Image>, font: &str, text: &str, fill: [u8; 4], edge: [u8; 4], edge_px: i32, stream: Option<&mut StreamingText>) -> Option<Fit> {
         let (name, z) = self.pick_font(font);
-        let r = self.text_image_m(images, &name, text, fill, edge, z, edge_px)?;
+        let r = self.text_image_m(images, &name, text, fill, edge, z, edge_px, stream)?;
         let sc = self.sc.max(0.1);
         let k = z / sc;
         // the bitmap is already at the physical size, with `PAD` physical pixels of margin
         let text_box = Vec2::new((r.size.x as i32 - 2 * PAD) as f32 / sc, (r.size.y as i32 - 2 * PAD) as f32 / sc);
-        let caps = self.caps_of(&name).map(|(a, b)| (a as f32 * k, b as f32 * k));
-        Some(Fit { image: r.image, size: Vec2::new(r.size.x as f32 / sc, r.size.y as f32 / sc), pad: PAD as f32 / sc, text: text_box, caps })
+        // Most labels are mixed-case. A lowercase reference keeps their body centred with a stable baseline as values change.
+        let line_height = self.line_height(&name)? as f32;
+        let optical_offset = self.glyph_center(&name, 'x').or_else(|| self.glyph_center(&name, 'H')).map(|y| (y - line_height * 0.5) * k);
+        Some(Fit { image: r.image, size: Vec2::new(r.size.x as f32 / sc, r.size.y as f32 / sc), pad: PAD as f32 / sc, text: text_box, optical_offset })
     }
 
     /// A pictogram the game's fonts have no glyph for, as a fitted bitmap 0.85 line high in `font` (as drawn at this scale), in `fill` with the text's `edge`. Shapes are in a unit square (see [`pictogram_covers`]); the bitmap is
@@ -487,7 +566,7 @@ impl GameGfx {
             }
         };
         let total = (s as i32 + 2 * PAD) as f32;
-        Some(Fit { image: handle, size: Vec2::splat(total / sc), pad: PAD as f32 / sc, text: Vec2::splat(s as f32 / sc), caps: Some((0.0, s as f32 / sc)) })
+        Some(Fit { image: handle, size: Vec2::splat(total / sc), pad: PAD as f32 / sc, text: Vec2::splat(s as f32 / sc), optical_offset: Some(0.0) })
     }
 
     /// Width in layout units of `text` as drawn for `font` at this scale (the sheet [`GameGfx::pick_font`] chooses, not the
@@ -558,10 +637,10 @@ impl GameGfx {
     /// `text` drawn with the game font `font_name` in `fill` with a 1 px `edge`, as an RGBA image with [`PAD`] of margin;
     /// None until the font files are loaded. The glyph coverage is resampled by `z` (area filter when reducing, linear when
     /// enlarging, never repeated pixels) before the margin and the 1 px edge are added, so the edge stays one physical pixel.
-    pub fn text_image_m(&mut self, images: &mut Assets<Image>, font: &str, text: &str, fill: [u8; 4], edge: [u8; 4], z: f32, edge_px: i32) -> Option<Rendered> {
+    pub fn text_image_m(&mut self, images: &mut Assets<Image>, font: &str, text: &str, fill: [u8; 4], edge: [u8; 4], z: f32, edge_px: i32, stream: Option<&mut StreamingText>) -> Option<Rendered> {
         let edge_px = edge_px.clamp(1, PAD);
-        let key = TextKey { font: font.to_string(), text: text.to_string(), fill, edge, z: (z * 1000.0).round() as u32, edge_px };
-        if let Some(r) = self.texts.get(&key) {
+        let key = stream.is_none().then(|| TextKey { font: font.to_string(), text: text.to_string(), fill, edge, z: (z * 1000.0).round() as u32, edge_px });
+        if let Some(r) = key.as_ref().and_then(|k| self.texts.get(k)) {
             return r.clone();
         }
         let (cov, rw, rh) = self.coverage(font, text, z)?;
@@ -604,12 +683,17 @@ impl GameGfx {
                 o[3] = (oa * 255.0).round() as u8;
             }
         }
-        let r = Rendered { image: images.add(nearest_image(w as u32, h as u32, out, z != 1.0)), size: UVec2::new(w as u32, h as u32) };
-        // strings that change every tick (timers) would grow the cache without end: the texts on screen keep their own handle
-        if self.texts.len() > 4000 {
-            self.texts.clear();
+        let bitmap = nearest_image(w as u32, h as u32, out, z != 1.0);
+        let image = match stream {
+            Some(s) => s.write(images, bitmap),
+            None => images.add(bitmap),
+        };
+        let r = Rendered { image, size: UVec2::new(w as u32, h as u32) };
+        if let Some(key) = key {
+            // Static labels keep their own handles even if this cache is cleared.
+            if self.texts.len() >= 4000 { self.texts.clear(); }
+            self.texts.insert(key, Some(r.clone()));
         }
-        self.texts.insert(key, Some(r.clone()));
         Some(r)
     }
 
@@ -661,10 +745,23 @@ impl GameGfx {
     /// sharp at any scale) and no outline. The bitmap carries the halo's margin instead of [`PAD`].
     pub fn text_glow_fit(&mut self, images: &mut Assets<Image>, font: &str, text: &str, fill: [u8; 4], glow: &Glow) -> Option<Fit> {
         let (name, z) = self.pick_font(font);
-        let (r, m) = self.glow_image(images, &name, text, fill, glow, z)?;
         let sc = self.sc.max(0.1);
+        let timer = fill == glow.fill && !text.is_empty() && text.len() <= 8
+            && text.bytes().all(|c| c.is_ascii_digit() || matches!(c, b',' | b'.' | b':'));
+        let (r, m) = if timer {
+            self.timer_glows.select(&name, z, sc, glow);
+            if let Some(bitmap) = self.timer_glows.entries.get(text) {
+                bitmap.clone()
+            } else {
+                let bitmap = self.glow_image(images, &name, text, fill, glow, z)?;
+                self.timer_glows.remember(text, &bitmap);
+                bitmap
+            }
+        } else {
+            self.glow_image(images, &name, text, fill, glow, z)?
+        };
         let text_box = Vec2::new((r.size.x as i32 - 2 * m) as f32 / sc, (r.size.y as i32 - 2 * m) as f32 / sc);
-        Some(Fit { image: r.image, size: Vec2::new(r.size.x as f32 / sc, r.size.y as f32 / sc), pad: m as f32 / sc, text: text_box, caps: None })
+        Some(Fit { image: r.image, size: Vec2::new(r.size.x as f32 / sc, r.size.y as f32 / sc), pad: m as f32 / sc, text: text_box, optical_offset: None })
     }
 
     /// The text in `fill` over its blurred halo, as one RGBA image; returns it with its margin in physical pixels (the
@@ -903,7 +1000,65 @@ impl GameGfx {
     }
 }
 
-/// Loads the game files lazily (the resource is created when the theme asks for it) and drains what arrived.
+/// Use the board's pack before starting a fight. A direct launch or a guest
+/// switches to the active fight's roots as soon as its archive has mounted.
+/// Keep the same source through loading screens and the character creator.
+fn sync_sources(
+    mut gfx: ResMut<GameGfx>,
+    st: Option<Res<crate::game::Static>>,
+    opts: Option<Res<crate::game::Opts>>,
+    packs: Option<Res<crate::ui::home::Packs>>,
+    pick: Option<Res<crate::ui::home::Pick>>,
+    mut last: Local<Option<(String, Option<String>, usize)>>,
+    mut texts: Query<&mut GameText>,
+    mut images: Query<&mut UldImage>,
+) {
+    let active = st.as_ref().zip(opts.as_ref()).map(|(st, opts)| (opts.0.pack.as_str(), st.pack.base_id.as_deref()))
+        .or_else(|| {
+            let (loc, pack, _) = packs.as_ref()?.list.get(pick.as_ref()?.pack)?;
+            Some((loc.as_str(), pack.base_id.as_deref()))
+        });
+    #[cfg(not(target_arch = "wasm32"))]
+    let revision = crate::game::gamedir_source::ui_revision();
+    #[cfg(target_arch = "wasm32")]
+    let revision = crate::game::webio::ui_revision();
+    if let Some((loc, base, old)) = last.as_ref() {
+        if *old == revision && active.is_none_or(|(l, b)| l == loc && b == base.as_deref()) {
+            return;
+        }
+    }
+
+    let root = gfx.files.root.clone();
+    let (loc, base) = active.map(|(loc, base)| (loc.to_string(), base.map(str::to_string)))
+        .or_else(|| last.as_ref().map(|(l, b, _)| (l.clone(), b.clone())))
+        .unwrap_or_else(|| (format!("{root}/common"), None));
+    let roots = xivsim_pack::xpk::layer_roots(&loc, base.as_deref());
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        // layer_roots marks the last layer as eligible for installation reads.
+        // file_exists and read_file therefore use exactly the same priority.
+        let ok = has_art(|path| roots.iter().any(|r| xivsim_pack::xpk::file_exists(&format!("{r}/game/{path}"))));
+        AVAIL.store(if ok { 1 } else { 2 }, Ordering::Relaxed);
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        let ok = crate::game::webio::has_ui() || has_art(|path| roots.iter().any(|r| {
+            let full = format!("{r}/game/{path}");
+            let Some((url, name)) = xivsim_pack::xpk::virtual_split(&full) else { return false };
+            xivsim_pack::xpk_remote::registered(url).is_some_and(|a| a.has(name.trim_start_matches('/')))
+        }));
+        MOUNTED.store(ok as u8, Ordering::Relaxed);
+    }
+    // Drop decoded assets and negative entries together. Outstanding reads
+    // own the previous inbox and cannot populate the replacement cache.
+    *gfx = GameGfx::with_files(GameFiles::new(root, roots));
+    *last = Some((loc, base, revision));
+    for mut text in &mut texts { text.drawn = None; }
+    for mut image in &mut images { image.drawn = None; }
+    info!("XIVSIM_UI game interface available: {}", available());
+}
+
+/// Drain requested files and update the logical-to-physical scale.
 pub fn pump(mut gfx: ResMut<GameGfx>, scale: Res<UiScale>, windows: Query<&Window, With<bevy::window::PrimaryWindow>>) {
     gfx.files.drain();
     let dpr = windows.single().map(|w| w.scale_factor()).unwrap_or(1.0);
@@ -932,8 +1087,9 @@ pub struct GameText {
     /// 0..8 (top-left, top, top-right, left, centre, right, bottom-left, bottom, bottom-right) inside a fixed-size box
     pub align: u8,
     pub tint: Color,
-    /// the (text, font, colour / edge / alpha / scale / edge width, box width) last drawn
-    drawn: Option<(String, String, [u8; 5], i32)>,
+    /// Dynamic target colours set by the addon instead of the ULD's static UIColor ids.
+    pub paint: Option<([u8; 3], [u8; 3])>,
+    drawn: Option<(String, String, TextStyleKey)>,
     img: Option<Entity>,
     /// the box has its own size (a ULD node): the text is aligned inside it; else the box fits the text
     pub fixed: bool,
@@ -942,6 +1098,15 @@ pub struct GameText {
     /// a text drawn in `Glow::fill` over a blurred halo instead of in the palette colour with an outline (`color`,
     /// `edge` and `edge_px` are then unused)
     pub glow: Option<Glow>,
+}
+
+#[derive(Clone, PartialEq)]
+struct TextStyleKey {
+    fill: [u8; 4],
+    edge: [u8; 4],
+    edge_px: u8,
+    scale: f32,
+    bounds: Option<(Val, Val, u8)>,
 }
 
 /// A text-shadow halo: the text's own colour, the halo's colour, the CSS blur radius and the offsets of the shadows,
@@ -958,7 +1123,7 @@ pub struct Glow {
 
 impl GameText {
     pub fn new(font: &str, text: impl Into<String>, color: u32, edge: u32) -> GameText {
-        GameText { font: font.to_string(), text: text.into(), color, edge, align: 0, tint: Color::WHITE, drawn: None, img: None, fixed: false, edge_px: 1, glow: None }
+        GameText { font: font.to_string(), text: text.into(), color, edge, align: 0, tint: Color::WHITE, paint: None, drawn: None, img: None, fixed: false, edge_px: 1, glow: None }
     }
 
     pub fn set(&mut self, text: &str) {
@@ -971,21 +1136,26 @@ impl GameText {
 /// Draws the texts whose string changed (and the ones still waiting for their font files).
 pub fn texts(mut gfx: ResMut<GameGfx>, mut images: ResMut<Assets<Image>>, mut q: Query<(Entity, &mut GameText, &mut Node)>, mut nodes: Query<&mut Node, Without<GameText>>, mut commands: Commands) {
     for (e, mut t, mut node) in &mut q {
-        let key = Some((t.text.clone(), t.font.clone(), [t.color as u8, t.edge as u8, (t.tint.to_srgba().alpha * 255.0) as u8, (gfx.sc * 16.0).round() as u8, t.edge_px], if t.fixed { if let Val::Px(w) = node.width { (w * 4.0) as i32 } else { -1 } } else { 0 }));
-        if t.drawn == key && t.img.is_some() {
-            continue;
-        }
         let mut fill = ui_color(t.color);
+        let mut edge = ui_color(t.edge);
+        if let Some((ink, outline)) = t.paint {
+            fill[..3].copy_from_slice(&ink);
+            edge[..3].copy_from_slice(&outline);
+        }
         let a = t.tint.to_srgba();
         fill = [(fill[0] as f32 * a.red) as u8, (fill[1] as f32 * a.green) as u8, (fill[2] as f32 * a.blue) as u8, (fill[3] as f32 * a.alpha) as u8];
-        let mut edge = ui_color(t.edge);
         edge[3] = (edge[3] as f32 * a.alpha) as u8;
+        let style = TextStyleKey { fill, edge, edge_px: t.edge_px, scale: gfx.sc, bounds: t.fixed.then_some((node.width, node.height, t.align)) };
+        if t.img.is_some() && t.drawn.as_ref().is_some_and(|(text, font, old)| text == &t.text && font == &t.font && old == &style) {
+            continue;
+        }
+        let key = Some((t.text.clone(), t.font.clone(), style));
         let r = if t.text.is_empty() {
             None
         } else if let Some(g) = &t.glow {
             gfx.text_glow_fit(&mut images, &t.font, &t.text, g.fill, g)
         } else {
-            gfx.text_fit_w(&mut images, &t.font, &t.text, fill, edge, t.edge_px as i32)
+            gfx.text_fit_w(&mut images, &t.font, &t.text, fill, edge, t.edge_px as i32, None)
         };
         let img = match t.img {
             Some(i) => i,
@@ -1039,7 +1209,8 @@ pub fn texts(mut gfx: ResMut<GameGfx>, mut images: ResMut<Assets<Image>>, mut q:
             n.width = px(w);
             n.height = px(h);
         }
-        commands.entity(img).try_insert(ImageNode::new(r.image));        t.drawn = key;
+        commands.entity(img).try_insert(ImageNode::new(r.image));
+        t.drawn = key;
     }
 }
 
@@ -1292,13 +1463,78 @@ pub struct GfxPlugin;
 
 impl Plugin for GfxPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Update, (pump, texts, images, stretch_gauges).chain().run_if(resource_exists::<GameGfx>));
+        app.add_systems(Update, (sync_sources, pump, texts, images, stretch_gauges).chain().run_if(resource_exists::<GameGfx>));
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn game_art_needs_real_layout_and_font_files_not_a_collector_index() {
+        assert!(has_art(|path| path != "ui_index.toml"));
+        assert!(!has_art(|path| path == "ui_index.toml"));
+        for missing in [".uld", ".tex", ".fdt"] {
+            assert!(!has_art(|path| !path.ends_with(missing)));
+        }
+    }
+
+    #[test]
+    fn streaming_text_is_local_to_one_label_and_survives_width_changes() {
+        let mut images = Assets::<Image>::default();
+        let mut t = StreamingText::default();
+        let mut other = StreamingText::default();
+        let first = t.write(&mut images, nearest_image(2, 1, vec![1; 8], false));
+        let independent = other.write(&mut images, nearest_image(2, 1, vec![2; 8], false));
+        assert_ne!(independent, first);
+        for width in [2, 2, 3, 5, 2] {
+            let h = t.write(&mut images, nearest_image(width, 1, vec![8; width as usize * 4], false));
+            assert_eq!(h, first);
+            assert_eq!(images.get(&h).unwrap().width(), width);
+            assert_eq!(images.get(&h).unwrap().data.as_ref().unwrap()[0], 8);
+        }
+        assert_eq!(images.get(&independent).unwrap().data.as_ref().unwrap()[0], 2);
+        assert_eq!(images.len(), 2);
+    }
+
+    #[test]
+    fn countdown_cache_respects_ui_scale_font_and_shadow_style() {
+        let mut cache = TimerGlows::default();
+        let mut glow = Glow { color: [0; 4], fill: [255; 4], blur: 3.0, bold: 0.1, shadows: vec![(1.0, 1.0)] };
+        let bitmap = (Rendered { image: Handle::default(), size: UVec2::new(28, 27) }, 4);
+        cache.select("axis_96", 0.25, 1.0, &glow);
+        cache.remember("1,1", &bitmap);
+        cache.select("axis_96", 0.25, 1.0, &glow);
+        assert_eq!(cache.entries.get("1,1").unwrap().1, 4);
+        cache.select("axis_96", 0.25, 1.1, &glow);
+        assert!(cache.entries.is_empty());
+        cache.remember("2", &bitmap);
+        glow.shadows[0].0 = -1.0;
+        cache.select("axis_96", 0.25, 1.1, &glow);
+        assert!(cache.entries.is_empty());
+        cache.remember("2", &bitmap);
+        cache.select("axis_14", 0.25, 1.1, &glow);
+        assert!(cache.entries.is_empty());
+        for i in 0..1100 {
+            cache.remember(&i.to_string(), &bitmap);
+        }
+        assert!(cache.entries.len() <= 256 && cache.pixels <= 1024 * 1024);
+    }
+
+    #[test]
+    fn font_sheet_tolerates_half_a_physical_pixel() {
+        let mut gfx = GameGfx::new(String::new());
+        gfx.sc = 14.5 / 14.0;
+        assert_eq!(gfx.pick_font("axis_14").0, "axis_14");
+        gfx.sc = 14.51 / 14.0;
+        assert_eq!(gfx.pick_font("axis_14").0, "axis_18");
+        gfx.sc = 1.0;
+        assert_eq!(gfx.pick_font("axis_10").0, "axis_96");
+        assert_eq!(gfx.pick_font("trumpgothic_184"), ("trumpgothic_184".into(), 1.0));
+        gfx.sc = 3.0;
+        assert_eq!(gfx.pick_font("axis_18"), ("axis_36".into(), 1.5));
+    }
 
     /// Reads the part's atlas next to the packs; None when the game files are not extracted here.
     fn part_pixels(uld_name: &str, list: u32, part: u32) -> Option<(u32, u32, Vec<u8>)> {
@@ -1370,5 +1606,34 @@ mod tests {
         // a bad value shows nothing instead of a full bar
         assert_eq!(cut(f32::NAN, 1.0), (0.0, 0.0));
         assert_eq!(cut(2.0, 1.0), cut(1.0, 1.0));
+    }
+}
+
+#[cfg(test)]
+mod pictogram_tests {
+    use super::*;
+
+    #[test]
+    fn transport_arrows_are_two_mirrored_triangles() {
+        for c in ['\u{23EA}', '\u{23EF}', '\u{23E9}'] {
+            assert!(has_pictogram(c));
+        }
+        for x in [0.10, 0.58] {
+            assert!(pictogram_covers('\u{23E9}', x, 0.25));
+            assert!(!pictogram_covers('\u{23EA}', x, 0.25));
+            assert!(pictogram_covers('\u{23EA}', 1.0 - x, 0.25));
+        }
+    }
+
+    /// The selector's step arrows are drawn as pictograms (no game font has them) and point the right way.
+    #[test]
+    fn step_arrows_are_pictograms() {
+        for c in ['\u{25C0}', '\u{25B6}', '\u{25B4}', '\u{25BE}'] {
+            assert!(has_pictogram(c));
+        }
+        assert!(pictogram_covers('\u{25B4}', 0.2, 0.7) && !pictogram_covers('\u{25B4}', 0.2, 0.3));
+        assert!(pictogram_covers('\u{25BE}', 0.2, 0.3) && !pictogram_covers('\u{25BE}', 0.2, 0.7));
+        assert!(pictogram_covers('\u{25C0}', 0.3, 0.5) && !pictogram_covers('\u{25C0}', 0.9, 0.5));
+        assert!(pictogram_covers('\u{25B6}', 0.7, 0.5) && !pictogram_covers('\u{25B6}', 0.1, 0.5));
     }
 }

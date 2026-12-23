@@ -48,8 +48,13 @@ fn main() {
                 );
             }
         }
+        // `XVFX_INFO_RAW=5` also prints the raw chunk tree of particle 5 (every field the file holds)
+        let raw_of: Option<usize> = std::env::var("XVFX_INFO_RAW").ok().and_then(|v| v.parse().ok());
         for p in &f.particles {
             let r = &p.raw;
+            if raw_of == Some(p.index) {
+                println!("{r:#?}");
+            }
             let d = r.child("Data");
             let sm = r.child("Smpl");
             let di = |t: &str| d.and_then(|d| raw_int(d, t));

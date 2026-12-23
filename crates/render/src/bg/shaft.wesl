@@ -42,6 +42,7 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     let r = mat3x3<f32>(normalize(m[0].xyz), normalize(m[1].xyz), normalize(m[2].xyz));
     let p = in.world_position.xyz;
     let uv2 = vec2<f32>(dot(r * params.c1.xyz, p), dot(r * params.c2.xyz, p));
+    // Absent material slots use a neutral factor. The CPU skips shafts with unresolved texture references.
     var a = vec3<f32>(1.0);
     if params.c1.w > 0.5 {
         a = textureSample(tex0, smp0, uv).rgb;

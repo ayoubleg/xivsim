@@ -567,12 +567,7 @@ pub mod web {
             let inbox: Rc<RefCell<Option<Result<Vec<u8>, String>>>> = Default::default();
             let out = inbox.clone();
             wasm_bindgen_futures::spawn_local(async move {
-                let r = match xivsim_pack::xpk_remote::read_virtual(&path).await {
-                    Some(Ok(Some(b))) => Ok(b),
-                    Some(Ok(None)) => Err(format!("{path}: not in the archive")),
-                    Some(Err(e)) => Err(e),
-                    None => Err(format!("{path}: not a path inside an archive")),
-                };
+                let r = super::super::web::sound_file(&path).await;
                 *out.borrow_mut() = Some(r);
             });
             Decoder { state: State::Reading(inbox), tx, shared, channels, rate, from_secs, asked: bevy::platform::time::Instant::now() }
@@ -689,6 +684,7 @@ pub fn spawn(path: String, channels: u16, rate: u32, from_secs: f64) -> (MusicSo
         let run = || -> Result<(), String> {
             let bytes = xivsim_pack::xpk::read_file(&path).map_err(|e| format!("{path}: {e}"))?;
             let track = Arc::new(open_scd(&bytes)?);
+            bevy::log::info!("XIVSIM_AUDIO music {path} decoded ({} bytes; the installed game has served {} files so far)", bytes.len(), xivsim_pack::fallback::stats().0);
             drop(bytes);
             if track.channels != channels || track.rate != rate {
                 return Err(format!("{path}: the index says {channels} ch {rate} Hz, the stream is {} ch {} Hz", track.channels, track.rate));

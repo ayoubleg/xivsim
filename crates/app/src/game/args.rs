@@ -3,6 +3,11 @@
 
 use xivsim_sim_core::Slot;
 
+// Fitted to three clips assuming a 45° vertical FOV (docs/phase0/report.md §3).
+// These are simulator defaults, not values retrieved from a player profile.
+pub(super) const DEFAULT_PITCH: f32 = 20.0;
+pub(super) const DEFAULT_DISTANCE: f32 = 10.4;
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Select {
     Mech(String),
@@ -80,7 +85,7 @@ pub struct GameArgs {
     pub cam_height: Option<f32>,
     /// test input: hold "forward" (W) between these phase times (s), as if pressed (proves the input path)
     pub auto_run: Option<(f64, f64)>,
-    /// native: write the host's journal of the run there when it ends (`xivsim-cli journal diff` against a cli run)
+    /// Native: output path for the host's journal. Web: `?journal=1` makes the solo journal available to game_check.mjs.
     pub journal: Option<String>,
     /// draw the bots' destinations and avoid zones (debug layer)
     pub debug_nav: bool,
@@ -99,23 +104,47 @@ pub struct GameArgs {
     pub immortal_bots: bool,
     /// `--option id=on|off`: pack options of the first attempt (`[[option]]` of pack.toml)
     pub options: Vec<(String, bool)>,
+    /// Ordered MT, OT jobs for fights with job-specific invulnerabilities.
+    pub tanks: Option<[String; 2]>,
+    /// Full party from a Mitsheet practice link, in Slot::ALL order.
+    pub jobs: Option<[String; 8]>,
     /// `--decor arena|full`: only the ground platform, or the whole room (`arena::Decor`, docs/tech/decor.md)
     pub decor_arena_only: bool,
 }
 
 /// Raw arguments: the command line, or the URL query turned into `--key value` pairs.
-/// `--background` (or `XIVSIM_BACKGROUND=1`): the window opens without taking the focus, stays under the other windows
-/// and off the taskbar, so automated runs and screenshots do not disturb whoever is using the machine.
+/// `--background` (or `XIVSIM_BACKGROUND=1`): the window opens without taking the focus, stays under the other windows,
+/// off the taskbar and outside every monitor, so automated runs and screenshots do not disturb whoever is using the machine.
 pub fn background_requested() -> bool {
     raw_args().iter().any(|a| a == "--background") || std::env::var("XIVSIM_BACKGROUND").is_ok_and(|v| v == "1")
 }
 
+/// `--bench-uncapped` (or `XIVSIM_BENCH_UNCAPPED=1`), native measurement mode (docs/tech/perf.md): the window is created hidden (no
+/// window on screen, no focus taken), the event loop runs flat out even though the window is not focused (the default of
+/// Bevy's `WinitSettings` is 60 Hz for an unfocused window, which is what capped `--background` runs), and nothing waits for the display.
+pub fn bench_uncapped() -> bool {
+    raw_args().iter().any(|a| a == "--bench-uncapped") || std::env::var("XIVSIM_BENCH_UNCAPPED").is_ok_and(|v| v == "1" || v == "hidden")
+}
+
 /// Applies [`background_requested`] to a window description (every entry point builds its window through this).
 pub fn window(mut w: bevy::window::Window) -> bevy::window::Window {
-    if background_requested() {
+    if bench_uncapped() {
+        // `XIVSIM_BENCH_UNCAPPED=hidden`: no window at all (the swap chain then blocks in `present` for ~4 ms, which a window
+        // does not: not representative); `1`: the window exists but sits outside every monitor (like `--background`)
+        w.visible = !std::env::var("XIVSIM_BENCH_UNCAPPED").is_ok_and(|v| v == "hidden");
+        w.focused = false;
+        w.skip_taskbar = true;
+        w.present_mode = bevy::window::PresentMode::AutoNoVsync;
+    }
+    if background_requested() || bench_uncapped() {
         w.focused = false;
         w.window_level = bevy::window::WindowLevel::AlwaysOnBottom;
         w.skip_taskbar = true;
+        // Under the other windows is still on screen when the desktop shows: put it outside every monitor.
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            w.position = bevy::window::WindowPosition::At(bevy::math::IVec2::new(-30000, -30000));
+        }
     }
     w
 }
@@ -129,7 +158,14 @@ pub fn raw_args() -> Vec<String> {
             let (k, v) = pair.split_once('=').unwrap_or((pair, ""));
             args.push(format!("--{k}"));
             if !v.is_empty() {
-                args.push(js_sys::decode_uri_component(v).ok().and_then(|s| s.as_string()).unwrap_or_else(|| v.to_string()));
+                if k == "pack" {
+                    if let Some(pack) = super::webio::launch_pack() {
+                        args.push(pack);
+                        continue;
+                    }
+                }
+                // URLSearchParams encodes spaces as '+', including in multiplayer nicknames.
+                args.push(js_sys::decode_uri_component(&v.replace('+', " ")).ok().and_then(|s| s.as_string()).unwrap_or_else(|| v.to_string()));
             }
         }
         args
@@ -173,6 +209,8 @@ impl GameArgs {
         a.at = n.at.clone();
         a.choices = n.choices.clone();
         a.options = n.options.clone();
+        a.tanks = n.tanks.clone();
+        a.jobs = n.jobs.clone();
         a.immortal_players = n.immortal_players;
         a.immortal_bots = n.immortal_bots;
         // what the first attempt of the old fight still waited for is not asked of the new one
@@ -207,14 +245,9 @@ impl GameArgs {
             speed: (1, 1),
             interp_delay_s: 1.0 / 60.0,
             net_delay_s: None,
-            // Camera looking north. Pitch and distance: the game camera fitted on three game clips at a 45 deg FOV
-            // (docs/phase0/report.md section 3: pitch 21.5 / 20.0 / 21.0, m0354 at FOV 45 -> distance 10.4 y); the
-            // game's own default values were not read (OPEN, docs/night/game-look.md). Godot used 30 deg / 9.565 y.
             cam_bearing: 0.0,
-            cam_pitch: 20.0,
-            cam_dist: 10.4,
-            // 45 deg: the vertical FOV the project assumes for the game captures (brief section 6.1, same default as
-            // the VFX viewer); Godot's player Camera3D keeps the engine default 75 deg (09-implementation-notes)
+            cam_pitch: DEFAULT_PITCH,
+            cam_dist: DEFAULT_DISTANCE,
             fov: 45.0,
             cam_center: false,
             cam_free: false,
@@ -234,6 +267,8 @@ impl GameArgs {
             immortal_players: false,
             immortal_bots: false,
             options: Vec::new(),
+            tanks: None,
+            jobs: None,
             decor_arena_only: false,
         };
         let (mut host, mut join, mut nick, mut server) = (false, None::<String>, String::new(), super::net::default_server());
@@ -259,6 +294,9 @@ impl GameArgs {
             }
             let v = args.get(i + 1).cloned().unwrap_or_default();
             let num = |v: &str| v.parse::<f64>().map_err(|_| format!("{k} {v:?}: not a number"));
+            let camera_number = |s: &str| {
+                s.parse::<f32>().ok().filter(|x| x.is_finite()).ok_or_else(|| format!("{k} {s:?}: expected a finite number"))
+            };
             match k {
                 "--pack" => a.pack = v,
                 "--phase" => a.phase = v,
@@ -307,11 +345,21 @@ impl GameArgs {
                 }
                 "--interp-delay" => a.interp_delay_s = num(&v)?.max(0.0),
                 "--net-delay" => a.net_delay_s = Some(num(&v)?.max(0.0) / 1000.0),
-                "--cam-bearing" => a.cam_bearing = num(&v)? as f32,
-                "--cam-pitch" => a.cam_pitch = num(&v)? as f32,
-                "--cam-dist" => a.cam_dist = num(&v)? as f32,
-                "--fov" => a.fov = num(&v)? as f32,
-                // capture camera presets (explicit --cam-pitch / --cam-dist win): side = low, from the side; oblique = high
+                "--cam-bearing" => a.cam_bearing = camera_number(&v)?,
+                "--cam-pitch" => a.cam_pitch = camera_number(&v)?,
+                "--cam-dist" => {
+                    a.cam_dist = camera_number(&v)?;
+                    if a.cam_dist <= 0.0 {
+                        return Err(format!("--cam-dist {v:?}: expected a positive distance"));
+                    }
+                }
+                "--fov" => {
+                    a.fov = camera_number(&v)?;
+                    if a.fov <= 0.0 || a.fov >= 180.0 {
+                        return Err(format!("--fov {v:?}: expected an angle strictly between 0 and 180 degrees"));
+                    }
+                }
+                // capture camera presets (explicit --cam-pitch / --cam-bearing win): side = low, from the side; oblique = high
                 // and oblique; top = from above
                 "--cam-view" => {
                     cam_view = Some(match v.as_str() {
@@ -331,12 +379,12 @@ impl GameArgs {
                         a.cam_on = Some(s);
                     }
                 }
-                "--cam-head" => a.cam_head = Some(num(&v)? as f32),
+                "--cam-head" => a.cam_head = Some(camera_number(&v)?),
                 "--cam-target" => {
                     let (x, z) = v.split_once(',').ok_or_else(|| format!("--cam-target {v:?}: expected <x>,<z>"))?;
-                    a.cam_target = Some((num(x)? as f32, num(z)? as f32));
+                    a.cam_target = Some((camera_number(x)?, camera_number(z)?));
                 }
-                "--cam-height" => a.cam_height = Some(num(&v)? as f32),
+                "--cam-height" => a.cam_height = Some(camera_number(&v)?),
                 "--journal" => a.journal = Some(v),
                 "--decor" => {
                     a.decor_arena_only = match v.as_str() {
@@ -348,6 +396,14 @@ impl GameArgs {
                 "--join" => join = Some(super::net::clean_code(&v)),
                 "--nick" => nick = v,
                 "--session-code-file" => a.session_code_file = Some(v),
+                "--tanks" => {
+                    let (mt, ot) = v.split_once('.').ok_or_else(|| format!("--tanks {v:?}: expected MT.OT (e.g. WAR.GNB)"))?;
+                    a.tanks = Some([mt, ot].map(|s| s.trim().to_ascii_uppercase()));
+                }
+                "--jobs" => {
+                    a.jobs = Some(v.split('.').map(|s| s.trim().to_ascii_uppercase()).collect::<Vec<_>>().try_into()
+                        .map_err(|_| "--jobs expects eight jobs separated by dots".to_string())?);
+                }
                 "--option" => {
                     let (ok, ov) = v.split_once('=').ok_or_else(|| format!("--option {v:?}: expected id=on|off"))?;
                     a.options.push((ok.trim().to_string(), matches!(ov.trim(), "on" | "true" | "1")));
@@ -416,6 +472,16 @@ mod tests {
         assert!(GameArgs::from_list(&list("--full-pull --at chakrams")).is_err());
         assert!(GameArgs::from_list(&list("--full-pull --at 0:x")).is_err());
         assert!(GameArgs::from_list(&list("--full-pull --shot px@1:a.png")).is_err());
+    }
+
+    #[test]
+    fn camera_numbers_must_produce_a_valid_projection() {
+        for arg in ["--cam-dist 0", "--cam-dist -1", "--cam-target 1,NaN", "--cam-height inf", "--cam-head 1e99",
+                    "--cam-bearing NaN", "--cam-pitch -inf", "--fov NaN", "--fov 0", "--fov 180"] {
+            assert!(GameArgs::from_list(&list(&format!("--phase 1 {arg}"))).is_err(), "{arg}");
+        }
+        let a = GameArgs::from_list(&list("--phase 1 --cam-view top --cam-dist 90 --cam-pitch -15 --cam-bearing 110 --fov 55")).unwrap();
+        assert_eq!((a.cam_dist, a.cam_pitch, a.cam_bearing, a.fov), (90.0, -15.0, 110.0, 55.0));
     }
 
     #[test]

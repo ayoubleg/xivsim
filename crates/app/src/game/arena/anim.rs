@@ -16,9 +16,8 @@
 //! `C058` / `C059` / `C140` (start / stop a VFX of the group: written to [`LevelSwitch`]), `C138` (controller states),
 //! `C082` (start a timeline of a nested group, by the id of its record: how a P4 clock hides its dial until the enrage,
 //! starts and stops its hands and shows its ring; docs/tech/decor-re/p4-clocks.md).
-//! `C056` / `C057` (sound) are ignored. Which timeline the game plays at load is NOT proven (the loading code read plays
-//! none), so by default none does; `XIVSIM_BG_TMB_AUTOPLAY=1` restores the earlier guess (the timeline whose 1-based index
-//! is `initial_rotation_state`, looped), which makes the P4 gears and clocks turn and fires that timeline's items.
+//! `C056` / `C057` (sound) are ignored. The creator starts the timelines marked for automatic playback in the SGB.
+//! The arena uses its combat orders and initial poses. `XIVSIM_BG_TMB_AUTOPLAY=1` enables the old diagnostic behavior.
 //!
 //! The instance tree of a phase is rebuilt here in the order `xivsim_render::bg::cpu` builds it (same stack walk) to know
 //! which node places which `.sgb`; a mismatch with the render tree (count, parent, instance id) turns the animation off.
@@ -32,7 +31,7 @@ use xivsim_render::bg::{BgNode, BgPlace};
 use xivsim_sim_core::TimeStop;
 use xivsim_xivformats::layer::{InstanceKind, Layer};
 use xivsim_xivformats::lgb::LgbFile;
-use xivsim_xivformats::sgb::{disabled_instances, Clip, CtrlState, Rotation, SgbFile, Slide, TlItem};
+use xivsim_xivformats::sgb::{disabled_instances, Clip, CtrlState, Rotation, SgbFile, Slide, TimelinePlayback, TlItem};
 
 use super::decor::Decor;
 use super::ArenaState;
@@ -45,18 +44,51 @@ pub const FRAMES_PER_SECOND: f64 = 30.0;
 /// the one that holds it (empty = placed by the layer itself), the VFX instance id.
 pub type VfxKey = (String, Vec<u32>, u32);
 
+/// Effects addressed by the layout's ordinary C058 start command.
+pub(in crate::game) fn preview_vfx_targets(clips: &[Clip]) -> BTreeSet<u32> {
+    clips.iter().flat_map(|clip| &clip.actors).filter_map(|actor| {
+        actor.target.filter(|_| actor.items.iter().any(|item| matches!(item.item, TlItem::VfxStart { arg: 0, flag: 0 })))
+    }).collect()
+}
+
 /// Start / stop of level effects by group timelines (`C058` / `C059` / `C140`): written here, to be read by the effect sync
 /// (`fx/level.rs`, `LevelSet::live`). A VFX without an entry follows its default (`IsAutoPlay` and not
 /// `ObSetEnable` 0); an entry overrides it.
 #[derive(Resource, Default, Debug, PartialEq)]
 pub struct LevelSwitch {
     pub on: BTreeMap<VfxKey, bool>,
+    /// Arena-only culling is independent of timeline orders. A border can
+    /// extend beyond the floor even when the rest of the room is hidden.
+    pub off_platform: BTreeSet<VfxKey>,
     /// Trigger records the timelines fired on each effect since it was last started, in order (`C059` with argument N >= 2
     /// fires record N - 1, see `sgb-anim.md` section 9). Emptied by a stop.
     pub fired: BTreeMap<VfxKey, Vec<i64>>,
+    /// When each effect of `on` was started by a timeline: seconds of the clock its timeline runs on (the held clock, the sim's
+    /// when `free`), whether that clock is the sim's, and whether it restarts an effect that was stopped before (or is not on
+    /// by default: the caller knows). The age of the effect at any instant, so one rebuilt by a seek is where it would be.
+    pub since: BTreeMap<VfxKey, Since>,
+    /// The same instants for the records of `fired` (same order, same length).
+    pub fired_at: BTreeMap<VfxKey, Vec<f64>>,
     /// Effects a time stop does not hold: the ones the stop's own timelines are acting on (see `AnimRun::free_vfx`). The
     /// effect sync holds every other level effect still inside a window.
     pub free: BTreeSet<VfxKey>,
+}
+
+impl LevelSwitch {
+    pub fn enabled(&self, key: &VfxKey, default_on: bool, border: bool) -> bool {
+        self.on.get(key).copied().unwrap_or(default_on) && (border || !self.off_platform.contains(key))
+    }
+}
+
+/// The start of a level effect by a timeline ([`LevelSwitch::since`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Since {
+    /// seconds of the phase, on the clock of the timeline that started it
+    pub at: f64,
+    /// that clock is the sim's (a time stop does not hold it)
+    pub free: bool,
+    /// the start follows a stop of the same effect: it starts again, whatever its default
+    pub restart: bool,
 }
 
 /// On a model node a timeline hid (`C019`): `decor::apply` keeps it hidden whatever the decor mode says.
@@ -72,6 +104,8 @@ pub struct SgInfo {
     pub slots: [Option<usize>; 16],
     /// the clip marked in the slot table (`SgbFile::default_timeline`, the "off" state), posed at load before any order
     pub default_clip: Option<usize>,
+    /// The SGB's authored playback flags in the creator.
+    preview_playback: Option<Arc<Vec<TimelinePlayback>>>,
     /// rotation controller records of the `.sgb`
     pub rotations: Arc<Vec<Rotation>>,
     /// transform (translation) controller records of the `.sgb` (type 5)
@@ -107,6 +141,8 @@ pub struct AnimPlan {
     pub render: usize,
     /// the extent of every level effect of the phase (levelfx.rs)
     pub level_fx: Arc<Vec<super::levelfx::LevelReach>>,
+    /// (group node, instance id) -> the first child node with that instance id, built on the first lookup ([`AnimRun::child_of`])
+    children: std::sync::OnceLock<std::collections::HashMap<(usize, u32), usize>>,
 }
 
 /// The timeline `XIVSIM_BG_TMB_AUTOPLAY=1` plays: `initial_rotation_state` read as a 1-based index into the group's
@@ -164,6 +200,7 @@ struct Loaded {
     clips: Arc<Vec<Clip>>,
     slots: [Option<usize>; 16],
     default_clip: Option<usize>,
+    preview_playback: Option<Arc<Vec<TimelinePlayback>>>,
     rotations: Arc<Vec<Rotation>>,
     slides: Arc<Vec<Slide>>,
     vfx_ids: Arc<BTreeSet<u32>>,
@@ -174,6 +211,38 @@ struct Loaded {
 /// when the result does not match `cpu.nodes`. `hide` = the lower-case model paths of the phase's `hide_models`: the walker of
 /// `cpu` leaves those instances out of the tree, so they are no node here either.
 pub async fn build(files: &dyn GameFiles, layers: &[(String, String)], common: &[(String, String)], hide: &[String], cpu: &CpuArena) -> AnimPlan {
+    let (nodes, render) = build_nodes(files, layers, common, hide, true).await;
+    let same = render == cpu.nodes.len() && nodes.iter().zip(&cpu.nodes).all(|(a, b)| a.parent == b.parent && a.instance_id == b.instance_id && a.sg.is_none() == b.model.is_some());
+    // where each level effect draws (`Decor::ArenaOnly` drops the ones beyond the platform)
+    let all: Vec<(String, String)> = layers.iter().chain(common.iter().filter(|c| !layers.contains(c))).cloned().collect();
+    let level_fx = Arc::new(super::levelfx::collect(files, &all).await);
+    if same {
+        AnimPlan { nodes, render, level_fx, ..AnimPlan::default() }
+    } else {
+        AnimPlan { level_fx, ..AnimPlan::default() }
+    }
+}
+
+/// Layout timelines and controllers for the creator. Terrain plates follow the other layout objects.
+pub(in crate::game) async fn build_preview(files: &dyn GameFiles, layers: &[(String, String)], cpu: &CpuArena, plate_count: usize) -> Option<Arc<AnimPlan>> {
+    let (mut nodes, render) = build_nodes(files, layers, &[], &[], false).await;
+    let plate_start = cpu.nodes.len().checked_sub(plate_count)?;
+    if render != plate_start || !nodes.iter().zip(&cpu.nodes).all(|(a, b)| a.parent == b.parent && a.instance_id == b.instance_id) {
+        warn!("XIVSIM_CREATOR {}: the object controllers could not be matched with the layout tree", cpu.label);
+        return None;
+    }
+    if !nodes.iter().any(|a| a.sg.as_ref().is_some_and(|s| {
+        (s.rot_state == 1 && !s.rotations.is_empty())
+            || (s.transform_state == 0 && !s.slides.is_empty())
+            || s.preview_playback.as_ref().is_some_and(|flags| flags.iter().any(|f| f.auto_play))
+    })) {
+        return None;
+    }
+    nodes.extend(cpu.nodes[plate_start..].iter().map(|n| AnimNode { parent: n.parent, instance_id: n.instance_id, enabled: true, sg: None }));
+    Some(Arc::new(AnimPlan { render: nodes.len(), nodes, ..AnimPlan::default() }))
+}
+
+async fn build_nodes(files: &dyn GameFiles, layers: &[(String, String)], common: &[(String, String)], hide: &[String], combat: bool) -> (Vec<AnimNode>, usize) {
     let mut lgbs: BTreeMap<String, Option<LgbFile>> = BTreeMap::new();
     let mut sgbs: BTreeMap<String, Option<Loaded>> = BTreeMap::new();
     let mut nodes: Vec<AnimNode> = Vec::new();
@@ -204,10 +273,20 @@ pub async fn build(files: &dyn GameFiles, layers: &[(String, String)], common: &
                         if !sgbs.contains_key(&sg_path) {
                             let s = files.read(&sg_path).await.ok().and_then(|b| SgbFile::parse(&b).ok()).map(|s| {
                                 let layers: Vec<Layer> = s.layers().cloned().collect();
-                                let vfx_ids = layers.iter().flat_map(|l| l.instances.iter()).filter(|i| matches!(&i.kind, InstanceKind::Vfx(v) if !v.asset_path.is_empty())).map(|i| i.instance_id).collect();
                                 let clips = s.clips();
-                                let slots = s.slots().unwrap_or_else(|| std::array::from_fn(|k| (k < clips.len()).then_some(k)));
-                                Loaded { clips: Arc::new(clips), slots, default_clip: s.default_timeline(), rotations: Arc::new(s.rotations()), slides: Arc::new(s.slides()), vfx_ids: Arc::new(vfx_ids), layers }
+                                let (vfx_ids, slots, default_clip, preview_playback) = if combat {
+                                    let vfx_ids = layers.iter().flat_map(|l| l.instances.iter()).filter(|i| matches!(&i.kind, InstanceKind::Vfx(v) if !v.asset_path.is_empty())).map(|i| i.instance_id).collect();
+                                    let slots = s.slots().unwrap_or_else(|| std::array::from_fn(|k| (k < clips.len()).then_some(k)));
+                                    (vfx_ids, slots, s.default_timeline(), None)
+                                } else {
+                                    let flags = s.timeline_playback().filter(|f| f.len() == clips.len()).unwrap_or_default();
+                                    (preview_vfx_targets(&clips), [None; 16], None, Some(Arc::new(flags)))
+                                };
+                                let mut rotations = s.rotations();
+                                if !combat {
+                                    rotations.retain(|r| r.axis < 3 && r.period.is_finite() && r.period != 0.0 && r.ramp.is_finite());
+                                }
+                                Loaded { clips: Arc::new(clips), slots, default_clip, preview_playback, rotations: Arc::new(rotations), slides: Arc::new(s.slides()), vfx_ids: Arc::new(vfx_ids), layers }
                             });
                             sgbs.insert(sg_path.clone(), s);
                         }
@@ -222,6 +301,7 @@ pub async fn build(files: &dyn GameFiles, layers: &[(String, String)], common: &
                                 clips: l.clips.clone(),
                                 slots: l.slots,
                                 default_clip: l.default_clip,
+                                preview_playback: l.preview_playback.clone(),
                                 rotations: l.rotations.clone(),
                                 slides: l.slides.clone(),
                                 transform_state: g.initial_transform_state,
@@ -245,15 +325,7 @@ pub async fn build(files: &dyn GameFiles, layers: &[(String, String)], common: &
         }
     }
     let render = render.unwrap_or(nodes.len());
-    let same = render == cpu.nodes.len() && nodes.iter().zip(&cpu.nodes).all(|(a, b)| a.parent == b.parent && a.instance_id == b.instance_id && a.sg.is_none() == b.model.is_some());
-    // where each level effect draws (`Decor::ArenaOnly` drops the ones beyond the platform)
-    let all: Vec<(String, String)> = layers.iter().chain(common.iter().filter(|c| !layers.contains(c))).cloned().collect();
-    let level_fx = Arc::new(super::levelfx::collect(files, &all).await);
-    if same {
-        AnimPlan { nodes, render, level_fx }
-    } else {
-        AnimPlan { level_fx, ..AnimPlan::default() }
-    }
+    (nodes, render)
 }
 
 /// One timeline playing on a group node.
@@ -299,11 +371,12 @@ impl Clocks {
     }
 }
 
-/// Whether a timeline plays again from its first frame when it ends: the placed group's loop flag (+0x45) allows it, and
-/// the timeline itself is a spin ([`Clip::is_cycle`]). Every other timeline plays once and holds its last frame (the
-/// loop flag is 1 on every group read, so it alone would repeat Alexander's slide into place).
+/// The creator uses the clip's own loop flag. Ordered combat clips keep the existing spin test and placed group flag.
 fn repeats(sg: &SgInfo, clip: &Clip) -> bool {
-    sg.looping && clip.is_cycle()
+    match &sg.preview_playback {
+        Some(flags) => flags.get(clip.index).is_some_and(|f| f.looping),
+        None => sg.looping && clip.is_cycle(),
+    }
 }
 
 /// A rotation controller (sgb-anim.md section 8, `1407588e0`): the child `target` of the group turns about the record's axis.
@@ -386,12 +459,20 @@ pub struct AnimRun {
     /// per node: hidden by `ObSetEnable` at load, then by `C019`
     hidden: Vec<bool>,
     /// per node: what is applied to the entity
-    shown_hidden: Vec<bool>,
+    pub(super) shown_hidden: Vec<bool>,
+    /// C019 may target a light. Lights have no mesh entity, and the same
+    /// shared group can be placed many times in one room.
+    pub(super) object_visibility: BTreeMap<(usize, u32), bool>,
     /// level VFX started / stopped by the timelines
     pub(super) vfx: BTreeMap<VfxKey, bool>,
     /// trigger records fired on them (see [`LevelSwitch::fired`])
     vfx_fired: BTreeMap<VfxKey, Vec<i64>>,
+    /// when the timelines started each effect of `vfx` / fired its records ([`LevelSwitch::since`])
+    vfx_since: BTreeMap<VfxKey, Since>,
+    vfx_fired_at: BTreeMap<VfxKey, Vec<f64>>,
     vfx_dirty: bool,
+    /// The latest C058 applied to each creator instance since the last frame.
+    preview_vfx_starts: BTreeMap<VfxKey, f64>,
     /// the held clock at the last [`AnimRun::advance`]
     last_now: Option<f64>,
     /// the time stops of the shown phase (`WorldView::time_stops`), set by `tick` before it syncs the orders
@@ -423,6 +504,55 @@ impl AnimRun {
     pub fn new(root: Entity, tree: &CpuArena, plan: Arc<AnimPlan>) -> AnimRun {
         let base: Vec<Transform> = tree.nodes.iter().map(|n| transform_of(&n.transform)).collect();
         Self::from_parts(root, plan, base, autoplay_env())
+    }
+
+    pub(in crate::game) fn preview(root: Entity, tree: &CpuArena, plan: Arc<AnimPlan>, now: f64) -> Self {
+        let base = tree.nodes.iter().map(|n| transform_of(&n.transform)).collect();
+        let mut run = Self::from_parts(root, plan, base, false);
+        run.last_now = Some(now);
+        run.slide_t0 = now;
+        run.start_preview_timelines(now);
+        run
+    }
+
+    fn start_preview_timelines(&mut self, now: f64) {
+        for (node, a) in self.plan.nodes.iter().enumerate() {
+            let Some(flags) = a.sg.as_ref().and_then(|sg| sg.preview_playback.as_ref()) else { continue };
+            for (ci, flag) in flags.iter().enumerate() {
+                if flag.auto_play {
+                    self.plays.push(Play { node, clip: Some(ci), t0: now, done: -1.0, once: false, slot: None, frozen: None, free: false, sub: true });
+                }
+            }
+        }
+    }
+
+    /// The lighting switch respawns the same room. Keep the controller clock and bind the replacement entities.
+    pub(in crate::game) fn rebind_preview(&mut self, root: Entity) {
+        self.root = root;
+        self.ents.clear();
+        self.tried = false;
+    }
+
+    pub(in crate::game) fn advance_preview(&mut self, now: f64, children: &Query<&Children>, moving: &mut Query<&mut Transform, With<BgNode>>, enabled: bool) {
+        let clocks = Clocks { sim: now, held: now };
+        self.advance_in(clocks);
+        if !self.tried {
+            self.tried = true;
+            if !self.bind(children, &moving.as_readonly()) {
+                warn!("XIVSIM_CREATOR: the object controllers could not be bound to the scene");
+                return;
+            }
+        }
+        if self.ents.is_empty() {
+            return;
+        }
+        if enabled {
+            self.write_transforms(clocks, moving);
+        }
+    }
+
+    pub(in crate::game) fn take_preview_vfx_starts(&mut self) -> BTreeMap<VfxKey, f64> {
+        std::mem::take(&mut self.preview_vfx_starts)
     }
 
     /// The load-time state: `ObSetEnable` 0 hidden, rotation controllers in the state `initial_rotation_state` names, no
@@ -461,7 +591,7 @@ impl AnimRun {
             }
         }
         let hidden: Vec<bool> = plan.nodes.iter().map(|a| !a.enabled).collect();
-        AnimRun { slides, slide_t0: 0.0, plan, ents: Vec::new(), root, base, plays, spins, shown_hidden: vec![false; n], hidden, vfx: BTreeMap::new(), vfx_fired: BTreeMap::new(), vfx_dirty: false, last_now: None, stops: Vec::new(), tried: false, applied: 0, seeded: false }
+        AnimRun { slides, slide_t0: 0.0, plan, ents: Vec::new(), root, base, plays, spins, shown_hidden: vec![false; n], hidden, object_visibility: BTreeMap::new(), vfx: BTreeMap::new(), vfx_fired: BTreeMap::new(), vfx_since: BTreeMap::new(), vfx_fired_at: BTreeMap::new(), vfx_dirty: false, preview_vfx_starts: BTreeMap::new(), last_now: None, stops: Vec::new(), tried: false, applied: 0, seeded: false }
     }
 
     /// Entities of the nodes in node order: node `i` is the `k`-th `BgNode` child (insertion order) of its parent's
@@ -619,12 +749,11 @@ impl AnimRun {
         let hz = xivsim_sim_core::TICK_HZ as f64;
         let stops = self.stops.clone();
         let held = |t: f64| xivsim_sim_core::world::held_clock(&stops, phase, t);
-        let clocks = Clocks { sim: now, held: held(now) };
         let due = orders.due(phase, tick);
         let todo: Vec<&super::orders::Scheduled> = if !self.seeded {
             self.seeded = true;
             for inst in orders.driven() {
-                let n = self.pose_defaults(inst, clocks.held);
+                let n = self.pose_defaults(inst, held(0.0));
                 if n > 0 {
                     info!("XIVSIM_ARENA group instance {inst}: marked default timeline posed on {n} node(s) before the orders");
                 }
@@ -634,15 +763,22 @@ impl AnimRun {
                     self.set_group_hidden(inst, true);
                 }
             }
+            // What a run has at the first frame of the phase (the first call of a tree that was not built by a jump): the last
+            // mask of each target among the orders due by then (the earlier phases', the ones that came before the phase),
+            // posed. Every order after that is played in order, each at its own instant (the replay below): a jump leaves what
+            // playing through the orders leaves, not the last mask alone.
+            let base = orders.due(phase, 0).min(due);
             let mut last: BTreeMap<super::orders::Target, &super::orders::Scheduled> = BTreeMap::new();
-            for s in &orders.list[..due] {
+            for s in &orders.list[..base] {
                 // a group hidden until an order is shown by any of the orders already due, not only the last one
                 if let Some(inst) = orders.resolve(s.order.target) {
                     self.reveal(orders, inst, s.order.flag);
                 }
                 last.insert(s.order.target, s);
             }
-            last.into_values().collect()
+            let mut todo: Vec<&super::orders::Scheduled> = last.into_values().collect();
+            todo.extend(&orders.list[base..due]);
+            todo
         } else if due < self.applied {
             return Synced::Rewound;
         } else {
@@ -656,8 +792,20 @@ impl AnimRun {
             // (the stop's own transitions, `line_stop_a` / `p3_stg_stop_a`); every other one on the clock the stop holds
             let free = s.phase == phase && stops.iter().any(|w| w.phase == phase && u64::try_from(s.tick).is_ok_and(|t| w.contains(t)));
             let at = s.tick as f64 / hz;
-            let age = (s.phase == phase).then(|| if free { now - at } else { clocks.held - held(at) });
-            let n = self.set_order_in(inst, o.flag, clocks, age, free);
+            // The order is played at its own instant (the phase's first when it came before it): what the timelines started
+            // earlier did up to then is done first, so a jump over several orders leaves what playing through them leaves.
+            let cl = if s.phase == phase {
+                let t = at.max(0.0).min(now);
+                Clocks { sim: t, held: held(t) }
+            } else {
+                // an order of an earlier phase is posed at the phase's first instant
+                Clocks { sim: 0.0, held: held(0.0) }
+            };
+            if s.phase == phase && self.last_now.is_none_or(|l| cl.held > l) {
+                self.advance_in(cl);
+            }
+            let age = (s.phase == phase).then(|| if free { cl.sim - at } else { cl.held - held(at) });
+            let n = self.set_order_in(inst, o.flag, cl, age, free);
             if n > 0 {
                 let how = match age {
                     None => " (posed)".to_string(),
@@ -674,7 +822,17 @@ impl AnimRun {
 
     /// The child of group `group` placed with instance id `id`.
     fn child_of(&self, group: usize, id: u32) -> Option<usize> {
-        self.plan.nodes.iter().position(|c| c.parent == Some(group) && c.instance_id == id)
+        let children = self.plan.children.get_or_init(|| {
+            let mut m = std::collections::HashMap::new();
+            for (i, c) in self.plan.nodes.iter().enumerate() {
+                if let Some(p) = c.parent {
+                    // the first one, like the scan this replaces
+                    m.entry((p, c.instance_id)).or_insert(i);
+                }
+            }
+            m
+        });
+        children.get(&(group, id)).copied()
     }
 
     /// Moves the controllers on to `now` and fires the timeline items that came due.
@@ -762,6 +920,10 @@ impl AnimRun {
         let plan = self.plan.clone();
         let Some(sg) = &plan.nodes[node].sg else { return };
         let Some(ci) = sg.clips.iter().position(|c| c.id == Some(i32::from(timeline))) else { return };
+        // A self-group timeline may form a cycle of C082 items at one frame.
+        if sg.preview_playback.is_some() && self.plays.iter().any(|p| p.node == node && p.clip == Some(ci) && p.t0 >= at) {
+            return;
+        }
         for p in self.plays.iter_mut().filter(|p| p.node == node && p.sub && p.clip == Some(ci)) {
             p.clip = None;
         }
@@ -789,15 +951,24 @@ impl AnimRun {
             Some(id) => self.child_of(group, id),
         };
         let vfx = target.filter(|id| sg.vfx_ids.contains(id)).map(|id| (sg.layer.to_string(), sg.path.clone(), id));
-        let set_vfx = |this: &mut Self, on: Option<bool>| {
+        // `implicit`: a trigger record started the effect, which did not run (its earlier state is not known to be "off")
+        let set_vfx = |this: &mut Self, on: Option<bool>, implicit: bool| {
             if let Some(k) = &vfx {
-                match on {
+                let before = match on {
                     Some(v) => this.vfx.insert(k.clone(), v),
                     None => this.vfx.remove(k),
                 };
+                if on == Some(true) && before != Some(true) {
+                    // (an implicit start of an effect with no entry yet: its age stays the phase's, the caller's default)
+                    if before.is_some() || !implicit {
+                        this.vfx_since.insert(k.clone(), Since { at, free, restart: before == Some(false) });
+                    }
+                }
                 if on != Some(true) {
                     // stopped (or back to its default): the records fired since its start no longer apply
                     this.vfx_fired.remove(k);
+                    this.vfx_fired_at.remove(k);
+                    this.vfx_since.remove(k);
                 }
                 this.vfx_dirty = true;
             }
@@ -806,27 +977,40 @@ impl AnimRun {
             TlItem::Show { visible, .. } => match (node, &vfx) {
                 (Some(n), _) => self.hidden[n] = !*visible,
                 // visible again: back to the default of the effect (an `ObSetEnable` 0 one still waits for its `C058`)
-                (None, Some(_)) => set_vfx(self, if *visible { None } else { Some(false) }),
-                _ => {}
+                (None, Some(_)) => set_vfx(self, if *visible { None } else { Some(false) }, false),
+                (None, None) => {
+                    if let Some(id) = target { self.object_visibility.insert((group, id), *visible); }
+                }
             },
-            TlItem::VfxStart { .. } => set_vfx(self, Some(true)),
+            TlItem::VfxStart { arg, flag } if sg.preview_playback.is_some() => {
+                if (*arg, *flag) == (0, 0) {
+                    if let Some(key) = vfx {
+                        let start = self.preview_vfx_starts.entry(key).or_insert(at);
+                        *start = start.max(at);
+                    }
+                }
+            }
+            TlItem::VfxStart { .. } => set_vfx(self, Some(true), false),
             // C059 argument N = FireTrigger(N), i.e. trigger record N - 1 of the effect: 1 is the end record (the client
             // clears the started bit and stops, `sgb-anim.md` section 7), N >= 2 a record that plays a timeline of the effect,
             // started first when it does not run (every argument of the 7 groups is in the range of its target's records,
             // section 9). C140: stop.
             TlItem::VfxStop { arg } => match *arg {
                 0 => {}
-                1 => set_vfx(self, Some(false)),
+                1 => set_vfx(self, Some(false), false),
                 n => {
-                    set_vfx(self, Some(true));
+                    set_vfx(self, Some(true), true);
                     if let Some(k) = &vfx {
                         self.vfx_fired.entry(k.clone()).or_default().push(i64::from(n) - 1);
+                        self.vfx_fired_at.entry(k.clone()).or_default().push(at);
                     }
                 }
             },
-            TlItem::VfxCut => set_vfx(self, Some(false)),
+            TlItem::VfxCut => set_vfx(self, Some(false), false),
             TlItem::Play { timeline, instance, parent, nested } => {
-                if let Some(n) = self.play_target(group, *instance, *parent, *nested) {
+                // R32 0x14192e280 case 0x47: instance 0 dispatches to the current group.
+                let n = if *instance == 0 && sg.preview_playback.is_some() { Some(group) } else { self.play_target(group, *instance, *parent, *nested) };
+                if let Some(n) = n {
                     self.play_nested(n, *timeline, at, free);
                 }
             }
@@ -920,6 +1104,18 @@ impl AnimRun {
         }
         out
     }
+
+    fn write_transforms(&self, clocks: Clocks, moving: &mut Query<&mut Transform, With<BgNode>>) {
+        for (node, delta) in self.deltas_in(clocks) {
+            let Some(&entity) = self.ents.get(node) else { continue };
+            if let Ok(mut transform) = moving.get_mut(entity) {
+                let want = self.base[node].mul_transform(delta);
+                if *transform != want {
+                    *transform = want;
+                }
+            }
+        }
+    }
 }
 
 impl AnimRun {
@@ -943,7 +1139,36 @@ impl AnimRun {
     }
 }
 
+impl AnimRun {
+    /// The decor's state as lines of text, sorted (the check `XIVSIM_FX_DUMP`, `fx/seektest.rs`): the level effects the
+    /// timelines switched, the timelines playing and the controllers' angles.
+    pub fn dump(&self) -> Vec<String> {
+        let mut out = Vec::new();
+        for (k, on) in &self.vfx {
+            let since = self.vfx_since.get(k).map_or("-".to_string(), |s| format!("{:.2}{}", s.at, if s.free { " free" } else { "" }));
+            let fired = self.vfx_fired.get(k).map_or(String::new(), |f| format!(" fired {f:?}"));
+            out.push(format!("decor effect {}/{:?}/{} on={on} since={since}{fired}", k.0, k.1, k.2));
+        }
+        for p in &self.plays {
+            let (Some(sg), Some(ci)) = (&self.plan.nodes[p.node].sg, p.clip) else { continue };
+            let name = sg.clips.get(ci).and_then(|c| c.name.clone()).unwrap_or_default();
+            out.push(format!("decor play instance {} clip {name:?} slot {:?} t0 {:.2} frozen {:?} once {} sub {}", self.plan.nodes[p.node].instance_id, p.slot, p.t0, p.frozen.map(|f| (f * 100.0).round() / 100.0), p.once, p.sub));
+        }
+        for s in &self.spins {
+            out.push(format!("decor spin instance {} running {} ramp {:.2} angle {:.2}", self.plan.nodes[s.target].instance_id, s.running, s.ramp, s.angle));
+        }
+        out.push(format!("decor hidden nodes {}", self.hidden.iter().filter(|h| **h).count()));
+        out.sort();
+        out
+    }
+}
+
 impl ArenaState {
+    /// [`AnimRun::dump`] of the shown tree.
+    pub fn dump_anim(&self) -> Vec<String> {
+        self.anim.as_ref().map(|a| a.dump()).unwrap_or_default()
+    }
+
     /// Puts the group instance `instance` into the named state (`p4_sky_on`, `cgea1_loop`...), timeline restarted now: its
     /// transform curves play, its `C019` / `C058` / `C059` / `C140` / `C138` items fire at their time.
     /// Named state, for tests and debugging; the server's orders reach the groups through `AnimRun::sync_orders`.
@@ -965,14 +1190,16 @@ pub fn scroll_clock(
     decor: Res<Decor>,
     shown: Res<super::super::Shown>,
     quality: Option<Res<crate::ui::video::GraphicsQuality>>,
-    assets: Res<xivsim_render::bg::BgAssets>,
-    mut materials: ResMut<Assets<xivsim_render::bg::BgMaterial>>,
+    mut assets: ResMut<xivsim_render::bg::BgAssets>,
+    mut scene: ResMut<xivsim_render::VfxScene>,
+    mut buffers: ResMut<Assets<bevy::render::storage::ShaderBuffer>>,
 ) {
     let Some(v) = &shown.view else { return };
-    if assets.scrolling.is_empty() || *decor == Decor::ArenaOnly || quality.as_deref().is_some_and(|q| !q.level_anim) {
+    if *decor == Decor::ArenaOnly || quality.as_deref().is_some_and(|q| !q.level_anim) {
         return;
     }
-    assets.set_scroll_clock(&mut materials, v.held_clock(sim_clock(v.phase_tick, shown.tick)));
+    scene.decor_clock = v.held_clock(sim_clock(v.phase_tick, shown.tick));
+    assets.animate(&mut buffers, scene.decor_clock, scene.env.wind);
 }
 
 /// Binds the spawned tree on the first frame it exists, then runs the controllers and timelines, applies visibility and
@@ -994,11 +1221,15 @@ pub fn tick(
     let now = sim_clock(v.phase_tick, shown.tick);
     // the level's clock stands still inside a time stop (a function of the sim's time: pause, speed and seeks follow)
     let clocks = Clocks { sim: now, held: v.held_clock(now) };
+    let arena = &mut *arena;
     let orders = arena.orders.clone();
+    let switches = arena.shown_phase.as_ref().and_then(|p| arena.trees.get(p)).map(|tree| &tree.switches);
     let Some(run) = arena.anim.as_mut() else {
         if !switch.on.is_empty() || !switch.fired.is_empty() || !switch.free.is_empty() {
             switch.on.clear();
             switch.fired.clear();
+            switch.since.clear();
+            switch.fired_at.clear();
             switch.free.clear();
         }
         return;
@@ -1013,13 +1244,17 @@ pub fn tick(
             warn!("XIVSIM_ARENA anim: the instance tree could not be matched with its entities, the decor stays still");
             return;
         }
+        // the controllers and the autoplayed timelines began with the phase, wherever the tree is built (a seek back builds
+        // it again at the new instant; a run that starts late has them under way): the clock of the phase starts at 0
         for p in &mut run.plays {
-            p.t0 = clocks.held;
+            p.t0 = 0.0;
         }
-        run.last_now = Some(clocks.held);
-        run.slide_t0 = clocks.held;
+        run.last_now = Some(0.0);
+        run.slide_t0 = 0.0;
         switch.on.clear();
         switch.fired.clear();
+        switch.since.clear();
+        switch.fired_at.clear();
         switch.free.clear();
         let playing = run.plays.iter().filter(|p| p.clip.is_some()).count();
         info!(
@@ -1034,6 +1269,14 @@ pub fn tick(
         return;
     }
     if let Some(o) = &orders {
+        // the orders the scripts sent at run time (a choice's slot) join the pack's own
+        let merged;
+        let o: &super::orders::Orders = if v.map_orders.is_empty() {
+            o
+        } else {
+            merged = o.with_runtime(&v.map_orders);
+            &merged
+        };
         if run.sync_orders(o, v.phase, v.phase_tick, now) == Synced::Rewound {
             // time went back before an applied order (retry, seek): the tree is rebuilt, its orders posed again
             info!("XIVSIM_ARENA orders: time went back, level rebuilt");
@@ -1047,43 +1290,38 @@ pub fn tick(
     run.advance_in(clocks);
     // visibility: group nodes carry it themselves, model nodes through `NodeHidden` (decor::apply owns their `Visibility`)
     for i in 0..run.ents.len() {
-        if run.hidden[i] == run.shown_hidden[i] {
+        // A weather change cannot undo a timeline hide, nor can a group
+        // order make geometry visible in a different room.
+        let hidden = run.hidden[i] || switches.is_some_and(|s| s.hidden(i));
+        if hidden == run.shown_hidden[i] {
             continue;
         }
-        run.shown_hidden[i] = run.hidden[i];
+        run.shown_hidden[i] = hidden;
         let e = run.ents[i];
         if run.plan.nodes[i].sg.is_none() {
-            if run.hidden[i] {
+            if hidden {
                 commands.entity(e).insert(NodeHidden);
             } else {
                 commands.entity(e).remove::<NodeHidden>();
             }
         } else if let Ok(mut v) = groups.get_mut(e) {
-            *v = if run.hidden[i] { Visibility::Hidden } else { Visibility::Inherited };
+            *v = if hidden { Visibility::Hidden } else { Visibility::Inherited };
         }
     }
     if run.vfx_dirty {
         run.vfx_dirty = false;
         switch.on = run.vfx.clone();
         switch.fired = run.vfx_fired.clone();
+        switch.since = run.vfx_since.clone();
+        switch.fired_at = run.vfx_fired_at.clone();
     }
     let free = run.free_vfx(now);
     if switch.free != free {
         switch.free = free;
     }
     // the video setting "level animations" off holds the level still, like `ArenaOnly` does
-    let arena_only = *decor == Decor::ArenaOnly || quality.as_deref().is_some_and(|q| !q.level_anim);
-    for (node, d) in run.deltas_in(clocks) {
-        // `ArenaOnly` holds the platform still: no node of the level moves (docs/tech/decor.md)
-        if node >= run.ents.len() || arena_only {
-            continue;
-        }
-        if let Ok(mut t) = moving.get_mut(run.ents[node]) {
-            let want = run.base[node].mul_transform(d);
-            if *t != want {
-                *t = want;
-            }
-        }
+    if *decor != Decor::ArenaOnly && quality.as_deref().is_none_or(|q| q.level_anim) {
+        run.write_transforms(clocks, &mut moving);
     }
 }
 
@@ -1105,6 +1343,42 @@ mod tests {
         clip_with("loop", len, curves, vec![])
     }
 
+    #[test]
+    fn preview_starts_the_authored_timeline_and_loops_its_self_group_target() {
+        let slide = FCurve { channel: 0x41, keys: vec![
+            FKey { time: 0.0, value: 0.0, tan_in: 0.0, tan_out: 0.0 },
+            FKey { time: 60.0, value: 30.0, tan_in: 0.0, tan_out: 0.0 },
+        ] };
+        let mut motion = clip_with("motion", 60, vec![slide], vec![
+            (Some(27), 30, TlItem::VfxStart { arg: 0, flag: 0 }),
+        ]);
+        motion.id = Some(13);
+        motion.actors[0].target = Some(2);
+        let mut start = clip_with("start", 60, vec![], vec![
+            (None, 0, TlItem::Play { timeline: 13, instance: 0, parent: 0, nested: false }),
+        ]);
+        start.index = 1;
+        start.id = Some(28);
+        let mut layout = group(7, vec![motion, start], vec![], 0, &[27]);
+        layout.sg.as_mut().unwrap().preview_playback = Some(Arc::new(vec![
+            TimelinePlayback { auto_play: false, looping: true },
+            TimelinePlayback { auto_play: true, looping: false },
+        ]));
+        let mut run = run_of(vec![layout, child(0, 2, true)], false);
+        run.start_preview_timelines(10.0);
+        assert_eq!(run.plays.iter().filter_map(|p| p.clip).collect::<Vec<_>>(), [1]);
+        run.advance(10.0);
+        assert_eq!(run.plays.iter().filter_map(|p| p.clip).collect::<Vec<_>>(), [1, 0]);
+        assert!((run.deltas(13.0)[&1].translation.y - 15.0).abs() < 1e-3);
+        run.advance(10.99);
+        assert!(run.take_preview_vfx_starts().is_empty());
+        run.advance(11.0);
+        let key = ("boss".to_owned(), vec![7], 27);
+        assert_eq!(run.take_preview_vfx_starts().get(&key), Some(&11.0));
+        run.advance(13.0);
+        assert_eq!(run.take_preview_vfx_starts().get(&key), Some(&13.0));
+    }
+
     fn spin_curve() -> FCurve {
         FCurve { channel: 0x45, keys: vec![FKey { time: 0.0, value: 360.0, tan_in: 0.0, tan_out: 0.0 }, FKey { time: 60.0, value: 0.0, tan_in: 0.0, tan_out: 0.0 }] }
     }
@@ -1117,6 +1391,7 @@ mod tests {
             sg: Some(SgInfo {
                 slots: std::array::from_fn(|k| (k < clips.len()).then_some(k)),
                 default_clip: None,
+                preview_playback: None,
                 clips: Arc::new(clips),
                 rotations: Arc::new(rotations),
                 slides: Arc::new(Vec::new()),
@@ -1138,6 +1413,18 @@ mod tests {
     fn run_of(nodes: Vec<AnimNode>, autoplay: bool) -> AnimRun {
         let n = nodes.len();
         AnimRun::from_parts(Entity::PLACEHOLDER, Arc::new(AnimPlan { render: n, nodes, ..Default::default() }), vec![Transform::IDENTITY; n], autoplay)
+    }
+
+    #[test]
+    fn light_visibility_is_local_to_each_copy_of_the_group() {
+        let mut r = run_of(vec![group(3, vec![], vec![], 2, &[]), group(4, vec![], vec![], 2, &[])], false);
+        for (i, visible) in [(0, true), (1, true), (1, false)] {
+            r.apply(i, Some(2), &TlItem::Show { visible, children: true }, 0.0, false);
+        }
+        assert_eq!(r.object_visibility.get(&(0, 2)), Some(&true));
+        assert_eq!(r.object_visibility.get(&(1, 2)), Some(&false));
+        assert_eq!(r.hidden, [false, false]);
+        assert!(r.vfx.is_empty());
     }
 
     fn rot(period: f32, ramp: f32) -> Rotation {
@@ -1262,8 +1549,32 @@ mod tests {
         // the held one: at sim 25 s the held clock says 15 s, the new play has run for 5 s
         assert_eq!(r.sync_orders(&o, 1, 1500, 25.0), Synced::Ok);
         let (stopped, next) = (&r.plays[1], &r.plays[2]);
-        assert_eq!(stopped.frozen, Some(25.0));
+        // (the order is played at its own instant, 20 s, however late the sync that reaches it: as a run that played through)
+        assert_eq!(stopped.frozen, Some(20.0));
         assert!(!next.free && (next.t0 - 10.0).abs() < 1e-9, "{next:?}");
+    }
+
+    /// Orders the scripts send at run time (`map_order`, the slot of a choice) merge with the pack's: the one on slot 1 starts
+    /// the group of slot 1 when it comes due and nothing on another slot's group; records that disappear (retry, seek back)
+    /// give `Rewound`.
+    #[test]
+    fn runtime_orders_drive_the_group_of_their_slot() {
+        use super::super::orders::Orders;
+        use xivsim_sim_core::MapOrderRec;
+        let go = || clip_with("go", 60, vec![spin_curve()], vec![(Some(1), 0, TlItem::VfxStart { arg: 0, flag: 0 })]);
+        let mut r = run_of(vec![group(9, vec![go(), go()], vec![], 1, &[1]), child(0, 1, true)], false);
+        let base = Orders { managed: [(1u8, 9u32), (2u8, 77u32)].into_iter().collect(), ..Default::default() };
+        let rec = |tick, index, flag| MapOrderRec { phase: 1, tick, index, state: 1, flag };
+        // slot 2 has no group in the tree: no effect; slot 1 at tick 600 starts timeline slot 0
+        let o = base.with_runtime(&[rec(900, 2, 0b01), rec(600, 1, 0b01)]);
+        assert_eq!(o.list.iter().map(|s| s.tick).collect::<Vec<_>>(), vec![600, 900]);
+        assert_eq!(r.sync_orders(&o, 1, 0, 0.0), Synced::Ok);
+        assert!(r.plays.iter().all(|p| p.slot.is_none()), "not due yet");
+        assert_eq!(r.sync_orders(&o, 1, 660, 11.0), Synced::Ok);
+        assert!(r.plays.iter().any(|p| p.slot == Some(0)), "{:?}", r.plays);
+        // the run went back before the record: it is no longer in the view, fewer orders are due than applied
+        let none = base.with_runtime(&[]);
+        assert_eq!(r.sync_orders(&none, 1, 10, 0.2), Synced::Rewound);
     }
 
     /// A timeline that slides something (Alexander's `alx_on_a`) plays once and holds its last frame even in a group whose
@@ -1665,5 +1976,80 @@ mod tests {
         assert!(at(&r, 100.0).distance(Vec3::new(0.0, 10.0, 12.0)) < 1e-3, "{:?}", at(&r, 100.0));
         assert!(at(&r, 104.0).distance(Vec3::new(0.0, 0.0, 12.0)) < 1e-3);
         assert!(at(&r, 200.0).distance(Vec3::new(0.0, 0.0, 12.0)) < 1e-3, "held on its last frame");
+    }
+
+    /// The rule of docs/tech/vfx-in-fight.md section 4: the decor after a jump (forward over several orders, or back to a run
+    /// built again at that instant) is the decor of the run that played through to the same instant: the level effects the
+    /// timelines switched with their start and the records fired on them, the timelines playing, the controllers' angle, the
+    /// transforms. An order of an earlier phase is posed in all three; a time stop in the middle is crossed.
+    #[test]
+    fn a_jump_leaves_the_decor_as_playing_through_does() {
+        use super::super::orders::{MapOrder, Orders, Scheduled, Target};
+        let build = || {
+            // group 9, child 1 = the effect, child 6 = the turning object
+            let start = clip_with("start", 90, vec![spin_curve()], vec![(Some(1), 0, TlItem::VfxStart { arg: 0, flag: 0 })]);
+            let fire = clip_with("fire", 60, vec![], vec![(Some(1), 30, TlItem::VfxStop { arg: 2 })]);
+            let end = clip_with("end", 30, vec![], vec![(Some(1), 15, TlItem::VfxStop { arg: 1 })]);
+            let mut r = run_of(vec![group(9, vec![start, fire, end], vec![rot(120.0, 0.0)], 1, &[1]), child(0, 1, true), child(0, 6, true)], false);
+            r.last_now = Some(0.0);
+            r
+        };
+        let sched = |phase, tick, flag| Scheduled { phase, tick, order: MapOrder { target: Target::Index(1), state: 0, flag } };
+        let o = Orders {
+            managed: [(1u8, 9u32)].into_iter().collect(),
+            // phase 0: bit 2 posed; phase 1: the effect starts (tick 100), a record is fired on it (400), it stops (1100), starts again (1300)
+            list: vec![sched(0, 10, 0b100), sched(1, 100, 0b001), sched(1, 400, 0b011), sched(1, 1100, 0b110), sched(1, 1300, 0b001)],
+            ..Default::default()
+        };
+        let stops = vec![stop(700, 800)];
+        let held = |t: f64| xivsim_sim_core::world::held_clock(&stops, 1, t);
+        let clocks = |tick: u64| {
+            let t = tick as f64 / 60.0;
+            Clocks { sim: t, held: held(t) }
+        };
+        let step = |r: &mut AnimRun, tick: u64| {
+            r.stops = stops.clone();
+            let c = clocks(tick);
+            assert_eq!(r.sync_orders(&o, 1, tick, c.sim), Synced::Ok);
+            r.advance_in(c);
+        };
+        for target in [450_u64, 1000, 1250, 1500, 2400] {
+            // played through, one tick at a time
+            let mut played = build();
+            for tick in 0..=target {
+                step(&mut played, tick);
+            }
+            // forward jump: a run that was at 200, then lands on the target
+            let mut forward = build();
+            for tick in (0..=200).step_by(7) {
+                step(&mut forward, tick);
+            }
+            step(&mut forward, target);
+            // a run built again at the target (a jump back)
+            let mut back = build();
+            step(&mut back, target);
+            let c = clocks(target);
+            for (what, r) in [("forward", &forward), ("back", &back)] {
+                assert_eq!(r.dump(), played.dump(), "{what} jump to tick {target}");
+                assert_eq!(r.vfx, played.vfx, "{what} {target}");
+                assert_eq!(r.vfx_since, played.vfx_since, "{what} {target}");
+                assert_eq!(r.vfx_fired, played.vfx_fired, "{what} {target}");
+                assert_eq!(r.vfx_fired_at, played.vfx_fired_at, "{what} {target}");
+                let (a, b) = (r.deltas_in(c), played.deltas_in(c));
+                assert_eq!(a.keys().collect::<Vec<_>>(), b.keys().collect::<Vec<_>>(), "{what} {target}");
+                for (k, t) in &a {
+                    assert!(t.rotation.angle_between(b[k].rotation) < 1e-3 && t.translation.distance(b[k].translation) < 1e-3, "{what} {target}: node {k}");
+                }
+            }
+        }
+        // the data the check stands on: the effect started at 100 / 1300 (timeline frame 0), the record fired at 400 + frame 30
+        let mut r = build();
+        step(&mut r, 1250);
+        let key: VfxKey = ("boss".to_string(), vec![9], 1);
+        assert_eq!(r.vfx.get(&key), Some(&false), "stopped at 1100 + frame 15");
+        step(&mut r, 1500);
+        assert_eq!(r.vfx.get(&key), Some(&true));
+        // (dated on the clock the timeline runs on: the held one, 100 ticks behind after the stop)
+        assert!((r.vfx_since[&key].at - held(1300.0 / 60.0)).abs() < 1e-6 && r.vfx_since[&key].restart, "{:?}", r.vfx_since);
     }
 }

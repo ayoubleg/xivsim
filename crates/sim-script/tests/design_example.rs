@@ -25,7 +25,7 @@ fn pack() -> Pack {
 fn journal(pack: &Pack, tornado1: u32) -> String {
     let mut cfg = RunConfig::new(RunMode::Mechanic { phase: "p1".into(), mechanic: "protean_1".into() }, "lpdu");
     cfg.choices.insert("p1_tornado1".into(), ChoiceSetting::Fixed(tornado1));
-    cfg.focus = xivsim_sim_core::Slot::R1; // oracle header player_role (the Godot `Player` node, own gravity)
+    cfg.focus = xivsim_sim_core::Slot::R1; // oracle header player_role
     let defs = Arc::new(pack.run_defs("lpdu").unwrap());
     let mut host = ScriptHost::load(pack, "lpdu").unwrap_or_else(|e| panic!("{e:#?}"));
     let loc = Localizer::new(pack, None).unwrap();
@@ -114,8 +114,7 @@ fn ticks(j: &str) -> Vec<J> {
 fn design_example_samples_match_oracle() {
     let path = root().join("../../oracle/p1/m3_protean_1__p1_tornado1-5.jsonl");
     let Ok(text) = std::fs::read_to_string(&path) else { return };
-    // `y` is left out: the rest height of the focus seat differs by up to 0.0024 y around its landing (Godot
-    // move_and_slide contact, 09-implementation-notes "tea-p1"), above this test's single 2e-3 tolerance.
+    // The historical focus seat had an extra gravity update at spawn. All bots now land together.
     let strip = |mut v: Vec<J>| {
         for t in v.iter_mut() {
             if let Some(ents) = t["ents"].as_array_mut() {

@@ -88,6 +88,7 @@ fn defs(pull_offset: f64) -> Arc<RunDefs> {
             effect: xivsim_sim_core::ActionEffectKind::Sprint,
         }],
         role_actions: Slot::ALL.iter().map(|s| (s.key().to_string(), vec!["sprint".to_string()])).collect(),
+        jobs: Default::default(),
         hp_curves: Vec::new(),
         hp_gaps: Vec::new(),
         options: Vec::new(),
@@ -431,7 +432,7 @@ fn phase_end_is_after_the_clock_advance() {
 }
 
 #[test]
-fn start_sequence_stamps_like_godot() {
+fn start_sequence_stamps_match_oracle() {
     // 01 §15.1, ORA m3: setup events at t 0 / pt 0, phase_started t 0 / pt offset, skip_to events t = start /
     // pt = offset, first sample t = start + 1/60.
     let (journal, _, evs) = run_journal(defs(112.9), config(mech("rest")), &mut TestScripts::default());
@@ -464,6 +465,8 @@ fn start_sequence_stamps_like_godot() {
     assert!(lines.iter().any(|l| l.contains("\"ev\":\"action_effect\",\"src\":\"233C#0\",\"aid\":300,\"targets\":[],\"pos\":[95.0,95.0]")));
     // effect without position is written [100.0, 100.0] (SEQ:381)
     assert!(lines[0].starts_with("{\"type\":\"header\",\"schema\":2,"));
+    assert!(lines[0].contains("\"engine\":\"xivsim\""));
+    assert!(!lines[0].contains("\"godot\":"));
     // schema 2 header: draws summary in draw order (oracle/README.md)
     assert!(lines[0].contains("\"draws\":[{\"i\":0,\"t\":0.0,\"kind\":\"choice\",\"key\":\"north\",\"n\":8,\"result\":"));
 }
@@ -825,7 +828,15 @@ fn journal_schema_matches_the_oracle_files() {
     for f in files {
         let Ok(text) = std::fs::read_to_string(root.join(f)) else { continue };
         let lines: Vec<&str> = text.lines().collect();
-        for (k, v) in schema_of(&lines) {
+        for (k, mut v) in schema_of(&lines) {
+            // Historical headers named the producer after the original engine.
+            if k == "header" {
+                for key in &mut v {
+                    if key == "godot" {
+                        *key = "engine".to_string();
+                    }
+                }
+            }
             oracle.entry(k).or_insert(v);
         }
     }

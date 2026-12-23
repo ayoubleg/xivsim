@@ -9,6 +9,7 @@
 use std::collections::{BTreeMap, HashMap};
 use std::io::{BufWriter, Seek, SeekFrom, Write};
 
+use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -414,6 +415,90 @@ fn is_duplicate_gltf(path: &str, have: &std::collections::HashSet<&str>) -> bool
     }
 }
 
+fn machine_path(path: &str) -> bool {
+    // Meddle prefixes some FullPath values with a Penumbra token separated by pipes.
+    path.split('|').map(str::trim_start).any(|part| {
+        part.starts_with(['/', '\\', '~'])
+            || part.contains(':')
+            || part.split(['/', '\\']).any(|segment| segment == "..")
+    })
+}
+
+fn strip_machine_paths(value: &mut Value) -> bool {
+    let mut changed = false;
+    match value {
+        Value::Array(values) => {
+            for value in values {
+                changed |= strip_machine_paths(value);
+            }
+        }
+        Value::Object(fields) => {
+            if fields.get("FullPath").and_then(Value::as_str).is_some_and(machine_path) {
+                let game_path = fields
+                    .get("GamePath")
+                    .and_then(Value::as_str)
+                    .filter(|path| !machine_path(path) && !path.contains('|') && !path.chars().any(char::is_control))
+                    .and_then(PackPath::new);
+                let logical = game_path.as_ref().map_or("", PackPath::as_str);
+                fields.insert("FullPath".into(), Value::String(logical.into()));
+                changed = true;
+            }
+            if fields.get("GamePath").and_then(Value::as_str).is_some_and(machine_path) {
+                fields.insert("GamePath".into(), Value::String(String::new()));
+                changed = true;
+            }
+            for value in fields.values_mut() {
+                changed |= strip_machine_paths(value);
+            }
+        }
+        _ => {}
+    }
+    changed
+}
+
+fn player_blob_for_archive(bytes: Vec<u8>) -> Result<Vec<u8>, serde_json::Error> {
+    let json = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(&bytes);
+    let mut blob = serde_json::from_slice(json)?;
+    if strip_machine_paths(&mut blob) {
+        serde_json::to_vec(&blob)
+    } else {
+        Ok(bytes)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn archived_player_blob_uses_logical_paths_and_drops_other_machine_paths() {
+        let input = json!({
+            "Attaches": [
+                {"Path": {"FullPath": r"|mod|D:\local\mod.tex", "GamePath": r"chara\model\diffuse.tex"}},
+                {"Path": {"FullPath": r"\\computer\share\other.tex"}},
+                {"Path": {"FullPath": "/home/user/local.tex", "GamePath": "file:///local/other.tex"}},
+                {"Path": {"FullPath": "|variant|chara/model/unchanged.tex", "GamePath": "unchanged.tex"}}
+            ],
+            "Note": "custom equipment"
+        });
+        let bytes = player_blob_for_archive(serde_json::to_vec(&input).unwrap()).unwrap();
+        let output: Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(output["Attaches"][0]["Path"]["FullPath"], "chara/model/diffuse.tex");
+        assert_eq!(output["Attaches"][1]["Path"]["FullPath"], "");
+        assert_eq!(output["Attaches"][2]["Path"]["FullPath"], "");
+        assert_eq!(output["Attaches"][2]["Path"]["GamePath"], "");
+        assert_eq!(output["Attaches"][3], input["Attaches"][3]);
+        assert_eq!(output["Note"], input["Note"]);
+    }
+
+    #[test]
+    fn player_blob_without_machine_paths_keeps_its_original_bytes() {
+        let bytes = b"\xef\xbb\xbf{\n  \"Path\": {\"FullPath\": \"chara/model/a.tex\"}\n}\n".to_vec();
+        assert_eq!(player_blob_for_archive(bytes.clone()).unwrap(), bytes);
+    }
+}
+
 fn layer_path(root: &Path, p: &PackPath) -> PathBuf {
     let mut file = root.to_path_buf();
     for c in p.as_str().split('/') {
@@ -476,7 +561,15 @@ pub fn build_pack(dir: &Path, out: &Path, opts: &BuildOptions) -> Result<BuildRe
             if opts.public && g == 2 && !is_look_json(p.as_str()) {
                 continue;
             }
-            groups.push((g, layer, format!("{prefix}/{p}"), InputSrc::Path(layer_path(root, &p))));
+            let file = layer_path(root, &p);
+            let input = if g == 2 && p.file_name().ends_with("_blob.json") {
+                // Only the archive sees these bytes. Keep the local export and its cache intact.
+                let bytes = std::fs::read(&file).map_err(|e| format!("{prefix}/{p}: {e}"))?;
+                InputSrc::Bytes(player_blob_for_archive(bytes).map_err(|e| format!("{prefix}/{p}: {e}"))?)
+            } else {
+                InputSrc::Path(file)
+            };
+            groups.push((g, layer, format!("{prefix}/{p}"), input));
         }
         if opts.public && !game.is_empty() {
             let m = game_manifest(root, &game, opts.game_version.as_deref(), opts.threads)?;
@@ -497,6 +590,17 @@ pub fn build_pack(dir: &Path, out: &Path, opts: &BuildOptions) -> Result<BuildRe
     add(dir, PREFIX_FIGHT, 0)?;
     if let Some(b) = &base_id {
         add(&base_dir(dir, b), PREFIX_BASE, 1)?;
+    }
+    // public: the sound index of the fight (`<id>-audio` beside the pack: its two logic files, never a `.scd`), so the sound can be
+    // read from the installed game. An older program ignores the folder.
+    if opts.public {
+        let adir = dir.parent().unwrap_or(dir).join(format!("{}-audio", pack.id()));
+        if crate::audio::is_audio_dir(&adir) {
+            for name in ["pack.toml", "game/index.toml"] {
+                let p = PackPath::new(name).expect("static path");
+                groups.push((0, 2, format!("{}/{name}", crate::audio::PREFIX_AUDIO), InputSrc::Path(layer_path(&adir, &p))));
+            }
+        }
     }
     groups.sort_by(|a, b| (a.0, a.1, &a.2).cmp(&(b.0, b.1, &b.2)));
     let inputs = groups.into_iter().map(|(_, _, name, src)| Input { name, src }).collect();

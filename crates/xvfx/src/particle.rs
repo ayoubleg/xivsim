@@ -94,7 +94,7 @@ pub struct KindFrame {
 }
 
 /// A particle type's own ctor and per-frame logic (implementations: [`crate::kinds`]). The core calls `construct` once
-/// at spawn (after the D3 preamble), then `frame` and `post_chain` once per processed frame, in the Godot tree order.
+/// at spawn (after the D3 preamble), then `frame` and `post_chain` once per processed frame, in live tree order.
 pub trait ParticleKind: Send + Sync {
     /// The type's ctor: every draw of the unit's ctor in its order (the base rolls included, so a type decides where
     /// they go). Returns the per-instance state.
@@ -181,6 +181,11 @@ pub trait ParticleState: Send + Sync + std::fmt::Debug {
     fn live_items(&self) -> usize {
         1
     }
+    /// Stored TP/POfR constructor roll.
+    fn palette_roll(&self) -> i32 {
+        0
+    }
+
     fn as_any(&self) -> &dyn std::any::Any;
 }
 
@@ -204,6 +209,10 @@ impl ParticleKind for BaseKind {
 }
 
 impl ParticleState for BaseState {
+    fn palette_roll(&self) -> i32 {
+        self.rolls.tp
+    }
+
     fn frame(&mut self, def: &ParticleDef, age: f64, rng: &mut Rng) -> KindFrame {
         self.last = ptcl_curve_eval(def, &self.rolls, age, age, rng);
         KindFrame { base: Some(self.last), visible: true }
@@ -219,6 +228,8 @@ pub struct ParticleInst {
     pub def: usize,
     /// Particle clock in frames.
     pub t: f64,
+    /// Spawn +0x2c -> instance +0x1dc (1403cab80). Scales age, including curve and loop time.
+    pub ratio: f64,
     /// `Life` or -1 = infinite (mesh_particle.gd:307, strict).
     pub life: f64,
     pub eng: EngLink,
@@ -247,10 +258,10 @@ pub fn is_billboard(rbdt: i32) -> bool {
 }
 
 impl ParticleInst {
-    /// `_process` clock (mesh_particle.gd:1095-1099): t += frames, loop wrap, end of life. Returns false when the
+    /// Advance the clock at the instance speed (1403ae820), wrap loops and check life. Returns false when the
     /// particle dies this frame (queue_free: still in the tree until the end of the frame, not applied).
     pub fn tick_clock(&mut self, def: &ParticleDef, frames: f64, loops_ended: bool) -> bool {
-        self.t += frames;
+        self.t += frames * self.ratio;
         // `_loop_wrap` (mesh_particle.gd:1076): loopEnd > loopStart and loopEnd > 0, unless a ULLP clip ended the loops
         let (le, ls) = (def.loop_end, def.loop_start);
         if le > ls && le > 0.0 && !loops_ended && self.t >= le {

@@ -34,6 +34,165 @@ fn tea_liquid_rage_is_not_targetable() {
     assert!(pack.ids.npcs.get("hand").expect("[npc.hand]").targetable, "Liquid Hand stays targetable");
 }
 
+/// Independent of the retired renderer's journals. ACT 2026-11-30, six films of each kind
+/// (ref/p4_actlog/alpha.md sections 2 and 5, beta.md sections 1 and 6). A projection can
+/// stop moving and lose its tether well before its actor vanishes from the arena.
+#[test]
+fn tea_p4_projection_events_match_recordings() {
+    use std::{collections::BTreeSet, sync::Arc};
+    use xivsim_sim_core::{ChoiceSetting, EntityRef, RunConfig, RunMode, Sim, SimEvent};
+
+    let pack = loc().load().unwrap();
+    let defs = Arc::new(pack.run_defs("lpdu").unwrap());
+    // The full phase includes both films and shifts its first tick by one frame.
+    for case in ["fate_alpha", "fate_beta", "fate_beta_long_holds", "phase"] {
+        let path = root().join(format!("../../packs/tea/tests/p4_{case}.toml"));
+        let spec: toml::Value = toml::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+        let run = &spec["run"];
+        let mode = match run.get("mechanic").and_then(toml::Value::as_str) {
+            Some(m) => RunMode::Mechanic { phase: "p4".into(), mechanic: m.into() },
+            None => RunMode::Phase { phase: "p4".into(), start: "final_word".into() },
+        };
+        let mut cfg = RunConfig::new(mode, "lpdu");
+        cfg.seed = 0;
+        cfg.focus = Slot::from_key(run["focus"].as_str().unwrap()).unwrap();
+        for (k, v) in run["choices"].as_table().unwrap() {
+            cfg.choices.insert(k.clone(), ChoiceSetting::Fixed(v.as_integer().unwrap().try_into().unwrap()));
+        }
+        let mut host = ScriptHost::load(&pack, "lpdu").unwrap_or_else(|e| panic!("{e:#?}"));
+        let mut sim = Sim::start(defs.clone(), cfg, &mut host).unwrap();
+        let mut bodies = BTreeSet::new();
+        let mut links = BTreeSet::new();
+        let mut colours = BTreeSet::new();
+        let mut alpha = Vec::new();
+        let mut beta = Vec::new();
+        let mut num_links = 0;
+        let mut colour_count = 0;
+        let mut beta_casts = 0;
+        let has_alpha = matches!(case, "phase" | "fate_alpha");
+        let has_beta = case != "fate_alpha";
+        let last = if has_beta { 179.0 } else { 94.0 };
+        for _ in 0..11_000 {
+            let step = sim.step(&[], &mut host);
+            assert!(step.script_error.is_none(), "{case}: {:?}", step.script_error);
+            for event in sim.drain_events() {
+                let t = event.t();
+                if !(64.0..94.0).contains(&t) && !(140.0..179.0).contains(&t) {
+                    continue;
+                }
+                match event.ev {
+                    SimEvent::NpcSpawned { id, oid: 0x2C56, .. } => assert!(bodies.insert(id)),
+                    SimEvent::NpcRemoved { id } if bodies.remove(&id) => {
+                        let entity = EntityRef::Npc(id);
+                        assert!(!links.iter().any(|&(a, b)| a == entity || b == entity), "{case} {t}: orphan link");
+                        if t < 94.0 { alpha.push(t); } else { beta.push(t); }
+                    }
+                    SimEvent::CastStarted { aid: 0x4B14, cast_s, .. } => {
+                        assert!((cast_s - 34.7).abs() < 0.0001);
+                        beta_casts += 1;
+                    }
+                    SimEvent::StatusAdded { tgt: EntityRef::Npc(id), sid: 2195, dur, .. } => {
+                        assert!((t - 152.6).abs() < 0.04 && (dur - 4.0).abs() < 0.0001);
+                        assert!(bodies.contains(&id) && colours.insert(id));
+                        colour_count += 1;
+                    }
+                    SimEvent::StatusExpired { tgt: EntityRef::Npc(id), sid: 2195 } => {
+                        assert!((t - 156.6).abs() < 0.04 && colours.remove(&id));
+                    }
+                    SimEvent::TetherCreated { src, tgt, .. } => {
+                        assert!(links.insert((src, tgt)), "{case} {t}: duplicate link");
+                        num_links += 1;
+                    }
+                    SimEvent::TetherRemoved { src, tgt } => {
+                        let tgt = tgt.expect("a projection link has a destination");
+                        assert!(links.remove(&(src, tgt)), "{case} {t}: spurious link removal");
+                    }
+                    _ => {}
+                }
+            }
+            if sim.world.now() >= last || step.ended {
+                break;
+            }
+        }
+        assert!(bodies.is_empty() && links.is_empty() && colours.is_empty(), "{case}");
+        assert_eq!(num_links, 8 * usize::from(has_alpha) + 10 * usize::from(has_beta));
+        assert_eq!(colour_count, 8 * usize::from(has_beta));
+        assert_eq!(beta_casts, usize::from(has_beta));
+        if has_alpha {
+            let times = [90.41, 90.87, 90.87, 90.87, 92.56, 92.56, 92.56, 92.56];
+            assert_eq!(alpha.len(), times.len());
+            assert!(alpha.iter().zip(times).all(|(&t, expected)| (t - expected).abs() < 0.04), "{case} {alpha:?}");
+        }
+        if has_beta {
+            // The alternate branches can keep their tether pair until the film ends.
+            let times = match case {
+                "fate_beta" => [164.63, 165.47, 165.57, 165.58, 166.63, 168.30, 175.17, 175.17],
+                "fate_beta_long_holds" => [165.52, 165.57, 166.63, 168.30, 175.17, 175.17, 177.6, 177.6],
+                _ => [164.63, 165.58, 168.30, 175.17, 175.17, 177.6, 177.6, 177.6],
+            };
+            assert_eq!(beta.len(), times.len());
+            assert!(beta.iter().zip(times).all(|(&t, expected)| (t - expected).abs() < 0.04), "{case} {beta:?}");
+        }
+    }
+}
+
+/// The old reference recordings conflate cast duration and effect delay. Check both
+/// independently, including the 25 distinct helpers and a non-tank stack on each visit.
+/// See docs/tech/simulant-2026-12-15.md for the two replay samples per pull.
+#[test]
+fn tea_p4_judgment_casts_match_recordings() {
+    use std::{collections::BTreeMap, sync::Arc};
+    use xivsim_sim_core::{ChoiceSetting, EntityRef, RunConfig, RunMode, Sim, SimEvent};
+
+    let pack = loc().load().unwrap();
+    let defs = Arc::new(pack.run_defs("lpdu").unwrap());
+    for (visit, seat) in [(1, Slot::H1), (2, Slot::R1)] {
+        let mode = RunMode::Mechanic { phase: "p4".into(), mechanic: format!("almighty_judgment_{visit}") };
+        let mut cfg = RunConfig::new(mode, "lpdu");
+        cfg.choices.insert(format!("p4_ig{visit}_target"), ChoiceSetting::Fixed(seat.index() as u32));
+        let mut host = ScriptHost::load(&pack, "lpdu").unwrap_or_else(|e| panic!("{e:#?}"));
+        let mut sim = Sim::start(defs.clone(), cfg, &mut host).unwrap();
+        let mut started = BTreeMap::new();
+        let mut counts = [0; 3];
+        for _ in 0..1_500 {
+            let step = sim.step(&[], &mut host);
+            assert!(step.script_error.is_none(), "{:?}", step.script_error);
+            for event in sim.drain_events() {
+                let t = event.t();
+                match event.ev {
+                    SimEvent::CastStarted { src, aid, cast_s, tgt } if matches!(aid, 18574 | 18575 | 18580) => {
+                        let (bar, target) = match aid {
+                            18574 => (2.7, src),
+                            18575 => (1.2, src),
+                            _ => (4.7, EntityRef::Player(seat)),
+                        };
+                        assert!((cast_s - bar).abs() < 0.0001, "{visit} / {aid}: {cast_s}");
+                        assert_eq!(tgt, Some(target));
+                        assert!(started.insert((src, aid), t).is_none());
+                    }
+                    SimEvent::ActionEffect { src, aid, targets, pos } if matches!(aid, 18574 | 18575 | 18580) => {
+                        let (index, delay) = match aid {
+                            18574 => (0, 3.0),
+                            18575 => (1, 1.5),
+                            _ => {
+                                assert_eq!(pos, Some(sim.world.player(seat).pos));
+                                assert!(Slot::ALL.iter().all(|&s| targets.contains(&EntityRef::Player(s))));
+                                (2, 5.0)
+                            }
+                        };
+                        let elapsed = t - started.remove(&(src, aid)).expect("effect without a matching cast");
+                        assert!((elapsed - delay).abs() < 0.02, "{visit} / {aid}: {elapsed}");
+                        counts[index] += 1;
+                    }
+                    _ => {}
+                }
+            }
+        }
+        assert!(started.is_empty());
+        assert_eq!(counts, [1, 25, 1]);
+    }
+}
+
 #[test]
 fn tea_pack_tests_pass() {
     let pack = loc().load().unwrap_or_else(|d| panic!("{d:#?}"));
@@ -295,11 +454,22 @@ fn tea_p4_light_follower_starting_on_the_beacon_dies() {
 
 #[test]
 fn tea_p4_irresistible_grace_missed_fails() {
-    // Almighty Judgment 1: a human r2 goes to the south edge and stays there; Irresistible Grace (250.7 s) is stacked on
-    // the MT (P4:2267-2275): the fail line of P4:2275.
-    let fails = human_walk_in("p4", "almighty_judgment_1", &p4_choices([6, 17, 5, 0, 5], &[]), Slot::R2,
-        |_| Some(xivsim_sim_core::Vec2::new(100.0, 117.0)), 251.0);
-    assert!(fails.contains(&"Ranged 2 missed the Irresistible Grace stack 1.".to_string()), "{fails:#?}");
+    // With order 1 > 4 > S, R2 can dodge all waves by moving from the south
+    // cell to an already exploded cell after the first wave. Stay away from
+    // the stack on T1 to isolate the placement error from a death to Judgment.
+    use xivsim_sim_core::Vec2;
+    let choices = p4_choices([6, 17, 5, 0, 5], &[("p4_aj1_order", 0), ("p4_ig1_target", 0)]);
+    let fails = human_walk_in("p4", "almighty_judgment_1", &choices, Slot::R2, |world| {
+        let z = if world.now() < 245.8 { 116.0 } else { 108.0 };
+        Some(Vec2::new(92.0, z))
+    }, 251.0);
+    assert_eq!(fails, ["Ranged 2 missed the Irresistible Grace stack 1."]);
+
+    // Staying south kills R2 on wave three. A KO must not generate a
+    // second, misleading stack failure at the Grace impact.
+    let dead = human_walk_in("p4", "almighty_judgment_1", &choices, Slot::R2,
+        |_| Some(Vec2::new(92.0, 116.0)), 251.0);
+    assert_eq!(dead, ["DEATH: Ranged 2 was hit by Almighty Judgment (wave 3)."]);
 }
 
 /// All-bot run of one mechanic with the listed choices fixed, stepped to phase time `until_s`; the sim is returned so the

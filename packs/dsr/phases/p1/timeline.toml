@@ -57,14 +57,14 @@ choices = ["p1_adelphel_cardinal", "p1_adelphel_dash"]
 key = "heavensflame"
 label = "dsr-p1-mech-heavensflame"
 start = "flame"
-end = 86.5
-choices = ["p1_flame_healer", "p1_flame_tank", "p1_flame_dps"]
+end = 100.8                        # Include the IN/OUT check after the knockback (hit at 100.18).
+choices = ["p1_flame_healer", "p1_flame_tank", "p1_flame_dps", "p1_dimension2"]
 
 [[mechanic]]
 key = "pure_of_heart"
 label = "dsr-p1-mech-intermission"
 start = "intermission"
-end = 166.15                       # [AS :225-227] Layout 0x1E + Map 765 at 166.11 (Thordan appears), on the 1/60 s grid: end of the intermission
+end = 166.15                       # Practice stops at the room change. A full pull continues through the empty hall.
 
 # ---- Holiest of Holy raidwides (3.7 s cast, the hit is 0.26 s after the cast bar ends) ----
 [[entry]]
@@ -266,7 +266,7 @@ call = "doors_die"
 
 # ---- Pure of Heart: AS offsets from its kill (108.70), shifted by KILL_T - FALL_T = 14.6 ----
 [[entry]]
-t = 124.68                         # [AS :195/:196] Grinnaux, Charibert, Zephirin appear (kill + 1.38)
+t = 124.68                         # Adelphel, Grinnaux, Charibert (7747) and Zephirin (4562) appear together.
 call = "pure_appear"
 [[entry]]
 t = 126.91                         # [AS :198] Planar Prison (kill + 3.61)
@@ -278,7 +278,19 @@ call = "spear_cast"
 t = 127.44                         # [AS :202] Pure of Heart cast, 35.2 s (kill + 4.14)
 call = "pure_cast"
 [[entry]]
-t = 136.88                         # [AS :208/:210] the spear lands, the Spear of the Fury actor appears (kill + 13.58)
+t = 127.57                         # [Replay 06/12] Pure of Heart begincast + 0.13 s (2 pulls: 0.11 and 0.16): Adelphel SetModelState 5 (idle_sp_2)
+call = "adelphel_pose"
+[[entry]]
+t = 133.94                         # [Replay 12/12] Haurchefant enters at Pure of Heart cast +6.50 s (pose 27, then timeline 0x11D3)
+call = "haurchefant_appears"
+[[entry]]
+t = 133.94
+call = "haurchefant_pose"
+[[entry]]
+t = 136.00                         # [Replay 12/12] Pure of Heart cast +8.56 s, median of three P1 pulls
+call = "haurchefant_targetable"
+[[entry]]
+t = 136.88                        # [AS :208/:210] the spear lands, the Spear of the Fury actor appears (kill + 13.58)
 call = "spear_end"
 [[entry]]
 id = "shockwave"
@@ -286,10 +298,20 @@ repeat = { k = [0, 6], t0 = 138.71, every = 1.07 }   # [AS :211] 7 Shockwaves (A
 call = "shockwave"
 args = ["$k"]
 [[entry]]
+id = "wing_preview"
+repeat = { k = [0, 3], t0 = 139.76, every = 5.04 }
+call = "wing_preview"
+[[entry]]
 id = "brightwing"
 repeat = { k = [0, 3], t0 = 142.76, every = 5.04 }   # [AS :213] 128.16 / 133.20 / 138.23 / 143.27 (+14.6)
 call = "brightwing"
 args = ["$k"]
+[[entry]]
+t = 145.64                         # [Replay 12/12] Pure of Heart cast +18.20 s, DeathAnimation
+call = "haurchefant_falls"
+[[entry]]
+t = 147.54                         # [Replay 12/12] Pure of Heart cast +20.10 s, no longer targetable
+call = "haurchefant_untargetable"
 [[entry]]
 id = "skyblind_cast"
 repeat = { k = [0, 3], t0 = 148.24, every = 5.04 }   # [AS :829] Brightwing + 5.48 s (status 5.0 + 0.48), cast 2.5 s
@@ -301,11 +323,17 @@ repeat = { k = [0, 3], t0 = 150.74, every = 5.04 }   # cast end: Brightwing + 7.
 call = "skyblind_hit"
 args = ["$k"]
 [[entry]]
-t = 162.91                         # [AS :220] Pure of Heart hit (cast end 162.64)
+t = 159.82                         # [Replay 06/12] Pure of Heart begincast + 32.38 s (2 pulls: 32.33 and 32.44): Adelphel back to state 0
+call = "adelphel_rest"
+[[entry]]
+t = 162.91                        # [AS :220] Pure of Heart hit (cast end 162.64)
 call = "pure_hit"
 [[entry]]
-t = 164.0                          # [AS :221] the knights depart (kill + 40.70)
+t = 165.07                         # [Replay 06/12] was 164.0 [AS :221, kill + 40.64 / 40.70]: the knights depart, kill + 41.71 (2 pulls: 41.73 and 41.69, the kill = layout 0x14, sd 0.02); R23 kill date unchanged
 call = "charibert_leaves"
 [[entry]]
-t = 166.11                         # [AS :225-227] Layout 0x1E + Map 765 + weather 45 (kill + 42.81); Thordan appears at 165.98
+t = 166.11                         # Layout 0x1E + map 765 + weather 45. Thordan is targetable 2.51 s later (8 transitions).
 call = "weather_thordan"
+[[entry]]
+t = 167.06                         # End at 167.56. P2's first engage is 1.06 s into its own timeline.
+call = "transition_end"

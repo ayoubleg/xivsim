@@ -1,7 +1,7 @@
-# Moves of the LPDU bots in P5. Stage 1: the bots only stand at their FF Logs places (bots/p5.rhai setup) and swap tanks after Heavenly Heel (reaction hook heel_hit); no timed move yet.
+# The LPDU tank plan is attached to Thordan's returns and Heel casts in bots/p5.rhai.
 # The instants of the mechanics are on the clock of phases/p5/timeline.toml (FF Logs phase 6 medians).
 [[entry]]
-t = 83.2                           # [ours] after the second leap (FFL 25581 #2 83.03) the main tank is back on the north side
+t = 82.19                          # [Replay 06/12] was 83.2 (only the instant follows the leap, -1.01) [ours] after the second leap (FFL 25581 #2 83.03) the main tank is back on the north side
 call = "bot_north"
 
 # ---- Wrath of the Heavens: the moves of the bots. Instants: FFL medians, or AS DsrP5WrathAi converted to the FFL clock (AS - 4.26) ----
@@ -14,7 +14,7 @@ t = 40.83                          # AS Wrath + 16.05
 call = "bot_wrath_protean"
 
 [[entry]]
-t = 47.04                          # AS Wrath + 22.3
+t = 47.13                          # After both first ground drops (47.03 / 47.07)
 call = "bot_wrath_centre"
 
 [[entry]]
@@ -80,43 +80,59 @@ call = "bot_wrath_return"
 
 # ---- Death of the Heavens: the moves of the bots. Instants: the FFL clock of phases/p5/timeline.toml, each a reaction (0.1 to 0.25 s) after what the player sees ----
 [[entry]]
-t = 95.0                           # the warrior is up at 94.75 (AS Death + 8.6): the conga line facing him [AS Ai: LineUpFacingTheWarrior Death + 9.0]
+t = 94.04                          # [Replay 06/12] Guerrique appears at 93.79. Form a horizontal line facing him, in any order.
 call = "bot_death_line"
 
 [[entry]]
-t = 98.5                           # the last Doom is on at 98.27 (FFL): everybody to his place [AS Ai: Death + 13.5]
+t = 97.35                          # All four Dooms are visible from 97.33. Read the line before anyone spreads.
+call = "bot_death_read_line"
+
+[[entry]]
+t = 97.56                          # [Replay 06/12] was 98.5; the last Doom is on at 97.33 (was 98.27, FFL): everybody to his place [AS Ai: Death + 13.5]
 call = "bot_death_spread"
 
 [[entry]]
-t = 107.3                          # after the dives 107.15 and the second ring 107.20 (the spreads hit at 107.34): the dooms forward, the plain players off their twister
+t = 106.36                         # [Replay 06/12] was 107.3; after the dives 106.28 and the second ring 106.28 (the spreads hit at 106.40; was 107.15 / 107.20 / 107.34): the dooms forward, the plain players off their twister
 call = "bot_death_step1"
 
 [[entry]]
-t = 109.18                         # ring 3 hit at 109.08 (+0.1)
+t = 108.31                         # [Replay 06/12] was 109.18; ring 3 hit at 108.21 (+0.1)
 call = "bot_death_step2"
 args = [0]
 
 [[entry]]
-t = 111.05                         # ring 4 hit at 110.95 (+0.1)
+t = 110.09                         # [Replay 06/12] was 111.05; ring 4 hit at 109.99 (+0.1)
 call = "bot_death_step2"
 args = [1]
 
 [[entry]]
-t = 113.12                         # ring 5 hit at 112.82 (AS: Death + 30.0 = 113.15)
+t = 112.2                          # [Replay 06/12] was 113.12; ring 5 hit at 111.9 (was 112.82; AS: Death + 30.0 = 113.15)
 call = "bot_death_gather"
 
 [[entry]]
-t = 115.35                         # the symbols are up at 115.2 (+0.15 reaction)
+t = 114.52                         # [Replay 06/12] was 115.35; the symbols are up at 114.37 (was 115.2; +0.15 reaction)
 call = "bot_death_adjust"
 
 [[entry]]
-t = 120.3                          # 0.12 s before the knockback (120.42) [AS: knockback - 0.15]
+id = "death_gaze_before_knockback"
+repeat = { k = [0, 295], t0 = 114.53, every = 0.016666666666666666 } # Each tick after the symbol movement order until Faith Unmoving (119.46).
 call = "bot_death_face"
+args = [true]
 
 [[entry]]
-t = 121.3                          # the knockback (120.42, 0.5 s) is over [AS: knockback + 0.9]
+id = "death_gaze_during_knockback"
+repeat = { k = [0, 30], t0 = 119.46, every = 0.016666666666666666 } # Keep the safe heading through the 119.60 gaze impact and the end of the knockback.
+call = "bot_death_face"
+args = [false]
+
+[[entry]]
+t = 120.34                         # [Replay 06/12] was 121.3; the knockback (119.46, was 120.42, 0.5 s) is over [AS: knockback + 0.9]
 call = "bot_death_cleanse"
 
 [[entry]]
-t = 137.95                         # Thordan is back (137.9): behind the main tank again
-call = "bot_wrath_return"
+t = 130.0                          # Return to uptime once all eight meteor circles are down.
+call = "bot_wait_meteors"
+
+[[entry]]
+t = 138.1
+call = "bot_second_pickup"

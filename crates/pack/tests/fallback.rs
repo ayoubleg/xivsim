@@ -60,11 +60,12 @@ fn fallback_is_last_and_off_by_default() {
     let e = xpk::read_file(&at(&roots[1], "bg/nowhere.mdl")).unwrap_err();
     assert_eq!(e.kind(), std::io::ErrorKind::NotFound);
 
-    // pack texts and sounds stay out of it
+    // pack texts stay out of it; sounds are asked of the game like the other files (here it does not have this one)
     assert!(xpk::read_file(&at(&roots[1], "index.toml")).is_ok());
     assert!(xpk::read_file(&at(&roots[1], "missing.toml")).is_err());
     assert!(xpk::read_file(&at(&roots[1], "sound/a.scd")).is_err());
-    assert!(!fake.0.lock().unwrap().iter().any(|p| p.ends_with(".toml") || p.starts_with("sound")));
+    assert!(fake.0.lock().unwrap().iter().any(|p| p == "sound/a.scd"));
+    assert!(!fake.0.lock().unwrap().iter().any(|p| p.ends_with(".toml")));
 
     let (files, bytes, _) = fallback::stats();
     assert_eq!((files, bytes), (1, 7));

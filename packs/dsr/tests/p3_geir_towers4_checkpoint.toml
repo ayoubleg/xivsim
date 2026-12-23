@@ -1,0 +1,12 @@
+# From the four-tower checkpoint, the three baiters dodge while the tanks take Soul Tether.
+[run]
+phase = "p3"
+mechanic = "towers4"
+strat = "lpdu"
+seed = 0
+pilots = "bots"
+
+[expect]
+clean = true
+fail_count = 0
+dead = []

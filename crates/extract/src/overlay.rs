@@ -58,6 +58,19 @@ fn trace(path: &str) {
 }
 
 impl Overlay {
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn set_texture_cache(&mut self, cache: &std::sync::Arc<crate::sqpack::TextureCache>) {
+        match self {
+            Self::Archives(sqpack) => sqpack.set_texture_cache(cache),
+            Self::Stack(overlays) => {
+                for overlay in overlays {
+                    overlay.set_texture_cache(cache);
+                }
+            }
+            Self::Folder(_) => {}
+        }
+    }
+
     /// Opens the folder `given`. Errors: it is not a folder.
     pub fn open(given: &Path) -> Result<Overlay, String> {
         if !given.is_dir() {

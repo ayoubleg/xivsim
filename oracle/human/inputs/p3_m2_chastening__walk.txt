@@ -1,4 +1,0 @@
-# P3 Chastening Heat / Divine Spear (26.2-47 s): walk north-west (W+A) for 1.2 s, then stop.
-28.0 WA
-29.2 -
-

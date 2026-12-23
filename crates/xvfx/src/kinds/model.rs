@@ -304,6 +304,10 @@ impl ParticleKind for ModelKind {
 }
 
 impl ParticleState for ModelState {
+    fn palette_roll(&self) -> i32 {
+        self.rolls.tp
+    }
+
     fn frame(&mut self, def: &ParticleDef, age: f64, rng: &mut Rng) -> KindFrame {
         if self.hidden {
             return KindFrame { base: None, visible: false };
@@ -398,6 +402,10 @@ impl ParticleKind for LightModelKind {
 }
 
 impl ParticleState for LightModelState {
+    fn palette_roll(&self) -> i32 {
+        self.rolls.tp
+    }
+
     /// `lightmodel_frame` (engine.gd:4117): the curves once, then the owner tint.
     fn frame(&mut self, def: &ParticleDef, age: f64, rng: &mut Rng) -> KindFrame {
         if self.hidden {

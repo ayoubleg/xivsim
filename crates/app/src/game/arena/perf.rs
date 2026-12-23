@@ -6,10 +6,18 @@
 //! `XIVSIM_PERF_NOSHADOW=1` shadow maps off, `XIVSIM_PERF_NOLIGHTS=1` level lights not sent to the bg shader,
 //! `XIVSIM_PERF_NOBG=1` every level mesh hidden, `XIVSIM_PERF_NOVSYNC=1` no wait for the display,
 //! `XIVSIM_PERF_DECOR_EACH_FRAME=1` the decor mode goes through every instance each frame (`decor_apply_ms` is its
-//! cost per frame).
+//! cost per frame). The line also gives `main_cpu_ms` and `cpu[...]`: the CPU time per frame of each main schedule (`first`, `pre`,
+//! `fixed`, `update`, `spawn`, `post`, `last`) and of the render world (`r_total` = its whole schedule, then the stages `r_assets`,
+//! `r_specialize`, `r_queue`, `r_sort`, `r_prepare`, `r_render`; it runs on its own thread, so it overlaps the main schedules).
 
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::OnceLock;
+
+use bevy::app::{MainScheduleOrder, SubApp};
+use bevy::ecs::schedule::ScheduleLabel;
 use bevy::light::DirectionalLight;
 use bevy::prelude::*;
+use bevy::render::{Render, RenderApp, RenderSystems};
 use xivsim_render::bg::BgMaterial;
 
 use super::decor;
@@ -20,7 +28,64 @@ fn on(name: &str) -> bool {
 }
 
 pub fn enabled() -> bool {
-    on("XIVSIM_PERF")
+    on("XIVSIM_PERF") || crate::game::args::raw_args().iter().any(|a| a == "--bench-out")
+}
+
+pub const STAGE_COUNT: usize = SLOTS.len();
+pub type CpuTotals = [(&'static str, u64); STAGE_COUNT];
+
+/// Cumulative CPU time (ns) of each slot of [`SLOTS`] since the start, for the bench summary (`bench.rs`).
+pub fn cpu_totals() -> CpuTotals {
+    std::array::from_fn(|i| (SLOTS[i], SUM[i].load(Ordering::Relaxed)))
+}
+
+// --- CPU time per schedule of the main world and per stage of the render world ------------------------------------------
+// (`cpu[...]` of the `XIVSIM_PERF` line, ms per frame). A marker schedule is inserted before and after each main schedule; in the render
+// world a marker system sits before / after each stage of the chain of `RenderSystems`. The render world runs on its own thread, so
+// the counters are atomics. Nothing is registered without `XIVSIM_PERF`.
+
+/// Names of the slots, in order: the main schedules, then the render world (`r_total` = the whole render schedule).
+const SLOTS: [&str; 14] =
+    ["first", "pre", "fixed", "update", "spawn", "post", "last", "r_total", "r_assets", "r_specialize", "r_queue", "r_sort", "r_prepare", "r_render"];
+static EPOCH: OnceLock<bevy::platform::time::Instant> = OnceLock::new();
+static START: [AtomicU64; SLOTS.len()] = [const { AtomicU64::new(0) }; SLOTS.len()];
+static SUM: [AtomicU64; SLOTS.len()] = [const { AtomicU64::new(0) }; SLOTS.len()];
+
+fn mark(slot: usize, begin: bool) {
+    let now = EPOCH.get_or_init(bevy::platform::time::Instant::now).elapsed().as_nanos() as u64;
+    if begin {
+        START[slot].store(now, Ordering::Relaxed);
+    } else {
+        SUM[slot].fetch_add(now.saturating_sub(START[slot].load(Ordering::Relaxed)), Ordering::Relaxed);
+    }
+}
+
+#[derive(ScheduleLabel, Debug, Clone, PartialEq, Eq, Hash)]
+struct Mark(usize, bool);
+
+fn wrap_main<L: ScheduleLabel + Clone>(app: &mut App, slot: usize, label: L) {
+    for begin in [true, false] {
+        app.add_schedule(Schedule::new(Mark(slot, begin)));
+        app.add_systems(Mark(slot, begin), move || mark(slot, begin));
+    }
+    let mut order = app.world_mut().resource_mut::<MainScheduleOrder>();
+    order.insert_before(label.clone(), Mark(slot, true));
+    order.insert_after(label, Mark(slot, false));
+}
+
+fn wrap_render(render: &mut SubApp) {
+    use RenderSystems as S;
+    // one stage: (slot, the set it follows, the set); a stage ends right after its set
+    let stage = |render: &mut SubApp, slot: usize, from: S, set: S| {
+        render.add_systems(Render, ((move || mark(slot, true)).after(from).before(set.clone()), (move || mark(slot, false)).after(set)));
+    };
+    render.add_systems(Render, ((|| mark(7, true)).before(S::ExtractCommands), (|| mark(7, false)).after(S::PostCleanup)));
+    stage(render, 8, S::ExtractCommands, S::PrepareAssets);
+    stage(render, 9, S::CreateViews, S::Specialize);
+    stage(render, 10, S::PrepareViews, S::Queue);
+    stage(render, 11, S::Queue, S::PhaseSort);
+    stage(render, 12, S::PhaseSort, S::Prepare);
+    stage(render, 13, S::Prepare, S::Render);
 }
 
 pub fn register(app: &mut App) {
@@ -30,7 +95,62 @@ pub fn register(app: &mut App) {
     if !app.is_plugin_added::<bevy::render::diagnostic::RenderDiagnosticsPlugin>() {
         app.add_plugins(bevy::render::diagnostic::RenderDiagnosticsPlugin);
     }
-    app.fight_update(|| (switches, report).chain().after(decor::apply));
+    wrap_main(app, 0, First);
+    wrap_main(app, 1, PreUpdate);
+    wrap_main(app, 2, RunFixedMainLoop);
+    wrap_main(app, 3, Update);
+    wrap_main(app, 4, SpawnScene);
+    wrap_main(app, 5, PostUpdate);
+    wrap_main(app, 6, Last);
+    if let Some(render) = app.get_sub_app_mut(RenderApp) {
+        wrap_render(render);
+    }
+    app.fight_update(|| (switches, report, long_frames).chain().after(decor::apply));
+    if on("XIVSIM_PERF_CENSUS") {
+        app.add_systems(Last, census);
+    }
+}
+
+/// `XIVSIM_PERF_CENSUS=1`: once, 20 s after the start, the entities grouped by the set of components they carry (the 14 biggest groups,
+/// with their components): what the entities of the scene are (docs/tech/perf-decor.md).
+fn census(world: &World, real: Res<Time<Real>>, mut done: Local<bool>) {
+    if *done || real.elapsed_secs_f64() < 20.0 {
+        return;
+    }
+    *done = true;
+    let comps = world.components();
+    let mut groups: Vec<(usize, String)> = world
+        .archetypes()
+        .iter()
+        .filter(|a| a.len() > 0)
+        .map(|a| {
+            let mut names: Vec<String> = a.components().iter().filter_map(|c| comps.get_name(*c)).map(|n| n.shortname().to_string()).collect();
+            names.sort();
+            (a.len() as usize, names.join(" "))
+        })
+        .collect();
+    let total: usize = groups.iter().map(|g| g.0).sum();
+    groups.sort_by(|a, b| b.0.cmp(&a.0));
+    info!("XIVSIM_CENSUS {total} entities in {} archetypes", groups.len());
+    for (n, names) in groups.iter().take(14) {
+        info!("XIVSIM_CENSUS {n:6} {names}");
+    }
+}
+
+/// `XIVSIM_LONG_FRAME <ms> ...`: one line per frame longer than `XIVSIM_LONG_FRAME_MS` (default 25 ms), with the host tick shown and the
+/// entity count before / after, to put beside the `XIVSIM_MODEL` / `XIVSIM_FX` lines of the same instant.
+fn long_frames(real: Res<Time<Real>>, shown: Res<crate::game::Shown>, all: Query<Entity>, mut last: Local<usize>, mut frame: Local<u32>) {
+    let limit: f64 = std::env::var("XIVSIM_LONG_FRAME_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(25.0);
+    let ms = real.delta_secs_f64() * 1000.0;
+    // counting every entity costs about a millisecond a frame: only on a long frame and every 30th one (the instrument must not slow the frame)
+    *frame += 1;
+    if ms > limit && real.elapsed_secs_f64() > 1.0 {
+        let n = all.iter().count();
+        info!("XIVSIM_LONG_FRAME {ms:.1} ms process_s={:.2} phase_s={:.2} entities {} -> {n}", real.elapsed_secs_f64(), shown.tick / 60.0, *last);
+        *last = n;
+    } else if *frame % 30 == 0 {
+        *last = all.iter().count();
+    }
 }
 
 type BgQuery<'w, 's> = Query<'w, 's, (&'static Mesh3d, &'static ViewVisibility, &'static mut Visibility), With<MeshMaterial3d<BgMaterial>>>;
@@ -89,6 +209,8 @@ fn report(
     bg: BgQuery,
     all: Query<Entity>,
     mut w: Local<Window>,
+    mut prev: Local<[u64; SLOTS.len()]>,
+    xiv: Query<(&ViewVisibility, Option<&bevy::mesh::skinning::SkinnedMesh>), With<MeshMaterial3d<xivsim_render::model::XivMaterial>>>,
 ) {
     let dt = real.delta_secs_f64();
     w.frames += 1;
@@ -135,7 +257,7 @@ fn report(
         if p.ends_with("elapsed_gpu") {
             gpu_total += avg;
             // our own passes are small (screen fog, clouds, depth copy): always listed
-            if avg > 0.2 || p.contains("xivsim_") {
+            if avg > 0.05 || p.contains("xivsim_") {
                 gpu += &format!(" {}={avg:.2}", p.trim_start_matches("render/").trim_end_matches("/elapsed_gpu"));
             }
         } else if p.ends_with("elapsed_cpu") {
@@ -145,14 +267,29 @@ fn report(
     w.times.sort_by(|a, b| a.total_cmp(b));
     let pct = |p: f64| w.times.get(((w.times.len() as f64 - 1.0) * p).round() as usize).copied().unwrap_or(0.0) * 1000.0;
     let (p50, p95) = (pct(0.5), pct(0.95));
+    let mut cpu = String::new();
+    let mut main_cpu = 0.0;
+    for (i, name) in SLOTS.iter().enumerate() {
+        // the sums are cumulative (the bench mode reads them too): this window is the difference to the previous report
+        let cur = SUM[i].load(Ordering::Relaxed);
+        let ms = cur.saturating_sub(prev[i]) as f64 / 1e6 / f64::from(w.frames.max(1));
+        prev[i] = cur;
+        if i < 7 {
+            main_cpu += ms;
+        }
+        cpu += &format!(" {name}={ms:.2}");
+    }
+    // the models: meshes drawn with the model material (the shadow casters), visible ones, skinned ones
+    let (xt, xv, xs) = xiv.iter().fold((0, 0, 0), |a, (v, s)| (a.0 + 1, a.1 + usize::from(v.get()), a.2 + usize::from(s.is_some())));
     info!(
-        "XIVSIM_PERF p50_ms={p50:.2} p95_ms={p95:.2} fps={:.1} frame_ms={:.2} max_ms={:.1} decor_apply_ms={:.4} entities={} bg_mesh={total} bg_visible={visible} bg_distinct_meshes={} tris_visible={tris} lights={nlights} gpu_ms={gpu_total:.2} render_cpu_ms={cpu_pass:.2} gpu_passes[{}]",
+        "XIVSIM_PERF xiv_meshes={xt} xiv_visible={xv} xiv_skinned={xs} p50_ms={p50:.2} p95_ms={p95:.2} fps={:.1} frame_ms={:.2} max_ms={:.1} decor_apply_ms={:.4} entities={} bg_mesh={total} bg_visible={visible} bg_distinct_meshes={} tris_visible={tris} lights={nlights} gpu_ms={gpu_total:.2} render_cpu_ms={cpu_pass:.2} main_cpu_ms={main_cpu:.2} cpu[{}] gpu_passes[{}]",
         w.frames as f64 / w.secs,
         w.secs / w.frames as f64 * 1000.0,
         w.max * 1000.0,
         decor::take_cost() / w.frames as f64,
         all.iter().count(),
         distinct.len(),
+        cpu.trim(),
         gpu.trim()
     );
     w.frames = 0;

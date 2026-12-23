@@ -36,7 +36,7 @@ call = "bot_face"
 args = [2]
 
 [[entry]]
-t = 40.54                         # [AS Ai:47.45] 0.18 s after the second jump: the baiters of the first towers back north
+t = 40.54                         # After jump 2 the 3s dodge inwards on their own bearing.
 call = "bot_after_geir"
 args = [1]
 
@@ -55,7 +55,7 @@ call = "bot_bait"
 args = [2]
 
 [[entry]]
-t = 47.02                         # [AS Ai:53.95] the 3s to their dive spots
+t = 44.12                         # Geirskogul resolved at 44.01. Finish aligning the 3s on the ring.
 call = "bot_odd_spots"
 args = [3]
 
@@ -107,6 +107,14 @@ call = "bot_tower4_soak"
 [[entry]]
 t = 77.2                         # [AS Ai:84.2] 0.14 s after the four towers go off (77.06)
 call = "bot_tower4_bait"
+
+[[entry]]
+repeat = { k = [0, 7], t0 = 79.5, every = 0.5 }
+call = "bot_soul_pickup"
+
+[[entry]]
+t = 79.82                         # sidestep once Geirskogul locks its direction at 79.71
+call = "bot_tower4_dodge"
 
 [[entry]]
 t = 84.29                         # [AS Ai:91.3] 0.2 s after the Soul Tethers (84.09)

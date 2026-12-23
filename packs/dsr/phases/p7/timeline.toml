@@ -5,7 +5,7 @@
 # Trust order: LPDU > FFL > BM = BMR = LAY > AS > cactbot.
 # NOT in the logs: the 5 kills end during the third Akh Morn's Edge or just after it (phase length 197.4 to 206.2 s), so the last two Trinity swings (203.66, 207.71: the rule of the 12 before them, AS 240.90 / 244.95 on its
 # clock = FFL + 36.17 agree) and Morn Afah's Edge (cast 210.7 = AS 246.91 - 36.17, BM: 1.9 s after the second swing; first towers +10.7) are not measured. Alternative End (FFL 29752 at 205.46 of phase 7, 9 s before this phase starts, BM:
-# "boss appears" 9.1 s after it) belongs to the clock of P6 and is not played: no entry can have a negative time.
+# "boss appears" 9.1 s after it) plays at the end of P6. Starting P7 directly skips that transition.
 
 [[start]]
 key = "pull"
@@ -240,7 +240,7 @@ call = "giga_hit"
 # after Gigaflare's (75.87 79.93, 155.83 159.89). 181.10, 203.66, 207.71: derived (see the header). ----
 [[entry]]
 repeat = { ts = [18.19, 22.24, 42.67, 46.68, 75.87, 79.93, 97.09, 101.15, 122.62, 126.68, 155.83, 159.89, 177.05, 181.10, 203.66, 207.71] }
-call = "trinity_cast"
+call = "trinity_swing"
 
 [[entry]]
 repeat = { ts = [19.26, 23.32, 43.73, 47.75, 76.94, 81.00, 98.16, 102.22, 123.69, 127.75, 156.90, 160.96, 178.12, 182.17, 204.73, 208.78] }   # FFL 28063 / 28064 / 28065 median hits

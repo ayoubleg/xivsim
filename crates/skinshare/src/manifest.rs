@@ -209,6 +209,12 @@ impl Manifest {
     pub fn blobs(&self) -> BTreeMap<Hash, (u32, BlobKind)> {
         self.files.iter().filter_map(|f| Some((f.sha256, (f.size, BlobKind::of_path(&f.path)?)))).collect()
     }
+
+    /// Only distinct files of this announcement that the owner can supply.
+    pub fn requested(&self, hashes: Vec<Hash>, sourced: &[Hash]) -> BTreeSet<Hash> {
+        let mine = self.blobs();
+        hashes.into_iter().filter(|h| mine.contains_key(h) && !sourced.contains(h)).collect()
+    }
 }
 
 /// Where the bytes of the game files come from (the player's game folder; a map in tests). Read-only.

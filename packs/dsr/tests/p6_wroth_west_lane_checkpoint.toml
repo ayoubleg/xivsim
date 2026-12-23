@@ -1,0 +1,14 @@
+# Wroth checkpoint through the end of P6. The west lane is mirrored north-south, and Hot Tail sends the flames to the north.
+[run]
+phase = "p6"
+start = "wroth"
+strat = "lpdu"
+seed = 2
+choices = { p6_hot1 = 0, p6_hra_lane = 4, p6_wroth_row = 1, _p6_wroth_orb_diagonal = 0, p6_morn_target = 7 }
+pilots = "bots"
+
+[expect]
+clean = true
+fail_count = 0
+dead = []
+fails = []

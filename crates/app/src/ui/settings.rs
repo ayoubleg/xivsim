@@ -1,12 +1,13 @@
 //! Interface settings kept on this machine (docs/tech/ui.md "Réglages"): language, UI scale, HUD layout (moved panels),
-//! the cactbot-style timeline toggles, and what the timeline learned (casts seen per pack / phase / strat). Native: a
-//! JSON file in the user's config folder (`%APPDATA%\xivsim\ui.json`, `$XDG_CONFIG_HOME` or `~/.config/xivsim/ui.json`);
+//! the cactbot-style timeline toggles, and what the timeline learned (casts seen per pack / phase / strat).
+//! Native: `settings.json` next to the executable, with a per-user fallback for read-only installs.
 //! web: the page's `localStorage` (key `xivsim.ui`). Never shared with the session: purely local.
 
 use std::collections::BTreeMap;
 
 use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
+use xivsim_sim_core::Slot;
 
 /// Skin of the cactbot-style timeline widget.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -31,6 +32,15 @@ pub struct SeenCast {
 #[serde(default)]
 pub struct UiSettings {
     pub lang: String,
+    /// Opaque settings survive even when the corresponding module isn't installed.
+    #[serde(default)]
+    pub plugins: BTreeMap<String, serde_json::Value>,
+    #[serde(flatten)]
+    pub(crate) extra: BTreeMap<String,serde_json::Value>,
+    pub plugin_windows: crate::plugin_ui::Preferences,
+    /// Ask the public version service once per launch. Independent of the multiplayer relay.
+    #[serde(deserialize_with = "lenient_true")]
+    pub auto_check_updates: bool,
     pub scale: f32,
     /// meaning of `scale` in this file ([`SCALE_VERSION`]); a file without it predates the 1080p base
     #[serde(default = "zero_version")]
@@ -42,7 +52,7 @@ pub struct UiSettings {
     pub strip_collapsed: bool,
     /// "<pack>/<phase>/<strat>" -> casts seen (cactbot-style timeline)
     pub learned: BTreeMap<String, Vec<SeenCast>>,
-    /// telegraph colour preset (placeholder: not applied yet)
+    /// Simulated ground indicators: normal, high contrast, blue/orange, or native effects only.
     pub telegraph_preset: u8,
     /// [`progress_key`] -> attempts on that mechanic / start point (home board cards)
     pub progress: BTreeMap<String, Progress>,
@@ -51,15 +61,24 @@ pub struct UiSettings {
     pub server: String,
     /// party list order, seat keys (the user's drag order; seats missing from it follow in the default order)
     pub party_order: Vec<String>,
+    /// Show the locally controlled seat at the top of the party list.
+    pub party_self_first: bool,
     /// training (R10 / R12): prevented deaths of the seats a person pilots / of the bot seats, for the fights started
     /// from the home board
     pub immortal_players: bool,
     pub immortal_bots: bool,
     /// "<pack>/<option id>" -> value the user set for a pack option (`[[option]]` of pack.toml); absent = the pack's default
     pub pack_options: BTreeMap<String, bool>,
+    /// Last MT and OT selected for each encounter, in seat order.
+    pub tank_pairs: BTreeMap<String, [String; 2]>,
     /// video (`ui::video`): the FPS counter, the frame limit (0 = none), vertical sync, borderless full screen, the
     /// window size in pixels (0 = as launched) and the graphics quality preset (0 low, 1 medium, 2 high)
     pub show_fps: bool,
+    /// Counter anchor and palette, plus font height in logical pixels
+    /// (0 follows the theme). Independent of the graphics quality preset.
+    pub fps_position: u8,
+    pub fps_color: u8,
+    pub fps_size: u8,
     pub fps_limit: u16,
     pub vsync: bool,
     pub fullscreen: bool,
@@ -77,10 +96,17 @@ pub struct UiSettings {
     pub gfx_shadows: u8,
     pub gfx_fog: u8,
     pub gfx_sky: bool,
+    /// the client's glare pass (option `Glare_DX11`; a file without it reads true, low preset off)
+    pub gfx_glare: bool,
     pub gfx_clouds: bool,
     pub gfx_shafts: bool,
     /// the water surface of the level (a file without it reads true: `migrated` sets it from the preset)
     pub gfx_water: bool,
+    /// Environment mapping and the secondary normal/material tiles on models.
+    pub gfx_reflections: bool,
+    pub gfx_detail: bool,
+    /// Character lighting strength (0–100), independent of the quality preset.
+    pub gfx_character_light: u8,
     pub gfx_lights_reduced: bool,
     pub gfx_anim: bool,
     pub gfx_level_fx: bool,
@@ -95,11 +121,21 @@ pub struct UiSettings {
     /// and no scaling pass exists) and the filter that brings it back to the window's size (0 bilinear, 1 FSR 1)
     pub gfx_scale: u8,
     pub gfx_upscale: u8,
+    /// EXPERIMENTAL: the lights of the level that carry a shadow flag cast their own shadow maps (`bg::shadow_lights`, 8 / 14 / 20 of
+    /// them by `gfx_shadows`). Off by default (an unexplained boss shadow on the TEA floor, docs/tech/render-models.md 12 quinquies);
+    /// off, `gfx_shadows` shades the floor as before the level light maps. Not part of the quality presets; a file without it reads false.
+    pub gfx_level_shadows: bool,
     /// decor (`ui::video`): only the ground platform (true) or the whole room (false)
     pub decor_arena: bool,
+    /// Camera framing is independent of whether the level outside the ring is drawn.
+    pub arena_overview: bool,
+    /// Use the FFXIV third-person zoom limits for the combat orbit camera.
+    pub ffxiv_zoom_limits: bool,
+    /// A target ring is part of the HUD, independent of training aids and graphics quality.
+    pub target_ring: bool,
     /// player label above the characters: false = the job icon (default), true = the role sigil (MT, OT, H1...)
     pub plate_role: bool,
-    /// interface theme (`kit::theme::THEMES`; empty = the default, the first)
+    /// Interface theme. Empty follows game art when available, otherwise Strike.
     pub theme: String,
     /// id of the last fight (pack) started from the home board (empty = none yet)
     pub last_pack: String,
@@ -123,13 +159,15 @@ pub struct UiSettings {
     /// choice, kept whatever the language. A value of the wrong type reads as empty.
     #[serde(deserialize_with = "lenient_string")]
     pub kb_layout: String,
-    /// sound effects of the fights (`game::audio`): the switch and the general volume (percent, 0 to 100). Local, like the
-    /// others; the same for every theme. Without an audio pack nothing plays whatever they say.
+    /// Common switch for fight effects and arena ambience (`game::audio`).
     pub sound_on: bool,
+    /// Fight effects volume (percent, 0 to 100).
     pub sound_volume: u8,
     /// music of the fights (`game::audio::music`): the switch and its own volume (percent), apart from the effects'
     pub music_on: bool,
     pub music_volume: u8,
+    /// Arena ambience volume (percent, 0 to 100), independent of the effects and music volumes.
+    pub ambience: u8,
 }
 
 fn lenient_string<'de, D: serde::Deserializer<'de>>(d: D) -> Result<String, D::Error> {
@@ -175,6 +213,10 @@ impl Default for UiSettings {
     fn default() -> UiSettings {
         UiSettings {
             lang: String::new(),
+            auto_check_updates: true,
+            plugins: Default::default(),
+            extra: Default::default(),
+            plugin_windows: Default::default(),
             scale: 1.0,
             scale_v: SCALE_VERSION,
             layout: BTreeMap::new(),
@@ -187,10 +229,15 @@ impl Default for UiSettings {
             nick: String::new(),
             server: String::new(),
             party_order: Vec::new(),
+            party_self_first: true,
             immortal_players: false,
             immortal_bots: false,
             pack_options: BTreeMap::new(),
+            tank_pairs: BTreeMap::new(),
             show_fps: false,
+            fps_position: 0,
+            fps_color: 0,
+            fps_size: 0,
             fps_limit: 0,
             // what the windows used before the setting existed: no vertical sync, no limit
             vsync: false,
@@ -205,9 +252,13 @@ impl Default for UiSettings {
             gfx_shadows: if cfg!(target_arch = "wasm32") { 0 } else { 2 },
             gfx_fog: 0,
             gfx_sky: true,
+            gfx_glare: true,
             gfx_clouds: true,
             gfx_shafts: true,
             gfx_water: true,
+            gfx_reflections: true,
+            gfx_detail: true,
+            gfx_character_light: xivsim_render::model::CharacterLight::default().0,
             gfx_lights_reduced: false,
             gfx_anim: true,
             gfx_level_fx: true,
@@ -217,7 +268,11 @@ impl Default for UiSettings {
             gfx_latency: 2,
             gfx_scale: 0,
             gfx_upscale: 0,
+            gfx_level_shadows: false,
             decor_arena: false,
+            arena_overview: false,
+            ffxiv_zoom_limits: false,
+            target_ring: true,
             plate_role: false,
             theme: String::new(),
             last_pack: String::new(),
@@ -232,6 +287,7 @@ impl Default for UiSettings {
             sound_volume: DEFAULT_SOUND_VOLUME,
             music_on: true,
             music_volume: DEFAULT_MUSIC_VOLUME,
+            ambience: DEFAULT_SOUND_VOLUME,
         }
     }
 }
@@ -241,7 +297,7 @@ pub const DEFAULT_SOUND_VOLUME: u8 = 70;
 /// Volume of the music when nothing is saved (percent; an engine choice, below the effects so they stay audible).
 pub const DEFAULT_MUSIC_VOLUME: u8 = 50;
 
-/// Settings changed: write them at the end of the frame (at most every 0.5 s).
+/// Batch native file writes. In a tab the next frame may never run after a navigation or refresh.
 #[derive(Resource, Default)]
 pub struct Dirty {
     pub at: Option<f64>,
@@ -250,26 +306,49 @@ pub struct Dirty {
 impl Dirty {
     pub fn mark(&mut self, now: f64) {
         if self.at.is_none() {
-            self.at = Some(now + 0.5);
+            self.at = Some(if cfg!(target_arch = "wasm32") { now } else { now + 0.5 });
+        }
+    }
+
+    fn take_due(&mut self, now: f64, explicit: bool) -> bool {
+        if explicit || self.at.is_some_and(|at| now >= at) {
+            self.at = None;
+            true
+        } else {
+            false
         }
     }
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-fn path() -> Option<std::path::PathBuf> {
-    let base = std::env::var_os("APPDATA")
-        .or_else(|| std::env::var_os("XDG_CONFIG_HOME"))
-        .map(std::path::PathBuf::from)
-        .or_else(|| std::env::var_os("HOME").map(|h| std::path::PathBuf::from(h).join(".config")))?;
-    Some(base.join("xivsim").join("ui.json"))
+mod native;
+
+fn read_settings(text: &str) -> serde_json::Result<UiSettings> {
+    let value: serde_json::Value = serde_json::from_str(text)?;
+    let had_ambience = value.get("ambience").is_some();
+    let mut settings: UiSettings = serde_json::from_value(value)?;
+    if !had_ambience {
+        settings.ambience = settings.sound_volume.min(100);
+    }
+    Ok(settings)
 }
 
 pub fn load() -> UiSettings {
     #[cfg(not(target_arch = "wasm32"))]
-    let text = path().and_then(|p| std::fs::read_to_string(p).ok());
+    let mut s = native::load();
     #[cfg(target_arch = "wasm32")]
     let text = web_sys::window().and_then(|w| w.local_storage().ok().flatten()).and_then(|s| s.get_item("xivsim.ui").ok().flatten());
-    text.and_then(|t| serde_json::from_str::<UiSettings>(&t).ok()).unwrap_or_default().migrated()
+    #[cfg(target_arch = "wasm32")]
+    let mut s = text.as_deref().and_then(|t| read_settings(t).ok()).unwrap_or_default().migrated();
+    // A background run is silent as well as out of sight: nobody is in front of it to hear it.
+    // `XIVSIM_AUDIO_DEVICE=0` (output closed, the audio journal only: `docs/tech/audio.md`) keeps the sound on for a measuring run:
+    // nothing can reach a device then.
+    let closed = std::env::var("XIVSIM_AUDIO_DEVICE").is_ok_and(|v| v == "0");
+    if crate::game::args::background_requested() && !closed {
+        s.sound_on = false;
+        s.music_on = false;
+    }
+    s
 }
 
 fn zero_version() -> u8 {
@@ -279,14 +358,7 @@ fn zero_version() -> u8 {
 pub fn save(s: &UiSettings) {
     let Ok(text) = serde_json::to_string(s) else { return };
     #[cfg(not(target_arch = "wasm32"))]
-    if let Some(p) = path() {
-        if let Some(d) = p.parent() {
-            let _ = std::fs::create_dir_all(d);
-        }
-        if let Err(e) = std::fs::write(&p, text) {
-            warn!("XIVSIM_UI settings {}: {e}", p.display());
-        }
-    }
+    native::save(&text);
     #[cfg(target_arch = "wasm32")]
     if let Some(st) = web_sys::window().and_then(|w| w.local_storage().ok().flatten()) {
         let _ = st.set_item("xivsim.ui", &text);
@@ -321,13 +393,63 @@ pub fn scale_labels(tr: &super::kit::Tr) -> Vec<String> {
 
 /// Version of the meaning of `UiSettings::scale` (0 = the 720p base, 1 = the 1080p base).
 pub const SCALE_VERSION: u8 = 1;
+pub const TELEGRAPH_PRESETS: usize = 4;
+pub const NATIVE_TELEGRAPHS_ONLY: u8 = 3;
 
-/// Version of the fine graphics settings (0 = none: only the `quality` preset, 1 = the `gfx_*` fields, 2 = with `gfx_water`, 3 = with `gfx_aa`, `gfx_sharpen`, `gfx_latency`, 4 = with `gfx_scale`, `gfx_upscale`).
-pub const GFX_VERSION: u8 = 4;
+/// Fine graphics settings: 0 preset only, 1 individual switches, 2 water,
+/// 3 AA / sharpening / latency, 4 scaling, 5 glare, 6 model detail / reflections,
+/// 7 presets include the room and distinguish sky and lighting levels.
+pub const GFX_VERSION: u8 = 7;
 
 impl UiSettings {
+    /// Ordered party seats for the supplied local seat, without changing the saved preferences.
+    pub fn party_slots(&self, own: Option<Slot>) -> [Slot; 8] {
+        let mut order = Slot::ALL;
+        let mut seen = [false; 8];
+        let mut count = 0;
+        for slot in self.party_order.iter().filter_map(|key| Slot::from_key(key)).chain(Slot::ALL) {
+            if !seen[slot.index()] {
+                seen[slot.index()] = true;
+                order[count] = slot;
+                count += 1;
+            }
+        }
+        if self.party_self_first {
+            let _ = pin_party_slot(&mut order, own);
+        }
+        order
+    }
+
+    /// Move a seat to the destination row, keeping a pinned seat at its saved index.
+    /// Pass no local seat when editing the saved order directly.
+    pub fn move_party_slot(&mut self, slot: Slot, dest: Slot, own: Option<Slot>) -> bool {
+        let pinned = own.filter(|_| self.party_self_first);
+        if slot == dest || pinned == Some(slot) || pinned == Some(dest) {
+            return false;
+        }
+        let mut order = self.party_slots(None);
+        let pinned_index = pin_party_slot(&mut order, pinned);
+        let from = order.iter().position(|&s| s == slot).unwrap();
+        let to = order.iter().position(|&s| s == dest).unwrap();
+        if from < to {
+            order[from..=to].rotate_left(1);
+        } else {
+            order[to..=from].rotate_right(1);
+        }
+        if let Some(index) = pinned_index {
+            order[..=index].rotate_left(1);
+        }
+        self.party_order = order.map(|s| s.key().to_owned()).into();
+        true
+    }
+
     /// Brings a loaded file to the current meaning of the scale setting.
     pub fn migrated(mut self) -> UiSettings {
+        super::video::fps::normalize(&mut self);
+        self.gfx_character_light = self.gfx_character_light.min(100);
+        if self.telegraph_preset as usize >= TELEGRAPH_PRESETS {
+            self.telegraph_preset = 0;
+        }
         if self.scale_v < SCALE_VERSION {
             self.scale = migrate_scale(self.scale);
             self.scale_v = SCALE_VERSION;
@@ -349,9 +471,31 @@ impl UiSettings {
         // version 4 added the render scale (100 %) and its filter (bilinear): also what an older file reads
         self.gfx_scale = self.gfx_scale.min(super::video::SCALES.len() as u8 - 1);
         self.gfx_upscale = self.gfx_upscale.min(1);
+        // version 5 added the glare: it reads true when absent, the low preset leaves it off (so that the file keeps its preset)
+        if (1..5).contains(&self.gfx_v) && self.quality == 0 {
+            self.gfx_glare = false;
+        }
+        // Through v5 both switches followed quality != low, including after
+        // moving to Custom. Preserve that look once, then keep the two choices.
+        if self.gfx_v < 6 {
+            self.gfx_reflections = self.quality != 0;
+            self.gfx_detail = self.quality != 0;
+        }
+        // Keep the user's actual scene. Older presets allowed an independent
+        // room choice, so their saved label may no longer describe the image.
+        if self.gfx_v < 7 && self.quality != 3 {
+            self.quality = super::video::detect_preset(&self);
+        }
         self.gfx_v = GFX_VERSION;
         self
     }
+}
+
+fn pin_party_slot(order: &mut [Slot; 8], own: Option<Slot>) -> Option<usize> {
+    let own = own?;
+    let index = order.iter().position(|&slot| slot == own).unwrap();
+    order[..=index].rotate_right(1);
+    Some(index)
 }
 
 /// The scale setting after one step (`d` = -1 / +1), wrapping around the choices.
@@ -389,10 +533,40 @@ pub fn apply_scale(s: Res<UiSettings>, windows: Query<&Window, With<bevy::window
     }
 }
 
-/// Writes the settings once they settled (`--no-ui-save` keeps captures from touching the user's file).
-pub fn flush(s: Res<UiSettings>, mut dirty: ResMut<Dirty>, time: Res<Time<Real>>) {
-    if dirty.at.is_some_and(|t| time.elapsed_secs_f64() >= t) {
-        dirty.at = None;
+/// Choices that must survive closing the app as soon as the selection has been applied.
+pub(crate) struct ExplicitChoices {
+    theme: String,
+    auto_check_updates: bool,
+    game_dir: String,
+    game_overlay: String,
+    game_fallback: bool,
+}
+
+impl ExplicitChoices {
+    fn read(s: &UiSettings) -> Self {
+        Self { theme: s.theme.clone(), auto_check_updates: s.auto_check_updates, game_dir: s.game_dir.clone(), game_overlay: s.game_overlay.clone(), game_fallback: s.game_fallback }
+    }
+
+    fn changed(&mut self, s: &UiSettings) -> bool {
+        let changed = self.theme != s.theme || self.auto_check_updates != s.auto_check_updates
+            || self.game_dir != s.game_dir || self.game_overlay != s.game_overlay || self.game_fallback != s.game_fallback;
+        if changed {
+            *self = Self::read(s);
+        }
+        changed
+    }
+}
+
+impl FromWorld for ExplicitChoices {
+    fn from_world(world: &mut World) -> Self {
+        // The baseline includes the startup overrides. Loading them alone is not a user edit.
+        Self::read(world.resource::<UiSettings>())
+    }
+}
+
+/// Writes at the end of the frame after settings controls have run. Theme and game-file choices bypass the timer.
+pub(crate) fn flush(s: Res<UiSettings>, mut dirty: ResMut<Dirty>, time: Res<Time<Real>>, mut explicit: Local<ExplicitChoices>) {
+    if dirty.take_due(time.elapsed_secs_f64(), explicit.changed(&s)) {
         if !crate::game::args::raw_args().iter().any(|a| a == "--no-ui-save" || a == "--ui-scale") {
             save(&s);
         }
@@ -400,8 +574,162 @@ pub fn flush(s: Res<UiSettings>, mut dirty: ResMut<Dirty>, time: Res<Time<Real>>
 }
 
 #[cfg(test)]
+mod persistence_tests {
+    use super::*;
+
+    #[test]
+    fn update_checks_default_on_and_opt_out_saves_immediately() {
+        let mut settings = read_settings(r#"{"lang":"fr"}"#).unwrap();
+        assert!(settings.auto_check_updates);
+        let mut choices = ExplicitChoices::read(&settings);
+        settings.auto_check_updates = false;
+        assert!(choices.changed(&settings));
+        assert!(!choices.changed(&settings));
+        let saved = serde_json::to_string(&settings).unwrap();
+        assert!(!read_settings(&saved).unwrap().auto_check_updates);
+    }
+
+    #[test]
+    fn ffxiv_camera_limits_are_opt_in_and_persist() {
+        let mut settings = read_settings("{}").unwrap();
+        assert!(!settings.ffxiv_zoom_limits);
+        settings.ffxiv_zoom_limits = true;
+        let saved = serde_json::to_string(&settings).unwrap();
+        assert!(read_settings(&saved).unwrap().ffxiv_zoom_limits);
+    }
+
+    #[test]
+    fn startup_overrides_are_the_baseline_and_discrete_edits_are_immediate() {
+        let mut s = UiSettings { theme: "ffxiv".into(), scale: 1.5, ..UiSettings::default() };
+        let mut explicit = ExplicitChoices::read(&s);
+        assert!(!explicit.changed(&s));
+
+        s.sound_volume = 20;
+        s.scale = 1.75;
+        assert!(!explicit.changed(&s));
+
+        s.theme = "strike".into();
+        assert!(explicit.changed(&s));
+        assert!(!explicit.changed(&s));
+        s.game_dir = "X:/game".into();
+        assert!(explicit.changed(&s));
+        s.game_overlay = "X:/benchmark".into();
+        assert!(explicit.changed(&s));
+        s.game_fallback = false;
+        assert!(explicit.changed(&s));
+    }
+
+    #[test]
+    fn slider_changes_wait_and_explicit_edits_cancel_the_pending_write() {
+        let mut dirty = Dirty::default();
+        dirty.mark(10.0);
+        if cfg!(target_arch = "wasm32") {
+            assert!(dirty.take_due(10.0, false));
+            assert!(!dirty.take_due(10.1, false));
+            return;
+        }
+        dirty.mark(10.2);
+        assert!(!dirty.take_due(10.49, false));
+        assert!(dirty.take_due(10.5, false));
+        dirty.mark(11.0);
+        assert!(dirty.take_due(11.0, true));
+        assert!(!dirty.take_due(11.5, false));
+    }
+}
+
+#[cfg(test)]
+mod party_tests {
+    use super::*;
+    use Slot::*;
+
+    #[test]
+    fn older_settings_pin_by_default_and_explicit_false_round_trips() {
+        let old: UiSettings = serde_json::from_str(r#"{"party_order":["r2"]}"#).unwrap();
+        assert!(old.party_self_first);
+        assert_eq!(old.party_order, ["r2"]);
+
+        let off: UiSettings = serde_json::from_str(r#"{"party_self_first":false}"#).unwrap();
+        assert!(!off.party_self_first);
+        let saved = serde_json::to_string(&off).unwrap();
+        assert!(!serde_json::from_str::<UiSettings>(&saved).unwrap().party_self_first);
+    }
+
+    #[test]
+    fn spectator_and_seat_changes_preserve_the_normalized_custom_order() {
+        let s = UiSettings {
+            party_order: ["r2", "unknown", "h2", "r2"].map(String::from).into(),
+            ..UiSettings::default()
+        };
+        assert_eq!(s.party_slots(None), [R2, H2, T1, T2, H1, M1, M2, R1]);
+        assert_eq!(s.party_slots(Some(M2)), [M2, R2, H2, T1, T2, H1, M1, R1]);
+        assert_eq!(s.party_slots(Some(T2)), [T2, R2, H2, T1, H1, M1, M2, R1]);
+        assert_eq!(s.party_order, ["r2", "unknown", "h2", "r2"]);
+    }
+
+    #[test]
+    fn moving_rows_preserves_the_pinned_seats_absolute_saved_index() {
+        let mut s = UiSettings::default();
+        let own = Some(H1);
+        assert!(!s.move_party_slot(H1, T1, own));
+        assert!(!s.move_party_slot(T1, H1, own));
+        assert!(!s.move_party_slot(T1, T1, own));
+        assert!(s.party_order.is_empty());
+
+        assert!(s.move_party_slot(T1, M1, own));
+        assert_eq!(s.party_slots(own), [H1, T2, H2, M1, T1, M2, R1, R2]);
+        assert_eq!(s.party_slots(None), [T2, H2, H1, M1, T1, M2, R1, R2]);
+        assert!(s.move_party_slot(T1, T2, own));
+        assert_eq!(s.party_slots(None), Slot::ALL);
+    }
+
+    #[test]
+    fn editor_and_unpinned_hud_can_move_the_local_seat() {
+        let mut s = UiSettings::default();
+        assert!(s.move_party_slot(T1, H1, None));
+        assert_eq!(s.party_slots(None), [T2, H1, T1, H2, M1, M2, R1, R2]);
+        s.party_self_first = false;
+        assert_eq!(s.party_slots(Some(T1)), s.party_slots(None));
+        assert!(s.move_party_slot(T1, T2, Some(T1)));
+        assert_eq!(s.party_slots(Some(T1)), Slot::ALL);
+    }
+}
+
+#[cfg(test)]
+mod audio_tests {
+    use super::*;
+
+    #[test]
+    fn ambience_inherits_the_legacy_effects_volume_until_saved_separately() {
+        assert_eq!(UiSettings::default().ambience, 70);
+        assert_eq!(read_settings("{}").unwrap().ambience, 70);
+        let legacy = read_settings(r#"{"sound_on":false,"sound_volume":24}"#).unwrap();
+        assert_eq!(legacy.ambience, 24);
+        assert_eq!(legacy.sound_volume, 24);
+        assert!(!legacy.sound_on);
+        assert_eq!(read_settings(r#"{"sound_volume":255}"#).unwrap().ambience, 100);
+
+        let explicit = read_settings(r#"{"sound_volume":24,"ambience":0}"#).unwrap();
+        let round_trip = read_settings(&serde_json::to_string(&explicit).unwrap()).unwrap();
+        assert_eq!(round_trip.ambience, 0);
+        assert_eq!(round_trip.sound_volume, 24);
+    }
+}
+
+#[cfg(test)]
 mod scale_tests {
     use super::*;
+
+    #[test]
+    fn telegraph_preferences_survive_site_and_client_round_trips() {
+        for value in 0..TELEGRAPH_PRESETS {
+            let json = format!(r#"{{"telegraph_preset":{value}}}"#);
+            let s = serde_json::from_str::<UiSettings>(&json).unwrap().migrated();
+            assert_eq!(s.telegraph_preset as usize, value);
+            assert_eq!(serde_json::to_value(&s).unwrap()["telegraph_preset"], value);
+        }
+        let invalid = UiSettings { telegraph_preset: 99, ..UiSettings::default() }.migrated();
+        assert_eq!(invalid.telegraph_preset, 0);
+    }
 
     #[test]
     fn an_old_file_without_the_water_setting_keeps_its_fine_settings() {

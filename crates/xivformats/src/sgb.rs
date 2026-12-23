@@ -195,6 +195,15 @@ pub struct Clip {
     pub actors: Vec<ActorClip>,
 }
 
+/// Playback flags in each 0x2c scene timeline record.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct TimelinePlayback {
+    /// Starts this timeline when the layout finishes loading.
+    pub auto_play: bool,
+    /// Repeats when played with the timeline's default mode.
+    pub looping: bool,
+}
+
 impl ActorClip {
     /// The object's translation, rotation (degrees, X Y Z) and scale at `frame` of the timeline, each `None` while nothing
     /// drives that part: per part, the last set begun at or before `frame` that carries it, read at `frame - start` and
@@ -272,9 +281,9 @@ pub enum TlItem {
     VfxCut,
     /// `C138`: set the group's controller states.
     Controllers(ControllerSet),
-    /// `C082`: play a timeline of a nested shared group (p4-enrage-stasis-re.md A.2; [I strong]: every value of the files
-    /// read lands on an existing id). Item +20 `timeline` = the id of the timeline's 0x2c record ([`Clip::id`]), +21
-    /// `instance` = the instance id of the child group that owns it, +22 `parent` (0 = the child is placed by this group,
+    /// `C082`: play a timeline of this or a nested shared group (p4-enrage-stasis-re.md A.2). Every value of the files
+    /// read lands on an existing id. Item +20 `timeline` = the id of the timeline's 0x2c record ([`Clip::id`]), +21
+    /// `instance` = the child group id (0 = this group), +22 `parent` (0 = the child is placed by this group,
     /// else it is placed by the child group `parent` of this group), +23 `nested` (1 = one level further down: `instance`
     /// is placed by a group that `parent` places; `05 02 01 01` in `cka0` = timeline 5 of `hand1` (2) in `cka2`, which
     /// `cka1` (1) places).
@@ -712,11 +721,29 @@ impl SgbFile {
         Some(out)
     }
 
+    /// The first two bytes at +0x20 of each record are independent playback flags. Layout initialization copies
+    /// them to bits 0 and 1 (R32 0x1407369c0). Finishing the layout starts timelines with bit 0 set (0x14071ed70)
+    /// and uses bit 1 for the loop mode, as does a C082 request with playback mode -1 (0x140751ee0).
+    pub fn timeline_playback(&self) -> Option<Vec<TimelinePlayback>> {
+        let b = &self.raw;
+        let head = usize::try_from(20 + i64::from(self.scene_unknown[2])).ok()?;
+        let n = self.timelines.len();
+        let count = u32::from_le_bytes(b.get(head + 4..head + 8)?.try_into().ok()?);
+        if count as usize != n {
+            return None;
+        }
+        (0..n).map(|i| {
+            let at = head + 8 + 0x2c * i + 0x20;
+            let flags = b.get(at..at + 2)?;
+            Some(TimelinePlayback { auto_play: flags[0] != 0, looping: flags[1] != 0 })
+        }).collect()
+    }
+
     /// The timeline marked in the slot table: word +0x20 of its 0x2c record is 1 (on exactly one timeline in 5 of the 7 TEA
     /// groups, always the "off" state: `p3_stg_off`, `falx_off`, `alx_off`, `p4_sky_off`, `p4_stg_off`; on none in `b1724`
     /// and `b1745`; mapeffect-index.md). Read from the data and backed by the in-game observation (the far Alexander is
-    /// absent before its order); the client code that consumes the word is not read. `None` without a mark, with several
-    /// marks, or when the table does not fit.
+    /// absent before its order). This retains the arena's single pose convention. For the client's general playback
+    /// flags, see [`SgbFile::timeline_playback`].
     pub fn default_timeline(&self) -> Option<usize> {
         let b = &self.raw;
         let at = |o: usize| b.get(o..o + 4).map(|s| i32::from_le_bytes(s.try_into().unwrap()));
@@ -754,6 +781,27 @@ mod tests {
     fn load(name: &str) -> Option<SgbFile> {
         let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs/tea/game/bg/ex1/02_dra_d2/shared/for_bg").join(name);
         SgbFile::parse(&std::fs::read(p).ok()?).ok()
+    }
+
+    #[test]
+    fn timeline_playback_reads_the_two_independent_flags() {
+        let head = 0x60;
+        let mut bytes = vec![0; head + 8 + 0x2c * 2];
+        bytes[..4].copy_from_slice(b"SGB1");
+        bytes[12..16].copy_from_slice(b"SCN1");
+        bytes[0x24..0x28].copy_from_slice(&(head as i32 - 20).to_le_bytes());
+        bytes[head + 4..head + 8].copy_from_slice(&2_i32.to_le_bytes());
+        bytes[head + 8 + 0x21] = 1;
+        bytes[head + 8 + 0x2c + 0x20] = 1;
+        let mut file = SgbFile::parse(&bytes).unwrap();
+        let timeline = TmbFile { declared_size: 0, items: Vec::new(), length: 0, raw: Vec::new() };
+        file.timelines = vec![timeline; 2];
+        assert_eq!(file.timeline_playback(), Some(vec![
+            TimelinePlayback { auto_play: false, looping: true },
+            TimelinePlayback { auto_play: true, looping: false },
+        ]));
+        file.raw.truncate(head + 8 + 0x2c + 0x21);
+        assert_eq!(file.timeline_playback(), None);
     }
 
     #[test]

@@ -19,6 +19,7 @@ fn mercy_cast(n) {
 
 // [AS Sc:504-512] cast ends: one cone per living player, from Thordan towards that player
 fn mercy_snapshot() {
+    effect("thordan", ids::AID_ASCALONS_MERCY_CONCEALED, ["thordan"]);
     let o = pos("thordan");
     this.mercy_origin = o;
     this.mercy = [];
@@ -32,22 +33,25 @@ fn mercy_snapshot() {
 // [AS Sc:514-518] the cones are cast for 1.2 s (the omen shows)
 fn mercy_cones_cast() {
     for m in this.mercy {
+        ground_cast("mercy_" + m[0], this.mercy_origin, m[1], ids::AID_ASCALONS_MERCY_CONCEALED_AOE, p::MERCY_CONE_CAST_S);
         show_cone(this.mercy_origin, m[1], p::MERCY_R, p::MERCY_ANGLE, p::MERCY_CONE_CAST_S);
     }
 }
 
 // [AS Sc:520-530] lethal to anybody inside a cone, its owner included (BM2: AOEShapeCone(50, 15 deg half))
 fn mercy_hit() {
-    effect("thordan", ids::AID_ASCALONS_MERCY_CONCEALED_AOE, roles());
     let o = this.mercy_origin;
     let hit = [];
     for m in this.mercy {
         let b = m[1];
+        let victims = [];
         for r in roles_where(|q| in_cone(q, o, b, p::MERCY_R, p::MERCY_ANGLE)) {
-            if alive(r) && !hit.contains(r) {
-                hit.push(r);
+            if alive(r) {
+                victims.push(r);
+                if !hit.contains(r) { hit.push(r); }
             }
         }
+        ground_hit("mercy_" + m[0], ids::AID_ASCALONS_MERCY_CONCEALED_AOE, victims);
     }
     for r in hit {
         fail(t("dsr-p2-fail-mercy", #{ who: role_ref(r) }));
@@ -55,8 +59,7 @@ fn mercy_hit() {
     this.mercy = [];
 }
 
-// [AS Sc:532-540] Ascalon's Might: tank buster cone on his target (the main tank in AS; here the aggro holder, so that the swap after
-// Heavenly Heel counts). A non-tank inside, or a tank still carrying Slashing Resistance Down, is a fail (LPDU video: "a tank swap is necessary").
+// [AS Sc:532-540] Ascalon's Might cleaves towards the current aggro holder. LPDU swaps after Heavenly Heel, then the debuffed tank moves out of the cone.
 fn ascalons_might() {
     let tank = aggro("thordan");
     if tank == "" || !alive(tank) {
@@ -65,14 +68,19 @@ fn ascalons_might() {
     let o = pos("thordan");
     let b = bearing_of(pos(tank) - o);
     face_point("thordan", pos(tank));
-    effect("thordan", ids::AID_ASCALONS_MIGHT, [tank]);
+    let victims = [tank];
     for r in roles_where(|q| in_cone(q, o, b, p::MIGHT_R, p::MIGHT_ANGLE)) {
-        if alive(r) && r != tank && !is_tank(r) {
-            fail(t("dsr-p2-fail-might", #{ who: role_ref(r) }));
+        if alive(r) && r != tank {
+            victims.push(r);
         }
     }
-    if has_status(tank, "slashing_down") {
-        fail(t("dsr-p2-fail-might-resdown", #{ who: role_ref(tank) }));
+    effect("thordan", ids::AID_ASCALONS_MIGHT, victims);
+    for r in victims {
+        if has_status(r, "slashing_down") {
+            kill(r, t("dsr-p2-fail-might-resdown", #{ who: role_ref(r) }));
+        } else if !is_tank(r) {
+            fail(t("dsr-p2-fail-might", #{ who: role_ref(r) }));
+        }
     }
 }
 
@@ -88,13 +96,15 @@ fn quaga_hit() {
 // [AS Sc:851-863] Heavenly Heel: 3.7 s cast on the tank he faces, tank buster + Slashing Resistance Down 15 s [AS Co:StatusId 0xC3A, Sc:115]
 fn heel_cast() {
     let tank = aggro("thordan");
+    this.heel_target = tank;
     if tank != "" {
         cast("thordan", ids::AID_HEAVENLY_HEEL, p::HEEL_CAST_S, #{ target: tank });
     }
 }
 
 fn heel_hit() {
-    let tank = aggro("thordan");
+    let tank = this.heel_target;
+    this.heel_target = "";
     if tank != "" && alive(tank) {
         effect("thordan", ids::AID_HEAVENLY_HEEL, [tank]);
         add_status(tank, "slashing_down", 15.0);

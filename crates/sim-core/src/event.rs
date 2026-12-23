@@ -23,6 +23,10 @@ impl StampedEvent {
     pub fn pt(&self) -> f64 {
         self.pull_offset + self.t()
     }
+    /// An NPC's death (`NpcFx` `die`): a state a display needs for the whole phase, not only for a few seconds.
+    pub fn is_death(&self) -> bool {
+        matches!(&self.ev, SimEvent::NpcFx { fx, .. } if fx == "die")
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -101,7 +105,8 @@ pub enum SimEvent {
     NpcNameId { id: NpcId, name_id: u32 },
     /// tint (colour key, secs), rim (colour key), body_of (slot)
     NpcLook { id: NpcId, look: NpcLook },
-    /// e.g. "explode" of a Wormhole step (P3:1804-1858)
+    /// Presentation cue. For "timeline", step is the ActionTimeline sheet
+    /// row sent by ActorControl 0x197, independent of the Action sheet.
     NpcFx { id: NpcId, fx: String, step: u32 },
 }
 
@@ -114,6 +119,14 @@ pub enum NpcLook {
 }
 
 impl SimEvent {
+    /// A one-shot actor timeline, separate from combat actions and idle states.
+    pub fn npc_timeline(&self) -> Option<(NpcId, u32)> {
+        match self {
+            Self::NpcFx { id, fx, step } if fx == "timeline" => Some((*id, *step)),
+            _ => None,
+        }
+    }
+
     /// Journal event name (`ev`), None for events that are not written to the oracle journal schema.
     pub fn journal_name(&self) -> Option<&'static str> {
         Some(match self {

@@ -22,6 +22,7 @@ xivsim-extract chara-overlay --bench <benchmark folder> --game <game folder> --o
 | `--out <folder>` | The pack folder to write. Must be absent or empty. |
 | `--trace <journal>` | Adds the paths of a journal written with `XIVSIM_OVERLAY_TRACE` (any number of times). See below. |
 | `--force` | Replaces a folder this tool wrote earlier (it must hold `manifest.toml`). `pack.toml` is kept. |
+| `--add <game path>` | Adds this file (any number of times) to a pack folder made earlier and writes nothing else: no file is removed or replaced, the manifest gets one entry per file and its counters follow. A file already in the pack, or identical in the installed game, is left alone. Use it when the list of paths of the tool grew (for example `chara/common/texture/sphere_d_array.tex`, the sphere map of the eye catchlights) and the trace of the first run is gone: `--force` would drop the files that only the trace found. |
 
 Nothing is written to the benchmark or to the game folder.
 

@@ -13,7 +13,7 @@ pub mod journal;
 pub mod rng;
 pub mod rules;
 pub mod script;
-mod serde_util;
+pub mod serde_util;
 pub mod sim;
 pub mod types;
 pub mod view;
@@ -37,8 +37,8 @@ pub use types::{EntityRef, GameRef, GameSheet, NpcId, Pilot, Slot, Text, TextArg
 pub use world::{
     AvoidZone, BaitPreview, BotNav, CastState, ChoiceState, Clock, DrawKind, DrawSource, Ease, EndKind,
     EndMarker, FailRecord,
-    Follow, Headmarker, Npc, NpcSlot, Owner, Player, ResolvedChoice, RunState, ScriptState, Shape, SpawnOpts, Status,
-    Telegraph, Tether, TimeStop, Timer, TimerAction, Tween, TweenKind, Via, VfxRecord, Weather, World,
+    Follow, Headmarker, MapOrderRec, ModelStateRec, Npc, NpcSlot, Owner, Player, ResolvedChoice, RunState, ScriptState, Shape, SpawnOpts, Status,
+    TankCue, TankOrder, Telegraph, Tether, TimeStop, Timer, TimerAction, Tween, TweenKind, Via, VfxRecord, Weather, World,
 };
 
 /// Fixed simulation rate (01 §2.1): the oracle journals are recorded with `--fixed-fps 60`.

@@ -1,6 +1,7 @@
 //! `.xpk` archives: write / read round trip, the fight layer over `common/`, TOML merge, missing entry, damaged and
 //! truncated archives, `--public`, ZIP64 records.
 
+use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -13,12 +14,63 @@ fn fixtures() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures")
 }
 
-/// A scratch folder of this test run.
-fn scratch(name: &str) -> PathBuf {
-    let d = std::env::temp_dir().join(format!("xivsim-xpk-{}-{name}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&d);
-    std::fs::create_dir_all(&d).unwrap();
-    d
+struct Scratch {
+    path: PathBuf,
+    resolved: PathBuf,
+}
+
+impl Scratch {
+    fn join(&self, path: impl AsRef<Path>) -> PathBuf {
+        self.path.join(path)
+    }
+
+    fn clean(&self) -> io::Result<()> {
+        if self.path.canonicalize()? != self.resolved {
+            return Err(io::Error::other("scratch directory moved"));
+        }
+        // All archives in these fixtures live at the top level. The cache keeps
+        // the file open after the test's own Archive values have dropped.
+        for entry in std::fs::read_dir(&self.path)? {
+            let path = entry?.path();
+            if path.extension().is_some_and(|ext| ext == "xpk") {
+                let path = path.to_string_lossy();
+                xpk::forget(&path);
+                #[cfg(windows)]
+                xpk::forget(&path.replace('\\', "/"));
+            }
+        }
+        std::fs::remove_dir_all(&self.path)
+    }
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        if let Err(e) = self.clean() {
+            let message = format!("could not clean XPK scratch directory {}: {e}", self.path.display());
+            if std::thread::panicking() {
+                eprintln!("{message}");
+            } else {
+                panic!("{message}");
+            }
+        }
+    }
+}
+
+/// Claim a directory without touching a previous run's files.
+fn scratch(name: &str) -> Scratch {
+    let temp = std::path::absolute(std::env::temp_dir()).unwrap();
+    let resolved_temp = temp.canonicalize().unwrap();
+    let prefix = format!("xivsim-xpk-{}-{name}", std::process::id());
+    for suffix in 0u64.. {
+        let name = format!("{prefix}-{suffix}");
+        let path = temp.join(&name);
+        match std::fs::create_dir(&path) {
+            Ok(()) => return Scratch { path, resolved: resolved_temp.join(name) },
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
+            Err(e) => panic!("could not create XPK scratch directory {}: {e}", path.display()),
+        }
+    }
+    unreachable!()
 }
 
 fn copy_tree(from: &Path, to: &Path) {

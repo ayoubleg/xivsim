@@ -14,6 +14,7 @@ use xivsim_sim_core::*;
 // ---------------------------------------------------------------------------------------------------------------------
 
 const WAVES: i64 = 50;
+const SEEK_TEST_STRAT: &str = "seek-tests";
 
 fn defs(hash: [u8; 32]) -> Arc<RunDefs> {
     let mut status_defs = BTreeMap::new();
@@ -69,6 +70,7 @@ fn defs(hash: [u8; 32]) -> Arc<RunDefs> {
         aggro: Default::default(),
         actions: Vec::new(),
         role_actions: Default::default(),
+        jobs: Default::default(),
         hp_curves: Vec::new(),
         hp_gaps: Vec::new(),
         options: Vec::new(),
@@ -98,7 +100,8 @@ impl TestScripts {
         let e = |r: Result<(), SimError>| r.map_err(|e| e.to_script_error());
         match (t, name) {
             (ScriptTarget::Mechanics, "setup") => {
-                let north = w.choice(d, "north").map_err(|e| e.to_script_error())?;
+                let key = if w.clock.phase == 1 && d.choice("east").is_some() { "east" } else { "north" };
+                let north = w.choice(d, key).map_err(|e| e.to_script_error())?;
                 set_st(w, "north", north as i64);
                 w.spawn_npc(d, "boss", "boss", geom::CENTER, 180.0, &SpawnOpts::default())
                     .map_err(|e| e.to_script_error())?;
@@ -122,6 +125,15 @@ impl TestScripts {
                 let b = boss(w);
                 w.cast(b, 1000 + k as u32, 1.5, Some(EntityRef::Player(who)), true);
                 w.show(Shape::Circle { r: 3.0 }, geom::CENTER, 0.0, 1.0, DEFAULT_COLOR, None);
+                if w.config.strat == SEEK_TEST_STRAT {
+                    w.fail(Text::key("test-seek-check"));
+                    let victim = if k == 0 { Slot::M1 } else { Slot::M2 };
+                    w.kill(victim, Text::key("test-seek-kill"));
+                    if k > 0 {
+                        w.count_death(Slot::R1, Text::key("test-seek-count-death"));
+                        w.teleport_all(&[(Slot::R2, geom::CENTER + Vec2::new(30.0, 0.0))]);
+                    }
+                }
                 if k % 5 == 4 {
                     let p = w.pos_of(EntityRef::Player(who)).unwrap_or(geom::CENTER);
                     let hit = w.roles_where(|q| geom::in_circle(q, p, 2.0, 0.0));
@@ -187,7 +199,24 @@ impl RunFactory for Factory {
         if req.pack != "test" {
             return Err(format!("no pack {}", req.pack));
         }
-        Ok(BuiltRun { defs: defs(self.hash), scripts: Box::new(TestScripts) })
+        let mut defs = defs(self.hash);
+        if req.strat == "practice" {
+            let d = Arc::make_mut(&mut defs);
+            d.phases[0].entries.truncate(1); // second phase starts at host tick 91
+            d.phases[0].mechanics[0].choices.push("north".into());
+            d.phases[1].mechanics[0].choices.push("east".into());
+            d.choices.push(ChoiceDecl {
+                key: "east".into(),
+                never_rolled: (2..8).collect(),
+                ..d.choices[0].clone()
+            });
+        }
+        if req.strat == SEEK_TEST_STRAT {
+            for phase in &mut Arc::make_mut(&mut defs).phases {
+                phase.arena.deathwall = DeathwallMode::Kill;
+            }
+        }
+        Ok(BuiltRun { defs, scripts: Box::new(TestScripts) })
     }
 }
 
@@ -344,6 +373,10 @@ fn direct_journal() -> String {
 
 /// Journal of a plain `Sim` fed with a command log (what the host says it applied).
 fn replay_log(config: &RunConfig, log: &[(u64, PlayerCommand)]) -> String {
+    replay_log_with_skip(config, log, 0..0)
+}
+
+fn replay_log_with_skip(config: &RunConfig, log: &[(u64, PlayerCommand)], skip: std::ops::Range<u64>) -> String {
     let mut scripts = TestScripts;
     let mut sim = Sim::start(defs([7; 32]), config.clone(), &mut scripts).expect("start");
     let mode = match config.mode {
@@ -359,7 +392,7 @@ fn replay_log(config: &RunConfig, log: &[(u64, PlayerCommand)]) -> String {
         let lo = log.partition_point(|(s, _)| *s < step);
         let hi = log.partition_point(|(s, _)| *s <= step);
         let cmds: Vec<PlayerCommand> = log[lo..hi].iter().map(|(_, c)| c.clone()).collect();
-        let r = sim.step(&cmds, &mut scripts);
+        let r = if skip.contains(&step) { sim.step_for_seek(&cmds, &mut scripts) } else { sim.step(&cmds, &mut scripts) };
         step += 1;
         let ev = sim.drain_events();
         jw.events(&ev, &sim.world, &KeyRenderer).unwrap();
@@ -445,6 +478,52 @@ fn delta_rebuilds_the_view_within_quantization() {
     assert!(avg < 400.0, "average delta {avg} bytes");
 }
 
+/// The level orders a script sent (`map_order`) reach the client with the delta, and a retry that forgets them empties the list.
+#[test]
+fn delta_carries_the_runtime_level_orders() {
+    let mut scripts = TestScripts;
+    let mut sim = Sim::start(defs([7; 32]), RunConfig::new(request().mode, "lpdu"), &mut scripts).unwrap();
+    let mut client_view = sim.view();
+    let mut base = delta::Baseline::default();
+    let mut ver = delta::Versioner::default();
+    let p = ver.update(delta::Projection::of(&client_view)).clone();
+    base.set_full(&p, ver.versions);
+    sim.world.map_orders.push(xivsim_sim_core::MapOrderRec { phase: 1, tick: 500, index: 5, state: 1, flag: 2 });
+    let p = ver.update(delta::Projection::of(&sim.view())).clone();
+    let d = base.delta(&p, ver.versions);
+    let back: delta::ViewDelta = msg::decode(&msg::encode(&d)).expect("decode");
+    delta::apply_delta(&mut client_view, &back);
+    assert_eq!(client_view.map_orders, sim.world.map_orders);
+    sim.world.map_orders.clear();
+    let p = ver.update(delta::Projection::of(&sim.view())).clone();
+    delta::apply_delta(&mut client_view, &base.delta(&p, ver.versions));
+    assert!(client_view.map_orders.is_empty());
+}
+
+/// The model states a script set (`model_state`) reach the client with the delta, only the ones still needed (the one in force of each
+/// NPC, the future ones), and a retry that forgets them empties the list.
+#[test]
+fn delta_carries_the_model_states() {
+    let mut scripts = TestScripts;
+    let mut sim = Sim::start(defs([7; 32]), RunConfig::new(request().mode, "lpdu"), &mut scripts).unwrap();
+    let mut client_view = sim.view();
+    let mut base = delta::Baseline::default();
+    let mut ver = delta::Versioner::default();
+    let p = ver.update(delta::Projection::of(&client_view)).clone();
+    base.set_full(&p, ver.versions);
+    let npc = xivsim_sim_core::NpcId { index: 2, gen: 0 };
+    let (phase, tick) = (sim.world.clock.phase, sim.world.clock.phase_tick);
+    sim.world.model_states.push(xivsim_sim_core::ModelStateRec { phase, tick: tick + 600, npc, state: 4 });
+    let p = ver.update(delta::Projection::of(&sim.view())).clone();
+    let back: delta::ViewDelta = msg::decode(&msg::encode(&base.delta(&p, ver.versions))).expect("decode");
+    delta::apply_delta(&mut client_view, &back);
+    assert_eq!(client_view.model_states, sim.world.model_states, "a record not due yet is carried");
+    sim.world.model_states.clear();
+    let p = ver.update(delta::Projection::of(&sim.view())).clone();
+    delta::apply_delta(&mut client_view, &base.delta(&p, ver.versions));
+    assert!(client_view.model_states.is_empty());
+}
+
 // ---------------------------------------------------------------------------------------------------------------------
 // Lobby and nicknames
 // ---------------------------------------------------------------------------------------------------------------------
@@ -487,6 +566,36 @@ fn joining_without_a_nickname_is_refused() {
     assert_eq!(net.clients[1].status(), &ClientStatus::Rejected(RejectReason::NicknameMissing));
     assert_eq!(net.clients[2].status(), &ClientStatus::Rejected(RejectReason::NicknameInvalid));
     assert!(net.host.lobby().clients.is_empty());
+}
+
+/// Handshake across protocol versions: a Hello of another version is answered with `Reject(ProtocolMismatch)` even when
+/// the rest of it has another layout, and a client whose first answer does not decode reports the version difference
+/// (the interface shows its "protocol-mismatch" text) instead of a damaged frame.
+#[test]
+fn another_protocol_gets_a_clear_refusal_both_ways() {
+    let (mut host, cts) = host_with_remote(1, Some("Host"));
+    let mut raw = cts.into_iter().next().unwrap();
+    // protocol 4, then a layout this host does not know
+    raw.send(HOST_PEER, Channel::Reliable, vec![0, 4, 0xFF, 0xFF, 0xFF]).unwrap();
+    host.poll(0.0);
+    let mut evs = Vec::new();
+    raw.poll(&mut evs);
+    let answers: Vec<HostMsg> = evs
+        .iter()
+        .filter_map(|e| match e {
+            TransportEvent::Message { bytes, .. } => msg::decode(bytes),
+            _ => None,
+        })
+        .collect();
+    assert!(answers.contains(&HostMsg::Reject(RejectReason::ProtocolMismatch { host: PROTOCOL_VERSION })), "{answers:?}");
+    assert!(host.lobby().clients.is_empty());
+    // the other way: a host that answers with something this client cannot read
+    let (mut fake_host, ct) = MemoryTransport::hub(1);
+    let mut client = Client::new(Box::new(ct.into_iter().next().unwrap()), hello("Ann"), ClientConfig { interp_delay_s: None });
+    client.poll(0.0);
+    fake_host.broadcast(Channel::Reliable, &[0, 0xFF, 0xFF, 0xFF, 0xFF]).unwrap();
+    client.poll(0.1);
+    assert_eq!(client.status(), &ClientStatus::Rejected(RejectReason::ProtocolMismatch { host: 0 }));
 }
 
 #[test]
@@ -787,11 +896,11 @@ fn eight_humans_over_lossy_links_match_a_direct_replay() {
 }
 
 #[test]
-fn rewind_then_replay_gives_the_identical_journal() {
+fn rewind_keeps_only_the_past_and_accepts_fresh_commands() {
     let direct = direct_journal();
     let sched = schedule();
-    // (a) rewind, then nobody touches anything: the kept branch is replayed, then live play goes on
-    // (b) rewind, then the same inputs are sent again live: the branch is cut and rebuilt identically
+    // At 1430 the previous move has stopped and the next move is due this very tick.
+    let target = 1430;
     for resend in [false, true] {
         let mut net = solo_net();
         start(&mut net);
@@ -800,19 +909,25 @@ fn rewind_then_replay_gives_the_identical_journal() {
             feed(&mut net, 0, &sched, &mut sent, u64::MAX);
             net.frame();
         }
-        seek(&mut net, 1500);
+        seek(&mut net, target);
         let ts = net.host.time_state();
-        assert!(ts.branch_end.is_some_and(|b| b >= 3000), "{ts:?}");
+        assert_eq!(ts.branch_end, None);
+        assert!(net.host.command_log().iter().all(|(tick, _)| *tick < target));
         assert_eq!(net.clients[0].seek_epoch(), ts.seek_epoch);
         if resend {
             for (i, (t, _)) in sched.iter().enumerate() {
-                if *t >= 1500 {
+                if *t >= target {
                     sent[i] = false;
                 }
             }
         }
         let j = play_to_end(&mut net, &sched, &mut sent);
-        assert_same(&direct, &j);
+        if resend {
+            assert_same(&direct, &j);
+        } else {
+            assert!(net.host.command_log().iter().all(|(tick, _)| !(target..3000).contains(tick)));
+            assert_same(&replay_log(net.host.run_config().unwrap(), net.host.command_log()), &j);
+        }
     }
 }
 
@@ -833,8 +948,13 @@ fn rewind_across_a_phase_boundary_of_a_full_pull() {
                 net.frame();
             }
             assert_eq!(net.host.sim().unwrap().world.clock.phase, 1);
-            seek(&mut net, 5500);
+            seek(&mut net, 5490);
             assert_eq!(net.host.sim().unwrap().world.clock.phase, 0);
+            for (i, (tick, _)) in sched.iter().enumerate() {
+                if *tick >= 5490 {
+                    sent[i] = false;
+                }
+            }
         }
         play_to_end(&mut net, &sched, &mut sent)
     };
@@ -844,8 +964,50 @@ fn rewind_across_a_phase_boundary_of_a_full_pull() {
 }
 
 #[test]
-fn rewind_then_fast_forward_to_the_old_head_keeps_the_branch() {
-    let direct = direct_journal();
+fn practice_rewind_rebuilds_phase_setup_for_the_whole_party() {
+    let mut host = Host::new(HostConfig {
+        app_version: "test".into(),
+        nickname: Some("Host".into()),
+        practice_rewinds: true,
+        snapshot_every: 30,
+        ..HostConfig::default()
+    }, library());
+    let (ht, ct) = MemoryTransport::pair();
+    host.add_transport(Box::new(ht), TransportRole::Local).unwrap();
+    let (remote, guests) = MemoryTransport::hub(1);
+    host.add_transport(Box::new(remote), TransportRole::Remote).unwrap();
+    let clients = vec![
+        Client::new(Box::new(ct), hello(""), ClientConfig { interp_delay_s: None }),
+        Client::new(Box::new(guests.into_iter().next().unwrap()), hello("Guest"), ClientConfig { interp_delay_s: None }),
+    ];
+    let mut net = Net { host, clients, clock: LinkClock::new(), now: 0.0 };
+    net.frames(4);
+    let req = RunRequest::new("test", RunMode::FullPull, "practice");
+    net.host.control(HostCtl::StartRun(req)).unwrap();
+    net.host.control(HostCtl::Pause).unwrap();
+    seek(&mut net, 172);
+    let previous = net.host.sim().unwrap().view().choices;
+    seek(&mut net, 92); // strip crosses to a few frames inside the phase
+    let world = &net.host.sim().unwrap().world;
+    let expected = 1 - previous["east"];
+    assert_eq!(world.choice_value("north"), Some(previous["north"]));
+    assert_eq!(st(world, "north"), i64::from(expected));
+    for c in &net.clients {
+        assert_eq!(c.latest_view().unwrap().choices["east"], expected);
+    }
+    seek(&mut net, 160);
+    seek(&mut net, 130);
+    assert_eq!(net.host.sim().unwrap().world.choice_value("east"), Some(expected));
+    net.clients[0].host_ctl(HostCtl::SetChoice { key: "east".into(), setting: ChoiceSetting::Fixed(7) });
+    seek(&mut net, 91);
+    for c in &net.clients {
+        assert_eq!(c.latest_view().unwrap().choices["east"], 7);
+        assert_eq!(c.run_config().unwrap().choices["east"], ChoiceSetting::Fixed(7));
+    }
+}
+
+#[test]
+fn rewind_then_fast_forward_cannot_recover_discarded_inputs() {
     let sched = schedule();
     let mut net = solo_net();
     start(&mut net);
@@ -854,16 +1016,45 @@ fn rewind_then_fast_forward_to_the_old_head_keeps_the_branch() {
         feed(&mut net, 0, &sched, &mut sent, u64::MAX);
         net.frame();
     }
-    let log_before = net.host.command_log().to_vec();
+    let prefix: Vec<_> = net.host.command_log().iter().filter(|(tick, _)| *tick < 900).cloned().collect();
     seek(&mut net, 900);
     seek(&mut net, 3200);
-    assert_eq!(net.host.command_log(), &log_before[..], "nothing logged while replaying the kept branch");
+    let log = net.host.command_log();
+    assert!(log.starts_with(&prefix));
+    assert!(log[prefix.len()..].iter().all(|(_, cmd)| cmd.kind == CommandKind::SetPilot(Pilot::Bot)));
     let j = play_to_end(&mut net, &sched, &mut sent);
-    assert_same(&direct, &j);
+    // The protected steps clamp a player who had crossed the edge before the jump.
+    assert_same(&replay_log_with_skip(net.host.run_config().unwrap(), net.host.command_log(), 900..3200), &j);
 }
 
 #[test]
-fn scrubbing_without_journal_jumps_to_kept_snapshots_exactly() {
+fn rewind_stops_snapshot_movement_and_forgets_the_pause_buffer() {
+    let mut net = solo_net();
+    start(&mut net);
+    net.clients[0].send_input(vec![CommandKind::Move { dir: Vec2::new(1.0, 0.0) }]);
+    net.frames(40);
+    let target = net.head();
+    let position = net.host.sim().unwrap().world.player(Slot::T1).pos;
+    net.frames(5);
+    net.clients[0].send_input(vec![CommandKind::Sprint, CommandKind::Jump, CommandKind::Face { bearing: 77.0 }]);
+    net.frames(5);
+    net.clients[0].host_ctl(HostCtl::Pause);
+    net.frames(2);
+    net.clients[0].send_input(vec![CommandKind::Move { dir: Vec2::new(0.0, 1.0) }]);
+    net.frames(2);
+    seek(&mut net, target);
+    net.clients[0].host_ctl(HostCtl::Resume);
+    net.frames(30);
+    let player = net.host.sim().unwrap().world.player(Slot::T1);
+    assert_eq!(player.pos, position);
+    assert_eq!(player.input.dir, Vec2::ZERO);
+    let future: Vec<_> = net.host.command_log().iter().filter(|(tick, _)| *tick >= target).collect();
+    assert_eq!(future.len(), 1);
+    assert_eq!(future[0].1.kind, CommandKind::Move { dir: Vec2::ZERO });
+}
+
+#[test]
+fn scrubbing_without_journal_drops_future_human_snapshots() {
     let sched = schedule();
     let view_at = |scrub: bool| {
         let (host, client) = solo(library(), "test");
@@ -884,8 +1075,11 @@ fn scrubbing_without_journal_jumps_to_kept_snapshots_exactly() {
             seek(&mut net, 2000);
             seek(&mut net, 1000);
             seek(&mut net, 3200);
-            // the forward jumps used kept snapshots (no journal): fewer than 3200 steps replayed
-            assert!(net.host.restored_hashes().len() >= 3);
+            assert_eq!(net.host.restored_hashes().len(), 2, "only the two backward jumps restore a snapshot");
+            assert!(net.host.command_log().iter().all(|(tick, c)| *tick < 700 || matches!(c.kind, CommandKind::SetPilot(_))));
+        } else {
+            seek(&mut net, 700);
+            seek(&mut net, 3200);
         }
         (net.host.sim().unwrap().view(), net.clients[0].latest_view().unwrap().clone())
     };
@@ -922,6 +1116,83 @@ fn fast_forward_beyond_the_branch_hands_humans_to_bots() {
     let j = play_to_end(&mut net, &[], &mut Vec::new());
     assert_same(&j, &replay_log(&config, net.host.command_log()));
     assert!(net.host.command_log().starts_with(&log));
+}
+
+#[test]
+fn timeline_seek_preserves_played_failures_and_rebuilds_an_eight_bot_party() {
+    let mut net = panel_net(1);
+    net.host.set_journal(Some(journal_spec()));
+    let mut req = request();
+    req.strat = SEEK_TEST_STRAT.into();
+    net.host.control(HostCtl::StartRun(req)).unwrap();
+    net.frames(100);
+    let from = net.head();
+    let played = net.host.sim().unwrap().view();
+    assert_eq!(played.fail_count, 2);
+    assert!(!played.players[Slot::M1.index()].alive);
+    assert!(played.players.iter().all(|p| p.pilot == Pilot::Bot));
+
+    let target = defs::fire_tick(15.0) + net.host.sim().unwrap().world.clock.entry_lag;
+    net.clients[0].host_ctl(HostCtl::SeekTo { tick: target });
+    net.frame();
+    assert!(net.host.time_state().seeking);
+    net.clients[0].host_ctl(HostCtl::Pause);
+    net.frames(2);
+    assert_eq!(net.head(), target);
+    assert!(net.host.time_state().paused);
+    assert_eq!(net.host.lobby().phase, SessionPhase::Paused);
+    let landed = net.host.sim().unwrap().view();
+    assert_eq!(landed.fails, played.fails);
+    assert_eq!(landed.fail_count, played.fail_count);
+    assert!(landed.players.iter().all(|p| p.alive == (p.slot != Slot::M1) && !p.immortal));
+    assert!(!landed.players[Slot::R1.index()].statuses.is_empty());
+    assert_eq!(net.clients[1].latest_view(), Some(&landed));
+
+    seek(&mut net, 0);
+    seek(&mut net, target);
+    assert_eq!(net.host.sim().unwrap().view(), landed);
+    net.host.control(HostCtl::Retry { new_seed: false, keep_log: true }).unwrap();
+    net.host.control(HostCtl::Pause).unwrap();
+    seek(&mut net, target);
+    assert_eq!(net.host.sim().unwrap().view(), landed);
+
+    net.clients[0].host_ctl(HostCtl::Resume);
+    net.frame();
+    assert_eq!(net.head(), target + 1);
+    let resumed = net.host.sim().unwrap().view();
+    assert_eq!(resumed.fail_count, 6);
+    for slot in [Slot::M1, Slot::M2, Slot::R1, Slot::R2] {
+        assert!(!resumed.players[slot.index()].alive);
+    }
+
+    seek(&mut net, from);
+    net.frames(90);
+    let replayed_live = net.host.sim().unwrap().view();
+    assert_eq!(replayed_live.fail_count, 6);
+    assert!(!replayed_live.players[Slot::M2.index()].alive);
+    assert!(net.host.time_state().branch_end.is_none());
+}
+
+#[test]
+fn timeline_seek_keeps_training_counters_and_speed_uses_normal_rules() {
+    let mut net = panel_net(1);
+    let mut req = request();
+    req.strat = SEEK_TEST_STRAT.into();
+    req.immortal_bots = true;
+    net.host.control(HostCtl::StartRun(req)).unwrap();
+    let target = defs::fire_tick(3.0) + net.host.sim().unwrap().world.clock.entry_lag;
+    seek(&mut net, target);
+    let landed = net.host.sim().unwrap().view();
+    assert!(landed.immortal_bots);
+    assert_eq!(landed.prevented_deaths_bots, 0);
+    assert_eq!(landed.fail_count, 0);
+
+    net.clients[0].host_ctl(HostCtl::SetSpeed { num: 4, den: 1 });
+    net.frame();
+    let played = net.host.sim().unwrap().view();
+    assert_eq!(played.fail_count, 4);
+    assert_eq!(played.prevented_deaths_bots, 3);
+    assert!(played.players.iter().all(|p| p.alive && p.immortal));
 }
 
 #[test]

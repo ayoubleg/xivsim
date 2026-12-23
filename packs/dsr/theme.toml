@@ -1,5 +1,6 @@
 # Colours RGBA 0..1. Placeholders in the style of packs/tea/theme.toml: nothing is measured on the game for DSR.
 [telegraph]
+# The visible room borders come from the level's AVFX in fx.toml.
 aoe = [1.0, 0.45, 0.15, 0.6]
 bait = [1.0, 0.55, 0.2, 0.28]
 

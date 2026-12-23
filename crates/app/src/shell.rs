@@ -191,8 +191,36 @@ pub fn in_fight(screen: Res<Screen>) -> bool {
     *screen == Screen::Fight
 }
 
+/// Only the synchronous worker pool shares the frame budget with the render
+/// thread. The I/O limit can be reduced independently to compare scene loading. Zero restores
+/// Bevy's automatic sizing for comparisons on high core count CPUs.
+fn frame_workers() -> bevy::app::TaskPoolPlugin {
+    let pools = bevy::app::TaskPoolPlugin::default();
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let mut pools = pools;
+        // Terrain parsing and shader compilation share this pool. Leave most
+        // cores to the OS, file reads and frame work on smaller machines.
+        pools.task_pool_options.async_compute.max_threads = 12;
+        pools.task_pool_options.async_compute.percent = 0.375;
+        let limit = std::env::var("XIVSIM_COMPUTE_THREADS").ok().and_then(|v| v.parse::<usize>().ok()).unwrap_or(8);
+        if limit != 0 {
+            pools.task_pool_options.compute.max_threads = limit;
+        }
+        if let Ok(limit) = std::env::var("XIVSIM_IO_THREADS").unwrap_or_default().parse::<usize>() {
+            let io = &mut pools.task_pool_options.io;
+            if limit > 0 {
+                io.max_threads = limit.min(io.max_threads);
+            }
+        }
+        pools
+    }
+    #[cfg(target_arch = "wasm32")]
+    pools
+}
+
 /// Builds and runs the app.
-pub fn run(start: Start) {
+pub fn run(start: Start) -> AppExit {
     let raw = crate::game::args::raw_args();
     let get = |k: &str| raw.iter().position(|a| a == k).and_then(|i| raw.get(i + 1)).cloned();
     let (w, h) = match &start {
@@ -213,7 +241,7 @@ pub fn run(start: Start) {
         s.lang = "en".into();
     }
     // capture aid: `--ui-scale <percent>` (50..200) forces the interface scale setting for this run; `settings::flush` then
-    // writes nothing, so the user's `ui.json` is left alone
+    // writes nothing, so the user's `settings.json` is left alone
     if let Some(v) = get("--ui-scale").and_then(|v| v.parse::<f32>().ok()) {
         s.scale = (v / 100.0).clamp(0.5, 2.0);
     }
@@ -227,12 +255,17 @@ pub fn run(start: Start) {
     }
     // measurement aid: `XIVSIM_GFX=...` sets fine graphics settings for this run (video.rs `env_override`)
     crate::ui::video::env_override(&mut s);
+    // The menu must describe the room actually shown on a direct launch.
+    if let Some(decor) = get("--decor") {
+        s.decor_arena = decor == "arena";
+        s.quality = crate::ui::video::detect_preset(&s);
+    }
     crate::game::bench::mark("app_build_start");
     let theme = kit::Theme::by_id(&s.theme);
     theme.activate();
     let lang = s.lang.clone();
     let mut app = App::new();
-    app.add_plugins(DefaultPlugins.set(WindowPlugin {
+    app.add_plugins(crate::default_plugins().set(frame_workers()).set(WindowPlugin {
         primary_window: Some(crate::game::args::window(Window {
             title: "xivsim".into(),
             present_mode: PresentMode::AutoNoVsync,
@@ -247,7 +280,7 @@ pub fn run(start: Start) {
     .add_plugins((kit::KitPlugin { lang }, crate::ui::video::VideoPlugin, crate::ui::audiomenu::AudioMenuPlugin))
     .insert_resource(ClearColor(kit::theme::hex(0x0d0e11)));
     #[cfg(not(target_arch = "wasm32"))]
-    app.add_plugins(crate::ui::gamefiles::GameFilesPlugin);
+    app.add_plugins((crate::ui::gamefiles::GameFilesPlugin, crate::ui::picker::PickerPlugin));
     app.insert_resource(s)
     .insert_resource(theme)
     .insert_resource(Screen::Home)
@@ -259,11 +292,21 @@ pub fn run(start: Start) {
     .add_systems(Startup, crate::game::fonts::setup)
     .add_systems(PostStartup, first_screen)
     .add_systems(PreUpdate, transition)
-    .add_systems(Update, (settings::apply_scale, run_fight_update, settings::flush))
-    .add_systems(PostUpdate, run_fight_post.before(bevy::ui::UiSystems::Prepare));
+    .add_systems(Update, (settings::apply_scale, run_fight_update))
+    .add_systems(PostUpdate, run_fight_post.before(bevy::ui::UiSystems::Prepare))
+    .add_systems(Last, settings::flush);
+    // measurement mode: an unfocused window is not slowed to 60 Hz (`args::bench_uncapped`)
+    #[cfg(not(target_arch = "wasm32"))]
+    if crate::game::args::bench_uncapped() {
+        app.insert_resource(bevy::winit::WinitSettings::continuous());
+    }
     // in a browser, quitting only stops the app: the tab has to be closed
     #[cfg(target_arch = "wasm32")]
-    app.add_systems(Last, close_tab);
+    app.add_systems(Last, close_tab.after(settings::flush));
+    #[cfg(not(target_arch = "wasm32"))]
+    if std::env::var_os("XIVSIM_IO_PROBE").is_some() {
+        app.add_systems(Last, crate::game::bench::loading_frames);
+    }
     #[cfg(feature = "memstat")]
     app.add_plugins(crate::memstat::MemStat);
     // the home board (its resources and systems, gated by the screen)
@@ -274,7 +317,7 @@ pub fn run(start: Start) {
     // the fight: its resources now, its systems every time a fight starts
     crate::game::install(&mut app);
     crate::game::bench::mark("app_run");
-    app.run();
+    app.run()
 }
 
 /// On the website (/play/), "Quit" closes the tab the sim was opened in; a tab the browser refuses to close goes back
@@ -432,7 +475,21 @@ fn exit_screen(world: &mut World) {
 /// Every entity that is not one of the [`Persistent`] ones (nor a window, a monitor, an observer or a resource, which
 /// belong to the engine), with its children.
 fn despawn_scene(world: &mut World) {
-    let keep = std::mem::take(&mut world.resource_mut::<Persistent>().0);
+    // The FFXIV skin attaches its image nodes after the startup snapshot. The
+    // persistent text (notably the FPS counter) still references those images
+    // on the next screen. Keep only the attached decoration, never stale IDs
+    // from a previous theme or ordinary screen content under a shared root.
+    let mut keep = persistent(world);
+    let mut pending: Vec<_> = keep.iter().copied().collect();
+    while let Some(parent) = pending.pop() {
+        if let Some(children) = world.get::<Children>(parent) {
+            for child in children.iter() {
+                if world.get::<kit::gameskin::DecoNode>(child).is_some() && keep.insert(child) {
+                    pending.push(child);
+                }
+            }
+        }
+    }
     let mut q = world.query_filtered::<(Entity, Option<&ChildOf>), (Without<Window>, Without<Monitor>, Without<Observer>, Without<IsResource>)>();
     let doomed: Vec<(Entity, Option<Entity>)> = q.iter(world).filter(|(e, _)| !keep.contains(e)).map(|(e, p)| (e, p.map(|p| p.parent()))).collect();
     let all: HashSet<Entity> = doomed.iter().map(|(e, _)| *e).collect();
@@ -442,7 +499,32 @@ fn despawn_scene(world: &mut World) {
     for e in roots {
         let _ = world.try_despawn(e);
     }
-    world.resource_mut::<Persistent>().0 = keep;
     let left = world.query::<Entity>().iter(world).count();
     info!("XIVSIM_SCREEN despawned {n} entities, {left} left");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use kit::gameskin::DecoNode;
+
+    #[test]
+    fn screen_transitions_preserve_late_game_font_images_only_on_persistent_widgets() {
+        let mut world = World::new();
+        let counter = world.spawn_empty().id();
+        world.insert_resource(Persistent(HashSet::from([counter])));
+        let bitmap = world.spawn((DecoNode, ChildOf(counter))).id();
+        let piece = world.spawn((DecoNode, ChildOf(bitmap))).id();
+        let transient = world.spawn(ChildOf(counter)).id();
+        let transient_bitmap = world.spawn((DecoNode, ChildOf(transient))).id();
+        despawn_scene(&mut world);
+        assert!(world.get_entity(piece).is_ok());
+        assert!(world.get_entity(transient).is_err());
+        assert!(world.get_entity(transient_bitmap).is_err());
+        world.despawn(bitmap);
+        let replacement = world.spawn((DecoNode, ChildOf(counter))).id();
+        despawn_scene(&mut world);
+        assert!(world.get_entity(replacement).is_ok());
+        assert_eq!(persistent(&world), HashSet::from([counter]));
+    }
 }

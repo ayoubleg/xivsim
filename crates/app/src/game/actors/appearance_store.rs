@@ -1,8 +1,8 @@
 //! Where the library of saved appearances lives (docs/tech/chara-import.md section 10). The logic is `xivsim_xivformats::library`; this file
 //! only gives it a place to keep its texts:
 //!
-//! - native: one file per appearance, `<id>.appearance.json`, and `library.json` (the active appearance), in the folder `appearances` next to
-//!   the interface settings (`%APPDATA%\xivsim\appearances`, `$XDG_CONFIG_HOME` or `~/.config/xivsim/appearances`). A file is written to a
+//! - native: one file per appearance, `<id>.appearance.json`, and `library.json` (the active appearance), in the user's
+//!   profile (`%APPDATA%\xivsim\appearances`, `$XDG_CONFIG_HOME` or `~/.config/xivsim/appearances`). A file is written to a
 //!   temporary name and renamed over the old one, so a crash never leaves a half-written appearance.
 //! - web: the page's `localStorage` (keys `xivsim.appearance.<id>`, the list of ids in `xivsim.appearance.index`, the active one in
 //!   `xivsim.appearance.meta`). Same texts as the files; a browser keeps about 5 MB per site, an appearance is about 1.5 KB.

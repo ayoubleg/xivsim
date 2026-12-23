@@ -15,8 +15,8 @@ HALLOWING_CAST_S = 3.7          # [AS :64 HallowingCastSeconds]
 FLAME_CAST_S = 6.7              # [AS :177]
 ENRAGE_CAST_S = 3.0             # [FFLOGS wipe 2vP4:2] Steel casts begin 120.47 and complete 123.46 (3.0 s), both knights together; CB 127.4 / BM1 agree (AS has no enrage)
 PURE_CAST_S = 35.2              # [AS :202]
-SPEAR_CAST_S = 9.97             # [FFLOGS 6 pulls: begincast at the prison, cast end +9.97 (+9.97 .. +9.97)] was 9.7 [AS :788]
-SKYBLIND_CAST_S = 2.5           # [AS :837]
+SPEAR_CAST_S = 9.7              # [Replay 06/12: bar 9.70 in 9 of 9 casts of 25314] was 9.97 = FFL 6 pulls: begincast at the prison, cast end +9.97 (= the bar + 0.27 hit delay); = AS 9.7 [AS :788]
+SKYBLIND_CAST_S = 2.2           # [Replay 06/12: bar 2.20 in 72 of 72 casts of 25370] was 2.5 [AS :837]
 
 # --- Shapes ---
 BASH_LENGTH = 80.0              # BM1 HolyShieldBash AOEShapeRect(80, 4): length 80, half width 4
@@ -60,17 +60,19 @@ TEARS_CLOSE_T = 67.74           # [AS :172 ClosePortals] the tears disappear her
 
 # --- Positions (world coordinates = zone origin (100, 100) + AS offsets) ---
 CENTER = [100.0, 100.0]         # [AS DsrZone.cs Origin (100,0,100)] = BM1
-ADELPHEL_START = [99.4, 100.3]  # [AS :301 (-0.6, 0, 0.3)] facing north (AS rotation PI)
-GRINNAUX_START = [100.0, 100.0] # [AS :300 (0,0,0)] facing north
+ADELPHEL_START = [92.0, 83.0]   # Six P1 pulls: position at the first player hit, facing south.
+GRINNAUX_START = [108.0, 83.0]  # Six P1 pulls: position at the first player hit, facing south.
+CHARIBERT_START = [100.0, 70.0] # P1 replays: stationary behind the pair.
 CHARIBERT_DOOR = [100.0, 84.0]  # [inferred] where we SHOW Charibert for Heavensblaze / Heavensflame. AS: the caster is an invisible helper
                                 # (BNpcBase 9020 "Dummy") at (0, 0, -30) = (100, 70), outside the 44 x 44 arena [AS :302]: not a boss place, kept as is
 BASH_TANK = "t1"                # [FFLOGS 6/6 pulls, docs/tech/dsr-fflogs.md] Holy Shield Bash + Holy Bladedance land on the tank who holds Grinnaux = MT (t1) with the LPDU sheet (MT = Grinnaux). Was t2 (AS: tether on a random non-tank, passed to a tank)
 PRISON_CENTER = [89.0, 100.0]   # [AS DsrP1KnightsState.cs:16 (-11, 0, 0)] = BM1 "(89, 100)": confirmed
-PRISON_R = 9.0                  # [AS :72 PrisonRadius 9] UNVERIFIED [to confirm] (was 12, inferred)
+PRISON_R = 9.0                  # [AS :72 PrisonRadius 9] estimate consistent with positions on 12 December
 CHARIBERT_PRISON = [89.0, 105.0]# [AS DsrP1KnightsState.cs:17 (-11, 0, 5)] facing south
 GRINNAUX_PRISON = [89.0, 100.0] # [AS :735] Grinnaux regroups on the prison centre, untargetable, facing east
+ADELPHEL_PRISON = [89.0, 111.0] # [Replay 06/12] Adelphel stays on the field after the kill: his position is set to (89, 111) facing south (2 pulls and the 7 of the intermission), untargetable
 ZEPHIRIN_POS = [122.0, 100.0]   # [AS :196 (22, 0, 0)] facing west
-SPEAR_POS = [103.0, 100.0]      # [AS :795 (3, 0, 0)] the Spear of the Fury actor that plays the Shockwaves
+SPEAR_POS = [101.0, 100.0]      # [Replay A/B, P1] BNpc 11810 spawns one yalm east of Haurchefant (100,100).
 PRISON_PULL_MARGIN = 2.0        # [AS :754] only players farther than PRISON_R - 2 from the centre are carried in
 
 # --- After the kill (phase time = KILL_T + AS offset; AS kill = Layout 0x14 at 108.70) ---
@@ -85,6 +87,6 @@ SHOCKWAVE_EVERY = 1.07          # [AS :212] first one at 124.11 (AS clock)
 EXEC_TANK = "t2"                # [FFLOGS 6/6 pulls] Execution lands on the tank who holds Adelphel = OT (t2) with the LPDU sheet (OT = Adelphel). Was t1 (AS :579 MainTank: AS's MT holds Adelphel, ours holds Grinnaux)
 
 # --- Weather (envb entry id) ---
-WEATHER_START = 1               # choix de l'utilisateur (« probablement 1 », captures brutes de la zone : brume orange épaisse). Valeurs du fichier : l'entrée 1 est l'orange à brouillard dense (fog (255,172,76) densité 0,2, flag 1) ; l'entrée 2 d'AS n'a pas de brouillard (flag 0). docs/tech/dsr-decor.md « Météo par phase »
+WEATHER_START = 2               # [Replay 06/12: weather packet id 2 at zone entry (0 s transition), no weather packet during P1 in the 2 recordings (3 pulls); next one is 45 at the Thordan arrival] was 1 = choix de l'utilisateur, kept for the record (« probablement 1 », captures brutes de la zone : brume orange épaisse). Valeurs du fichier : l'entrée 1 est l'orange à brouillard dense (fog (255,172,76) densité 0,2, flag 1) ; l'entrée 2 d'AS n'a pas de brouillard (flag 0). docs/tech/dsr-decor.md « Météo par phase »
 WEATHER_THORDAN = 45            # [AS DsrZone.cs:20, :27] Oppression, set 42.81 s after the kill (151.51 on the AS clock)
 BLAZE_MIN_TARGETS = 7           # [BM] StackWithCastTargets(radius 4, minStackSize 7) and [BMR] (radius 4, min 7, max 7): the 7 non-Bash players must all share; consistent with 7 impacts per pull [FFLOGS]. Was 4 [AS :65 HeavensblazeMinTargets], lower rank

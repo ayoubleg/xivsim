@@ -161,6 +161,7 @@ args = ["$2k+2"]                        # P2:229 2 * i + 2
 # 2026.12.02 23.12.50 has no packet for it (see cc_vanish() in mechanics/limit_cut.rhai): the dash's own action timeline
 # hides the model, fully 21 frames (0.70 s) after the hit.
 # User ruling 2026-12-05: each bot presses its Sprint (10 s long) 10 s before its own hit, so the buff ends on the hit.
+# Number 1 would have to sprint before the numbers appear. That player reacts to lc_numbers instead.
 # The hit of number 2k+1 is the Alpha Sword, of 2k+2 the Super Blassty Charge: same instants as the entries above.
 [[entry]]
 at = "alpha_sword"

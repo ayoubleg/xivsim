@@ -6,12 +6,14 @@
 // Roles: t1 = MT, t2 = OT, h1 = regen, h2 = shield, m1 = MeleeDpsA, m2 = MeleeDpsB, r1 = PhysRanged, r2 = Caster.
 
 fn setup() {
+    this.double_invuln = has_action("t1", "holmgang") || has_action("t2", "holmgang");
+    this.divers = [[], [], [], []];
+    this.soakers = [];
+    this.tower4_dodges = blank();
     // [AS Ai:MainTankNorthPartySouth 0.3 s] the main tank north against Nidhogg's hitbox (8.019 + 1), the party stacked south
-    let spots = [v(100.0, 91.0), v(101.0, 105.5), v(99.4, 105.5), v(100.6, 106.1), v(99.0, 106.1), v(100.0, 106.7), v(101.0, 106.7), v(99.4, 107.3)];
-    let rs = roles();
     let mp = #{};
-    for i in 0..8 {
-        mp[rs[i]] = spots[i];
+    for r in roles() {
+        mp[r] = if r == "t1" { v(100.0, 91.0) } else { party_s() };
     }
     teleport_all(mp);
 }
@@ -91,23 +93,16 @@ fn arrow_of(r) {
     }
 }
 
-// LPDU video: facing east; up arrow stands on the west flank, down arrow on the east flank, the one who plants south. Order [east, (south), west];
-// with no arrows the number's players take the spots in role order (free claim) [AS Ai:OrderedDivers].
-fn ordered(n) {
-    let m = members(n);
-    let has_arrow = false;
-    for r in m {
-        if arrow_of(r) != "plant" {
-            has_arrow = true;
-        }
-    }
-    if !has_arrow {
-        return m;
+// Facing east, a down arrow goes east and an up arrow west. An all-circle
+// group keeps its actual claims, even when other groups have to switch.
+fn dive_order(n, claimed, spots) {
+    if claimed.is_empty() {
+        return bot_claims("dsr.p3.dive." + n, members(n), spots, 3.5);
     }
     let up = "";
     let down = "";
     let circles = [];
-    for r in m {
+    for r in claimed {
         let a = arrow_of(r);
         if a == "up" {
             up = r;
@@ -117,7 +112,9 @@ fn ordered(n) {
             circles.push(r);
         }
     }
-    if n == 2 {
+    if up == "" || down == "" {
+        bot_reclaim(claimed, spots, 3.5)
+    } else if n == 2 {
         [down, up]
     } else {
         [down, circles[0], up]
@@ -132,17 +129,13 @@ fn even_spot(i) {
     ab([45.0, 315.0][i], sp::EVEN_R)
 }
 
-fn stacked(c, i) {
-    c + v(0.5 * ((i % 3) - 1), 0.5 * (i / 3 - 1))
-}
-
-// everybody to a stack around c, except the roles in skip
+// Everyone in the stack aims for the same point. Only the assigned divers or soakers split off.
 fn stack_all(c, skip) {
     let out = blank();
     let rs = roles();
     for i in 0..8 {
         if !skip.contains(rs[i]) {
-            out[i] = stacked(c, i);
+            out[i] = c;
         }
     }
     out
@@ -181,20 +174,6 @@ fn tower_slots(n) {
     [east, south, west]
 }
 
-// who soaks the towers of dive n [AS Ai:TowerSoakers; LPDU video]: 1 -> the 3s; 2 -> the 1s on the flanks; 3 -> the 2s and the 1 who planted in the south
-fn soakers_of(n) {
-    if n == 1 {
-        ordered(3)
-    } else if n == 2 {
-        let o = ordered(1);
-        [o[0], o[2]]
-    } else {
-        let e = ordered(2);
-        let o = ordered(1);
-        [e[0], o[1], e[1]]
-    }
-}
-
 fn outward(q) {
     let d = q - center();
     if d.length() < 0.01 {
@@ -211,26 +190,29 @@ fn lines_mark() {
 }
 
 fn claim_spots() {
-    let out = blank();
-    let o1 = members(1);
-    let o3 = members(3);
-    let o2 = members(2);
-    for i in 0..o1.len() {
-        out[idx(o1[i])] = odd_spot(i);
+    if !this.soakers.is_empty() { return; }
+    // Number markers are visible first. Only the live arrow statuses can
+    // override a claim. Revisit open places until the north stack leaves.
+    for n in 1..4 {
+        let spots = if n == 2 {
+            [even_spot(0), even_spot(1)]
+        } else {
+            let rad = if n == 1 { sp::ODD_R } else { sp::THIRD_R };
+            [ab(90.0, rad), ab(180.0, rad), ab(270.0, rad)]
+        };
+        let previous = this.divers[n];
+        let assigned = dive_order(n, previous, spots);
+        for (r, i) in assigned {
+            if previous.is_empty() || previous[i] != r { move(r, spots[i]); }
+        }
+        this.divers[n] = assigned;
     }
-    for i in 0..o3.len() {
-        out[idx(o3[i])] = ab([90.0, 180.0, 270.0][i], sp::THIRD_R);
-    }
-    for i in 0..o2.len() {
-        out[idx(o2[i])] = even_spot(i);
-    }
-    go_all(out);
+    after(0.25, "claim_spots");
 }
 
 // the diving number stands on its spots (arrows decide them), the five others stack north [AS Ai:DiveSpotsAndNorthStack]
-fn dive_spots(n) {
-    let out = stack_all(stack_n(), ordered(n));
-    let o = ordered(n);
+fn dive_spots(n, o) {
+    let out = stack_all(stack_n(), o);
     for i in 0..o.len() {
         out[idx(o[i])] = if n == 2 { even_spot(i) } else { odd_spot(i) };
     }
@@ -247,11 +229,10 @@ fn face_arrows(n) {
 }
 
 // wait on the tower's bearing, inside (Lash first) or outside (Gnash first), until the towers appear [AS Ai:WaitOnTowerBearingsForFirstWheel]
-fn wait_towers(w, n) {
+fn wait_towers(w, n, s) {
     let m = mech_state();
     let rad = if m.lash_first[w] { sp::INSIDE_R } else { sp::OUTSIDE_R };
-    let out = stack_all(v(100.0, 100.0 - rad), soakers_of(n));
-    let s = soakers_of(n);
+    let out = stack_all(v(100.0, 100.0 - rad), s);
     let tw = tower_slots(n);
     for i in 0..s.len() {
         if i < tw.len() {
@@ -262,14 +243,13 @@ fn wait_towers(w, n) {
 }
 
 // step into the tower on the side that dodges the second wheel [AS Ai:SoakDiveTowers]
-fn soak_towers(n, w) {
+fn soak_towers(n, w, s) {
     let m = mech_state();
     let inside = if w >= 0 { !m.lash_first[w] } else { false };
     let out = blank();
     if w >= 0 {
-        out = stack_all(v(100.0, 100.0 - (if inside { sp::INSIDE_R } else { sp::OUTSIDE_R })), soakers_of(n));
+        out = stack_all(v(100.0, 100.0 - (if inside { sp::INSIDE_R } else { sp::OUTSIDE_R })), s);
     }
-    let s = soakers_of(n);
     let tw = tower_slots(n);
     for i in 0..s.len() {
         if i >= tw.len() {
@@ -284,9 +264,8 @@ fn soak_towers(n, w) {
 }
 
 // the soakers bait the Geirskogul of their tower from beyond it [AS Ai:BaitGeirskoguls]
-fn bait_geir(n) {
+fn bait_geir(n, s) {
     let out = blank();
-    let s = soakers_of(n);
     let tw = tower_slots(n);
     for i in 0..s.len() {
         if i < tw.len() {
@@ -296,26 +275,26 @@ fn bait_geir(n) {
     go_all(out);
 }
 
-fn baiters_north(n) {
+fn baiters_north(soakers) {
     let out = blank();
-    let rs = roles();
-    for r in soakers_of(n) {
-        out[idx(r)] = stacked(stack_n(), idx(r));
+    for r in soakers {
+        out[idx(r)] = stack_n();
     }
     go_all(out);
 }
 
-fn even_to_north() {
+fn even_to_north(south_one) {
     let out = blank();
     for r in members(2) {
-        out[idx(r)] = stacked(stack_n(), idx(r));
+        out[idx(r)] = stack_n();
     }
+    // The south 1 has no tower this round. Leave the wheel edge to join the 2s for the next Eye.
+    out[idx(south_one)] = stack_n();
     go_all(out);
 }
 
-fn even_spots() {
+fn even_spots(o) {
     let out = blank();
-    let o = ordered(2);
     for i in 0..o.len() {
         out[idx(o[i])] = even_spot(i);
     }
@@ -325,7 +304,13 @@ fn even_spots() {
 // ---- Dive from Grace: timeline entries ------------------------------------------------------------------------------------------
 
 fn bot_dive_spots(n) {
-    dive_spots(n);
+    // Freeze the adjusted sides. The 1s and 2s lose their arrows before soaking.
+    let one = this.divers[1];
+    let two = this.divers[2];
+    let three = this.divers[3];
+    // Soakers in [east, (south), west] order: 3s, flank 1s, then 2s plus the south 1.
+    this.soakers = [[], three, [one[0], one[2]], [two[0], one[1], two[1]]];
+    dive_spots(n, this.divers[n]);
 }
 
 fn bot_face(n) {
@@ -333,32 +318,46 @@ fn bot_face(n) {
 }
 
 fn bot_wait(w, n) {
-    wait_towers(w, n);
+    wait_towers(w, n, this.soakers[n]);
 }
 
 fn bot_soak(n, w) {
-    soak_towers(n, w);
+    soak_towers(n, w, this.soakers[n]);
 }
 
 fn bot_bait(n) {
-    bait_geir(n);
+    bait_geir(n, this.soakers[n]);
 }
 
 fn bot_after_geir(n) {
-    baiters_north(n);
+    if n == 1 {
+        // The 3s own their first tower's side until their jump. Step just
+        // behind the locked line, clear of the drake's hitbox, on that axis.
+        let out = blank();
+        let towers = tower_slots(1);
+        for i in 0..towers.len() {
+            let at = odd_spot(i);
+            let dir = outward(at);
+            let limit = (towers[i] - center()).dot(dir) - 0.9;
+            out[idx(this.soakers[1][i])] = if limit < sp::ODD_R { center() + dir * limit } else { at };
+        }
+        go_all(out);
+        return;
+    }
+    baiters_north(this.soakers[n]);
 }
 
 fn bot_even_spots() {
-    even_spots();
+    even_spots(this.divers[2]);
 }
 
 fn bot_even_north() {
-    even_to_north();
+    even_to_north(this.divers[1][1]);
 }
 
 fn bot_odd_spots(n) {
     let out = blank();
-    let o = ordered(n);
+    let o = this.divers[n];
     for i in 0..o.len() {
         out[idx(o[i])] = odd_spot(i);
     }
@@ -367,12 +366,16 @@ fn bot_odd_spots(n) {
 
 // [AS Ai:EveryoneButMainTankNorthWest 67.6] after the last Geirskogul of the dives
 fn bot_hold_nw() {
-    // [AS Ai:67.6] everybody but the main tank north-west; the last baiters stay on their spot until the beams are fired (65.04), then everybody goes south (bot_tank_north_party_south);
-    // the north stack goes north-west, out of the line of the auto attacks (resumes at 62.68) [inferred]
+    // The north stack goes northwest, away from Nidhogg's autos (resuming at 62.68).
+    // The baiters step inside their dragons, behind the now-locked beams.
     let out = blank();
     let rs = roles();
     for i in 1..8 {
-        out[i] = if pos(rs[i]).z < 97.0 { stacked(nw_hold(), i) } else { () };
+        out[i] = if pos(rs[i]).z < 97.0 { nw_hold() } else { () };
+    }
+    let tw = tower_slots(3);
+    for i in 0..tw.len() {
+        out[idx(this.soakers[3][i])] = tw[i] - outward(tw[i]) * 2.0;
     }
     out[0] = v(100.0, 91.0);
     go_all(out);
@@ -386,7 +389,7 @@ fn bot_tank_north_party_south() {
 
 // [AS Ai:MainTankStepsOutOfDrachenlance] the cone points at the main tank: he steps behind Nidhogg
 fn bot_tank_steps() {
-    move("t1", v(102.0, 106.0));
+    move("t1", party_s());
 }
 
 // ---- four towers and Soul Tether ---------------------------------------------------------------------------------------------
@@ -444,7 +447,7 @@ fn bot_tower4_prepos() {
     let out = blank();
     for i in 0..4 {
         for r in pair(i) {
-            out[idx(r)] = tower4_spot(i) + v(0.0, 0.0);
+            out[idx(r)] = tower4_spot(i);
         }
     }
     go_all(out);
@@ -453,24 +456,20 @@ fn bot_tower4_prepos() {
 fn bot_tower4_soak() {
     let at = tower4_assign();
     let out = blank();
-    let cnt = [0, 0, 0, 0];
     for r in roles() {
-        let i = at[r];
-        out[idx(r)] = tower4_spot(i) + v(0.6 * (cnt[i] % 2) - 0.3, 0.6 * (cnt[i] / 2) - 0.3);
-        cnt[i] += 1;
+        out[idx(r)] = tower4_spot(at[r]);
     }
     go_all(out);
 }
 
 // after the towers: each firing tower's bait (a non-tank, anchor first: healers / ranged enumerate and bait, melee / tanks go to a cardinal) goes out along the
 // tower's bearing; the others go to a cardinal. The holder of the quiet dragon's tether cannot bait and brings it to a cardinal [LPDU sheet / video]; Nidhogg's
-// tether holder may bait [AS Ai:BaitFourTowerGeirskoguls: everybody of the tower goes to the bait spot]. The tanks stand under their source: "Tanks stack under
-// boss if invulned and under boss / add respectively if not double invulned" [LPDU sheet]; FFL 84.1: 2 / 5 kills have a tank 1.7 from the boss and one 1.7
-// from the add, 3 / 5 have both on the boss (double invulnerability, not available to these bots).
+// tether holder may bait [AS Ai:BaitFourTowerGeirskoguls: everybody of the tower goes to the bait spot]. The tanks split under the two sources [LPDU sheet].
 fn bot_tower4_bait() {
     let m = mech_state();
     let at = tower4_assign();
     let out = blank();
+    this.tower4_dodges = blank();
     let add_holder = m.tethers[1][1];
     for i in 0..4 {
         let baiter = "";
@@ -494,10 +493,77 @@ fn bot_tower4_bait() {
                 out[idx(r)] = if r == baiter { ab(p::TOWER4_BEARINGS[i], sp::BAIT4_R) } else { cardinal_of(i) };
             }
         }
+        if baiter != "" {
+            this.tower4_dodges[idx(baiter)] = cardinal_of(i);
+        }
     }
     out[0] = center();
     out[1] = tower4_spot(m.quiet);
+    // From the opposite corner a straight run cuts through the boss beam
+    // just as MT picks it up. Pass the centre on the open side instead.
+    let opposite = (at["t2"] + 2) % 4 == m.quiet;
+    if opposite { out[1] = (); }
     go_all(out);
+    if opposite {
+        let axis = outward(tower4_spot(m.quiet));
+        let side = v(-axis.z, axis.x) * 3.2;
+        if (pos(m.tethers[0][1]) - center()).dot(side) > 0.0 { side = side * -1.0; }
+        move_via("t2", [center() + side, tower4_spot(m.quiet)]);
+    }
+}
+
+fn bot_tower4_dodge() {
+    go_all(this.tower4_dodges);
+}
+
+fn nidhogg_engage() {
+    tank_cue("t1", "aggro", "nidhogg", 0.0, 6.0);
+}
+
+// LPDU P3. MT takes Nidhogg, OT takes the clone. With WAR they meet at
+// the centre under both immunities. Otherwise MT spent theirs on P2 Heel.
+fn soul_tethers() {
+    this.double_invuln = has_action("t1", "holmgang") || has_action("t2", "holmgang");
+    let delay = 4.9;
+    if this.double_invuln {
+        tank_cue("t1", "invuln", t("dsr-tank-soul-boss-mid"), delay, 2.2);
+        tank_cue("t2", "invuln", t("dsr-tank-soul-add-mid"), delay, 2.2);
+        after(delay, "soul_protect", ["t1"]);
+    } else {
+        tank_cue("t1", "tether", t("dsr-tank-soul-boss"), 0.0, 7.1);
+        tank_cue("t2", "invuln", t("dsr-tank-soul-add"), delay, 2.2);
+    }
+    after(delay, "soul_protect", ["t2"]);
+}
+
+fn soul_protect(tank) {
+    use_action(tank, invuln_action(tank));
+}
+
+fn bot_soul_source(link, tank, stack) {
+    let source = pos(link[0]);
+    if link[1] == tank {
+        // Stay just outside the other beam's 1 y interception radius.
+        // Both tanks are still well inside both 5 y Soul Tether hits.
+        move(tank, if stack { center() + (source - center()).normalized() * 1.6 } else { source });
+    } else if at_target(tank) && pos(tank).distance(source) <= 0.25 && !is_human(tank) {
+        // Reset a missed pickup by stepping out on the far side of the source, then back into the beam.
+        let away = (source - pos(link[1])).normalized();
+        move_via(tank, [source + away * 2.4, source]);
+    } else if walk_goal(tank) != source {
+        move(tank, source);
+    }
+}
+
+fn bot_soul_pickup() {
+    let links = mech_state().tethers;
+    // The paths from opposite towers can cross. A tank already carrying a
+    // beam cannot steal the other one. Respect that pickup, including a
+    // human taking the opposite link, and send the free tank to the other.
+    let swapped = (links[0][1] == "t2" && (links[1][1] == "t1" || is_human("t2"))) ||
+        (links[1][1] == "t1" && is_human("t1"));
+    bot_soul_source(links[0], if swapped { "t2" } else { "t1" }, false);
+    bot_soul_source(links[1], if swapped { "t1" } else { "t2" }, this.double_invuln);
 }
 
 // [AS Ai:MainTankSouthPartyNorth 91.3] the tethers are done: the main tank south, the party north

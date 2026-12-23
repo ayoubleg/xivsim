@@ -136,6 +136,14 @@ impl CmpFile {
         Some((p[at], p[at + 1]))
     }
 
+    /// Range `(min, max)` the byte 21 (`v / 100`, 0 above 100) interpolates for a tribe and gender: floats 2 and 3 for men, 6 and 7
+    /// for women (customize-8.0-exe.md 10.5: `s = min + v / 100 x (max - min)`).
+    pub fn tail_range(&self, tribe: u8, gender: u8) -> Option<(f32, f32)> {
+        let p = self.proportions(tribe)?;
+        let at = if gender == 0 { 2 } else { 6 };
+        Some((p[at], p[at + 1]))
+    }
+
     /// Chest scale range `(small, full)` of a tribe, one scale per axis (floats 8 to 10 and 11 to 13 of the slot; one pair per tribe,
     /// whatever the gender, as in XIViewer's palette module, docs/tech/npc-re/bust-glasses.md section 1).
     pub fn bust_range(&self, tribe: u8) -> Option<([f32; 3], [f32; 3])> {
@@ -187,6 +195,13 @@ mod tests {
         let f = CmpFile::parse(&b).unwrap();
         assert_eq!(f.bust_range(3), Some(([0.5, 0.0, 0.0], [1.5, 0.0, 0.0])));
         assert_eq!(f.bust_range(0), None);
+        // the byte 21 range: floats 2 and 3 for men, 6 and 7 for women
+        b[at + 8..at + 12].copy_from_slice(&0.6f32.to_le_bytes());
+        b[at + 12..at + 16].copy_from_slice(&1.0f32.to_le_bytes());
+        b[at + 24..at + 28].copy_from_slice(&0.7f32.to_le_bytes());
+        b[at + 28..at + 32].copy_from_slice(&1.3f32.to_le_bytes());
+        let f = CmpFile::parse(&b).unwrap();
+        assert_eq!((f.tail_range(3, 0), f.tail_range(3, 1), f.tail_range(0, 0)), (Some((0.6, 1.0)), Some((0.7, 1.3)), None));
         let s = Rgba([255, 0, 51, 128]).shaded();
         assert!((s[0] - 1.0).abs() < 1e-6 && s[1] == 0.0 && (s[2] - 0.04).abs() < 1e-6 && (s[3] - 128.0 / 255.0).abs() < 1e-6);
     }

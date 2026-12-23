@@ -143,6 +143,9 @@ pub struct MapRangeBgm {
 #[serde(deny_unknown_fields)]
 pub struct Ambience {
     pub objects: u32,
+    /// Layers whose objects are eligible for playback only with an explicit phase assignment.
+    #[serde(default)]
+    pub phase_bound_layers: Vec<String>,
     #[serde(default)]
     pub object: Vec<AmbienceObject>,
     #[serde(default)]
@@ -350,7 +353,8 @@ pub struct AudioPack {
     /// id of the combat pack it complements
     pub for_pack: String,
     pub index: AudioIndex,
-    /// game paths (relative to `game/`) of the files of `index.file` that are on disk / in the archive
+    /// Game paths available to the decoder. A browser reading the local game checks the
+    /// indexed candidates on demand, so a missing file there is discovered at first play.
     pub present: BTreeSet<String>,
     /// non-fatal findings (a pack whose files are not shipped, for example)
     pub notes: Vec<Diagnostic>,
@@ -595,6 +599,85 @@ pub fn is_audio_archive(a: &crate::xpk::Archive) -> bool {
     a.read(&format!("{}/pack.toml", crate::xpk::PREFIX_FIGHT)).ok().and_then(|b| String::from_utf8(b).ok()).is_some_and(|t| is_audio_manifest(&t))
 }
 
+/// Folder of a public archive that holds the sound index: `audio/pack.toml` and `audio/game/index.toml` (the lists only, never
+/// a `.scd`). The sounds themselves are read from the installed game ([`crate::fallback`]).
+pub const PREFIX_AUDIO: &str = "audio";
+
+/// A marker for the local web reader. Never an HTTP URL.
+pub const WEB_GAME_ROOT: &str = "local-sqpack";
+
+/// Only used after the browser has mounted the user's installation. The public
+/// archive contains the index, while the actual SCDs stay in the local SqPack.
+pub async fn from_public_remote(a: &crate::xpk_remote::RemoteArchive, combat_id: &str) -> Result<Option<AudioPack>, String> {
+    let manifest = format!("{PREFIX_AUDIO}/pack.toml");
+    let index = format!("{PREFIX_AUDIO}/game/index.toml");
+    if !a.has(&manifest) || !a.has(&index) {
+        return Ok(None);
+    }
+    let mut src = crate::MemorySource::new(format!("{combat_id}-audio"));
+    src.insert("pack.toml", a.read(&manifest).await?);
+    src.insert("game/index.toml", a.read(&index).await?);
+    public_web_index(&src, combat_id).map(Some)
+}
+
+fn public_web_index(src: &dyn PackSource, combat_id: &str) -> Result<AudioPack, String> {
+    let mut p = load(src).map_err(|d| d.iter().map(|x| x.to_string()).collect::<Vec<_>>().join("\n"))?;
+    if p.for_pack != combat_id {
+        return Err(format!("audio index for {:?}, expected {combat_id:?}", p.for_pack));
+    }
+    // Do not fetch every sound and music track to check presence at startup.
+    p.present = p.index.file.iter().map(|f| f.path.clone()).collect();
+    p.notes.clear();
+    p.root = WEB_GAME_ROOT.to_string();
+    Ok(p)
+}
+
+#[test]
+fn web_installation_loads_only_the_sound_index_and_checks_the_combat() {
+    let mut src = crate::MemorySource::new("fight-audio".to_string());
+    src.insert("pack.toml", br#"format = 1
+[pack]
+id = "fight-audio"
+version = "0.1.0"
+engine = "^0.1"
+kind = "audio"
+for = "fight"
+"#.to_vec());
+    src.insert("game/index.toml", br#"format = 1
+for = "fight"
+[[file]]
+path = "sound/vfx/example.scd"
+size = 4
+via = ["tmb"]
+"#.to_vec());
+    let p = public_web_index(&src, "fight").unwrap();
+    assert_eq!(p.root, WEB_GAME_ROOT);
+    assert!(p.has_file("sound/vfx/example.scd"));
+    assert!(public_web_index(&src, "another").is_err());
+}
+
+/// The sound of a public archive, played from the installed game (native): the index of [`PREFIX_AUDIO`], with `present` = the
+/// files the installation serves and `root` = the last layer root of the pack (so `<root>/game/<path>` falls back to the game).
+/// `None` when the archive has no index (an older public archive: no sound, no message), when no game is installed or when the
+/// installation has none of the files. A full audio pack on disk is looked for first by the caller and wins.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn from_public_archive(a: &std::sync::Arc<crate::xpk::Archive>, combat_id: &str, last_root: &str) -> Option<AudioPack> {
+    if !crate::fallback::active() || !a.has(&format!("{PREFIX_AUDIO}/pack.toml")) || !a.has(&format!("{PREFIX_AUDIO}/game/index.toml")) {
+        return None;
+    }
+    let mut p = load(&a.layer(PREFIX_AUDIO, &format!("{combat_id}-audio"))).ok()?;
+    if p.for_pack != combat_id {
+        return None;
+    }
+    p.present = p.index.file.iter().filter(|f| crate::xpk::file_exists(&format!("{last_root}/game/{}", f.path))).map(|f| f.path.clone()).collect();
+    if p.present.is_empty() {
+        return None;
+    }
+    p.notes.clear();
+    p.root = last_root.to_string();
+    Some(p)
+}
+
 /// Loads the audio pack of an `.xpk` (native): the archive built by `xivsim-cli pack build <audio pack folder>`, its files read one
 /// at a time from the archive (`root` = `<archive>#xpk/fight`).
 #[cfg(not(target_arch = "wasm32"))]
@@ -626,29 +709,42 @@ pub async fn load_remote(a: &crate::xpk_remote::RemoteArchive) -> Result<AudioPa
     Ok(p)
 }
 
-/// Where the audio pack of the combat pack at `loc` (a folder or an `.xpk`) is looked for, best first (native): next to the combat
-/// pack, then (archives) next to the program. A folder `<id>-audio` and an archive `<id>-audio.xpk` are both found; the
-/// development folder comes first beside a folder pack, the archive first beside an archive.
+/// Both loose and archived audio packs are supported beside the fight and beside the executable.
+/// At each location prefer the same format as the fight. An embedded fight has a virtual parent.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn candidates(loc: &str, combat_id: &str) -> Vec<String> {
-    let l = loc.trim_end_matches(['/', '\\']);
-    let parent = match l.rfind(['/', '\\']) {
-        Some(i) => l[..i].to_string(),
-        None => ".".to_string(),
-    };
     let exe = std::env::current_exe().ok().and_then(|e| e.parent().map(|p| p.to_string_lossy().replace('\\', "/")));
-    let folder = format!("{parent}/{combat_id}-audio");
-    let mut v = Vec::new();
-    if crate::xpk::is_xpk_location(l) {
-        v.push(format!("{folder}.xpk"));
-        v.extend(exe.map(|e| format!("{e}/{combat_id}-audio.xpk")));
-        v.push(folder);
-    } else {
-        v.push(folder.clone());
-        v.push(format!("{folder}.xpk"));
-        v.extend(exe.map(|e| format!("{e}/{combat_id}-audio.xpk")));
+    candidates_in(loc, combat_id, exe.as_deref())
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn candidates_in(loc: &str, combat_id: &str, exe: Option<&str>) -> Vec<String> {
+    let l = loc.trim_end_matches(['/', '\\']);
+    let parent = l.rsplit_once(['/', '\\']).map_or(".", |(p, _)| p);
+    let mut paths = Vec::new();
+    for dir in std::iter::once(parent).chain(exe.filter(|d| *d != parent)) {
+        let folder = format!("{dir}/{combat_id}-audio");
+        let archive = format!("{folder}.xpk");
+        if crate::xpk::is_xpk_location(l) {
+            paths.extend([archive, folder]);
+        } else {
+            paths.extend([folder, archive]);
+        }
     }
-    v
+    paths
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+#[test]
+fn sound_lookup_supports_a_loose_pack_next_to_the_program() {
+    assert_eq!(
+        candidates_in("embedded/tea-public.xpk", "tea", Some("bin")),
+        ["embedded/tea-audio.xpk", "embedded/tea-audio", "bin/tea-audio.xpk", "bin/tea-audio"]
+    );
+    assert_eq!(
+        candidates_in("packs/dsr", "dsr", Some("packs")),
+        ["packs/dsr-audio", "packs/dsr-audio.xpk"]
+    );
 }
 
 /// The audio pack of the combat pack at `loc` (folder or archive): the first of [`candidates`] that exists. `None` when there is

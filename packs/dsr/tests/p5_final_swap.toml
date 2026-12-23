@@ -1,0 +1,13 @@
+# Quaga II must restore the tank that took over after Heel I, then swap back before the final Might sequence.
+[run]
+phase = "p5"
+start = "quaga2"
+strat = "lpdu"
+seed = 42
+pilots = "bots"
+
+[expect]
+clean = true
+fail_count = 0
+dead = []
+fails = []

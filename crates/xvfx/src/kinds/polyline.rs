@@ -365,6 +365,10 @@ impl PolylineState {
 }
 
 impl ParticleState for PolylineState {
+    fn palette_roll(&self) -> i32 {
+        self.rolls.tp
+    }
+
     fn frame(&mut self, def: &ParticleDef, age: f64, rng: &mut Rng) -> KindFrame {
         if self.hidden {
             return KindFrame { base: None, visible: false };

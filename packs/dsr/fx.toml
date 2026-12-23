@@ -1,0 +1,146 @@
+# The pack emits the recorded ActionEffect after the bar, including misses.
+# Interrupts and pushed enrages end without a hit. Each helper has its own heading.
+action_effects_only = true
+oriented_helpers = [0x233C]
+level_obsets = true
+
+# Starstorm uses Caster Point for its launch and Target Point for the ground
+# impact. The list of enemies hit does not supply either bind point.
+target_point_on_ground = [204]
+
+# P5 Death of the Heavens, EObj 2012807. The clouds float 20 yalms above
+# the arena. The two meteor effects in the nested group remain visible.
+overhead_vfx = ["bg/ffxiv/roc_r1/common/vfx/eff/b2425sky2_h1.avfx"]
+
+# The meteor circle's vertical beam extends through the spectator camera.
+# Fade its near fragments only. The orb and the ground decal stay visible.
+camera_fade_vfx = { "chara/monster/m0213/obj/body/b0001/vfx/eff/vm0001.avfx" = 1.5 }
+
+# Haurchefant's a0046 cbbm_ded clip carries his two death effects.
+[death_clip_pap]
+"13117" = "chara/human/c0501/animation/a0046/bt_common/resident/original.pap"
+
+# P2 strength.rhai schedules spiral_omen at SPIRAL_CAST_S - 3.0.
+# All three lines start together after the initial windup. The visual
+# ends 0.2s before the cast completes (BattleNpc, handled by the player).
+[omen_window]
+"25556" = 3.0
+
+# P6 Hallowed Wings. The lateral AVFX are reflected on m0755 in the
+# simulator. Use their existing opposite-side counterparts for the glow
+# and release without changing the combat action or its animation timeline.
+[action_vfx]
+"vfx/common/eff/m0755_b1_hw_cast_c0x.avfx" = "vfx/common/eff/m0755_b1_hw_cast_c1x.avfx"
+"vfx/common/eff/m0755_b1_hw_cast_c1x.avfx" = "vfx/common/eff/m0755_b1_hw_cast_c0x.avfx"
+"vfx/monster/m0755/eff/m0755sp_02c0x.avfx" = "vfx/monster/m0755/eff/m0755sp_11c0x.avfx"
+"vfx/monster/m0755/eff/m0755sp_11c0x.avfx" = "vfx/monster/m0755/eff/m0755sp_02c0x.avfx"
+
+# VFX_001, territory 968. These are manual placements in the level, not
+# ActorControl triggers. Let each AVFX run its own default scheduler.
+# The two faces have opposite culling or opposite winding. The layer's
+# ObSetReferenced paths select visibility via OBSB track 29. The phase lists
+# are also the defaults for old packs with no object-set files. Rewind uses P1.
+[[level_start]]
+avfx = "bg/ffxiv/roc_r1/common/vfx/eff/b2416dmg2a_h1.avfx"
+instances = [9158766]
+phases = ["p1", "p3", "p4", "p6"]
+hides_deathwall = true
+
+[[level_start]]
+avfx = "bg/ffxiv/roc_r1/common/vfx/eff/b2416dmg2b_h1.avfx"
+instances = [9158767]
+phases = ["p1", "p3", "p4", "p6"]
+hides_deathwall = true
+
+# dmg02 switches all three placements together, including the first room.
+[[level_start]]
+avfx = "bg/ffxiv/roc_r1/common/vfx/eff/b2416dmgf2_h1.avfx"
+instances = [9068445]
+phases = ["p1", "p3", "p4", "p6"]
+hides_deathwall = true
+
+# The round arenas use the original cylindrical meshes. Their bright damask
+# and upright crystals are separate from the luminous foot of the wall.
+[[level_start]]
+avfx = "bg/ffxiv/roc_r1/common/vfx/eff/b2416crst2_h1.avfx"
+instances = [9090397]
+phases = ["p2", "p5", "p7"]
+obset_phases = ["p6"]
+hides_deathwall = true
+
+[[level_start]]
+avfx = "bg/ffxiv/roc_r1/common/vfx/eff/b2416crst3_h1.avfx"
+instances = [9090398]
+phases = ["p2", "p5", "p7"]
+obset_phases = ["p6"]
+hides_deathwall = true
+
+# The eight small wing marks are separate billboards at y=1 on the same
+# dmg01 switch as both sides of the frieze. Use the LGB transforms unchanged.
+[[level_start]]
+avfx = "bg/ffxiv/roc_r1/common/vfx/eff/b2416crst5_h1.avfx"
+instances = [9161227, 9161228, 9161230, 9161231, 9161232, 9161233, 9161236, 9161237]
+phases = ["p2", "p5", "p7"]
+obset_phases = ["p6"]
+hides_deathwall = true
+
+# The sky over the temporary floor. Its native switch (vfx_03, track 29)
+# is active only in weather 44, independently of the circular border.
+[[level_start]]
+avfx = "bg/ffxiv/roc_r1/common/vfx/eff/b2426sky_h1.avfx"
+instances = [9064490]
+obset_phases = ["p2"]
+# In the north-facing game view the illuminated limb is on the west.
+layout_axes = true
+
+# The shockwave after the double dragons, weather 170 only.
+[[level_start]]
+avfx = "bg/ffxiv/roc_r1/common/vfx/eff/b2435riko1_h1.avfx"
+instances = [9234887]
+obset_phases = ["p6"]
+
+# dmg04 turns on in weather 1, 44, 46 and 47. During Ultimate End, 44
+# temporarily replaces 45 (dmg03).
+[[level_start]]
+avfx = "bg/ffxiv/roc_r1/common/vfx/eff/b2416dmgf1_h1.avfx"
+instances = [9068444]
+phases = ["p5", "p7"]
+obset_phases = ["p2", "p6"]
+hides_deathwall = true
+
+[[level_start]]
+avfx = "bg/ffxiv/roc_r1/common/vfx/eff/b2416dmgf3_h1.avfx"
+instances = [9158422]
+phases = ["p2"]
+hides_deathwall = true
+
+# fire01 stays on when the courtyard turns blue (weather 3). The eyes are
+# already linked in the north-wall reference; no intervening layout change.
+[[level_phases]]
+avfx = "bg/ffxiv/roc_r1/common/vfx/eff/b2427fire1_h1.avfx"
+phases = ["p3", "p4", "p6"]
+
+[[level_phases]]
+avfx = "bg/ffxiv/roc_r1/common/vfx/eff/b2427fire2_h1.avfx"
+phases = ["p3", "p4", "p6"]
+
+[[level_phases]]
+avfx = "bg/ffxiv/roc_r1/common/vfx/eff/b2427fire3_h1.avfx"
+phases = ["p3", "p4", "p6"]
+
+[[level_phases]]
+avfx = "bg/ffxiv/roc_r1/common/vfx/eff/b2427fire4_h1.avfx"
+phases = ["p3", "p4", "p6"]
+
+# Six placements on the same fire01 switch lack AutoPlay. The three under
+# the north wall are visible across the P3 to P4 transition, the other three
+# between the near and far fires on the southern approach (P3 and P6).
+[[level_start]]
+avfx = "bg/ffxiv/roc_r1/common/vfx/eff/b2427fire1_h1.avfx"
+phases = ["p3", "p4", "p6"]
+instances = [9091298, 9091299, 9093082, 9093089]
+
+[[level_start]]
+avfx = "bg/ffxiv/roc_r1/common/vfx/eff/b2427fire2_h1.avfx"
+phases = ["p3", "p4", "p6"]
+instances = [9091275, 9093081]

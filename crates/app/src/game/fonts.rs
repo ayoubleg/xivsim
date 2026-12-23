@@ -26,9 +26,26 @@ const FACES: &[&[u8]] = &[
     include_bytes!("../../assets/fonts/BarlowCondensed-SemiBold.ttf"),
     include_bytes!("../../assets/fonts/BarlowCondensed-Bold.ttf"),
     include_bytes!("../../assets/fonts/JetBrainsMono-VF.ttf"),
-    include_bytes!("../../assets/fonts/NotoSansJP-VF.ttf"),
-    include_bytes!("../../assets/fonts/NotoSansSymbols2-Regular.ttf"),
 ];
+
+macro_rules! fallback_font {
+    ($fn:ident, $file:literal) => {
+        pub(crate) fn $fn() -> Vec<u8> {
+            #[cfg(not(target_arch="wasm32"))]
+            { miniz_oxide::inflate::decompress_to_vec(include_bytes!(concat!(env!("OUT_DIR"), "/", $file, ".deflate")))
+                .expect("valid embedded font") }
+            #[cfg(target_arch="wasm32")]
+            { include_bytes!(concat!("../../assets/fonts/", $file)).to_vec() }
+        }
+    }
+}
+
+fallback_font!(japanese, "NotoSansJP-VF.ttf");
+fallback_font!(symbols, "NotoSansSymbols2-Regular.ttf");
+
+fn faces() -> impl Iterator<Item=Vec<u8>> {
+    FACES.iter().map(|bytes| bytes.to_vec()).chain([japanese, symbols].into_iter().map(|load|load()))
+}
 
 /// Fallback families, after the family a text asks for.
 const FALLBACK: &str = "'Noto Sans JP', 'Noto Sans Symbols 2'";
@@ -80,8 +97,8 @@ mod tests {
     fn families_resolve() {
         let mut cx = FontCx::default();
         let mut names = std::collections::BTreeSet::new();
-        for bytes in FACES {
-            let font = Font::from_bytes(bytes.to_vec());
+        for bytes in faces() {
+            let font = Font::from_bytes(bytes);
             for (id, _) in cx.collection.register_fonts(font.data.clone(), None) {
                 names.insert(cx.collection.family_name(id).unwrap_or("?").to_string());
             }
@@ -99,7 +116,7 @@ mod tests {
 pub fn setup(mut commands: Commands, mut fonts: ResMut<Assets<Font>>) {
     // The handles must live as long as the app: an asset whose last strong handle is dropped is removed, and Bevy then
     // rebuilds its font collection without it (the text would fall back to nothing: no system fonts).
-    let handles: Vec<Handle<Font>> = FACES.iter().map(|bytes| fonts.add(Font::from_bytes(bytes.to_vec()))).collect();
+    let handles: Vec<Handle<Font>> = faces().map(|bytes| fonts.add(Font::from_bytes(bytes))).collect();
     commands.insert_resource(BundledFonts(handles));
 }
 

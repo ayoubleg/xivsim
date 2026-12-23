@@ -1,0 +1,12 @@
+# After early Soul Tether transfers, the LPDU tanks hold their assigned sides and recover the links by crossing the beams again.
+[run]
+phase = "p3"
+mechanic = "towers4"
+strat = "lpdu"
+seed = 22
+pilots = "bots"
+
+[expect]
+clean = true
+fail_count = 0
+dead = []

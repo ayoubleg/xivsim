@@ -20,11 +20,50 @@ fn common() -> PathBuf {
     manifest_dir().join("../../packs/common")
 }
 
-fn tmp(name: &str) -> PathBuf {
-    let d = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("xivsim-cli").join(name);
-    let _ = std::fs::remove_dir_all(&d);
-    std::fs::create_dir_all(&d).unwrap();
-    d
+// Each writable fixture includes a copy of the common pack. Keep ownership for
+// the lifetime of the test so a failed assertion also releases that copy.
+struct TestDir(PathBuf);
+
+impl std::ops::Deref for TestDir {
+    type Target = Path;
+
+    fn deref(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Drop for TestDir {
+    fn drop(&mut self) {
+        if let Err(error) = std::fs::remove_dir_all(&self.0) {
+            eprintln!("Could not clean {}: {error}", self.0.display());
+        }
+    }
+}
+
+fn tmp(name: &str) -> TestDir {
+    let parent = Path::new(env!("CARGO_TARGET_TMPDIR")).join("xivsim-cli");
+    std::fs::create_dir_all(&parent).unwrap();
+    for suffix in 0.. {
+        let path = parent.join(format!("{}-{name}-{suffix}", std::process::id()));
+        match std::fs::create_dir(&path) {
+            Ok(()) => return TestDir(path),
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(error) => panic!("{}: {error}", path.display()),
+        }
+    }
+    unreachable!()
+}
+
+#[test]
+fn temporary_fixture_cleanup_is_scoped_to_its_owner() {
+    let first = tmp("cleanup");
+    let second = tmp("cleanup");
+    let path = first.to_path_buf();
+    std::fs::create_dir(path.join("common")).unwrap();
+    std::fs::write(path.join("common/fixture"), b"test").unwrap();
+    drop(first);
+    assert!(!path.exists());
+    assert!(second.is_dir());
 }
 
 fn cli(args: &[&str]) -> Output {
@@ -53,7 +92,7 @@ fn copy_dir(from: &Path, to: &Path) {
 }
 
 /// A writable copy of the fixture next to a copy of the base (so that pack.toml `base` resolves by sibling).
-fn pack_copy(name: &str) -> (PathBuf, PathBuf) {
+fn pack_copy(name: &str) -> (PathBuf, TestDir) {
     let root = tmp(name);
     copy_dir(&fixture(), &root.join("tea"));
     copy_dir(&common(), &root.join("common"));

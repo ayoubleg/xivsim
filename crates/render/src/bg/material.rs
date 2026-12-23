@@ -3,34 +3,50 @@
 //! level light buffer shared by all of them.
 
 use bevy::asset::Asset;
-use bevy::mesh::MeshVertexBufferLayoutRef;
+use bevy::mesh::{MeshVertexAttribute, MeshVertexBufferLayoutRef};
 use bevy::pbr::{Material, MaterialPipeline, MaterialPipelineKey};
 use bevy::prelude::*;
 use bevy::reflect::TypePath;
-use bevy::render::render_resource::{AsBindGroup, Face, RenderPipelineDescriptor, ShaderType, SpecializedMeshPipelineError};
+use bevy::render::render_resource::{AsBindGroup, Face, RenderPipelineDescriptor, ShaderType, SpecializedMeshPipelineError, VertexFormat};
 use bevy::render::storage::ShaderBuffer;
 use bevy::shader::ShaderRef;
+
+pub(super) const ATTRIBUTE_WIND_MASK: MeshVertexAttribute = MeshVertexAttribute::new("Bg_WindMask", 0x8dd3_1ab0, VertexFormat::Float32x3);
 
 /// Uniform block of a bg material (every field a vec4).
 #[derive(Clone, Debug, ShaderType)]
 pub struct BgParams {
-    /// rgb diffuse multiplier (`0x2C2A34DD` squared), w unused
+    /// rgb encoded diffuse multiplier (`0x2C2A34DD`), w enables additive vertex tint
     pub diffuse_mul: Vec4,
-    /// rgb emissive colour (`0x38A64362`), w unused
+    /// rgb emissive colour (`0x38A64362`), w emissive glare weight (`0xBFE9D12D` floored, 0 disables glare)
     pub emissive: Vec4,
-    /// x alpha-test threshold (0 = off), y normal map present (1), z diffuse map present (1), w unused
+    /// x alpha-test threshold, y/z base normal/diffuse presence, w layer blend (0 off, 1 vertex, 2 normal alpha).
     pub flags: Vec4,
-    /// `bguvscroll` (docs/tech/decor-re/uvscroll.md): xy scroll speed (`0x9A696A17`), w the clock `T`; zero on `bg.shpk`
+    /// `bguvscroll` (docs/tech/decor-re/uvscroll.md): xy scroll speed (`0x9A696A17`); zero on `bg.shpk`
     pub scroll: Vec4,
     /// xy UV factor of the diffuse map, zw of the normal map; one on `bg.shpk`
     pub uv_dn: Vec4,
     /// xy UV factor of the specular map; one on `bg.shpk`
     pub uv_s: Vec4,
+    pub layers: BgLayerParams,
+}
+
+#[derive(Clone, Debug, Default, ShaderType)]
+pub struct BgLayerParams {
+    pub uv: Vec4,
+    pub color_uv: Vec4,
+    pub blend: Vec4,
+    /// x/y and z/w are the fade start/end view depths for diffuse layers 0 and 1.
+    pub resample_depth: Vec4,
+    /// Encoded-space diffuse multiplier for the second texture.
+    /// rgb encoded diffuse multiplier, w selects stochastic resampling.
+    pub tint1: Vec4,
+    pub emissive1: Vec4,
 }
 
 impl Default for BgParams {
     fn default() -> Self {
-        BgParams { diffuse_mul: Vec4::ONE, emissive: Vec4::ZERO, flags: Vec4::ZERO, scroll: Vec4::ZERO, uv_dn: Vec4::ONE, uv_s: Vec4::ONE }
+        BgParams { diffuse_mul: Vec4::new(1.0, 1.0, 1.0, 0.0), emissive: Vec4::ZERO, flags: Vec4::ZERO, scroll: Vec4::ZERO, uv_dn: Vec4::ONE, uv_s: Vec4::ONE, layers: BgLayerParams::default() }
     }
 }
 
@@ -60,13 +76,23 @@ pub struct BgMaterial {
     #[texture(10)]
     #[sampler(11)]
     pub spec: Option<Handle<Image>>,
-    /// distance fog block ([`super::fog`]: `g_FogParameter` of ps_138), shared by every bg material
+    /// weather block (distance fog, sun and glare gains, [`super::fog`]), shared by every bg material
     #[storage(12, read_only)]
     pub fog: Handle<ShaderBuffer>,
     /// mask texture of the plane lights (`planelighting` PS 181 `t9`), shared like the LUT
     #[texture(13)]
     #[sampler(14)]
     pub light_mask: Option<Handle<Image>>,
+    /// UV time and optional wind parameters, shared by colour and depth-only passes.
+    #[storage(15, read_only, visibility(vertex, fragment))]
+    pub clock: Handle<ShaderBuffer>,
+    // Both layers use the existing repeating diffuse/normal samplers.
+    #[texture(16)]
+    pub(super) diffuse1: Option<Handle<Image>>,
+    #[texture(17)]
+    pub(super) normal1: Option<Handle<Image>>,
+    /// COLOR1 waving is transcribed for bg.shpk.
+    pub(super) waving_package: bool,
     /// mtrl shader flag 0x1 HideBackfaces
     pub cull_back: bool,
     pub alpha_test: bool,
@@ -97,9 +123,15 @@ impl Material for BgMaterial {
         }
     }
 
-    // The fight camera has no prepass and no shadow-casting light.
+    // The depth pre-pass of the game camera (`DepthPrepass`, set by the effect layer): the level's lighting is the costly part of
+    // the colour pass (a loop over the level lights per pixel), so it runs once per pixel instead of once per covering surface.
+    // The pre-pass shader repeats the alpha test (bg_prepass.wesl). No shadow-casting light draws the level.
     fn enable_prepass() -> bool {
-        false
+        true
+    }
+
+    fn prepass_fragment_shader() -> ShaderRef {
+        super::BG_PREPASS_SHADER.into()
     }
 
     fn enable_shadows() -> bool {
@@ -109,10 +141,16 @@ impl Material for BgMaterial {
     fn specialize(
         _pipeline: &MaterialPipeline,
         descriptor: &mut RenderPipelineDescriptor,
-        _layout: &MeshVertexBufferLayoutRef,
+        layout: &MeshVertexBufferLayoutRef,
         key: MaterialPipelineKey<Self>,
     ) -> Result<(), SpecializedMeshPipelineError> {
         descriptor.primitive.cull_mode = if key.bind_group_data.cull_back { Some(Face::Back) } else { None };
+        if layout.0.contains(ATTRIBUTE_WIND_MASK) {
+            let mask = layout.0.get_layout(&[ATTRIBUTE_WIND_MASK.at_shader_location(8)])?;
+            descriptor.vertex.buffers[0].attributes.extend(mask.attributes);
+            descriptor.vertex.shader = super::BG_SHADER.clone();
+            descriptor.vertex.shader_defs.push("BG_WIND_VERTEX".into());
+        }
         Ok(())
     }
 }

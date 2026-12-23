@@ -159,6 +159,47 @@ dependencies = [
 ]
 
 [[effect]]
+id = "bg/b2417chan1_h1"
+role = "bg, eobj"
+avfx = "bg/ffxiv/roc_r1/common/vfx/eff/b2417chan1_h1.avfx"
+dependencies = [
+  "bg/ffxiv/roc_r1/common/vfx/texture/fire007_y1.atex",
+  "bg/ffxiv/roc_r1/common/vfx/texture/dist004_o.atex",
+  "bg/ffxiv/roc_r1/common/vfx/texture/elec01t16.atex",
+  "bg/ffxiv/roc_r1/common/vfx/texture/line023_u.atex",
+  "bg/ffxiv/roc_r1/common/vfx/texture/mark028_h1.atex",
+  "bg/ffxiv/roc_r1/common/vfx/texture/mark029_h1.atex",
+  "bg/ffxiv/roc_r1/common/vfx/texture/aura007bx.atex",
+]
+
+[[effect]]
+id = "bg/b2417chan2_h1"
+role = "bg, eobj"
+avfx = "bg/ffxiv/roc_r1/common/vfx/eff/b2417chan2_h1.avfx"
+dependencies = [
+  "bg/ffxiv/roc_r1/common/vfx/texture/fire007_y1.atex",
+  "bg/ffxiv/roc_r1/common/vfx/texture/dist004_o.atex",
+  "bg/ffxiv/roc_r1/common/vfx/texture/aura606_c.atex",
+  "bg/ffxiv/roc_r1/common/vfx/texture/elec01t16.atex",
+  "bg/ffxiv/roc_r1/common/vfx/texture/line023_u.atex",
+  "bg/ffxiv/roc_r1/common/vfx/texture/mark028_h1.atex",
+  "bg/ffxiv/roc_r1/common/vfx/texture/mark029_h1.atex",
+  "bg/ffxiv/roc_r1/common/vfx/texture/aura007bx.atex",
+]
+
+[[effect]]
+id = "bg/b2417dime1_h1"
+role = "bg, eobj"
+avfx = "bg/ffxiv/roc_r1/common/vfx/eff/b2417dime1_h1.avfx"
+dependencies = [
+  "bg/ffxiv/roc_r1/common/vfx/texture/glow005cm.atex",
+  "bg/ffxiv/roc_r1/common/vfx/texture/fire007_y1.atex",
+  "bg/ffxiv/roc_r1/common/vfx/texture/dist004_o.atex",
+  "bg/ffxiv/roc_r1/common/vfx/texture/aura606_c.atex",
+  "bg/ffxiv/roc_r1/common/vfx/texture/line014_u.atex",
+]
+
+[[effect]]
 id = "bg/b2418eyen1_h1"
 role = "bg"
 avfx = "bg/ffxiv/roc_r1/common/vfx/eff/b2418eyen1_h1.avfx"
@@ -181,6 +222,101 @@ dependencies = [
   "bg/ffxiv/roc_r1/common/vfx/texture/fire007_y1.atex",
   "bg/ffxiv/roc_r1/common/vfx/texture/dist_002f.atex",
   "bg/ffxiv/roc_r1/common/vfx/texture/grad005_h1.atex",
+]
+
+[[effect]]
+id = "bg/b2419dmgf1_h1"
+role = "bg, eobj"
+avfx = "bg/ffxiv/roc_r1/common/vfx/eff/b2419dmgf1_h1.avfx"
+dependencies = [
+  "bg/ffxiv/roc_r1/common/vfx/texture/glow001at.atex",
+  "bg/ffxiv/roc_r1/common/vfx/texture/smoke_s001c_h.atex",
+  "bg/ffxiv/roc_r1/common/vfx/texture/fire004ac.atex",
+  "bg/ffxiv/roc_r1/common/vfx/texture/aura015am.atex",
+  "bg/ffxiv/roc_r1/common/vfx/texture/jewel_u001b_h.atex",
+  "bg/ffxiv/roc_r1/common/vfx/texture/sold002_c.atex",
+  "bg/ffxiv/roc_r1/common/vfx/texture/aura006_h1.atex",
+  "bg/ffxiv/roc_r1/common/vfx/texture/mask008_h1.atex",
+  "bg/ffxiv/roc_r1/common/vfx/texture/mask009_h1.atex",
+  "bg/ffxiv/roc_r1/common/vfx/texture/bt_wtr1_i.atex",
+]
+
+[[effect]]
+id = "bg/b2420dmgf1_h1"
+role = "bg, eobj"
+avfx = "bg/ffxiv/roc_r1/common/vfx/eff/b2420dmgf1_h1.avfx"
+dependencies = [
+  "bg/ffxiv/roc_r1/common/vfx/texture/bt_rng2_i.atex",
+  "bg/ffxiv/roc_r1/common/vfx/texture/bt_wtr1_i.atex",
+  "bg/ffxiv/roc_r1/common/vfx/texture/bt_ind1_i.atex",
+  "bg/ffxiv/roc_r1/common/vfx/texture/bt_rng1_i.atex",
+  "bg/ffxiv/roc_r1/common/vfx/texture/bt_hino_i.atex",
+  "bg/ffxiv/roc_r1/common/vfx/texture/bt_rok1_i.atex",
+  "bg/ffxiv/roc_r1/common/vfx/texture/bt_smk1_i.atex",
+  "bg/ffxiv/roc_r1/common/vfx/texture/mask009_h1.atex",
+  "bg/ffxiv/roc_r1/common/vfx/texture/mask010_h1.atex",
+]
+
+[[effect]]
+id = "bg/b2422dmgf1_h1"
+role = "bg, eobj"
+avfx = "bg/ffxiv/roc_r1/common/vfx/eff/b2422dmgf1_h1.avfx"
+dependencies = [
+  "bg/ffxiv/roc_r1/common/vfx/texture/bh_uv_fire_3t.atex",
+  "bg/ffxiv/roc_r1/common/vfx/texture/dust002_s.atex",
+  "bg/ffxiv/roc_r1/common/vfx/texture/kona_1f_002b_064_d1_m.atex",
+  "bg/ffxiv/roc_r1/common/vfx/texture/fire007_y1.atex",
+  "bg/ffxiv/roc_r1/common/vfx/texture/dist004_o.atex",
+  "bg/ffxiv/roc_r1/common/vfx/texture/glow301_y.atex",
+  "bg/ffxiv/roc_r1/common/vfx/texture/bolt018_o.atex",
+  "bg/ffxiv/roc_r1/common/vfx/texture/glow030bf.atex",
+  "bg/ffxiv/roc_r1/common/vfx/texture/aura006_h1.atex",
+  "bg/ffxiv/roc_r1/common/vfx/texture/flea113_o.atex",
+]
+
+[[effect]]
+id = "bg/b2425cmet1h1"
+role = "bg, eobj"
+avfx = "bg/ffxiv/roc_r1/common/vfx/eff/b2425cmet1h1.avfx"
+dependencies = [
+  "bg/ffxiv/roc_r1/common/vfx/texture/glow215zy.atex",
+  "bg/ffxiv/roc_r1/common/vfx/texture/rock007zy.atex",
+  "bg/ffxiv/roc_r1/common/vfx/texture/clud001zy.atex",
+  "bg/ffxiv/roc_r1/common/vfx/texture/clud002zy.atex",
+  "bg/ffxiv/roc_r1/common/vfx/texture/fire109zy.atex",
+  "bg/ffxiv/roc_r1/common/vfx/texture/bomb101zy.atex",
+  "bg/ffxiv/roc_r1/common/vfx/texture/dust001zy.atex",
+  "bg/ffxiv/roc_r1/common/vfx/texture/smok020zy.atex",
+  "bg/ffxiv/roc_r1/common/vfx/texture/smok032zy.atex",
+  "bg/ffxiv/roc_r1/common/vfx/texture/smok021zy.atex",
+  "bg/ffxiv/roc_r1/common/vfx/texture/fire006cy.atex",
+]
+
+[[effect]]
+id = "bg/b2425cmet_h1"
+role = "bg, eobj"
+avfx = "bg/ffxiv/roc_r1/common/vfx/eff/b2425cmet_h1.avfx"
+dependencies = [
+  "bg/ffxiv/roc_r1/common/vfx/texture/m_dis01m01.atex",
+  "bg/ffxiv/roc_r1/common/vfx/texture/fire006cy.atex",
+  "bg/ffxiv/roc_r1/common/vfx/texture/fire022bm.atex",
+  "bg/ffxiv/roc_r1/common/vfx/texture/ele014bm.atex",
+  "bg/ffxiv/roc_r1/common/vfx/texture/fir_a01zy.atex",
+  "bg/ffxiv/roc_r1/common/vfx/texture/sonc010zy.atex",
+]
+
+[[effect]]
+id = "bg/b2425sky2_h1"
+role = "bg, eobj"
+avfx = "bg/ffxiv/roc_r1/common/vfx/eff/b2425sky2_h1.avfx"
+dependencies = [
+  "bg/ffxiv/roc_r1/common/vfx/texture/glow001cm.atex",
+  "bg/ffxiv/roc_r1/common/vfx/texture/fire038am.atex",
+  "bg/ffxiv/roc_r1/common/vfx/texture/fire006cy.atex",
+  "bg/ffxiv/roc_r1/common/vfx/texture/fir_a01zy.atex",
+  "bg/ffxiv/roc_r1/common/vfx/texture/elec010y_.atex",
+  "bg/ffxiv/roc_r1/common/vfx/texture/tone005am.atex",
+  "bg/ffxiv/roc_r1/common/vfx/texture/fire003zy.atex",
 ]
 
 [[effect]]
@@ -296,6 +432,44 @@ dependencies = [
   "bgcommon/world/common/vfx_for_bg/texture/aura048ay.atex",
   "bgcommon/world/common/vfx_for_bg/texture/sonc001_y.atex",
   "bgcommon/world/common/vfx_for_bg/texture/glow505ay.atex",
+]
+
+[[effect]]
+id = "bg/b0201_org1_y"
+role = "bg, eobj"
+avfx = "bgcommon/world/common/vfx_for_btl/b0201/eff/b0201_org1_y.avfx"
+dependencies = [
+  "bgcommon/world/common/vfx_for_btl/b0201/texture/bt_rng2_i.atex",
+  "bgcommon/world/common/vfx_for_btl/b0201/texture/bt_wtr1_i.atex",
+  "bgcommon/world/common/vfx_for_btl/b0201/texture/bt_ind1_i.atex",
+  "bgcommon/world/common/vfx_for_btl/b0201/texture/bt_rng1_i.atex",
+  "bgcommon/world/common/vfx_for_btl/b0201/texture/bt_hino_i.atex",
+  "bgcommon/world/common/vfx_for_btl/b0201/texture/bt_aur1_i.atex",
+  "bgcommon/world/common/vfx_for_btl/b0201/texture/bt_rok1_i.atex",
+  "bgcommon/world/common/vfx_for_btl/b0201/texture/bt_smk1_i.atex",
+]
+
+[[effect]]
+id = "bg/b0222_twis_y"
+role = "bg, eobj"
+avfx = "bgcommon/world/common/vfx_for_btl/b0222/eff/b0222_twis_y.avfx"
+dependencies = [
+  "bgcommon/world/common/vfx_for_btl/b0222/texture/clud001ct.atex",
+  "bgcommon/world/common/vfx_for_btl/b0222/texture/aura607_c.atex",
+  "bgcommon/world/common/vfx_for_btl/b0222/texture/ele017bm.atex",
+  "bgcommon/world/common/vfx_for_btl/b0222/texture/tk_snic002u.atex",
+]
+
+[[effect]]
+id = "bg/b0403_rset_y"
+role = "bg, eobj"
+avfx = "bgcommon/world/common/vfx_for_btl/b0403/eff/b0403_rset_y.avfx"
+dependencies = [
+  "bgcommon/world/common/vfx_for_btl/b0403/texture/smok014_y.atex",
+  "bgcommon/world/common/vfx_for_btl/b0403/texture/smok004ay.atex",
+  "bgcommon/world/common/vfx_for_btl/b0403/texture/kira_001bm.atex",
+  "bgcommon/world/common/vfx_for_btl/b0403/texture/dist001cy.atex",
+  "bgcommon/world/common/vfx_for_btl/b0403/texture/ring0004f.atex",
 ]
 
 [[effect]]
@@ -594,6 +768,18 @@ dependencies = [
 ]
 
 [[effect]]
+id = "tether/chn_holm002f"
+role = "tether"
+avfx = "vfx/channeling/eff/chn_holm002f.avfx"
+dependencies = [
+  "vfx/channeling/texture/red_disf.atex",
+  "vfx/channeling/texture/flas001bt.atex",
+  "vfx/channeling/texture/glow001f.atex",
+  "vfx/channeling/texture/kusari01df.atex",
+  "vfx/channeling/texture/priz_ora_128f.atex",
+]
+
+[[effect]]
 id = "tether/chn_ice_mouth01x"
 role = "tether"
 avfx = "vfx/channeling/eff/chn_ice_mouth01x.avfx"
@@ -776,6 +962,68 @@ dependencies = [
 ]
 
 [[effect]]
+id = "status/c0501_shield_hibi_stlp01x"
+role = "status"
+avfx = "vfx/common/eff/c0501_shield_hibi_stlp01x.avfx"
+dependencies = [
+  "vfx/common/texture/dust002_i.atex",
+  "vfx/common/texture/zmn_hibi_2.atex",
+  "vfx/common/texture/dist02x.atex",
+  "vfx/common/texture/c0501_shield_hibi_01x.atex",
+  "vfx/common/texture/glow601_x.atex",
+  "vfx/common/texture/zmn_tm1s.atex",
+]
+
+[[effect]]
+id = "status/c0501_shield_impact_stlp01x"
+role = "status"
+avfx = "vfx/common/eff/c0501_shield_impact_stlp01x.avfx"
+dependencies = [
+  "vfx/common/texture/glow001bf.atex",
+  "vfx/common/texture/dust001af.atex",
+  "vfx/common/texture/aura623_c.atex",
+  "vfx/common/texture/line071bm.atex",
+  "vfx/common/texture/snic001bt.atex",
+  "vfx/common/texture/flushglow01x.atex",
+  "vfx/common/texture/aura624cc.atex",
+  "vfx/common/texture/hit001cm.atex",
+  "vfx/common/texture/ligt025_c.atex",
+  "vfx/common/texture/tone004_c.atex",
+  "vfx/common/texture/snic001ct.atex",
+  "vfx/common/texture/nj_ring1x.atex",
+  "vfx/common/texture/dist001cx.atex",
+  "vfx/common/texture/smoke_s001x.atex",
+  "vfx/common/texture/uv_ora1_f.atex",
+  "vfx/common/texture/bl_line_01.atex",
+  "vfx/common/texture/tm_bl_1s.atex",
+  "vfx/common/texture/othr027_c.atex",
+  "vfx/common/texture/glow111am.atex",
+]
+
+[[effect]]
+id = "status/d1054_hoa_stlp_c0x"
+role = "status"
+avfx = "vfx/common/eff/d1054_hoa_stlp_c0x.avfx"
+dependencies = [
+  "vfx/common/texture/dis_uvhex020at.atex",
+  "vfx/common/texture/grade_uv020at.atex",
+  "vfx/common/texture/swd_moyou02t.atex",
+  "vfx/common/texture/prsm001bt.atex",
+  "vfx/common/texture/dist_pt003t.atex",
+  "vfx/common/texture/dist_002f.atex",
+  "vfx/common/texture/tk_aura001u.atex",
+  "vfx/common/texture/tm_bl_1s.atex",
+  "vfx/common/texture/kira_s14ah.atex",
+  "vfx/common/texture/2sw_dd_msk01as.atex",
+  "vfx/common/texture/bh_mask_grd02c.atex",
+  "vfx/common/texture/bis_mask_grd01c.atex",
+  "vfx/common/texture/uv_mask2at.atex",
+  "vfx/common/texture/uv_cryst128s.atex",
+  "vfx/common/texture/uvdist01s.atex",
+  "vfx/common/texture/uv_wind_03s.atex",
+]
+
+[[effect]]
 id = "status/dk05ht_dth0t"
 role = "status"
 avfx = "vfx/common/eff/dk05ht_dth0t.avfx"
@@ -785,6 +1033,29 @@ dependencies = [
   "vfx/common/texture/fire001at.atex",
   "vfx/common/texture/fire_s001a_h.atex",
   "vfx/common/texture/snic001ct.atex",
+]
+
+[[effect]]
+id = "status/dk05ht_grv0h"
+role = "status"
+avfx = "vfx/common/eff/dk05ht_grv0h.avfx"
+dependencies = [
+  "vfx/common/texture/glow001at.atex",
+  "vfx/common/texture/wave001bt.atex",
+  "vfx/common/texture/aura001at.atex",
+  "vfx/common/texture/glow001bt.atex",
+  "vfx/common/texture/aura001ct.atex",
+]
+
+[[effect]]
+id = "status/dk05ht_sta0h"
+role = "status"
+avfx = "vfx/common/eff/dk05ht_sta0h.avfx"
+dependencies = [
+  "vfx/common/texture/glow_s002a_h.atex",
+  "vfx/common/texture/glow_x001a_h.atex",
+  "vfx/common/texture/elct_s003a_h.atex",
+  "vfx/common/texture/fla_s002a_h.atex",
 ]
 
 [[effect]]
@@ -813,6 +1084,16 @@ dependencies = [
   "vfx/common/texture/snic001bt.atex",
   "vfx/common/texture/prsm001bt.atex",
   "vfx/common/texture/flas001ct.atex",
+]
+
+[[effect]]
+id = "status/dk10ht_grv0h"
+role = "status"
+avfx = "vfx/common/eff/dk10ht_grv0h.avfx"
+dependencies = [
+  "vfx/common/texture/glow001at.atex",
+  "vfx/common/texture/aura001at.atex",
+  "vfx/common/texture/aura001ct.atex",
 ]
 
 [[effect]]
@@ -1029,6 +1310,32 @@ dependencies = [
   "vfx/common/texture/snic602_c.atex",
   "vfx/common/texture/glow001s.atex",
   "vfx/common/texture/fire001ct.atex",
+]
+
+[[effect]]
+id = "status/m0678_firesword_stlp_c0x"
+role = "status"
+avfx = "vfx/common/eff/m0678_firesword_stlp_c0x.avfx"
+dependencies = [
+  "vfx/common/texture/hinoko_01x.atex",
+  "vfx/common/texture/fire_uv_017_128_d1_m.atex",
+  "vfx/common/texture/x0_dist_uv_f.atex",
+  "vfx/common/texture/fire214_i.atex",
+]
+
+[[effect]]
+id = "status/m0678_icesword_stlp_c0x"
+role = "status"
+avfx = "vfx/common/eff/m0678_icesword_stlp_c0x.avfx"
+dependencies = [
+  "vfx/common/texture/ice001bmc.atex",
+  "vfx/common/texture/x0_dist_uv_f.atex",
+  "vfx/common/texture/aura041ap.atex",
+  "vfx/common/texture/smoke002_s.atex",
+  "vfx/common/texture/bom_u01at.atex",
+  "vfx/common/texture/ice_02x.atex",
+  "vfx/common/texture/ice005am.atex",
+  "vfx/common/texture/ice007bm.atex",
 ]
 
 [[effect]]
@@ -3055,6 +3362,232 @@ dependencies = [
   "vfx/monster/d1054/texture/d1054show_sp01_anm_tm1g.atex",
   "vfx/monster/d1054/texture/smkuv05f.atex",
   "vfx/monster/d1054/texture/bom_smk_msk_c.atex",
+]
+
+[[effect]]
+id = "extra/d1024sp_11c0s"
+role = "extra"
+avfx = "vfx/monster/d1024/eff/d1024sp_11c0s.avfx"
+dependencies = [
+  "vfx/monster/d1024/texture/uvdist01s.atex",
+  "vfx/monster/d1024/texture/uvelc01s.atex",
+  "vfx/monster/d1024/texture/sp28_uv_wind_02s.atex",
+  "vfx/monster/d1024/texture/tk_snic002u.atex",
+  "vfx/monster/d1024/texture/x0_bl_line_01_y1.atex",
+  "vfx/monster/d1024/texture/hit_x001a_h.atex",
+]
+
+[[effect]]
+id = "extra/d1024sp_11c1s"
+role = "extra"
+avfx = "vfx/monster/d1024/eff/d1024sp_11c1s.avfx"
+dependencies = [
+  "vfx/monster/d1024/texture/tm_blnk1as.atex",
+  "vfx/monster/d1024/texture/uvdist01s.atex",
+  "vfx/monster/d1024/texture/uvelc01s.atex",
+  "vfx/monster/d1024/texture/uvwind1as.atex",
+  "vfx/monster/d1024/texture/sp11_smk_msk01as.atex",
+  "vfx/monster/d1024/texture/uv_ora1.atex",
+  "vfx/monster/d1024/texture/sp06_zmn_tm01s.atex",
+]
+
+[[effect]]
+id = "extra/d1025sp_29c0s"
+role = "extra"
+avfx = "vfx/monster/d1025/eff/d1025sp_29c0s.avfx"
+dependencies = [
+  "vfx/monster/d1025/texture/sp19_hasira1s.atex",
+  "vfx/monster/d1025/texture/uv_dis_1s.atex",
+  "vfx/monster/d1025/texture/uv_fire_hk_bl1s.atex",
+  "vfx/monster/d1025/texture/uvwind1as.atex",
+  "vfx/monster/d1025/texture/pool_1s.atex",
+  "vfx/monster/d1025/texture/uv_ora1s.atex",
+  "vfx/monster/d1025/texture/pris_001f.atex",
+  "vfx/monster/d1025/texture/uv_priz_01.atex",
+  "vfx/monster/d1025/texture/dist_002f.atex",
+]
+
+[[effect]]
+id = "extra/d1054_hide_sp01c0x"
+role = "extra"
+avfx = "vfx/monster/d1054/eff/d1054_hide_sp01c0x.avfx"
+dependencies = [
+  "vfx/monster/d1054/texture/d1054hide_sp01_uv_dis_1g.atex",
+  "vfx/monster/d1054/texture/d1054hide_sp01_uv_elc_01g.atex",
+  "vfx/monster/d1054/texture/d1054hide_sp01_uv_wind_02g.atex",
+  "vfx/monster/d1054/texture/d1054hide_sp01_tk_snic002g.atex",
+  "vfx/monster/d1054/texture/d1054hide_sp01_bl_line_01g.atex",
+  "vfx/monster/d1054/texture/d1054hide_sp01_hit_x001a_g.atex",
+]
+
+[[effect]]
+id = "extra/c0501_a0046_cbnm_warp_3c0x"
+role = "extra"
+avfx = "vfx/monster/c0501/eff/c0501_a0046_cbnm_warp_3c0x.avfx"
+dependencies = [
+  "vfx/monster/c0501/texture/dist_uv_00r.atex",
+  "vfx/monster/c0501/texture/glow_a8_00r.atex",
+  "vfx/monster/c0501/texture/uv_priz_00r.atex",
+  "vfx/monster/c0501/texture/fire_04r.atex",
+  "vfx/monster/c0501/texture/fire_02r.atex",
+  "vfx/monster/c0501/texture/tb_00r.atex",
+  "vfx/monster/c0501/texture/aura607_c.atex",
+  "vfx/monster/c0501/texture/pk_s02ah.atex",
+  "vfx/monster/c0501/texture/glow_x06ah.atex",
+  "vfx/monster/c0501/texture/kira_02ao.atex",
+]
+
+[[effect]]
+id = "extra/c0501_hide_sp08_c0x"
+role = "extra"
+avfx = "vfx/monster/c0501/eff/c0501_hide_sp08_c0x.avfx"
+dependencies = [
+  "vfx/monster/c0501/texture/aura607_c.atex",
+  "vfx/monster/c0501/texture/pk_s02ah.atex",
+  "vfx/monster/c0501/texture/glow_x06ah.atex",
+  "vfx/monster/c0501/texture/kira_02ao.atex",
+  "vfx/monster/c0501/texture/mask099_o.atex",
+  "vfx/monster/c0501/texture/x0_ice0002_o.atex",
+]
+
+[[effect]]
+id = "extra/c0601_a0048_cbnm_warp_3c0x"
+role = "extra"
+avfx = "vfx/monster/c0601/eff/c0601_a0048_cbnm_warp_3c0x.avfx"
+dependencies = [
+  "vfx/monster/c0601/texture/dist_uv_00r.atex",
+  "vfx/monster/c0601/texture/glow_a8_00r.atex",
+  "vfx/monster/c0601/texture/uv_priz_00r.atex",
+  "vfx/monster/c0601/texture/fire_04r.atex",
+  "vfx/monster/c0601/texture/fire_02r.atex",
+  "vfx/monster/c0601/texture/tb_00r.atex",
+  "vfx/monster/c0601/texture/aura607_c.atex",
+  "vfx/monster/c0601/texture/pk_s02ah.atex",
+  "vfx/monster/c0601/texture/glow_x06ah.atex",
+  "vfx/monster/c0601/texture/kira_02ao.atex",
+]
+
+[[effect]]
+id = "extra/d1053_warp_2_1c0x"
+role = "extra"
+avfx = "vfx/monster/d1053/eff/d1053_warp_2_1c0x.avfx"
+dependencies = [
+  "vfx/monster/d1053/texture/smoke_01ac.atex",
+  "vfx/monster/d1053/texture/uv_sonic_01ac.atex",
+  "vfx/monster/d1053/texture/dist_002c.atex",
+  "vfx/monster/d1053/texture/bom_smk_msk_c.atex",
+  "vfx/monster/d1053/texture/glow001bm.atex",
+  "vfx/monster/d1053/texture/glw_05x.atex",
+  "vfx/monster/d1053/texture/snic001c_n1.atex",
+  "vfx/monster/d1053/texture/uvwind1af.atex",
+]
+
+[[effect]]
+id = "extra/d1054_warp_3c0g"
+role = "extra"
+avfx = "vfx/monster/d1054/eff/d1054_warp_3c0g.avfx"
+dependencies = [
+  "vfx/monster/d1054/texture/d1054warp_snic001_g.atex",
+  "vfx/monster/d1054/texture/d1054warp_glow001_g.atex",
+  "vfx/monster/d1054/texture/d1054warp_glow002_g.atex",
+]
+
+[[effect]]
+id = "extra/d1054_warp_3c1g"
+role = "extra"
+avfx = "vfx/monster/d1054/eff/d1054_warp_3c1g.avfx"
+dependencies = [
+  "vfx/monster/d1054/texture/d1054warp_snic001g.atex",
+  "vfx/monster/d1054/texture/d1054warp_smok602_g.atex",
+  "vfx/monster/d1054/texture/d1054warp_smoke002g.atex",
+  "vfx/monster/d1054/texture/d1054warp_uv_wind_01g.atex",
+  "vfx/monster/d1054/texture/d1054warp_clud001_g.atex",
+  "vfx/monster/d1054/texture/d1054warp_tk_aura001_g.atex",
+  "vfx/monster/d1054/texture/d1054warp_flea066_g.atex",
+]
+
+[[effect]]
+id = "extra/m0119hide_sp06c0x"
+role = "extra"
+avfx = "vfx/monster/m0119/eff/m0119hide_sp06c0x.avfx"
+dependencies = [
+  "vfx/monster/m0119/texture/dist_uv_f.atex",
+  "vfx/monster/m0119/texture/glow_mk0f.atex",
+  "vfx/monster/m0119/texture/aura_011f.atex",
+  "vfx/monster/m0119/texture/dist_002f.atex",
+  "vfx/monster/m0119/texture/glow005cm.atex",
+  "vfx/monster/m0119/texture/aura_001f.atex",
+  "vfx/monster/m0119/texture/aura_u08f.atex",
+  "vfx/monster/m0119/texture/dist001bf.atex",
+  "vfx/monster/m0119/texture/ring04af.atex",
+  "vfx/monster/m0119/texture/awra026bf.atex",
+  "vfx/monster/m0119/texture/snic001bt.atex",
+  "vfx/monster/m0119/texture/awr_001f.atex",
+]
+
+[[effect]]
+id = "extra/m0119hide_sp06c1x"
+role = "extra"
+avfx = "vfx/monster/m0119/eff/m0119hide_sp06c1x.avfx"
+dependencies = [
+  "vfx/monster/m0119/texture/dist_uv_f.atex",
+  "vfx/monster/m0119/texture/glow_mk0f.atex",
+  "vfx/monster/m0119/texture/aura_011f.atex",
+]
+
+[[effect]]
+id = "extra/m0119hide_sp06c2x"
+role = "extra"
+avfx = "vfx/monster/m0119/eff/m0119hide_sp06c2x.avfx"
+dependencies = [
+  "vfx/monster/m0119/texture/dist_uv_f.atex",
+  "vfx/monster/m0119/texture/glow_mk0f.atex",
+  "vfx/monster/m0119/texture/aura_011f.atex",
+  "vfx/monster/m0119/texture/uv_ora1.atex",
+  "vfx/monster/m0119/texture/aura_001f.atex",
+]
+
+[[effect]]
+id = "extra/m0678_warp_3_c0x"
+role = "extra"
+avfx = "vfx/monster/m0678/eff/m0678_warp_3_c0x.avfx"
+dependencies = [
+  "vfx/monster/m0678/texture/uvdist01s.atex",
+  "vfx/monster/m0678/texture/uvelc01s.atex",
+  "vfx/monster/m0678/texture/sp28_uv_wind_02s.atex",
+  "vfx/monster/m0678/texture/tk_snic002u.atex",
+  "vfx/monster/m0678/texture/x0_bl_line_01_y1.atex",
+  "vfx/monster/m0678/texture/hit_x001a_h.atex",
+  "vfx/monster/m0678/texture/tubu_02_e.atex",
+]
+
+[[effect]]
+id = "extra/m0755_warp_3c0x"
+role = "extra"
+avfx = "vfx/monster/m0755/eff/m0755_warp_3c0x.avfx"
+dependencies = [
+  "vfx/monster/m0755/texture/tm_bl_1h.atex",
+  "vfx/monster/m0755/texture/aura_u00bf.atex",
+  "vfx/monster/m0755/texture/smoke_01ac.atex",
+  "vfx/monster/m0755/texture/bom_smk_msk_c.atex",
+  "vfx/monster/m0755/texture/dist_002c.atex",
+]
+
+[[effect]]
+id = "extra/d1054_show_sp02c0x"
+role = "extra"
+avfx = "vfx/monster/d1054/eff/d1054_show_sp02c0x.avfx"
+dependencies = [
+  "vfx/monster/d1054/texture/app_zmn_tm1s.atex",
+  "vfx/monster/d1054/texture/uvdist01s.atex",
+  "vfx/monster/d1054/texture/uv_ora1.atex",
+  "vfx/monster/d1054/texture/dist_002f.atex",
+  "vfx/monster/d1054/texture/tm_blnk1as.atex",
+  "vfx/monster/d1054/texture/app_uvelcline01s.atex",
+  "vfx/monster/d1054/texture/dust002_s.atex",
+  "vfx/monster/d1054/texture/uv_elc_01s.atex",
+  "vfx/monster/d1054/texture/app_tm_qt01as.atex",
+  "vfx/monster/d1054/texture/uvcryst1s.atex",
 ]
 
 [[effect]]
@@ -6040,6 +6573,45 @@ cast_type = 1
 range = 0
 width = 0
 tmb_hit = "chara/action/normal_hit/normal_hit.tmb"
+
+# Rewind limit breaks. The installed files supply the timelines and the party icons.
+[action."199"]
+names = ["last_bastion"]
+icon = "ui/icon/000000/000103_hr1.tex"
+tmb_start = "chara/action/limitbreak/lbk_tank_start.tmb"
+tmb_end = "chara/action/limitbreak/lbk_tank_lv3.tmb"
+tmb_hit = "chara/action/limitbreak/lbk_tank_lv3_hit.tmb"
+
+[action."204"]
+names = ["starstorm"]
+icon = "ui/icon/000000/000103_hr1.tex"
+cast_type = 2
+range = 10
+target_area = true
+tmb_start = "chara/action/limitbreak/lbk_caster_start.tmb"
+tmb_end = "chara/action/limitbreak/lbk_caster_lv2.tmb"
+tmb_hit = "chara/action/limitbreak/lbk_caster_lv2_hit.tmb"
+
+[action."4240"]
+names = ["land_waker"]
+icon = "ui/icon/000000/000103_hr1.tex"
+tmb_start = "chara/action/limitbreak/lbk_tank_start.tmb"
+tmb_end = "chara/action/limitbreak/lbk_warrior_lv3.tmb"
+tmb_hit = "chara/action/limitbreak/lbk_warrior_lv3_hit.tmb"
+
+[action."4241"]
+names = ["dark_force"]
+icon = "ui/icon/000000/000103_hr1.tex"
+tmb_start = "chara/action/limitbreak/lbk_tank_start.tmb"
+tmb_end = "chara/action/limitbreak/lbk_dark_lv3.tmb"
+tmb_hit = "chara/action/limitbreak/lbk_dark_lv3_hit.tmb"
+
+[action."17105"]
+names = ["gunmetal_soul"]
+icon = "ui/icon/000000/000103_hr1.tex"
+tmb_start = "chara/action/limitbreak/lbk_tank_start.tmb"
+tmb_end = "chara/action/limitbreak/lbk_gunbreaker_lv3.tmb"
+tmb_hit = "chara/action/limitbreak/lbk_gunbreaker_lv3_hit.tmb"
 
 [action."25292"]
 names = ["AID_BRIGHTBLADES_STEEL"]
@@ -9445,6 +10017,7 @@ note = "ModelChara 480 has type 0 model 0: no collectable model"
 [npc."11810"]
 names = ["spear"]
 kind = "monster"
+omnidirectional = true
 model = "m9994"
 base = "b0001"
 variant = 1
@@ -9550,6 +10123,11 @@ tmb_action = [
 model_vfx = ["chara/monster/m0106/obj/body/b0001/vfx/eff/vm0001.avfx"]
 
 [npc."12592"]
+timeline_clip."7747" = "chara/demihuman/d1054/animation/a0001/bt_common/warp/warp_end.pap"
+timeline."7747" = "chara/action/warp/warp_end.tmb"
+timeline."3216" = "chara/action/mon_sp/d1054/mon_sp016.tmb"
+timeline."4562" = "chara/action/mon_sp/d1054/show/mon_sp002.tmb"
+timeline."4573" = "chara/action/mon_sp/d1054/hide/mon_sp001.tmb"
 names = ["zephirin"]
 kind = "demihuman"
 model = "d1054"
@@ -9574,7 +10152,12 @@ imc = "chara/demihuman/d1054/obj/equipment/e0001/e0001.imc"
 imc_material_id = 1
 imc_vfx_id = 0
 imc_attribute_mask = 1023
+anim_folder = "bt_2sw_emp"
 pap_resident = [
+  "chara/demihuman/d1054/animation/a0001/bt_2sw_emp/resident/demihuman.pap",
+  "chara/demihuman/d1054/animation/a0001/bt_2sw_emp/resident/idle.pap",
+  "chara/demihuman/d1054/animation/a0001/bt_common/idle_sp/idle_sp_1.pap",
+  "chara/demihuman/d1054/animation/a0001/bt_common/idle_sp/idle_sp_2.pap",
   "chara/demihuman/d1054/animation/a0001/bt_common/resident/action.pap",
   "chara/demihuman/d1054/animation/a0001/bt_common/resident/demihuman.pap",
   "chara/demihuman/d1054/animation/a0001/bt_common/resident/idle.pap",
@@ -9612,6 +10195,7 @@ pap_action = [
   "chara/demihuman/d1054/animation/a0001/bt_common/mon_sp/d1054/show/mon_sp001.pap",
   "chara/demihuman/d1054/animation/a0001/bt_common/mon_sp/d1054/show/mon_sp002.pap",
   "chara/demihuman/d1054/animation/a0001/bt_common/mon_sp/d1054/show/mon_sp003.pap",
+  "chara/demihuman/d1054/animation/a0001/bt_common/warp/warp_end.pap",
 ]
 tmb_action = [
   "chara/action/mon_sp/d1054/hide/mon_sp001.tmb",
@@ -9645,9 +10229,84 @@ tmb_action = [
   "chara/action/mon_sp/d1054/show/mon_sp001.tmb",
   "chara/action/mon_sp/d1054/show/mon_sp002.tmb",
   "chara/action/mon_sp/d1054/show/mon_sp003.tmb",
+  "chara/action/warp/warp_end.tmb",
+]
+atch = "chara/xls/attachoffset/d1054.atch"
+attach_types = "chara/xls/weapontype/attach.wtd"
+
+[[npc."12592".part]]
+slot = "head"
+kind = "equipment"
+mdl = "chara/demihuman/d1054/obj/equipment/e0001/model/d1054e0001_met.mdl"
+race_code = "d1054"
+set = 1
+variant = 1
+source = "NpcEquip.ModelHead (set 1, variant 1)"
+imc = "chara/demihuman/d1054/obj/equipment/e0001/e0001.imc"
+imc_material_id = 1
+imc_attribute_mask = 1023
+imc_vfx_id = 0
+materials = [
+  "chara/demihuman/d1054/obj/equipment/e0001/material/v0001/mt_d1054e0001_met_a.mtrl",
 ]
 
+[[npc."12592".part]]
+slot = "body"
+kind = "equipment"
+mdl = "chara/demihuman/d1054/obj/equipment/e0001/model/d1054e0001_top.mdl"
+race_code = "d1054"
+set = 1
+variant = 1
+source = "NpcEquip.ModelBody (set 1, variant 1)"
+imc = "chara/demihuman/d1054/obj/equipment/e0001/e0001.imc"
+imc_material_id = 1
+imc_attribute_mask = 1023
+imc_vfx_id = 0
+materials = [
+  "chara/demihuman/d1054/obj/equipment/e0001/material/v0001/mt_d1054e0001_top_a.mtrl",
+]
+
+[[npc."12592".part]]
+slot = "legs"
+kind = "equipment"
+mdl = "chara/demihuman/d1054/obj/equipment/e0001/model/d1054e0001_dwn.mdl"
+race_code = "d1054"
+set = 1
+variant = 1
+source = "NpcEquip.ModelLegs (set 1, variant 1)"
+imc = "chara/demihuman/d1054/obj/equipment/e0001/e0001.imc"
+imc_material_id = 1
+imc_attribute_mask = 1023
+imc_vfx_id = 0
+materials = [
+  "chara/demihuman/d1054/obj/equipment/e0001/material/v0001/mt_d1054e0001_dwn_a.mtrl",
+  "chara/demihuman/d1054/obj/equipment/e0001/material/v0001/mt_d1054e0001_dwn_b.mtrl",
+]
+
+[[npc."12592".part]]
+slot = "main_hand"
+kind = "weapon"
+mdl = "chara/weapon/w1501/obj/body/b0035/model/w1501b0035.mdl"
+race_code = "w1501"
+set = 1501
+type = 35
+variant = 3
+source = "NpcEquip.ModelMainHand (set 1501, type 35, variant 3)"
+imc = "chara/weapon/w1501/obj/body/b0035/b0035.imc"
+imc_material_id = 3
+imc_attribute_mask = 1023
+imc_vfx_id = 0
+materials = [
+  "chara/weapon/w1501/obj/body/b0035/material/v0003/mt_w1501b0035_a.mtrl",
+]
+
+
 [npc."12601"]
+timeline_clip."7747" = "chara/demihuman/d1054/animation/a0001/bt_common/warp/warp_end.pap"
+timeline."7747" = "chara/action/warp/warp_end.tmb"
+timeline."3216" = "chara/action/mon_sp/d1054/mon_sp016.tmb"
+timeline."4562" = "chara/action/mon_sp/d1054/show/mon_sp002.tmb"
+timeline."4573" = "chara/action/mon_sp/d1054/hide/mon_sp001.tmb"
 names = ["adelphel"]
 kind = "demihuman"
 model = "d1054"
@@ -9672,10 +10331,15 @@ imc = "chara/demihuman/d1054/obj/equipment/e0001/e0001.imc"
 imc_material_id = 1
 imc_vfx_id = 0
 imc_attribute_mask = 1023
+anim_folder = "bt_swd_sld"
 pap_resident = [
+  "chara/demihuman/d1054/animation/a0001/bt_common/idle_sp/idle_sp_1.pap",
+  "chara/demihuman/d1054/animation/a0001/bt_common/idle_sp/idle_sp_2.pap",
   "chara/demihuman/d1054/animation/a0001/bt_common/resident/action.pap",
   "chara/demihuman/d1054/animation/a0001/bt_common/resident/demihuman.pap",
   "chara/demihuman/d1054/animation/a0001/bt_common/resident/idle.pap",
+  "chara/demihuman/d1054/animation/a0001/bt_swd_sld/resident/demihuman.pap",
+  "chara/demihuman/d1054/animation/a0001/bt_swd_sld/resident/idle.pap",
 ]
 pap_action = [
   "chara/demihuman/d1054/animation/a0001/bt_common/idle_sp/idle_sp_2.pap",
@@ -9710,6 +10374,7 @@ pap_action = [
   "chara/demihuman/d1054/animation/a0001/bt_common/mon_sp/d1054/show/mon_sp001.pap",
   "chara/demihuman/d1054/animation/a0001/bt_common/mon_sp/d1054/show/mon_sp002.pap",
   "chara/demihuman/d1054/animation/a0001/bt_common/mon_sp/d1054/show/mon_sp003.pap",
+  "chara/demihuman/d1054/animation/a0001/bt_common/warp/warp_end.pap",
 ]
 tmb_action = [
   "chara/action/mon_sp/d1054/hide/mon_sp001.tmb",
@@ -9743,9 +10408,101 @@ tmb_action = [
   "chara/action/mon_sp/d1054/show/mon_sp001.tmb",
   "chara/action/mon_sp/d1054/show/mon_sp002.tmb",
   "chara/action/mon_sp/d1054/show/mon_sp003.tmb",
+  "chara/action/warp/warp_end.tmb",
+]
+atch = "chara/xls/attachoffset/d1054.atch"
+attach_types = "chara/xls/weapontype/attach.wtd"
+
+[[npc."12601".part]]
+slot = "head"
+kind = "equipment"
+mdl = "chara/demihuman/d1054/obj/equipment/e0001/model/d1054e0001_met.mdl"
+race_code = "d1054"
+set = 1
+variant = 2
+source = "NpcEquip.ModelHead (set 1, variant 2)"
+imc = "chara/demihuman/d1054/obj/equipment/e0001/e0001.imc"
+imc_material_id = 2
+imc_attribute_mask = 1023
+imc_vfx_id = 0
+materials = [
+  "chara/demihuman/d1054/obj/equipment/e0001/material/v0002/mt_d1054e0001_met_a.mtrl",
 ]
 
+[[npc."12601".part]]
+slot = "body"
+kind = "equipment"
+mdl = "chara/demihuman/d1054/obj/equipment/e0001/model/d1054e0001_top.mdl"
+race_code = "d1054"
+set = 1
+variant = 2
+source = "NpcEquip.ModelBody (set 1, variant 2)"
+imc = "chara/demihuman/d1054/obj/equipment/e0001/e0001.imc"
+imc_material_id = 2
+imc_attribute_mask = 1023
+imc_vfx_id = 0
+materials = [
+  "chara/demihuman/d1054/obj/equipment/e0001/material/v0002/mt_d1054e0001_top_a.mtrl",
+]
+
+[[npc."12601".part]]
+slot = "legs"
+kind = "equipment"
+mdl = "chara/demihuman/d1054/obj/equipment/e0001/model/d1054e0001_dwn.mdl"
+race_code = "d1054"
+set = 1
+variant = 2
+source = "NpcEquip.ModelLegs (set 1, variant 2)"
+imc = "chara/demihuman/d1054/obj/equipment/e0001/e0001.imc"
+imc_material_id = 2
+imc_attribute_mask = 1023
+imc_vfx_id = 0
+materials = [
+  "chara/demihuman/d1054/obj/equipment/e0001/material/v0002/mt_d1054e0001_dwn_a.mtrl",
+  "chara/demihuman/d1054/obj/equipment/e0001/material/v0002/mt_d1054e0001_dwn_b.mtrl",
+]
+
+[[npc."12601".part]]
+slot = "main_hand"
+kind = "weapon"
+mdl = "chara/weapon/w0201/obj/body/b0055/model/w0201b0055.mdl"
+race_code = "w0201"
+set = 201
+type = 55
+variant = 4
+source = "NpcEquip.ModelMainHand (set 201, type 55, variant 4)"
+imc = "chara/weapon/w0201/obj/body/b0055/b0055.imc"
+imc_material_id = 4
+imc_attribute_mask = 1023
+imc_vfx_id = 0
+materials = [
+  "chara/weapon/w0201/obj/body/b0055/material/v0004/mt_w0201b0055_a.mtrl",
+]
+
+[[npc."12601".part]]
+slot = "off_hand"
+kind = "weapon"
+mdl = "chara/weapon/w0101/obj/body/b0031/model/w0101b0031.mdl"
+race_code = "w0101"
+set = 101
+type = 31
+variant = 4
+source = "NpcEquip.ModelOffHand (set 101, type 31, variant 4)"
+imc = "chara/weapon/w0101/obj/body/b0031/b0031.imc"
+imc_material_id = 4
+imc_attribute_mask = 1023
+imc_vfx_id = 0
+materials = [
+  "chara/weapon/w0101/obj/body/b0031/material/v0004/mt_w0101b0031_a.mtrl",
+]
+
+
 [npc."12602"]
+timeline_clip."7747" = "chara/demihuman/d1054/animation/a0001/bt_common/warp/warp_end.pap"
+timeline."7747" = "chara/action/warp/warp_end.tmb"
+timeline."3216" = "chara/action/mon_sp/d1054/mon_sp016.tmb"
+timeline."4562" = "chara/action/mon_sp/d1054/show/mon_sp002.tmb"
+timeline."4573" = "chara/action/mon_sp/d1054/hide/mon_sp001.tmb"
 names = ["grinnaux"]
 kind = "demihuman"
 model = "d1054"
@@ -9770,7 +10527,12 @@ imc = "chara/demihuman/d1054/obj/equipment/e0001/e0001.imc"
 imc_material_id = 1
 imc_vfx_id = 0
 imc_attribute_mask = 1023
+anim_folder = "bt_2ax_emp"
 pap_resident = [
+  "chara/demihuman/d1054/animation/a0001/bt_2ax_emp/resident/demihuman.pap",
+  "chara/demihuman/d1054/animation/a0001/bt_2ax_emp/resident/idle.pap",
+  "chara/demihuman/d1054/animation/a0001/bt_common/idle_sp/idle_sp_1.pap",
+  "chara/demihuman/d1054/animation/a0001/bt_common/idle_sp/idle_sp_2.pap",
   "chara/demihuman/d1054/animation/a0001/bt_common/resident/action.pap",
   "chara/demihuman/d1054/animation/a0001/bt_common/resident/demihuman.pap",
   "chara/demihuman/d1054/animation/a0001/bt_common/resident/idle.pap",
@@ -9808,6 +10570,7 @@ pap_action = [
   "chara/demihuman/d1054/animation/a0001/bt_common/mon_sp/d1054/show/mon_sp001.pap",
   "chara/demihuman/d1054/animation/a0001/bt_common/mon_sp/d1054/show/mon_sp002.pap",
   "chara/demihuman/d1054/animation/a0001/bt_common/mon_sp/d1054/show/mon_sp003.pap",
+  "chara/demihuman/d1054/animation/a0001/bt_common/warp/warp_end.pap",
 ]
 tmb_action = [
   "chara/action/mon_sp/d1054/hide/mon_sp001.tmb",
@@ -9841,9 +10604,84 @@ tmb_action = [
   "chara/action/mon_sp/d1054/show/mon_sp001.tmb",
   "chara/action/mon_sp/d1054/show/mon_sp002.tmb",
   "chara/action/mon_sp/d1054/show/mon_sp003.tmb",
+  "chara/action/warp/warp_end.tmb",
+]
+atch = "chara/xls/attachoffset/d1054.atch"
+attach_types = "chara/xls/weapontype/attach.wtd"
+
+[[npc."12602".part]]
+slot = "head"
+kind = "equipment"
+mdl = "chara/demihuman/d1054/obj/equipment/e0002/model/d1054e0002_met.mdl"
+race_code = "d1054"
+set = 2
+variant = 1
+source = "NpcEquip.ModelHead (set 2, variant 1)"
+imc = "chara/demihuman/d1054/obj/equipment/e0002/e0002.imc"
+imc_material_id = 1
+imc_attribute_mask = 1023
+imc_vfx_id = 0
+materials = [
+  "chara/demihuman/d1054/obj/equipment/e0002/material/v0001/mt_d1054e0002_met_a.mtrl",
 ]
 
+[[npc."12602".part]]
+slot = "body"
+kind = "equipment"
+mdl = "chara/demihuman/d1054/obj/equipment/e0002/model/d1054e0002_top.mdl"
+race_code = "d1054"
+set = 2
+variant = 1
+source = "NpcEquip.ModelBody (set 2, variant 1)"
+imc = "chara/demihuman/d1054/obj/equipment/e0002/e0002.imc"
+imc_material_id = 1
+imc_attribute_mask = 1023
+imc_vfx_id = 0
+materials = [
+  "chara/demihuman/d1054/obj/equipment/e0002/material/v0001/mt_d1054e0002_top_a.mtrl",
+]
+
+[[npc."12602".part]]
+slot = "legs"
+kind = "equipment"
+mdl = "chara/demihuman/d1054/obj/equipment/e0001/model/d1054e0001_dwn.mdl"
+race_code = "d1054"
+set = 1
+variant = 4
+source = "NpcEquip.ModelLegs (set 1, variant 4)"
+imc = "chara/demihuman/d1054/obj/equipment/e0001/e0001.imc"
+imc_material_id = 4
+imc_attribute_mask = 1023
+imc_vfx_id = 0
+materials = [
+  "chara/demihuman/d1054/obj/equipment/e0001/material/v0004/mt_d1054e0001_dwn_a.mtrl",
+  "chara/demihuman/d1054/obj/equipment/e0001/material/v0004/mt_d1054e0001_dwn_b.mtrl",
+]
+
+[[npc."12602".part]]
+slot = "main_hand"
+kind = "weapon"
+mdl = "chara/weapon/w0404/obj/body/b0001/model/w0404b0001.mdl"
+race_code = "w0404"
+set = 404
+type = 1
+variant = 5
+source = "NpcEquip.ModelMainHand (set 404, type 1, variant 5)"
+imc = "chara/weapon/w0404/obj/body/b0001/b0001.imc"
+imc_material_id = 5
+imc_attribute_mask = 1022
+imc_vfx_id = 0
+materials = [
+  "chara/weapon/w0404/obj/body/b0001/material/v0005/mt_w0404b0001_a.mtrl",
+]
+
+
 [npc."12603"]
+timeline_clip."7747" = "chara/demihuman/d1054/animation/a0001/bt_common/warp/warp_end.pap"
+timeline."7747" = "chara/action/warp/warp_end.tmb"
+timeline."3216" = "chara/action/mon_sp/d1054/mon_sp016.tmb"
+timeline."4562" = "chara/action/mon_sp/d1054/show/mon_sp002.tmb"
+timeline."4573" = "chara/action/mon_sp/d1054/hide/mon_sp001.tmb"
 names = ["charibert"]
 kind = "demihuman"
 model = "d1054"
@@ -9868,7 +10706,12 @@ imc = "chara/demihuman/d1054/obj/equipment/e0001/e0001.imc"
 imc_material_id = 1
 imc_vfx_id = 0
 imc_attribute_mask = 1023
+anim_folder = "bt_2st_emp"
 pap_resident = [
+  "chara/demihuman/d1054/animation/a0001/bt_2st_emp/resident/demihuman.pap",
+  "chara/demihuman/d1054/animation/a0001/bt_2st_emp/resident/idle.pap",
+  "chara/demihuman/d1054/animation/a0001/bt_common/idle_sp/idle_sp_1.pap",
+  "chara/demihuman/d1054/animation/a0001/bt_common/idle_sp/idle_sp_2.pap",
   "chara/demihuman/d1054/animation/a0001/bt_common/resident/action.pap",
   "chara/demihuman/d1054/animation/a0001/bt_common/resident/demihuman.pap",
   "chara/demihuman/d1054/animation/a0001/bt_common/resident/idle.pap",
@@ -9906,6 +10749,7 @@ pap_action = [
   "chara/demihuman/d1054/animation/a0001/bt_common/mon_sp/d1054/show/mon_sp001.pap",
   "chara/demihuman/d1054/animation/a0001/bt_common/mon_sp/d1054/show/mon_sp002.pap",
   "chara/demihuman/d1054/animation/a0001/bt_common/mon_sp/d1054/show/mon_sp003.pap",
+  "chara/demihuman/d1054/animation/a0001/bt_common/warp/warp_end.pap",
 ]
 tmb_action = [
   "chara/action/mon_sp/d1054/hide/mon_sp001.tmb",
@@ -9939,9 +10783,84 @@ tmb_action = [
   "chara/action/mon_sp/d1054/show/mon_sp001.tmb",
   "chara/action/mon_sp/d1054/show/mon_sp002.tmb",
   "chara/action/mon_sp/d1054/show/mon_sp003.tmb",
+  "chara/action/warp/warp_end.tmb",
+]
+atch = "chara/xls/attachoffset/d1054.atch"
+attach_types = "chara/xls/weapontype/attach.wtd"
+
+[[npc."12603".part]]
+slot = "head"
+kind = "equipment"
+mdl = "chara/demihuman/d1054/obj/equipment/e0004/model/d1054e0004_met.mdl"
+race_code = "d1054"
+set = 4
+variant = 1
+source = "NpcEquip.ModelHead (set 4, variant 1)"
+imc = "chara/demihuman/d1054/obj/equipment/e0004/e0004.imc"
+imc_material_id = 1
+imc_attribute_mask = 1023
+imc_vfx_id = 0
+materials = [
+  "chara/demihuman/d1054/obj/equipment/e0004/material/v0001/mt_d1054e0004_met_a.mtrl",
 ]
 
+[[npc."12603".part]]
+slot = "body"
+kind = "equipment"
+mdl = "chara/demihuman/d1054/obj/equipment/e0004/model/d1054e0004_top.mdl"
+race_code = "d1054"
+set = 4
+variant = 1
+source = "NpcEquip.ModelBody (set 4, variant 1)"
+imc = "chara/demihuman/d1054/obj/equipment/e0004/e0004.imc"
+imc_material_id = 1
+imc_attribute_mask = 1023
+imc_vfx_id = 0
+materials = [
+  "chara/demihuman/d1054/obj/equipment/e0004/material/v0001/mt_d1054e0004_top_a.mtrl",
+]
+
+[[npc."12603".part]]
+slot = "legs"
+kind = "equipment"
+mdl = "chara/demihuman/d1054/obj/equipment/e0001/model/d1054e0001_dwn.mdl"
+race_code = "d1054"
+set = 1
+variant = 10
+source = "NpcEquip.ModelLegs (set 1, variant 10)"
+imc = "chara/demihuman/d1054/obj/equipment/e0001/e0001.imc"
+imc_material_id = 10
+imc_attribute_mask = 1022
+imc_vfx_id = 0
+materials = [
+  "chara/demihuman/d1054/obj/equipment/e0001/material/v0010/mt_d1054e0001_dwn_a.mtrl",
+  "chara/demihuman/d1054/obj/equipment/e0001/material/v0010/mt_d1054e0001_dwn_b.mtrl",
+]
+
+[[npc."12603".part]]
+slot = "main_hand"
+kind = "weapon"
+mdl = "chara/weapon/w1001/obj/body/b0014/model/w1001b0014.mdl"
+race_code = "w1001"
+set = 1001
+type = 14
+variant = 4
+source = "NpcEquip.ModelMainHand (set 1001, type 14, variant 4)"
+imc = "chara/weapon/w1001/obj/body/b0014/b0014.imc"
+imc_material_id = 4
+imc_attribute_mask = 1023
+imc_vfx_id = 0
+materials = [
+  "chara/weapon/w1001/obj/body/b0014/material/v0004/mt_w1001b0014_a.mtrl",
+]
+
+
 [npc."12604"]
+timeline_clip."7747" = "chara/demihuman/d1053/animation/a0001/bt_common/warp/warp_end.pap"
+timeline_clip."7738" = "chara/demihuman/d1053/animation/a0001/bt_common/warp/warp_start2.pap"
+timeline."7747" = "chara/action/warp/warp_end.tmb"
+timeline."7738" = "chara/action/warp/warp_start2.tmb"
+timeline."4575" = "chara/action/mon_sp/d1053/hide/mon_sp003.tmb"
 names = ["thordan"]
 kind = "demihuman"
 model = "d1053"
@@ -9962,7 +10881,13 @@ imc = "chara/demihuman/d1053/obj/equipment/e0001/e0001.imc"
 imc_material_id = 0
 imc_vfx_id = 0
 imc_attribute_mask = 1023
+anim_folder = "bt_2sw_emp"
 pap_resident = [
+  "chara/demihuman/d1053/animation/a0001/bt_2sw_emp/resident/demihuman.pap",
+  "chara/demihuman/d1053/animation/a0001/bt_2sw_emp/resident/idle.pap",
+  "chara/demihuman/d1053/animation/a0001/bt_common/idle_sp/idle_sp_1.pap",
+  "chara/demihuman/d1053/animation/a0001/bt_common/idle_sp/idle_sp_2.pap",
+  "chara/demihuman/d1053/animation/a0001/bt_common/idle_sp/idle_sp_3.pap",
   "chara/demihuman/d1053/animation/a0001/bt_common/resident/action.pap",
   "chara/demihuman/d1053/animation/a0001/bt_common/resident/demihuman.pap",
   "chara/demihuman/d1053/animation/a0001/bt_common/resident/idle.pap",
@@ -9994,6 +10919,8 @@ pap_action = [
   "chara/demihuman/d1053/animation/a0001/bt_common/mon_sp/d1053/mon_sp019.pap",
   "chara/demihuman/d1053/animation/a0001/bt_common/mon_sp/d1053/show/mon_sp001.pap",
   "chara/demihuman/d1053/animation/a0001/bt_common/mon_sp/d1053/show/mon_sp002.pap",
+  "chara/demihuman/d1053/animation/a0001/bt_common/warp/warp_end.pap",
+  "chara/demihuman/d1053/animation/a0001/bt_common/warp/warp_start2.pap",
 ]
 tmb_action = [
   "chara/action/mon_sp/d1053/hide/mon_sp001.tmb",
@@ -10021,7 +10948,46 @@ tmb_action = [
   "chara/action/mon_sp/d1053/mon_sp019.tmb",
   "chara/action/mon_sp/d1053/show/mon_sp001.tmb",
   "chara/action/mon_sp/d1053/show/mon_sp002.tmb",
+  "chara/action/warp/warp_end.tmb",
+  "chara/action/warp/warp_start2.tmb",
 ]
+atch = "chara/xls/attachoffset/d1053.atch"
+attach_types = "chara/xls/weapontype/attach.wtd"
+
+[[npc."12604".part]]
+slot = "body"
+kind = "equipment"
+mdl = "chara/demihuman/d1053/obj/equipment/e0001/model/d1053e0001_top.mdl"
+race_code = "d1053"
+set = 1
+variant = 1
+source = "NpcEquip.ModelBody (set 1, variant 1)"
+imc = "chara/demihuman/d1053/obj/equipment/e0001/e0001.imc"
+imc_material_id = 1
+imc_attribute_mask = 1023
+imc_vfx_id = 1
+materials = [
+  "chara/demihuman/d1053/obj/equipment/e0001/material/v0001/mt_d1053e0001_top_b.mtrl",
+  "chara/demihuman/d1053/obj/equipment/e0001/material/v0001/mt_d1053e0001_top_a.mtrl",
+]
+
+[[npc."12604".part]]
+slot = "main_hand"
+kind = "weapon"
+mdl = "chara/weapon/w1501/obj/body/b0040/model/w1501b0040.mdl"
+race_code = "w1501"
+set = 1501
+type = 40
+variant = 1
+source = "NpcEquip.ModelMainHand (set 1501, type 40, variant 1)"
+imc = "chara/weapon/w1501/obj/body/b0040/b0040.imc"
+imc_material_id = 1
+imc_attribute_mask = 1023
+imc_vfx_id = 0
+materials = [
+  "chara/weapon/w1501/obj/body/b0040/material/v0001/mt_w1501b0040_a.mtrl",
+]
+
 
 [npc."12605"]
 names = ["nidhogg"]
@@ -10330,6 +11296,7 @@ model_vfx = ["chara/monster/m0653/obj/body/b0001/vfx/eff/vm0006.avfx"]
 [npc."12609"]
 names = ["left_eye"]
 kind = "monster"
+omnidirectional = true
 model = "m0105"
 base = "b0008"
 variant = 1
@@ -10425,6 +11392,7 @@ tmb_action = [
 [npc."12610"]
 names = ["right_eye"]
 kind = "monster"
+omnidirectional = true
 model = "m0105"
 base = "b0008"
 variant = 2
@@ -10518,6 +11486,11 @@ tmb_action = [
 ]
 
 [npc."12611"]
+timeline_clip."7747" = "chara/demihuman/d1053/animation/a0001/bt_common/warp/warp_end.pap"
+timeline_clip."7738" = "chara/demihuman/d1053/animation/a0001/bt_common/warp/warp_start2.pap"
+timeline."7747" = "chara/action/warp/warp_end.tmb"
+timeline."7738" = "chara/action/warp/warp_start2.tmb"
+timeline."4575" = "chara/action/mon_sp/d1053/hide/mon_sp003.tmb"
 names = ["thordan_p5"]
 kind = "demihuman"
 model = "d1053"
@@ -10538,7 +11511,13 @@ imc = "chara/demihuman/d1053/obj/equipment/e0001/e0001.imc"
 imc_material_id = 0
 imc_vfx_id = 0
 imc_attribute_mask = 1023
+anim_folder = "bt_2sw_emp"
 pap_resident = [
+  "chara/demihuman/d1053/animation/a0001/bt_2sw_emp/resident/demihuman.pap",
+  "chara/demihuman/d1053/animation/a0001/bt_2sw_emp/resident/idle.pap",
+  "chara/demihuman/d1053/animation/a0001/bt_common/idle_sp/idle_sp_1.pap",
+  "chara/demihuman/d1053/animation/a0001/bt_common/idle_sp/idle_sp_2.pap",
+  "chara/demihuman/d1053/animation/a0001/bt_common/idle_sp/idle_sp_3.pap",
   "chara/demihuman/d1053/animation/a0001/bt_common/resident/action.pap",
   "chara/demihuman/d1053/animation/a0001/bt_common/resident/demihuman.pap",
   "chara/demihuman/d1053/animation/a0001/bt_common/resident/idle.pap",
@@ -10570,6 +11549,8 @@ pap_action = [
   "chara/demihuman/d1053/animation/a0001/bt_common/mon_sp/d1053/mon_sp019.pap",
   "chara/demihuman/d1053/animation/a0001/bt_common/mon_sp/d1053/show/mon_sp001.pap",
   "chara/demihuman/d1053/animation/a0001/bt_common/mon_sp/d1053/show/mon_sp002.pap",
+  "chara/demihuman/d1053/animation/a0001/bt_common/warp/warp_end.pap",
+  "chara/demihuman/d1053/animation/a0001/bt_common/warp/warp_start2.pap",
 ]
 tmb_action = [
   "chara/action/mon_sp/d1053/hide/mon_sp001.tmb",
@@ -10597,11 +11578,54 @@ tmb_action = [
   "chara/action/mon_sp/d1053/mon_sp019.tmb",
   "chara/action/mon_sp/d1053/show/mon_sp001.tmb",
   "chara/action/mon_sp/d1053/show/mon_sp002.tmb",
+  "chara/action/warp/warp_end.tmb",
+  "chara/action/warp/warp_start2.tmb",
+]
+atch = "chara/xls/attachoffset/d1053.atch"
+attach_types = "chara/xls/weapontype/attach.wtd"
+
+[[npc."12611".part]]
+slot = "body"
+kind = "equipment"
+mdl = "chara/demihuman/d1053/obj/equipment/e0001/model/d1053e0001_top.mdl"
+race_code = "d1053"
+set = 1
+variant = 2
+source = "NpcEquip.ModelBody (set 1, variant 2)"
+imc = "chara/demihuman/d1053/obj/equipment/e0001/e0001.imc"
+imc_material_id = 2
+imc_attribute_mask = 1023
+imc_vfx_id = 1
+materials = [
+  "chara/demihuman/d1053/obj/equipment/e0001/material/v0002/mt_d1053e0001_top_b.mtrl",
+  "chara/demihuman/d1053/obj/equipment/e0001/material/v0002/mt_d1053e0001_top_a.mtrl",
 ]
 
+[[npc."12611".part]]
+slot = "main_hand"
+kind = "weapon"
+mdl = "chara/weapon/w1501/obj/body/b0040/model/w1501b0040.mdl"
+race_code = "w1501"
+set = 1501
+type = 40
+variant = 1
+source = "NpcEquip.ModelMainHand (set 1501, type 40, variant 1)"
+imc = "chara/weapon/w1501/obj/body/b0040/b0040.imc"
+imc_material_id = 1
+imc_attribute_mask = 1023
+imc_vfx_id = 0
+materials = [
+  "chara/weapon/w1501/obj/body/b0040/material/v0001/mt_w1501b0040_a.mtrl",
+]
+
+
 [npc."12612"]
+timeline_clip."7747" = "chara/monster/m0755/animation/a0001/bt_common/warp/warp_end.pap"
+timeline."7747" = "chara/action/warp/warp_end.tmb"
+timeline."4574" = "chara/action/mon_sp/m0755/hide/mon_sp002.tmb"
 names = ["nidhogg_p6"]
 kind = "monster"
+omnidirectional = true
 model = "m0755"
 base = "b0002"
 variant = 1
@@ -10652,6 +11676,7 @@ pap_action = [
   "chara/monster/m0755/animation/a0001/bt_common/mon_sp/m0755/mon_sp021.pap",
   "chara/monster/m0755/animation/a0001/bt_common/mon_sp/m0755/mon_sp022.pap",
   "chara/monster/m0755/animation/a0001/bt_common/mon_sp/m0755/show/mon_sp001.pap",
+  "chara/monster/m0755/animation/a0001/bt_common/warp/warp_end.pap",
 ]
 tmb_action = [
   "chara/action/mon_sp/m0755/hide/mon_sp001.tmb",
@@ -10683,11 +11708,16 @@ tmb_action = [
   "chara/action/mon_sp/m0755/mon_sp021.tmb",
   "chara/action/mon_sp/m0755/mon_sp022.tmb",
   "chara/action/mon_sp/m0755/show/mon_sp001.tmb",
+  "chara/action/warp/warp_end.tmb",
 ]
 
 [npc."12613"]
+timeline_clip."7747" = "chara/monster/m0755/animation/a0001/bt_common/warp/warp_end.pap"
+timeline."7747" = "chara/action/warp/warp_end.tmb"
+timeline."4574" = "chara/action/mon_sp/m0755/hide/mon_sp002.tmb"
 names = ["hraesvelgr_p6"]
 kind = "monster"
+omnidirectional = true
 model = "m0755"
 base = "b0001"
 variant = 1
@@ -10738,6 +11768,7 @@ pap_action = [
   "chara/monster/m0755/animation/a0001/bt_common/mon_sp/m0755/mon_sp021.pap",
   "chara/monster/m0755/animation/a0001/bt_common/mon_sp/m0755/mon_sp022.pap",
   "chara/monster/m0755/animation/a0001/bt_common/mon_sp/m0755/show/mon_sp001.pap",
+  "chara/monster/m0755/animation/a0001/bt_common/warp/warp_end.pap",
 ]
 tmb_action = [
   "chara/action/mon_sp/m0755/hide/mon_sp001.tmb",
@@ -10769,6 +11800,7 @@ tmb_action = [
   "chara/action/mon_sp/m0755/mon_sp021.tmb",
   "chara/action/mon_sp/m0755/mon_sp022.tmb",
   "chara/action/mon_sp/m0755/show/mon_sp001.tmb",
+  "chara/action/warp/warp_end.tmb",
 ]
 
 [npc."12615"]
@@ -10848,6 +11880,8 @@ tmb_action = [
 ]
 
 [npc."12616"]
+timeline_clip."7747" = "chara/monster/m0678/animation/a0001/bt_common/warp/warp_end.pap"
+timeline."7747" = "chara/action/warp/warp_end.tmb"
 names = ["dragonking"]
 kind = "monster"
 model = "m0678"
@@ -10895,6 +11929,7 @@ pap_action = [
   "chara/monster/m0678/animation/a0001/bt_common/mon_sp/m0678/mon_sp019.pap",
   "chara/monster/m0678/animation/a0001/bt_common/mon_sp/m0678/mon_sp020.pap",
   "chara/monster/m0678/animation/a0001/bt_common/mon_sp/m0678/show/mon_sp001.pap",
+  "chara/monster/m0678/animation/a0001/bt_common/warp/warp_end.pap",
 ]
 tmb_action = [
   "chara/action/mon_sp/m0678/hide/mon_sp001.tmb",
@@ -10919,9 +11954,12 @@ tmb_action = [
   "chara/action/mon_sp/m0678/mon_sp019.tmb",
   "chara/action/mon_sp/m0678/mon_sp020.tmb",
   "chara/action/mon_sp/m0678/show/mon_sp001.tmb",
+  "chara/action/warp/warp_end.tmb",
 ]
 
 [npc."12630"]
+timeline_clip."7748" = "chara/monster/m0163/animation/a0001/bt_common/warp/warp_end2.pap"
+timeline."7748" = "chara/action/warp/warp_end2.tmb"
 names = ["darkscale"]
 kind = "monster"
 model = "m0163"
@@ -10963,6 +12001,7 @@ pap_action = [
   "chara/monster/m0163/animation/a0001/bt_common/mon_sp/m0163/mon_sp011.pap",
   "chara/monster/m0163/animation/a0001/bt_common/mon_sp/m0163/mon_sp012.pap",
   "chara/monster/m0163/animation/a0001/bt_common/mon_sp/m0163/mon_sp014.pap",
+  "chara/monster/m0163/animation/a0001/bt_common/warp/warp_end2.pap",
 ]
 tmb_action = [
   "chara/action/mon_sp/m0163/hide/mon_sp001.tmb",
@@ -10987,9 +12026,12 @@ tmb_action = [
   "chara/action/mon_sp/m0163/mon_sp011.tmb",
   "chara/action/mon_sp/m0163/mon_sp012.tmb",
   "chara/action/mon_sp/m0163/mon_sp014.tmb",
+  "chara/action/warp/warp_end2.tmb",
 ]
 
 [npc."12631"]
+timeline_clip."7748" = "chara/monster/m0163/animation/a0001/bt_common/warp/warp_end2.pap"
+timeline."7748" = "chara/action/warp/warp_end2.tmb"
 names = ["vidofnir"]
 kind = "monster"
 model = "m0163"
@@ -11031,6 +12073,7 @@ pap_action = [
   "chara/monster/m0163/animation/a0001/bt_common/mon_sp/m0163/mon_sp011.pap",
   "chara/monster/m0163/animation/a0001/bt_common/mon_sp/m0163/mon_sp012.pap",
   "chara/monster/m0163/animation/a0001/bt_common/mon_sp/m0163/mon_sp014.pap",
+  "chara/monster/m0163/animation/a0001/bt_common/warp/warp_end2.pap",
 ]
 tmb_action = [
   "chara/action/mon_sp/m0163/hide/mon_sp001.tmb",
@@ -11055,9 +12098,15 @@ tmb_action = [
   "chara/action/mon_sp/m0163/mon_sp011.tmb",
   "chara/action/mon_sp/m0163/mon_sp012.tmb",
   "chara/action/mon_sp/m0163/mon_sp014.tmb",
+  "chara/action/warp/warp_end2.tmb",
 ]
 
 [npc."12632"]
+timeline_clip."7747" = "chara/demihuman/d1054/animation/a0001/bt_common/warp/warp_end.pap"
+timeline."7747" = "chara/action/warp/warp_end.tmb"
+timeline."3216" = "chara/action/mon_sp/d1054/mon_sp016.tmb"
+timeline."4562" = "chara/action/mon_sp/d1054/show/mon_sp002.tmb"
+timeline."4573" = "chara/action/mon_sp/d1054/hide/mon_sp001.tmb"
 names = ["janlenoux"]
 kind = "demihuman"
 model = "d1054"
@@ -11082,10 +12131,15 @@ imc = "chara/demihuman/d1054/obj/equipment/e0001/e0001.imc"
 imc_material_id = 1
 imc_vfx_id = 0
 imc_attribute_mask = 1023
+anim_folder = "bt_swd_sld"
 pap_resident = [
+  "chara/demihuman/d1054/animation/a0001/bt_common/idle_sp/idle_sp_1.pap",
+  "chara/demihuman/d1054/animation/a0001/bt_common/idle_sp/idle_sp_2.pap",
   "chara/demihuman/d1054/animation/a0001/bt_common/resident/action.pap",
   "chara/demihuman/d1054/animation/a0001/bt_common/resident/demihuman.pap",
   "chara/demihuman/d1054/animation/a0001/bt_common/resident/idle.pap",
+  "chara/demihuman/d1054/animation/a0001/bt_swd_sld/resident/demihuman.pap",
+  "chara/demihuman/d1054/animation/a0001/bt_swd_sld/resident/idle.pap",
 ]
 pap_action = [
   "chara/demihuman/d1054/animation/a0001/bt_common/idle_sp/idle_sp_2.pap",
@@ -11120,6 +12174,7 @@ pap_action = [
   "chara/demihuman/d1054/animation/a0001/bt_common/mon_sp/d1054/show/mon_sp001.pap",
   "chara/demihuman/d1054/animation/a0001/bt_common/mon_sp/d1054/show/mon_sp002.pap",
   "chara/demihuman/d1054/animation/a0001/bt_common/mon_sp/d1054/show/mon_sp003.pap",
+  "chara/demihuman/d1054/animation/a0001/bt_common/warp/warp_end.pap",
 ]
 tmb_action = [
   "chara/action/mon_sp/d1054/hide/mon_sp001.tmb",
@@ -11153,9 +12208,101 @@ tmb_action = [
   "chara/action/mon_sp/d1054/show/mon_sp001.tmb",
   "chara/action/mon_sp/d1054/show/mon_sp002.tmb",
   "chara/action/mon_sp/d1054/show/mon_sp003.tmb",
+  "chara/action/warp/warp_end.tmb",
+]
+atch = "chara/xls/attachoffset/d1054.atch"
+attach_types = "chara/xls/weapontype/attach.wtd"
+
+[[npc."12632".part]]
+slot = "head"
+kind = "equipment"
+mdl = "chara/demihuman/d1054/obj/equipment/e0001/model/d1054e0001_met.mdl"
+race_code = "d1054"
+set = 1
+variant = 3
+source = "NpcEquip.ModelHead (set 1, variant 3)"
+imc = "chara/demihuman/d1054/obj/equipment/e0001/e0001.imc"
+imc_material_id = 3
+imc_attribute_mask = 1023
+imc_vfx_id = 0
+materials = [
+  "chara/demihuman/d1054/obj/equipment/e0001/material/v0003/mt_d1054e0001_met_a.mtrl",
 ]
 
+[[npc."12632".part]]
+slot = "body"
+kind = "equipment"
+mdl = "chara/demihuman/d1054/obj/equipment/e0001/model/d1054e0001_top.mdl"
+race_code = "d1054"
+set = 1
+variant = 3
+source = "NpcEquip.ModelBody (set 1, variant 3)"
+imc = "chara/demihuman/d1054/obj/equipment/e0001/e0001.imc"
+imc_material_id = 3
+imc_attribute_mask = 1023
+imc_vfx_id = 0
+materials = [
+  "chara/demihuman/d1054/obj/equipment/e0001/material/v0003/mt_d1054e0001_top_a.mtrl",
+]
+
+[[npc."12632".part]]
+slot = "legs"
+kind = "equipment"
+mdl = "chara/demihuman/d1054/obj/equipment/e0001/model/d1054e0001_dwn.mdl"
+race_code = "d1054"
+set = 1
+variant = 3
+source = "NpcEquip.ModelLegs (set 1, variant 3)"
+imc = "chara/demihuman/d1054/obj/equipment/e0001/e0001.imc"
+imc_material_id = 3
+imc_attribute_mask = 1023
+imc_vfx_id = 0
+materials = [
+  "chara/demihuman/d1054/obj/equipment/e0001/material/v0003/mt_d1054e0001_dwn_a.mtrl",
+  "chara/demihuman/d1054/obj/equipment/e0001/material/v0003/mt_d1054e0001_dwn_b.mtrl",
+]
+
+[[npc."12632".part]]
+slot = "main_hand"
+kind = "weapon"
+mdl = "chara/weapon/w0201/obj/body/b0057/model/w0201b0057.mdl"
+race_code = "w0201"
+set = 201
+type = 57
+variant = 4
+source = "NpcEquip.ModelMainHand (set 201, type 57, variant 4)"
+imc = "chara/weapon/w0201/obj/body/b0057/b0057.imc"
+imc_material_id = 4
+imc_attribute_mask = 1023
+imc_vfx_id = 0
+materials = [
+  "chara/weapon/w0201/obj/body/b0057/material/v0004/mt_w0201b0057_a.mtrl",
+]
+
+[[npc."12632".part]]
+slot = "off_hand"
+kind = "weapon"
+mdl = "chara/weapon/w0101/obj/body/b0031/model/w0101b0031.mdl"
+race_code = "w0101"
+set = 101
+type = 31
+variant = 4
+source = "NpcEquip.ModelOffHand (set 101, type 31, variant 4)"
+imc = "chara/weapon/w0101/obj/body/b0031/b0031.imc"
+imc_material_id = 4
+imc_attribute_mask = 1023
+imc_vfx_id = 0
+materials = [
+  "chara/weapon/w0101/obj/body/b0031/material/v0004/mt_w0101b0031_a.mtrl",
+]
+
+
 [npc."12633"]
+timeline_clip."7747" = "chara/demihuman/d1054/animation/a0001/bt_common/warp/warp_end.pap"
+timeline."7747" = "chara/action/warp/warp_end.tmb"
+timeline."3216" = "chara/action/mon_sp/d1054/mon_sp016.tmb"
+timeline."4562" = "chara/action/mon_sp/d1054/show/mon_sp002.tmb"
+timeline."4573" = "chara/action/mon_sp/d1054/hide/mon_sp001.tmb"
 names = ["vellguine"]
 kind = "demihuman"
 model = "d1054"
@@ -11180,7 +12327,12 @@ imc = "chara/demihuman/d1054/obj/equipment/e0001/e0001.imc"
 imc_material_id = 1
 imc_vfx_id = 0
 imc_attribute_mask = 1023
+anim_folder = "bt_2sp_emp"
 pap_resident = [
+  "chara/demihuman/d1054/animation/a0001/bt_2sp_emp/resident/demihuman.pap",
+  "chara/demihuman/d1054/animation/a0001/bt_2sp_emp/resident/idle.pap",
+  "chara/demihuman/d1054/animation/a0001/bt_common/idle_sp/idle_sp_1.pap",
+  "chara/demihuman/d1054/animation/a0001/bt_common/idle_sp/idle_sp_2.pap",
   "chara/demihuman/d1054/animation/a0001/bt_common/resident/action.pap",
   "chara/demihuman/d1054/animation/a0001/bt_common/resident/demihuman.pap",
   "chara/demihuman/d1054/animation/a0001/bt_common/resident/idle.pap",
@@ -11218,6 +12370,7 @@ pap_action = [
   "chara/demihuman/d1054/animation/a0001/bt_common/mon_sp/d1054/show/mon_sp001.pap",
   "chara/demihuman/d1054/animation/a0001/bt_common/mon_sp/d1054/show/mon_sp002.pap",
   "chara/demihuman/d1054/animation/a0001/bt_common/mon_sp/d1054/show/mon_sp003.pap",
+  "chara/demihuman/d1054/animation/a0001/bt_common/warp/warp_end.pap",
 ]
 tmb_action = [
   "chara/action/mon_sp/d1054/hide/mon_sp001.tmb",
@@ -11251,9 +12404,84 @@ tmb_action = [
   "chara/action/mon_sp/d1054/show/mon_sp001.tmb",
   "chara/action/mon_sp/d1054/show/mon_sp002.tmb",
   "chara/action/mon_sp/d1054/show/mon_sp003.tmb",
+  "chara/action/warp/warp_end.tmb",
+]
+atch = "chara/xls/attachoffset/d1054.atch"
+attach_types = "chara/xls/weapontype/attach.wtd"
+
+[[npc."12633".part]]
+slot = "head"
+kind = "equipment"
+mdl = "chara/demihuman/d1054/obj/equipment/e0003/model/d1054e0003_met.mdl"
+race_code = "d1054"
+set = 3
+variant = 1
+source = "NpcEquip.ModelHead (set 3, variant 1)"
+imc = "chara/demihuman/d1054/obj/equipment/e0003/e0003.imc"
+imc_material_id = 1
+imc_attribute_mask = 1023
+imc_vfx_id = 0
+materials = [
+  "chara/demihuman/d1054/obj/equipment/e0003/material/v0001/mt_d1054e0003_met_a.mtrl",
 ]
 
+[[npc."12633".part]]
+slot = "body"
+kind = "equipment"
+mdl = "chara/demihuman/d1054/obj/equipment/e0003/model/d1054e0003_top.mdl"
+race_code = "d1054"
+set = 3
+variant = 1
+source = "NpcEquip.ModelBody (set 3, variant 1)"
+imc = "chara/demihuman/d1054/obj/equipment/e0003/e0003.imc"
+imc_material_id = 1
+imc_attribute_mask = 1023
+imc_vfx_id = 0
+materials = [
+  "chara/demihuman/d1054/obj/equipment/e0003/material/v0001/mt_d1054e0003_top_a.mtrl",
+]
+
+[[npc."12633".part]]
+slot = "legs"
+kind = "equipment"
+mdl = "chara/demihuman/d1054/obj/equipment/e0001/model/d1054e0001_dwn.mdl"
+race_code = "d1054"
+set = 1
+variant = 7
+source = "NpcEquip.ModelLegs (set 1, variant 7)"
+imc = "chara/demihuman/d1054/obj/equipment/e0001/e0001.imc"
+imc_material_id = 7
+imc_attribute_mask = 1023
+imc_vfx_id = 0
+materials = [
+  "chara/demihuman/d1054/obj/equipment/e0001/material/v0007/mt_d1054e0001_dwn_a.mtrl",
+  "chara/demihuman/d1054/obj/equipment/e0001/material/v0007/mt_d1054e0001_dwn_b.mtrl",
+]
+
+[[npc."12633".part]]
+slot = "main_hand"
+kind = "weapon"
+mdl = "chara/weapon/w0501/obj/body/b0020/model/w0501b0020.mdl"
+race_code = "w0501"
+set = 501
+type = 20
+variant = 4
+source = "NpcEquip.ModelMainHand (set 501, type 20, variant 4)"
+imc = "chara/weapon/w0501/obj/body/b0020/b0020.imc"
+imc_material_id = 4
+imc_attribute_mask = 1023
+imc_vfx_id = 0
+materials = [
+  "chara/weapon/w0501/obj/body/b0020/material/v0004/mt_w0501b0020_a.mtrl",
+]
+
+
 [npc."12634"]
+timeline_clip."7747" = "chara/demihuman/d1054/animation/a0001/bt_common/warp/warp_end.pap"
+timeline."7747" = "chara/action/warp/warp_end.tmb"
+timeline."3216" = "chara/action/mon_sp/d1054/mon_sp016.tmb"
+timeline."4562" = "chara/action/mon_sp/d1054/show/mon_sp002.tmb"
+timeline."4573" = "chara/action/mon_sp/d1054/hide/mon_sp001.tmb"
 names = ["paulecrain"]
 kind = "demihuman"
 model = "d1054"
@@ -11278,7 +12506,12 @@ imc = "chara/demihuman/d1054/obj/equipment/e0001/e0001.imc"
 imc_material_id = 1
 imc_vfx_id = 0
 imc_attribute_mask = 1023
+anim_folder = "bt_2sp_emp"
 pap_resident = [
+  "chara/demihuman/d1054/animation/a0001/bt_2sp_emp/resident/demihuman.pap",
+  "chara/demihuman/d1054/animation/a0001/bt_2sp_emp/resident/idle.pap",
+  "chara/demihuman/d1054/animation/a0001/bt_common/idle_sp/idle_sp_1.pap",
+  "chara/demihuman/d1054/animation/a0001/bt_common/idle_sp/idle_sp_2.pap",
   "chara/demihuman/d1054/animation/a0001/bt_common/resident/action.pap",
   "chara/demihuman/d1054/animation/a0001/bt_common/resident/demihuman.pap",
   "chara/demihuman/d1054/animation/a0001/bt_common/resident/idle.pap",
@@ -11316,6 +12549,7 @@ pap_action = [
   "chara/demihuman/d1054/animation/a0001/bt_common/mon_sp/d1054/show/mon_sp001.pap",
   "chara/demihuman/d1054/animation/a0001/bt_common/mon_sp/d1054/show/mon_sp002.pap",
   "chara/demihuman/d1054/animation/a0001/bt_common/mon_sp/d1054/show/mon_sp003.pap",
+  "chara/demihuman/d1054/animation/a0001/bt_common/warp/warp_end.pap",
 ]
 tmb_action = [
   "chara/action/mon_sp/d1054/hide/mon_sp001.tmb",
@@ -11349,9 +12583,84 @@ tmb_action = [
   "chara/action/mon_sp/d1054/show/mon_sp001.tmb",
   "chara/action/mon_sp/d1054/show/mon_sp002.tmb",
   "chara/action/mon_sp/d1054/show/mon_sp003.tmb",
+  "chara/action/warp/warp_end.tmb",
+]
+atch = "chara/xls/attachoffset/d1054.atch"
+attach_types = "chara/xls/weapontype/attach.wtd"
+
+[[npc."12634".part]]
+slot = "head"
+kind = "equipment"
+mdl = "chara/demihuman/d1054/obj/equipment/e0003/model/d1054e0003_met.mdl"
+race_code = "d1054"
+set = 3
+variant = 2
+source = "NpcEquip.ModelHead (set 3, variant 2)"
+imc = "chara/demihuman/d1054/obj/equipment/e0003/e0003.imc"
+imc_material_id = 2
+imc_attribute_mask = 1023
+imc_vfx_id = 0
+materials = [
+  "chara/demihuman/d1054/obj/equipment/e0003/material/v0002/mt_d1054e0003_met_a.mtrl",
 ]
 
+[[npc."12634".part]]
+slot = "body"
+kind = "equipment"
+mdl = "chara/demihuman/d1054/obj/equipment/e0003/model/d1054e0003_top.mdl"
+race_code = "d1054"
+set = 3
+variant = 2
+source = "NpcEquip.ModelBody (set 3, variant 2)"
+imc = "chara/demihuman/d1054/obj/equipment/e0003/e0003.imc"
+imc_material_id = 2
+imc_attribute_mask = 1023
+imc_vfx_id = 0
+materials = [
+  "chara/demihuman/d1054/obj/equipment/e0003/material/v0002/mt_d1054e0003_top_a.mtrl",
+]
+
+[[npc."12634".part]]
+slot = "legs"
+kind = "equipment"
+mdl = "chara/demihuman/d1054/obj/equipment/e0001/model/d1054e0001_dwn.mdl"
+race_code = "d1054"
+set = 1
+variant = 8
+source = "NpcEquip.ModelLegs (set 1, variant 8)"
+imc = "chara/demihuman/d1054/obj/equipment/e0001/e0001.imc"
+imc_material_id = 8
+imc_attribute_mask = 1023
+imc_vfx_id = 0
+materials = [
+  "chara/demihuman/d1054/obj/equipment/e0001/material/v0008/mt_d1054e0001_dwn_a.mtrl",
+  "chara/demihuman/d1054/obj/equipment/e0001/material/v0008/mt_d1054e0001_dwn_b.mtrl",
+]
+
+[[npc."12634".part]]
+slot = "main_hand"
+kind = "weapon"
+mdl = "chara/weapon/w0501/obj/body/b0005/model/w0501b0005.mdl"
+race_code = "w0501"
+set = 501
+type = 5
+variant = 8
+source = "NpcEquip.ModelMainHand (set 501, type 5, variant 8)"
+imc = "chara/weapon/w0501/obj/body/b0005/b0005.imc"
+imc_material_id = 8
+imc_attribute_mask = 1023
+imc_vfx_id = 0
+materials = [
+  "chara/weapon/w0501/obj/body/b0005/material/v0008/mt_w0501b0005_a.mtrl",
+]
+
+
 [npc."12635"]
+timeline_clip."7747" = "chara/demihuman/d1054/animation/a0001/bt_common/warp/warp_end.pap"
+timeline."7747" = "chara/action/warp/warp_end.tmb"
+timeline."3216" = "chara/action/mon_sp/d1054/mon_sp016.tmb"
+timeline."4562" = "chara/action/mon_sp/d1054/show/mon_sp002.tmb"
+timeline."4573" = "chara/action/mon_sp/d1054/hide/mon_sp001.tmb"
 names = ["ignasse"]
 kind = "demihuman"
 model = "d1054"
@@ -11376,7 +12685,12 @@ imc = "chara/demihuman/d1054/obj/equipment/e0001/e0001.imc"
 imc_material_id = 1
 imc_vfx_id = 0
 imc_attribute_mask = 1023
+anim_folder = "bt_2sp_emp"
 pap_resident = [
+  "chara/demihuman/d1054/animation/a0001/bt_2sp_emp/resident/demihuman.pap",
+  "chara/demihuman/d1054/animation/a0001/bt_2sp_emp/resident/idle.pap",
+  "chara/demihuman/d1054/animation/a0001/bt_common/idle_sp/idle_sp_1.pap",
+  "chara/demihuman/d1054/animation/a0001/bt_common/idle_sp/idle_sp_2.pap",
   "chara/demihuman/d1054/animation/a0001/bt_common/resident/action.pap",
   "chara/demihuman/d1054/animation/a0001/bt_common/resident/demihuman.pap",
   "chara/demihuman/d1054/animation/a0001/bt_common/resident/idle.pap",
@@ -11414,6 +12728,7 @@ pap_action = [
   "chara/demihuman/d1054/animation/a0001/bt_common/mon_sp/d1054/show/mon_sp001.pap",
   "chara/demihuman/d1054/animation/a0001/bt_common/mon_sp/d1054/show/mon_sp002.pap",
   "chara/demihuman/d1054/animation/a0001/bt_common/mon_sp/d1054/show/mon_sp003.pap",
+  "chara/demihuman/d1054/animation/a0001/bt_common/warp/warp_end.pap",
 ]
 tmb_action = [
   "chara/action/mon_sp/d1054/hide/mon_sp001.tmb",
@@ -11447,9 +12762,84 @@ tmb_action = [
   "chara/action/mon_sp/d1054/show/mon_sp001.tmb",
   "chara/action/mon_sp/d1054/show/mon_sp002.tmb",
   "chara/action/mon_sp/d1054/show/mon_sp003.tmb",
+  "chara/action/warp/warp_end.tmb",
+]
+atch = "chara/xls/attachoffset/d1054.atch"
+attach_types = "chara/xls/weapontype/attach.wtd"
+
+[[npc."12635".part]]
+slot = "head"
+kind = "equipment"
+mdl = "chara/demihuman/d1054/obj/equipment/e0003/model/d1054e0003_met.mdl"
+race_code = "d1054"
+set = 3
+variant = 3
+source = "NpcEquip.ModelHead (set 3, variant 3)"
+imc = "chara/demihuman/d1054/obj/equipment/e0003/e0003.imc"
+imc_material_id = 3
+imc_attribute_mask = 1023
+imc_vfx_id = 0
+materials = [
+  "chara/demihuman/d1054/obj/equipment/e0003/material/v0003/mt_d1054e0003_met_a.mtrl",
 ]
 
+[[npc."12635".part]]
+slot = "body"
+kind = "equipment"
+mdl = "chara/demihuman/d1054/obj/equipment/e0003/model/d1054e0003_top.mdl"
+race_code = "d1054"
+set = 3
+variant = 3
+source = "NpcEquip.ModelBody (set 3, variant 3)"
+imc = "chara/demihuman/d1054/obj/equipment/e0003/e0003.imc"
+imc_material_id = 3
+imc_attribute_mask = 1023
+imc_vfx_id = 0
+materials = [
+  "chara/demihuman/d1054/obj/equipment/e0003/material/v0003/mt_d1054e0003_top_a.mtrl",
+]
+
+[[npc."12635".part]]
+slot = "legs"
+kind = "equipment"
+mdl = "chara/demihuman/d1054/obj/equipment/e0001/model/d1054e0001_dwn.mdl"
+race_code = "d1054"
+set = 1
+variant = 9
+source = "NpcEquip.ModelLegs (set 1, variant 9)"
+imc = "chara/demihuman/d1054/obj/equipment/e0001/e0001.imc"
+imc_material_id = 9
+imc_attribute_mask = 1023
+imc_vfx_id = 0
+materials = [
+  "chara/demihuman/d1054/obj/equipment/e0001/material/v0009/mt_d1054e0001_dwn_a.mtrl",
+  "chara/demihuman/d1054/obj/equipment/e0001/material/v0009/mt_d1054e0001_dwn_b.mtrl",
+]
+
+[[npc."12635".part]]
+slot = "main_hand"
+kind = "weapon"
+mdl = "chara/weapon/w0501/obj/body/b0009/model/w0501b0009.mdl"
+race_code = "w0501"
+set = 501
+type = 9
+variant = 3
+source = "NpcEquip.ModelMainHand (set 501, type 9, variant 3)"
+imc = "chara/weapon/w0501/obj/body/b0009/b0009.imc"
+imc_material_id = 3
+imc_attribute_mask = 1023
+imc_vfx_id = 0
+materials = [
+  "chara/weapon/w0501/obj/body/b0009/material/v0003/mt_w0501b0009_a.mtrl",
+]
+
+
 [npc."12636"]
+timeline_clip."7747" = "chara/demihuman/d1054/animation/a0001/bt_common/warp/warp_end.pap"
+timeline."7747" = "chara/action/warp/warp_end.tmb"
+timeline."3216" = "chara/action/mon_sp/d1054/mon_sp016.tmb"
+timeline."4562" = "chara/action/mon_sp/d1054/show/mon_sp002.tmb"
+timeline."4573" = "chara/action/mon_sp/d1054/hide/mon_sp001.tmb"
 names = ["hermenost"]
 kind = "demihuman"
 model = "d1054"
@@ -11474,7 +12864,12 @@ imc = "chara/demihuman/d1054/obj/equipment/e0001/e0001.imc"
 imc_material_id = 1
 imc_vfx_id = 0
 imc_attribute_mask = 1023
+anim_folder = "bt_2ax_emp"
 pap_resident = [
+  "chara/demihuman/d1054/animation/a0001/bt_2ax_emp/resident/demihuman.pap",
+  "chara/demihuman/d1054/animation/a0001/bt_2ax_emp/resident/idle.pap",
+  "chara/demihuman/d1054/animation/a0001/bt_common/idle_sp/idle_sp_1.pap",
+  "chara/demihuman/d1054/animation/a0001/bt_common/idle_sp/idle_sp_2.pap",
   "chara/demihuman/d1054/animation/a0001/bt_common/resident/action.pap",
   "chara/demihuman/d1054/animation/a0001/bt_common/resident/demihuman.pap",
   "chara/demihuman/d1054/animation/a0001/bt_common/resident/idle.pap",
@@ -11512,6 +12907,7 @@ pap_action = [
   "chara/demihuman/d1054/animation/a0001/bt_common/mon_sp/d1054/show/mon_sp001.pap",
   "chara/demihuman/d1054/animation/a0001/bt_common/mon_sp/d1054/show/mon_sp002.pap",
   "chara/demihuman/d1054/animation/a0001/bt_common/mon_sp/d1054/show/mon_sp003.pap",
+  "chara/demihuman/d1054/animation/a0001/bt_common/warp/warp_end.pap",
 ]
 tmb_action = [
   "chara/action/mon_sp/d1054/hide/mon_sp001.tmb",
@@ -11545,9 +12941,84 @@ tmb_action = [
   "chara/action/mon_sp/d1054/show/mon_sp001.tmb",
   "chara/action/mon_sp/d1054/show/mon_sp002.tmb",
   "chara/action/mon_sp/d1054/show/mon_sp003.tmb",
+  "chara/action/warp/warp_end.tmb",
+]
+atch = "chara/xls/attachoffset/d1054.atch"
+attach_types = "chara/xls/weapontype/attach.wtd"
+
+[[npc."12636".part]]
+slot = "head"
+kind = "equipment"
+mdl = "chara/demihuman/d1054/obj/equipment/e0002/model/d1054e0002_met.mdl"
+race_code = "d1054"
+set = 2
+variant = 2
+source = "NpcEquip.ModelHead (set 2, variant 2)"
+imc = "chara/demihuman/d1054/obj/equipment/e0002/e0002.imc"
+imc_material_id = 2
+imc_attribute_mask = 1023
+imc_vfx_id = 0
+materials = [
+  "chara/demihuman/d1054/obj/equipment/e0002/material/v0002/mt_d1054e0002_met_a.mtrl",
 ]
 
+[[npc."12636".part]]
+slot = "body"
+kind = "equipment"
+mdl = "chara/demihuman/d1054/obj/equipment/e0002/model/d1054e0002_top.mdl"
+race_code = "d1054"
+set = 2
+variant = 2
+source = "NpcEquip.ModelBody (set 2, variant 2)"
+imc = "chara/demihuman/d1054/obj/equipment/e0002/e0002.imc"
+imc_material_id = 2
+imc_attribute_mask = 1023
+imc_vfx_id = 0
+materials = [
+  "chara/demihuman/d1054/obj/equipment/e0002/material/v0002/mt_d1054e0002_top_a.mtrl",
+]
+
+[[npc."12636".part]]
+slot = "legs"
+kind = "equipment"
+mdl = "chara/demihuman/d1054/obj/equipment/e0001/model/d1054e0001_dwn.mdl"
+race_code = "d1054"
+set = 1
+variant = 5
+source = "NpcEquip.ModelLegs (set 1, variant 5)"
+imc = "chara/demihuman/d1054/obj/equipment/e0001/e0001.imc"
+imc_material_id = 5
+imc_attribute_mask = 1023
+imc_vfx_id = 0
+materials = [
+  "chara/demihuman/d1054/obj/equipment/e0001/material/v0005/mt_d1054e0001_dwn_a.mtrl",
+  "chara/demihuman/d1054/obj/equipment/e0001/material/v0005/mt_d1054e0001_dwn_b.mtrl",
+]
+
+[[npc."12636".part]]
+slot = "main_hand"
+kind = "weapon"
+mdl = "chara/weapon/w0401/obj/body/b0021/model/w0401b0021.mdl"
+race_code = "w0401"
+set = 401
+type = 21
+variant = 4
+source = "NpcEquip.ModelMainHand (set 401, type 21, variant 4)"
+imc = "chara/weapon/w0401/obj/body/b0021/b0021.imc"
+imc_material_id = 4
+imc_attribute_mask = 1023
+imc_vfx_id = 0
+materials = [
+  "chara/weapon/w0401/obj/body/b0021/material/v0004/mt_w0401b0021_a.mtrl",
+]
+
+
 [npc."12637"]
+timeline_clip."7747" = "chara/demihuman/d1054/animation/a0001/bt_common/warp/warp_end.pap"
+timeline."7747" = "chara/action/warp/warp_end.tmb"
+timeline."3216" = "chara/action/mon_sp/d1054/mon_sp016.tmb"
+timeline."4562" = "chara/action/mon_sp/d1054/show/mon_sp002.tmb"
+timeline."4573" = "chara/action/mon_sp/d1054/hide/mon_sp001.tmb"
 names = ["guerrique"]
 kind = "demihuman"
 model = "d1054"
@@ -11572,7 +13043,12 @@ imc = "chara/demihuman/d1054/obj/equipment/e0001/e0001.imc"
 imc_material_id = 1
 imc_vfx_id = 0
 imc_attribute_mask = 1023
+anim_folder = "bt_2ax_emp"
 pap_resident = [
+  "chara/demihuman/d1054/animation/a0001/bt_2ax_emp/resident/demihuman.pap",
+  "chara/demihuman/d1054/animation/a0001/bt_2ax_emp/resident/idle.pap",
+  "chara/demihuman/d1054/animation/a0001/bt_common/idle_sp/idle_sp_1.pap",
+  "chara/demihuman/d1054/animation/a0001/bt_common/idle_sp/idle_sp_2.pap",
   "chara/demihuman/d1054/animation/a0001/bt_common/resident/action.pap",
   "chara/demihuman/d1054/animation/a0001/bt_common/resident/demihuman.pap",
   "chara/demihuman/d1054/animation/a0001/bt_common/resident/idle.pap",
@@ -11610,6 +13086,7 @@ pap_action = [
   "chara/demihuman/d1054/animation/a0001/bt_common/mon_sp/d1054/show/mon_sp001.pap",
   "chara/demihuman/d1054/animation/a0001/bt_common/mon_sp/d1054/show/mon_sp002.pap",
   "chara/demihuman/d1054/animation/a0001/bt_common/mon_sp/d1054/show/mon_sp003.pap",
+  "chara/demihuman/d1054/animation/a0001/bt_common/warp/warp_end.pap",
 ]
 tmb_action = [
   "chara/action/mon_sp/d1054/hide/mon_sp001.tmb",
@@ -11643,9 +13120,84 @@ tmb_action = [
   "chara/action/mon_sp/d1054/show/mon_sp001.tmb",
   "chara/action/mon_sp/d1054/show/mon_sp002.tmb",
   "chara/action/mon_sp/d1054/show/mon_sp003.tmb",
+  "chara/action/warp/warp_end.tmb",
+]
+atch = "chara/xls/attachoffset/d1054.atch"
+attach_types = "chara/xls/weapontype/attach.wtd"
+
+[[npc."12637".part]]
+slot = "head"
+kind = "equipment"
+mdl = "chara/demihuman/d1054/obj/equipment/e0002/model/d1054e0002_met.mdl"
+race_code = "d1054"
+set = 2
+variant = 3
+source = "NpcEquip.ModelHead (set 2, variant 3)"
+imc = "chara/demihuman/d1054/obj/equipment/e0002/e0002.imc"
+imc_material_id = 3
+imc_attribute_mask = 1023
+imc_vfx_id = 0
+materials = [
+  "chara/demihuman/d1054/obj/equipment/e0002/material/v0003/mt_d1054e0002_met_a.mtrl",
 ]
 
+[[npc."12637".part]]
+slot = "body"
+kind = "equipment"
+mdl = "chara/demihuman/d1054/obj/equipment/e0002/model/d1054e0002_top.mdl"
+race_code = "d1054"
+set = 2
+variant = 3
+source = "NpcEquip.ModelBody (set 2, variant 3)"
+imc = "chara/demihuman/d1054/obj/equipment/e0002/e0002.imc"
+imc_material_id = 3
+imc_attribute_mask = 1023
+imc_vfx_id = 0
+materials = [
+  "chara/demihuman/d1054/obj/equipment/e0002/material/v0003/mt_d1054e0002_top_a.mtrl",
+]
+
+[[npc."12637".part]]
+slot = "legs"
+kind = "equipment"
+mdl = "chara/demihuman/d1054/obj/equipment/e0001/model/d1054e0001_dwn.mdl"
+race_code = "d1054"
+set = 1
+variant = 6
+source = "NpcEquip.ModelLegs (set 1, variant 6)"
+imc = "chara/demihuman/d1054/obj/equipment/e0001/e0001.imc"
+imc_material_id = 6
+imc_attribute_mask = 1023
+imc_vfx_id = 0
+materials = [
+  "chara/demihuman/d1054/obj/equipment/e0001/material/v0006/mt_d1054e0001_dwn_a.mtrl",
+  "chara/demihuman/d1054/obj/equipment/e0001/material/v0006/mt_d1054e0001_dwn_b.mtrl",
+]
+
+[[npc."12637".part]]
+slot = "main_hand"
+kind = "weapon"
+mdl = "chara/weapon/w0401/obj/body/b0048/model/w0401b0048.mdl"
+race_code = "w0401"
+set = 401
+type = 48
+variant = 2
+source = "NpcEquip.ModelMainHand (set 401, type 48, variant 2)"
+imc = "chara/weapon/w0401/obj/body/b0048/b0048.imc"
+imc_material_id = 2
+imc_attribute_mask = 1023
+imc_vfx_id = 0
+materials = [
+  "chara/weapon/w0401/obj/body/b0048/material/v0002/mt_w0401b0048_a.mtrl",
+]
+
+
 [npc."12638"]
+timeline_clip."7747" = "chara/demihuman/d1054/animation/a0001/bt_common/warp/warp_end.pap"
+timeline."7747" = "chara/action/warp/warp_end.tmb"
+timeline."3216" = "chara/action/mon_sp/d1054/mon_sp016.tmb"
+timeline."4562" = "chara/action/mon_sp/d1054/show/mon_sp002.tmb"
+timeline."4573" = "chara/action/mon_sp/d1054/hide/mon_sp001.tmb"
 names = ["haumeric"]
 kind = "demihuman"
 model = "d1054"
@@ -11670,7 +13222,12 @@ imc = "chara/demihuman/d1054/obj/equipment/e0001/e0001.imc"
 imc_material_id = 1
 imc_vfx_id = 0
 imc_attribute_mask = 1023
+anim_folder = "bt_2st_emp"
 pap_resident = [
+  "chara/demihuman/d1054/animation/a0001/bt_2st_emp/resident/demihuman.pap",
+  "chara/demihuman/d1054/animation/a0001/bt_2st_emp/resident/idle.pap",
+  "chara/demihuman/d1054/animation/a0001/bt_common/idle_sp/idle_sp_1.pap",
+  "chara/demihuman/d1054/animation/a0001/bt_common/idle_sp/idle_sp_2.pap",
   "chara/demihuman/d1054/animation/a0001/bt_common/resident/action.pap",
   "chara/demihuman/d1054/animation/a0001/bt_common/resident/demihuman.pap",
   "chara/demihuman/d1054/animation/a0001/bt_common/resident/idle.pap",
@@ -11708,6 +13265,7 @@ pap_action = [
   "chara/demihuman/d1054/animation/a0001/bt_common/mon_sp/d1054/show/mon_sp001.pap",
   "chara/demihuman/d1054/animation/a0001/bt_common/mon_sp/d1054/show/mon_sp002.pap",
   "chara/demihuman/d1054/animation/a0001/bt_common/mon_sp/d1054/show/mon_sp003.pap",
+  "chara/demihuman/d1054/animation/a0001/bt_common/warp/warp_end.pap",
 ]
 tmb_action = [
   "chara/action/mon_sp/d1054/hide/mon_sp001.tmb",
@@ -11741,9 +13299,84 @@ tmb_action = [
   "chara/action/mon_sp/d1054/show/mon_sp001.tmb",
   "chara/action/mon_sp/d1054/show/mon_sp002.tmb",
   "chara/action/mon_sp/d1054/show/mon_sp003.tmb",
+  "chara/action/warp/warp_end.tmb",
+]
+atch = "chara/xls/attachoffset/d1054.atch"
+attach_types = "chara/xls/weapontype/attach.wtd"
+
+[[npc."12638".part]]
+slot = "head"
+kind = "equipment"
+mdl = "chara/demihuman/d1054/obj/equipment/e0004/model/d1054e0004_met.mdl"
+race_code = "d1054"
+set = 4
+variant = 2
+source = "NpcEquip.ModelHead (set 4, variant 2)"
+imc = "chara/demihuman/d1054/obj/equipment/e0004/e0004.imc"
+imc_material_id = 2
+imc_attribute_mask = 1023
+imc_vfx_id = 0
+materials = [
+  "chara/demihuman/d1054/obj/equipment/e0004/material/v0002/mt_d1054e0004_met_a.mtrl",
 ]
 
+[[npc."12638".part]]
+slot = "body"
+kind = "equipment"
+mdl = "chara/demihuman/d1054/obj/equipment/e0004/model/d1054e0004_top.mdl"
+race_code = "d1054"
+set = 4
+variant = 2
+source = "NpcEquip.ModelBody (set 4, variant 2)"
+imc = "chara/demihuman/d1054/obj/equipment/e0004/e0004.imc"
+imc_material_id = 2
+imc_attribute_mask = 1023
+imc_vfx_id = 0
+materials = [
+  "chara/demihuman/d1054/obj/equipment/e0004/material/v0002/mt_d1054e0004_top_a.mtrl",
+]
+
+[[npc."12638".part]]
+slot = "legs"
+kind = "equipment"
+mdl = "chara/demihuman/d1054/obj/equipment/e0001/model/d1054e0001_dwn.mdl"
+race_code = "d1054"
+set = 1
+variant = 11
+source = "NpcEquip.ModelLegs (set 1, variant 11)"
+imc = "chara/demihuman/d1054/obj/equipment/e0001/e0001.imc"
+imc_material_id = 11
+imc_attribute_mask = 1022
+imc_vfx_id = 0
+materials = [
+  "chara/demihuman/d1054/obj/equipment/e0001/material/v0011/mt_d1054e0001_dwn_a.mtrl",
+  "chara/demihuman/d1054/obj/equipment/e0001/material/v0011/mt_d1054e0001_dwn_b.mtrl",
+]
+
+[[npc."12638".part]]
+slot = "main_hand"
+kind = "weapon"
+mdl = "chara/weapon/w0801/obj/body/b0036/model/w0801b0036.mdl"
+race_code = "w0801"
+set = 801
+type = 36
+variant = 3
+source = "NpcEquip.ModelMainHand (set 801, type 36, variant 3)"
+imc = "chara/weapon/w0801/obj/body/b0036/b0036.imc"
+imc_material_id = 3
+imc_attribute_mask = 1023
+imc_vfx_id = 0
+materials = [
+  "chara/weapon/w0801/obj/body/b0036/material/v0003/mt_w0801b0036_a.mtrl",
+]
+
+
 [npc."12639"]
+timeline_clip."7747" = "chara/demihuman/d1054/animation/a0001/bt_common/warp/warp_end.pap"
+timeline."7747" = "chara/action/warp/warp_end.tmb"
+timeline."3216" = "chara/action/mon_sp/d1054/mon_sp016.tmb"
+timeline."4562" = "chara/action/mon_sp/d1054/show/mon_sp002.tmb"
+timeline."4573" = "chara/action/mon_sp/d1054/hide/mon_sp001.tmb"
 names = ["noudenet"]
 kind = "demihuman"
 model = "d1054"
@@ -11768,7 +13401,12 @@ imc = "chara/demihuman/d1054/obj/equipment/e0001/e0001.imc"
 imc_material_id = 1
 imc_vfx_id = 0
 imc_attribute_mask = 1023
+anim_folder = "bt_2st_emp"
 pap_resident = [
+  "chara/demihuman/d1054/animation/a0001/bt_2st_emp/resident/demihuman.pap",
+  "chara/demihuman/d1054/animation/a0001/bt_2st_emp/resident/idle.pap",
+  "chara/demihuman/d1054/animation/a0001/bt_common/idle_sp/idle_sp_1.pap",
+  "chara/demihuman/d1054/animation/a0001/bt_common/idle_sp/idle_sp_2.pap",
   "chara/demihuman/d1054/animation/a0001/bt_common/resident/action.pap",
   "chara/demihuman/d1054/animation/a0001/bt_common/resident/demihuman.pap",
   "chara/demihuman/d1054/animation/a0001/bt_common/resident/idle.pap",
@@ -11806,6 +13444,7 @@ pap_action = [
   "chara/demihuman/d1054/animation/a0001/bt_common/mon_sp/d1054/show/mon_sp001.pap",
   "chara/demihuman/d1054/animation/a0001/bt_common/mon_sp/d1054/show/mon_sp002.pap",
   "chara/demihuman/d1054/animation/a0001/bt_common/mon_sp/d1054/show/mon_sp003.pap",
+  "chara/demihuman/d1054/animation/a0001/bt_common/warp/warp_end.pap",
 ]
 tmb_action = [
   "chara/action/mon_sp/d1054/hide/mon_sp001.tmb",
@@ -11839,9 +13478,80 @@ tmb_action = [
   "chara/action/mon_sp/d1054/show/mon_sp001.tmb",
   "chara/action/mon_sp/d1054/show/mon_sp002.tmb",
   "chara/action/mon_sp/d1054/show/mon_sp003.tmb",
+  "chara/action/warp/warp_end.tmb",
+]
+atch = "chara/xls/attachoffset/d1054.atch"
+attach_types = "chara/xls/weapontype/attach.wtd"
+
+[[npc."12639".part]]
+slot = "head"
+kind = "equipment"
+mdl = "chara/demihuman/d1054/obj/equipment/e0004/model/d1054e0004_met.mdl"
+race_code = "d1054"
+set = 4
+variant = 3
+source = "NpcEquip.ModelHead (set 4, variant 3)"
+imc = "chara/demihuman/d1054/obj/equipment/e0004/e0004.imc"
+imc_material_id = 3
+imc_attribute_mask = 1023
+imc_vfx_id = 0
+materials = [
+  "chara/demihuman/d1054/obj/equipment/e0004/material/v0003/mt_d1054e0004_met_a.mtrl",
 ]
 
+[[npc."12639".part]]
+slot = "body"
+kind = "equipment"
+mdl = "chara/demihuman/d1054/obj/equipment/e0004/model/d1054e0004_top.mdl"
+race_code = "d1054"
+set = 4
+variant = 3
+source = "NpcEquip.ModelBody (set 4, variant 3)"
+imc = "chara/demihuman/d1054/obj/equipment/e0004/e0004.imc"
+imc_material_id = 3
+imc_attribute_mask = 1023
+imc_vfx_id = 0
+materials = [
+  "chara/demihuman/d1054/obj/equipment/e0004/material/v0003/mt_d1054e0004_top_a.mtrl",
+]
+
+[[npc."12639".part]]
+slot = "legs"
+kind = "equipment"
+mdl = "chara/demihuman/d1054/obj/equipment/e0001/model/d1054e0001_dwn.mdl"
+race_code = "d1054"
+set = 1
+variant = 12
+source = "NpcEquip.ModelLegs (set 1, variant 12)"
+imc = "chara/demihuman/d1054/obj/equipment/e0001/e0001.imc"
+imc_material_id = 12
+imc_attribute_mask = 1022
+imc_vfx_id = 0
+materials = [
+  "chara/demihuman/d1054/obj/equipment/e0001/material/v0012/mt_d1054e0001_dwn_a.mtrl",
+  "chara/demihuman/d1054/obj/equipment/e0001/material/v0012/mt_d1054e0001_dwn_b.mtrl",
+]
+
+[[npc."12639".part]]
+slot = "main_hand"
+kind = "weapon"
+mdl = "chara/weapon/w0801/obj/body/b0022/model/w0801b0022.mdl"
+race_code = "w0801"
+set = 801
+type = 22
+variant = 4
+source = "NpcEquip.ModelMainHand (set 801, type 22, variant 4)"
+imc = "chara/weapon/w0801/obj/body/b0022/b0022.imc"
+imc_material_id = 4
+imc_attribute_mask = 1023
+imc_vfx_id = 0
+materials = [
+  "chara/weapon/w0801/obj/body/b0022/material/v0004/mt_w0801b0022_a.mtrl",
+]
+
+
 [npc."12646"]
+timeline."7747" = "chara/action/warp/warp_end.tmb"
 names = ["vedrfolnir"]
 kind = "monster"
 model = "m0060"
@@ -11897,6 +13607,7 @@ pap_action = [
   "chara/monster/m0060/animation/a0001/bt_common/mon_sp/m0060/mon_sp030.pap",
   "chara/monster/m0060/animation/a0001/bt_common/mon_sp/m0060/show/mon_sp001.pap",
   "chara/monster/m0060/animation/a0001/bt_common/mon_sp/m0060/show/mon_sp002.pap",
+  "chara/monster/m0060/animation/a0001/bt_common/warp/warp_end.pap",
 ]
 tmb_action = [
   "chara/action/mon_sp/m0060/hide/mon_sp001.tmb",
@@ -11931,6 +13642,7 @@ tmb_action = [
   "chara/action/mon_sp/m0060/mon_sp030.tmb",
   "chara/action/mon_sp/m0060/show/mon_sp001.tmb",
   "chara/action/mon_sp/m0060/show/mon_sp002.tmb",
+  "chara/action/warp/warp_end.tmb",
 ]
 
 [npc."12647"]
@@ -12292,7 +14004,33 @@ tmb_action = [
 ]
 model_vfx = ["chara/monster/m0708/obj/body/b0001/vfx/eff/vm0014.avfx"]
 
+[npc."13078"]
+names = ["ascalon"]
+kind = "monster"
+omnidirectional = true
+model = "m0275"
+base = "b0001"
+variant = 1
+model_chara = 1232
+scale = 3.799999952316284
+mdl = ["chara/monster/m0275/obj/body/b0001/model/m0275b0001.mdl"]
+materials = [
+  "chara/monster/m0275/obj/body/b0001/material/v0001/mt_m0275b0001_a.mtrl",
+]
+skeleton = "chara/monster/m0275/skeleton/base/b0001/skl_m0275b0001.sklb"
+eid = "chara/monster/m0275/skeleton/base/b0001/eid_m0275b0001.eid"
+imc = "chara/monster/m0275/obj/body/b0001/b0001.imc"
+imc_material_id = 1
+imc_vfx_id = 1
+imc_attribute_mask = 1023
+pap_resident = [
+  "chara/monster/m0275/animation/a0001/bt_common/resident/monster.pap",
+]
+model_vfx = ["chara/monster/m0275/obj/body/b0001/vfx/eff/vm0001.avfx"]
+
 [npc."13117"]
+timeline_clip."7756" = "chara/human/c0501/animation/a0046/bt_common/warp/deactive_warp_end.pap"
+timeline."7756" = "chara/action/warp/deactive_warp_end.tmb"
 names = ["haurchefant"]
 kind = "human"
 model_chara = 3289
@@ -12310,8 +14048,14 @@ eid = "chara/human/c0501/skeleton/base/b0001/eid_c0501b0001.eid"
 atch = "chara/xls/attachoffset/c0501.atch"
 attach_types = "chara/xls/weapontype/attach.wtd"
 pap_resident = [
+  "chara/human/c0501/animation/a0046/bt_common/idle_sp/idle_sp_1.pap",
+  "chara/human/c0501/animation/a0046/bt_common/idle_sp/idle_sp_2.pap",
+  "chara/human/c0501/animation/a0046/bt_common/human_sp/c0501/human_sp130.pap",
+  "chara/human/c0501/animation/a0046/bt_common/mon_sp/c0501/show/mon_sp003.pap",
+  "chara/human/c0501/animation/a0046/bt_common/resident/original.pap",
   "chara/human/c0501/animation/a0001/bt_common/resident/idle.pap",
   "chara/human/c0501/animation/a0001/bt_common/resident/move_a.pap",
+  "chara/human/c0501/animation/a0046/bt_common/warp/deactive_warp_end.pap",
 ]
 pap_fallback = [
   "chara/human/c0101/animation/a0001/bt_common/resident/move_b.pap",
@@ -12320,8 +14064,14 @@ pap_fallback = [
 pap_fallback_race = "c0101"
 open = [
   "no face skeleton chara/human/c0501/skeleton/face/f0002/skl_c0501f0002.sklb: which skeleton the game gives this face set is not read from any table",
-  "no face pap chara/human/c0501/animation/f0002/resident/face.pap",
+  "no face pap in the game: chara/human/c0501/animation/f0002/resident/face.pap is not collected",
 ]
+
+# ModelChara 3289, animation variant 46. PlayActionTimeline 4563 is paired with state 27 in P1 and Rewind.
+[[npc."13117".model_state_entry]]
+state = 27
+pap = "chara/human/c0501/animation/a0046/bt_common/mon_sp/c0501/show/mon_sp003.pap"
+clip = "cbbm_show_sp03"
 
 # BNpcCustomize columns as read (name = source field of the sheet); colours are indices, not RGB.
 [npc."13117".customize]
@@ -12491,6 +14241,8 @@ materials = [
 ]
 
 [npc."13118"]
+timeline_clip."7756" = "chara/human/c0601/animation/a0048/bt_common/warp/deactive_warp_end.pap"
+timeline."7756" = "chara/action/warp/deactive_warp_end.tmb"
 names = ["ysayle"]
 kind = "human"
 model_chara = 3290
@@ -12518,6 +14270,7 @@ attach_types = "chara/xls/weapontype/attach.wtd"
 pap_resident = [
   "chara/human/c0601/animation/a0001/bt_common/resident/idle.pap",
   "chara/human/c0601/animation/a0001/bt_common/resident/move_a.pap",
+  "chara/human/c0601/animation/a0048/bt_common/warp/deactive_warp_end.pap",
 ]
 pap_fallback = [
   "chara/human/c0101/animation/a0001/bt_common/resident/move_b.pap",
@@ -12678,6 +14431,8 @@ materials = [
 ]
 
 [npc."13119"]
+timeline."4580" = "chara/action/mon_sp/c0501/hide/mon_sp008.tmb"
+timeline."10508" = "chara/action/human_sp/c0501/human_sp143.tmb"
 names = ["estinien"]
 kind = "human"
 model_chara = 3291
@@ -12701,6 +14456,10 @@ attach_types = "chara/xls/weapontype/attach.wtd"
 pap_resident = [
   "chara/human/c0501/animation/a0001/bt_common/resident/idle.pap",
   "chara/human/c0501/animation/a0001/bt_common/resident/move_a.pap",
+  "chara/human/c0501/animation/a0047/bt_common/human_sp/c0501/human_sp131.pap",
+  "chara/human/c0501/animation/a0047/bt_common/human_sp/c0501/human_sp143.pap",
+  "chara/human/c0501/animation/a0047/bt_common/idle_sp/idle_sp_1.pap",
+  "chara/human/c0501/animation/a0047/bt_common/mon_sp/c0501/hide/mon_sp008.pap",
 ]
 pap_fallback = [
   "chara/human/c0101/animation/a0001/bt_common/resident/move_b.pap",
@@ -13374,6 +15133,14 @@ kind = "none"
 note = "ModelChara 0 has type 1 model 0: no collectable model"
 
 [npc."13769"]
+timeline."7756" = "chara/action/warp/deactive_warp_end.tmb"
+timeline."8956" = "chara/action/human_sp/c0504/human_sp002.tmb"
+timeline."10602" = "chara/action/human_sp/c0504/human_sp003.tmb"
+pap_resident = [
+  "chara/human/c0504/animation/a0052/bt_common/human_sp/c0504/human_sp002.pap",
+  "chara/human/c0504/animation/a0052/bt_common/human_sp/c0504/human_sp003.pap",
+  "chara/human/c0504/animation/a0052/bt_common/warp/deactive_warp_end.pap",
+]
 names = ["alphinaud"]
 kind = "human"
 model_chara = 3499
@@ -13404,7 +15171,7 @@ pap_fallback_race = "c0101"
 open = [
   "no face skeleton chara/human/c0504/skeleton/face/f0201/skl_c0504f0201.sklb: which skeleton the game gives this face set is not read from any table",
   "no hair skeleton chara/human/c0504/skeleton/hair/h0201/skl_c0504h0201.sklb: which skeleton the game gives this hair set is not read from any table",
-  "no face pap chara/human/c0504/animation/f0201/resident/face.pap",
+  "no face pap in the game: chara/human/c0504/animation/f0201/resident/face.pap is not collected",
 ]
 
 # BNpcCustomize columns as read (name = source field of the sheet); colours are indices, not RGB.
@@ -13578,6 +15345,7 @@ materials = [
 [npc."13920"]
 names = ["meteor_circle"]
 kind = "monster"
+omnidirectional = true
 model = "m0213"
 base = "b0001"
 variant = 1
@@ -13603,6 +15371,93 @@ pap_action = [
 tmb_action = ["chara/action/mon_sp/m0213/mon_sp001.tmb", "chara/action/mon_sp/m0213/mon_sp002.tmb"]
 model_vfx = ["chara/monster/m0213/obj/body/b0001/vfx/eff/vm0001.avfx"]
 
+[npc."2001168"]
+names = ["twister"]
+kind = "eobj"
+sgb = "bgcommon/world/btl/shared/for_vfx/sgvf_w_btl_b0222.sgb"
+vfx = [
+  "bgcommon/world/common/vfx_for_btl/b0222/eff/b0222_twis_y.avfx",
+]
+vfx_scale = [1.0]
+
+[npc."2012801"]
+names = ["planar_prison"]
+kind = "eobj"
+sgb = "bg/ffxiv/roc_r1/shared/for_vfx/sgvf_r1fz_b2417.sgb"
+vfx = [
+  "bg/ffxiv/roc_r1/common/vfx/eff/b2417dime1_h1.avfx",
+  "bg/ffxiv/roc_r1/common/vfx/eff/b2417chan1_h1.avfx",
+  "bg/ffxiv/roc_r1/common/vfx/eff/b2417chan2_h1.avfx",
+]
+vfx_scale = [1.0, 1.0, 1.0]
+
+[npc."2012802"]
+names = ["voidzone_ice"]
+kind = "eobj"
+sgb = "bg/ffxiv/roc_r1/shared/for_vfx/sgvf_r1fz_b2419.sgb"
+vfx = ["bg/ffxiv/roc_r1/common/vfx/eff/b2419dmgf1_h1.avfx"]
+vfx_scale = [1.2999999523162842]
+
+[npc."2012803"]
+names = ["voidzone_akh_morn"]
+kind = "eobj"
+sgb = "bg/ffxiv/roc_r1/shared/for_vfx/sgvf_r1fz_b2422.sgb"
+vfx = ["bg/ffxiv/roc_r1/common/vfx/eff/b2422dmgf1_h1.avfx"]
+vfx_scale = [1.0]
+
+[npc."2012804"]
+names = ["voidzone_liquid_heaven"]
+kind = "eobj"
+sgb = "bg/ffxiv/roc_r1/shared/for_vfx/sgvf_r1fz_b2424.sgb"
+vfx = [
+  "bgcommon/world/common/vfx_for_btl/b0201/eff/b0201_org1_y.avfx",
+]
+vfx_scale = [1.2000000476837158]
+
+[npc."2012805"]
+names = ["voidzone_cleanse"]
+kind = "eobj"
+sgb = "bgcommon/world/btl/shared/for_vfx/sgvf_w_btl_b0403.sgb"
+vfx = [
+  "bgcommon/world/common/vfx_for_btl/b0403/eff/b0403_rset_y.avfx",
+]
+vfx_scale = [2.0]
+
+[npc."2012806"]
+names = ["voidzone_fire"]
+kind = "eobj"
+sgb = "bg/ffxiv/roc_r1/shared/for_vfx/sgvf_r1fz_b2420.sgb"
+vfx = ["bg/ffxiv/roc_r1/common/vfx/eff/b2420dmgf1_h1.avfx"]
+vfx_scale = [1.399999976158142]
+
+[npc."2012807"]
+names = ["meteor_visual"]
+kind = "eobj"
+mdl = ["bgcommon/world/met/001/bgparts/w_met_001_01a.mdl"]
+materials = ["bgcommon/world/met/001/material/w_met_001_01a.mtrl", "bgcommon/world/met/001/material/w_met_001_01b.mtrl"]
+sgb = "bg/ffxiv/roc_r1/shared/for_bg/sgbg_r1fz_d0_mete2.sgb"
+vfx = [
+  "bg/ffxiv/roc_r1/common/vfx/eff/b2425cmet_h1.avfx",
+  "bg/ffxiv/roc_r1/common/vfx/eff/b2425cmet1h1.avfx",
+  "bg/ffxiv/roc_r1/common/vfx/eff/b2425sky2_h1.avfx",
+]
+vfx_scale = [0.25099998712539673, 0.25099998712539673, 0.6000000238418579]
+vfx_local = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 30.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 30.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 20.0, 0.0]
+
+[status."149"]
+names = ["stun"]
+icon_id = 215004
+max_stacks = 0
+icon = "ui/icon/215000/215004_hr1.tex"
+hit = "vfx/common/eff/dk05ht_sta0h.avfx"
+
+[status."296"]
+names = ["hysteria"]
+icon_id = 215552
+max_stacks = 0
+icon = "ui/icon/215000/215552_hr1.tex"
+hit = "vfx/common/eff/dk05th_stdn0t.avfx"
+
 [status."562"]
 names = ["prey"]
 icon_id = 215026
@@ -13610,12 +15465,30 @@ max_stacks = 0
 icon = "ui/icon/215000/215026_hr1.tex"
 hit = "vfx/common/eff/dk05th_stdn0t.avfx"
 
+[status."196"]
+names = ["last_bastion"]
+icon_id = 216306
+max_stacks = 0
+icon = "ui/icon/216000/216306_hr1.tex"
+
 [status."769"]
 names = ["burning_chains"]
 icon_id = 215666
 max_stacks = 0
 icon = "ui/icon/215000/215666_hr1.tex"
 hit = "vfx/common/eff/dk05th_stdn0t.avfx"
+
+[status."863"]
+names = ["land_waker"]
+icon_id = 216306
+max_stacks = 0
+icon = "ui/icon/216000/216306_hr1.tex"
+
+[status."864"]
+names = ["dark_force"]
+icon_id = 216306
+max_stacks = 0
+icon = "ui/icon/216000/216306_hr1.tex"
 
 [status."960"]
 names = ["pyretic"]
@@ -13625,10 +15498,38 @@ icon = "ui/icon/215000/215647_hr1.tex"
 hit = "vfx/common/eff/dk05th_stdn0t.avfx"
 loop = ["vfx/common/eff/dk10ht_hea0s.avfx"]
 
+[status."1931"]
+names = ["gunmetal_soul"]
+icon_id = 216306
+max_stacks = 0
+icon = "ui/icon/216000/216306_hr1.tex"
+
 [status."2056"]
 names = ["generic_mechanic"]
 icon_id = 0
 max_stacks = 0
+param_effect = 28
+
+[status."2056".loop_by_param."295"]
+loop = ["vfx/common/eff/c0501_shield_hibi_stlp01x.avfx"]
+
+[status."2056".loop_by_param."298"]
+loop = ["vfx/common/eff/m0678_firesword_stlp_c0x.avfx"]
+
+[status."2056".loop_by_param."299"]
+loop = ["vfx/common/eff/m0678_icesword_stlp_c0x.avfx"]
+
+[status."2056".loop_by_param."438"]
+loop = ["vfx/common/eff/d1054_hoa_stlp_c0x.avfx"]
+
+[status."2193"]
+names = ["spear_guard"]
+icon_id = 0
+max_stacks = 0
+param_effect = 28
+
+[status."2193".loop_by_param."294"]
+loop = ["vfx/common/eff/c0501_shield_impact_stlp01x.avfx"]
 
 [status."2661"]
 names = ["skyblind"]
@@ -13636,6 +15537,14 @@ icon_id = 215446
 max_stacks = 0
 icon = "ui/icon/215000/215446_hr1.tex"
 hit = "vfx/common/eff/dk05th_stdn0t.avfx"
+
+[status."2662"]
+names = ["planar_imprisonment"]
+icon_id = 215447
+max_stacks = 0
+icon = "ui/icon/215000/215447_hr1.tex"
+hit = "vfx/common/eff/dk05ht_grv0h.avfx"
+loop = ["vfx/common/eff/dk10ht_grv0h.avfx"]
 
 [status."2733"]
 names = ["discomposed"]
@@ -13780,6 +15689,20 @@ icon = "ui/icon/215000/215503_hr1.tex"
 hit = "vfx/common/eff/dk05ht_dth0t.avfx"
 loop = ["vfx/common/eff/sta_death01_x.avfx"]
 
+[status."2977"]
+names = ["recovery_down"]
+icon_id = 215427
+max_stacks = 0
+icon = "ui/icon/215000/215427_hr1.tex"
+hit = "vfx/common/eff/dk05th_stdn0t.avfx"
+
+[status."2978"]
+names = ["recovery_blocked"]
+icon_id = 215427
+max_stacks = 0
+icon = "ui/icon/215000/215427_hr1.tex"
+hit = "vfx/common/eff/dk05th_stdn0t.avfx"
+
 [status."3004"]
 names = ["jump1"]
 icon_id = 215401
@@ -13854,6 +15777,130 @@ stack_icons = [
 ]
 hit = "vfx/common/eff/dk05th_stdn0t.avfx"
 
+[model_state."4"]
+type = 1
+timeline = "idle_sp/idle_sp_1"
+
+[model_state."5"]
+type = 1
+timeline = "idle_sp/idle_sp_2"
+
+[model_state."6"]
+type = 1
+timeline = "idle_sp/idle_sp_3"
+
+[model_state."7"]
+type = 1
+timeline = "idle_sp/idle_sp_4"
+
+[model_state."8"]
+type = 1
+timeline = "idle_sp/idle_sp_1_high"
+
+[model_state."9"]
+type = 1
+timeline = "idle_sp/idle_sp_2_high"
+
+[model_state."10"]
+type = 1
+timeline = "idle_sp/idle_sp_3_high"
+
+[model_state."12"]
+type = 1
+timeline = "idle_sp/normal_idle_sp_1"
+
+[model_state."16"]
+type = 1
+timeline = "idle_sp/battle_dead_1"
+
+[model_state."27"]
+type = 2
+timeline = "idle_sp/idle_sp_1"
+
+[model_state."28"]
+type = 2
+timeline = "idle_sp/idle_sp_2"
+
+[model_state."29"]
+type = 2
+timeline = "idle_sp/idle_sp_1_high"
+
+[model_state."30"]
+type = 2
+timeline = "idle_sp/idle_sp_4"
+
+[model_state."31"]
+type = 1
+timeline = "idle_sp/idle_sp_5"
+
+[model_state."32"]
+type = 1
+timeline = "idle_sp/idle_sp_6"
+
+[model_state."33"]
+type = 1
+timeline = "idle_sp/idle_sp_7"
+
+[model_state."57"]
+type = 2
+timeline = "idle_sp/idle_sp_3"
+
+[model_state."121"]
+type = 1
+timeline = "idle_sp/idle_sp_8"
+
+[model_state."124"]
+type = 2
+timeline = "idle_sp/idle_sp_5"
+
+[model_state."125"]
+type = 2
+timeline = "idle_sp/idle_sp_6"
+
+[model_state."134"]
+type = 1
+timeline = "idle_sp/idle_sp_11"
+
+[model_state."135"]
+type = 1
+timeline = "idle_sp/idle_sp_9"
+
+[model_state."136"]
+type = 1
+timeline = "idle_sp/idle_sp_10"
+
+[model_state."137"]
+type = 1
+timeline = "idle_sp/idle_sp_3"
+
+[model_state."138"]
+type = 1
+timeline = "idle_sp/idle_sp_6"
+
+[model_state."141"]
+type = 1
+timeline = "idle_sp/idle_sp_1"
+
+[model_state."158"]
+type = 2
+timeline = "idle_sp/idle_sp_1"
+
+[model_state."160"]
+type = 1
+timeline = "idle_sp/idle_sp_3"
+
+[model_state."161"]
+type = 1
+timeline = "idle_sp/idle_sp_1"
+
+[model_state."164"]
+type = 1
+timeline = "idle_sp/idle_sp_4"
+
+[model_state."165"]
+type = 1
+timeline = "idle_sp/idle_sp_2"
+
 [tether."5"]
 names = ["TETHER_SPIRAL_PIERCE"]
 avfx = "vfx/channeling/eff/chn_fire001f.avfx"
@@ -13873,6 +15920,10 @@ avfx = "vfx/channeling/eff/chn_kusabi_d0t.avfx"
 [tether."52"]
 names = ["TETHER_CLAWBOUND"]
 avfx = "vfx/channeling/eff/chn_kusabi_h0t.avfx"
+
+[tether."53"]
+names = ["TETHER_PLANAR_PRISON"]
+avfx = "vfx/channeling/eff/chn_holm002f.avfx"
 
 [tether."84"]
 names = ["TETHER_HOLY_SHIELD_BASH"]
@@ -14040,27 +16091,25 @@ managed_sg = { 0 = 8600159, 1 = 8600160, 2 = 8600161, 3 = 8600162, 4 = 8600163, 
 # Lights: LayLight instances of the layers below (count in each layer's `kinds`); the instances are inside the LGB files.
 
 # Weathers of the territory: the 13 entries of genv_r1fz.envb (tone map kind 9, colour filter kind 10, read by crates/xivformats envb.rs) = the 13 ids of
-# r1fz.lvb. The pack's scripts play 2 (P1), 45 (P2), 3 (P3, P4, P6, P7 in the scripts), and AsuMech DsrZone.cs gives 46 (P5) and 47 (P7)
-# (AS, not verified). Hand-added, not derived from the game by tools/collect (kept when regenerating).
+# r1fz.lvb. Replays: 2 (P1 and Rewind), 45/44 (P2), 66 (P3), 3 (P4 and P6), 46 (P5), 47 (P7).
 [territory."968".weather]
 ids = [1, 2, 3, 44, 45, 46, 47, 59, 66, 67, 105, 146, 170]
 
-# Sky volume textures per weather id: bgcommon/nature/sky/texture/sky_NNN.tex of each ENVB id (the 13 exist in the game, copied raw 06/12 with
-# `collect raw`). Weather -> sky_NNN is INFERRED from the file name (docs/tech/decor-re/skybox.md); no reader draws them yet.
+# Weather IDs and sky volumes are separate ENVB fields. See tools/collect/extra/dsr.toml.
 [territory."968".weather.sky]
 "1" = "bgcommon/nature/sky/texture/sky_001.tex"
-"2" = "bgcommon/nature/sky/texture/sky_002.tex"
-"3" = "bgcommon/nature/sky/texture/sky_003.tex"
-"44" = "bgcommon/nature/sky/texture/sky_044.tex"
-"45" = "bgcommon/nature/sky/texture/sky_045.tex"
-"46" = "bgcommon/nature/sky/texture/sky_046.tex"
-"47" = "bgcommon/nature/sky/texture/sky_047.tex"
-"59" = "bgcommon/nature/sky/texture/sky_059.tex"
-"66" = "bgcommon/nature/sky/texture/sky_066.tex"
-"67" = "bgcommon/nature/sky/texture/sky_067.tex"
-"105" = "bgcommon/nature/sky/texture/sky_105.tex"
-"146" = "bgcommon/nature/sky/texture/sky_146.tex"
-"170" = "bgcommon/nature/sky/texture/sky_170.tex"
+"2" = "bgcommon/nature/sky/texture/sky_119.tex"
+"3" = "bgcommon/nature/sky/texture/sky_130.tex"
+"44" = "bgcommon/nature/sky/texture/sky_117.tex"
+"45" = "bgcommon/nature/sky/texture/sky_117.tex"
+"46" = "bgcommon/nature/sky/texture/sky_024.tex"
+"47" = "bgcommon/nature/sky/texture/sky_332.tex"
+"59" = "bgcommon/nature/sky/texture/sky_119.tex"
+"66" = "bgcommon/nature/sky/texture/sky_131.tex"
+"67" = "bgcommon/nature/sky/texture/sky_132.tex"
+"105" = "bgcommon/nature/sky/texture/sky_353.tex"
+"146" = "bgcommon/nature/sky/texture/sky_332.tex"
+"170" = "bgcommon/nature/sky/texture/sky_130.tex"
 
 # Hour (0..24) at which the sky volume of a weather is read; absent = the hour of the ENVB key. Weather 1 only: choix de l'utilisateur d'après les captures du
 # jeu `p1_game_zone_ground.jpg` (ciel orange) : la tranche 18 h de sky_001 ; à remplacer par l'heure réelle quand un replay la donnera.
@@ -14069,39 +16118,43 @@ ids = [1, 2, 3, 44, 45, 46, 47, 59, 66, 67, 105, 146, 170]
 
 # Weathers on which the level's distance fog pass is drawn (`Fog_GU.shcd`, docs/tech/decor-re/screen-fog.md). DEDUCED, not proven by a file:
 # the pass exists in the game and reads the same fog block as the other shaders, but nothing in the files says why the game does not drown TEA
-# with it (TEA entries: cap 1, start 20..60 y), so it is asked per territory and per weather. Weather 1 only (the one the P1 captures show).
+# with it (TEA entries: cap 1, start 20..60 y), so it is asked per territory and per weather. DSR uses weather 2 during the first phase and Rewind.
 [territory."968".weather.screen_fog]
 "1" = true
+"2" = true
+# The courtyard in 66 has a dark ridge against the sunset. In 3, the distant
+# terrain fades to blue while nearby snow remains visible (P4 and P6).
+"3" = true
+"66" = true
 
-# Which layers of bg.lgb form the room of each phase. Hand-added, NOT derived by tools/collect (kept when regenerating): territory 968 has no
-# `bossN` layers; `planmap.lgb:LVD_phase01..07` hold no geometry (no BG / SharedGroup / light, no layer set naming a bg layer: `layer_set_ids` of
-# the bg layers are empty), so the link phase -> layers is NOT in the files. It is INFERRED from the layer names, the model prefixes and the
-# positions around the arena centre (100, 100): docs/tech/dsr-assets.md "Association couche -> phase" (all to confirm, P1 the best-founded).
+# The castle is outdoors. Use the level clock and ENVB sun. The fog exposure is
+# calibrated against the aerial view of the bridge, not a value sent in the replay.
+[territory."968".weather.lighting."2"]
+daylight = true
+fog_exposure = 1.35
+
+# Room membership comes from the weather packets and each placement's
+# ObSetReferencedList (OBSB track 29). A single phase can use several rooms.
+# Keep the nominal layers and alternatives together when regenerating.
 [territory."968".phase.p1]
-# P1 (06/12): default state of the zone files + the user's in-game captures (castle under the arena, bridge, airship, ring of ramparts / bridges with arches,
-# mountains) AND the rendering of this exact set in the sim (captures/dsr-decor/layers/sheet-c.png: round towers with conical spires, arena on top,
-# star strip leading to the airship, arched bridges around). Names: `b00_a3_*` = the P1 platform family (`b00_a3_battle_stage03a/c/d` = the sea-green square
-# and star strip, `a3_light`; `a3_lig03` = 16 lamps at z 154..231 along the e00 bridge, left to P3) -> `b00_a3_phs03` (578 models: the castle `a0_plr*` towers, `a0_stc*` strips) and
-# `a00_phs03_01` (`r1_plr04x/y` towers, `t1_dust2` rocks) and `b00_u3_phs03` (`u0_arf*` bridges / ramparts and `u0_nat*` mountains around, r up to 3000).
-# NOT proved by a file (no default-state field separates the layers: all 40 visual layers have festival 0/0, no layer set, no ObSetEnable 0, same header flags):
-# the "phs03" in the names reads like "phase 3", so P3 may own them; the user's raw-load capture says castle = P1. To confirm.
+# Weather 2 (bg_02, bg_02_3). The square platform, bridge, ramps,
+# airship, castle and lamps are also used by Rewind.
 layers = [
   "bg.lgb:r1fz_b00_a3_battle_stage03c",
   "bg.lgb:r1fz_b00_a3_battle_stage03d",
   "bg.lgb:r1fz_b00_a3_battle_stage03a",
   "bg.lgb:r1fz_b00_gmc01",
+  "bg.lgb:r1fz_b00__a1_gmc01",
   "bg.lgb:r1fz_b00_a3_light",
+  "bg.lgb:r1fz_b00_a3_lig03",
   "bg.lgb:r1fz_b00_a3_phs03",
-  "bg.lgb:r1fz_a00_phs03_01",
   "bg.lgb:r1fz_b00_u3_phs03",
-  "bg.lgb:r1fz_c00_light02",
-  "bg.lgb:r1fz_a00_lig01",
   "bg.lgb:r1fz_a00_dst01_01",
 ]
 # `r1fz_a00_dst01_01` is listed for ONE model only: `r1fz_t1_vfog1.mdl`, the vertical fog mesh (verticalfog.shpk, docs/tech/decor-re/verticalfog.md).
 # user request: only the fog mesh of this layer is wanted; its other models (houses, tower, mountains) do not appear on the game captures
 # p1_game_zone_bridge.jpg / p1_game_zone_fog_high.webp, so they are in `hide_models` below (none of them is used by another layer of P1, checked
-# against the `models` / shared-group lists of this index). The layer stays in no other phase.
+# against the `models` / shared-group lists of this index). P7 uses the complete layer.
 hide_models = [
   "bg/ffxiv/roc_r1/fld/r1fz/bgparts/r1fz_c1_com01.mdl",
   "bg/ffxiv/roc_r1/fld/r1fz/bgparts/r1fz_c1_inn01.mdl",
@@ -14134,28 +16187,24 @@ hide_models = [
 ]
 # P1 floor: `stage03c` holds the 6 BG instances of `sgbg_r1fz_b1_bos02.sgb` (bos02 at y 0 and -0.05, bos03 at -0.02 twice, bos04 at -0.04, bos05); the game draws them
 # TOGETHER (user capture ref/dsr_decor/p1_game_zone_bridge.jpg: cyan border, green pattern, solid dark fill between the patterns), so nothing is hidden here.
-# (The `hide_models` key stays available in the format, docs/tech/decor.md.)
-# (candidates not yet placed in any phase: a00_dst01_01 = far `u1_mnt*` mountains + `t1_vfog1` fog plane + temple (97, 0, -618); f00_BG_c1_all_2 = the same temple at (-424, -152, 1008).
-# Rendered with P1 they only fill the horizon; the user's ground view shows "a big building": likely them, to confirm with the fog.)
 
-# P2 / P5 / P7 / P3-P4-P6 / P1: see the comment above each phase table below (07/12 image check). `c00_stg_02_05_shaft` = the rim band (turquoise + orange), P2 and P5;
-# `c00_knights_ultimate___gmc02` = the eight knights' groups (MapEffect), P2.
 [territory."968".phase.p2]
-# 07/12, renders vs `p2_game_king_thordan.webp` / `p2_game_meteors.webp` (captures/dsr-decor/phases/p2.png): vault with pale-green plates and red lamps, gold + cyan round floor, cyan rim: same.
-# Removed: `light_shaft01/02` (yellow haze above the vault, on no capture), `p2_tree`, `c1_all_2`, `dst01_01`, `b00__a1_gmc01` (hidden by the closed vault, no visible effect).
+# bg_04 (45): vault, floor and lamps. The eight gaze slots remain under
+# map control, independent of both weather tracks.
 layers = [
   "bg.lgb:r1fz_d00_stg_01",
   "bg.lgb:r1fz_d00_light01_2",
-  "bg.lgb:r1fz_c00_stg_02_05_shaft",
   "bg.lgb:c00_knights_ultimate___gmc02",
+]
+# bg_03 (44): platform, shafts and lights during Ultimate End.
+obset_layers = [
+  "bg.lgb:r1fz_c00_stg_3456",
+  "bg.lgb:r1fz_c00_stg_02_05_shaft",
+  "bg.lgb:r1fz_c00_light02",
 ]
 
 [territory."968".phase.p3]
-# castle layers (`a00_phs03_01`, `b00_a3_phs03`, `b00_u3_phs03`) moved to P1 on 06/12: the user's P3 captures show no central tower (it was this castle).
-# P3/P4 arena is square (user's captures): `e00_bos01`; the round disc `c00_stg_3456` is not drawn here.
-# 07/12, checked against `p3_game_nidhogg.webp`, `p3_game_nidhogg_2.webp`, `p3_end_game_blue_weather.webp` (render captures/dsr-decor/phases/p3.png): the e00 set gives the square cracked-slab court,
-# the fortification wall with the round-grid window, the fires. Removed after isolated renders (captures/dsr-decor/phases/): `a00_bos03_01` (round blue-tiled arena with rim blocks and goblet pillars =
-# the P7 floor, not on any P3 capture), `light_shaft01/02` (translucent yellow haze across the wall, on no capture), `c1_all_2` / `dst01_01` / `landing` / `b00__a1_gmc01` (no visible effect on the captures' view).
+# bg_05 (weather 3, 66, 67, 170). Keep the managed group for the wall.
 layers = [
   "bg.lgb:r1fz_e00_bos01",
   "bg.lgb:r1fz_e00_edit01",
@@ -14164,18 +16213,12 @@ layers = [
   "bg.lgb:r1fz_e00_dst02",
   "bg.lgb:r1fz_e00_dst04",
   "bg.lgb:r1fz_e00_ttrain01",
-  "bg.lgb:r1fz_b00_a3_lig03",
   "bg.lgb:e00_nidhogg___gmc07",
-  # Level effects (08/12): `VFX_001` = the fires `b2427fire*` of the courtyard. Plays only where a game capture shows fires: P3 here
-  # (`p3_game_nidhogg.webp`, `p3_end_game_blue_weather.webp`: fires along the wall and on the court) and P6 (`p6_game_dragons.webp`: fires on both sides of
-  # the walkway). Not in P4 (`p4_game_eyes.webp`: no fire, snow-covered rock), P2, P5, P7, nor P1 (no capture of fires). The list is read by the effects
-  # (`fx/mod.rs level_set`): an effects layer absent from the list of a phase is not played.
-  "vfx.lgb:VFX_001",
 ]
+obset_layers = []
 
 [territory."968".phase.p4]
-# (castle layers moved to P1 on 06/12, see p3.)
-# same layers as p3 (user's video: P3 = P4 = P6 place, weather differs); checked against `p4_game_eyes.webp` (square slab court, wall behind, rubble), see p3 for what was removed.
+# bg_05 (weather 3, 66, 67, 170). Keep the managed group for the wall.
 layers = [
   "bg.lgb:r1fz_e00_bos01",
   "bg.lgb:r1fz_e00_edit01",
@@ -14184,26 +16227,28 @@ layers = [
   "bg.lgb:r1fz_e00_dst02",
   "bg.lgb:r1fz_e00_dst04",
   "bg.lgb:r1fz_e00_ttrain01",
-  "bg.lgb:r1fz_b00_a3_lig03",
   "bg.lgb:e00_nidhogg___gmc07",
 ]
+obset_layers = []
 
 [territory."968".phase.p5]
-# P5 (user's captures p5_game_thordan_1/2, 06/12): round worn-stone arena with an interlaced ring, orange trim + turquoise band at the rim, blue-violet crystals, a ruined stair.
-# 07/12, renders vs the two captures (captures/dsr-decor/phases/p5.png): the floor is `r3_ruins`' `f0_rui01` (round grey cobble with the interlaced ring: same ring, rim blocks, crystals
-# and stair as the captures); `c00_stg_3456` (`c0_bos01`, teal ornament disc) was covering it with teal patterns that are on no capture: removed. `f00_BG_light` (23 lights) is what
-# lights that floor grey-violet like the captures (without it the floor renders black); the rim's turquoise band + orange line is `c00_stg_02_05_shaft`. The `t1_*` + `f00_trrain` set
-# (brown terrain, floating rocks) changes nothing on a capture-like view (the violet crystals / cliffs come from `r3_ruins`): removed, no image shows it.
+# Weather 46 (bg_07). The terrain outside the ruins is part of this
+# room. The luminous c00 shafts belong to weather 44.
 layers = [
-  "bg.lgb:r1fz_c00_stg_02_05_shaft",
-  "bg.lgb:r1fz_f00_BG_r3_ruins",
+  "bg.lgb:r1fz_f00_BG_c1_all_2",
   "bg.lgb:r1fz_f00_BG_light",
+  "bg.lgb:r1fz_f00_BG_p2_tree",
+  "bg.lgb:r1fz_f00_BG_r3_ruins",
+  "bg.lgb:r1fz_f00_BG_t1_land",
+  "bg.lgb:r1fz_f00_BG_t1_parts",
+  "bg.lgb:r1fz_f00_BG_t1_rock",
+  "bg.lgb:r1fz_f00_trrain",
+  "bg.lgb:c00_knights_ultimate___gmc02",
 ]
+obset_layers = []
 
 [territory."968".phase.p6]
-# (castle layers moved to P1 on 06/12, see p3.)
-# P6 = same place as P3 / P4 (user's video, 06/12): same layers, the weather differs.
-# same layers as p3 (user's video: P3 = P4 = P6 place, weather differs); checked against `p6_game_dragons.webp` (long slab walkway north with fires on both sides = `e00_connect01` / `edit01`).
+# bg_05 (weather 3, 66, 67, 170). Keep the managed group for the wall.
 layers = [
   "bg.lgb:r1fz_e00_bos01",
   "bg.lgb:r1fz_e00_edit01",
@@ -14212,31 +16257,30 @@ layers = [
   "bg.lgb:r1fz_e00_dst02",
   "bg.lgb:r1fz_e00_dst04",
   "bg.lgb:r1fz_e00_ttrain01",
-  "bg.lgb:r1fz_b00_a3_lig03",
   "bg.lgb:e00_nidhogg___gmc07",
-  # fires on both sides of the walkway: `p6_game_dragons.webp` (same level effects layer as P3, see there)
-  "vfx.lgb:VFX_001",
+]
+# Map 765 appears eight seconds before 0x50.
+obset_layers = [
+  "bg.lgb:r1fz_a00_bos03_01",
+  "bg.lgb:r1fz_a00_dst01_01",
+  "bg.lgb:r1fz_a00_landing",
+  "bg.lgb:r1fz_a00_lig02",
+  "bg.lgb:r1fz_a00_light_shaft02",
+  "bg.lgb:r1fz_a00_phs03_01",
 ]
 
-# Phase -> layers (07/12): every list was checked by image against the captures of ref/dsr_decor (renders: captures/dsr-decor/phases/pN.png, method docs/tech/dsr-decor.md).
-# Nothing in the files hides any layer in any phase (festival 0/0, no layer set, no ObSet disabling), so a layer is listed in a phase only for a written reason.
-# Layers in no phase: `a00_lig01` / `a00_lig03__105` (yellow light pools: P1 / P2 candidates, not matched to an image), `c00_stg_3456` (teal ornament disc, on no capture),
-# `t1_*` + `f00_trrain` (brown volcanic terrain, on no capture), `light_shaft01/02`, `c1_all_2` / `dst01_01` / `landing` / `b00__a1_gmc01` / `p2_tree` (no visible effect on a capture-like view).
 [territory."968".phase.p7]
-# P7 (07/12, reference `ref/dsr_decor/p7_game_dragon_king.webp`): round arena of square slabs laid diagonally with large diamonds and arcs, bright blue light, lit rim, dark spires around.
-# - `a00_bos03_01`: floor `b3_flo02` / `b3_flo03` (diamonds, arcs, slab grid), rim ornaments `a0_orn01` (the dark gate blocks of the capture's far rim), `a0_cur01/02`, `a0_grd04`.
-#   Isolated render (captures/dsr-decor/phases/p7.png): same diamonds / arcs / slabs / rim blocks as the capture. It was in p3 / p4 / p6 (round blue floor, not the square dark P3 courtyard): moved here.
-# - `a00_lig02` (15 lights): rendered alone on this floor it gives the uniform vivid blue of the capture; `a00_lig01` and `a00_lig03__105` give yellow pools, `f00_BG_light` lavender, `c00_light02` teal.
-# - castle `a00_phs03_01` + `b00_u3_phs03` + `b00_a3_phs03` (same "03" family as bos03_01): the spires / goblet-shaped hanging cones around the arena; evidence: the capture's dark spires, the user's table
-#   ("flèches / tours sombres autour"); not proved by a file (see p1: the castle also shows in P1).
-# Left out (no evidence in the capture): the P2 hall (`d00_stg_01`, was listed here by mistake), knights, shafts, far city / temple layers.
+# Weather 47. The last platform, background and towers use bg_01,
+# the fifteen lights bg_09 and the shafts bg_11.
 layers = [
   "bg.lgb:r1fz_a00_bos03_01",
-  "bg.lgb:r1fz_a00_phs03_01",
-  "bg.lgb:r1fz_b00_u3_phs03",
-  "bg.lgb:r1fz_b00_a3_phs03",
+  "bg.lgb:r1fz_a00_dst01_01",
+  "bg.lgb:r1fz_a00_landing",
   "bg.lgb:r1fz_a00_lig02",
+  "bg.lgb:r1fz_a00_light_shaft02",
+  "bg.lgb:r1fz_a00_phs03_01",
 ]
+obset_layers = []
 
 [territory."968".layer."bg.lgb:navimesh_point"]
 lgb = "bg/ffxiv/roc_r1/fld/r1fz/level/bg.lgb"
@@ -14253,7 +16297,7 @@ lgb = "bg/ffxiv/roc_r1/fld/r1fz/level/bg.lgb"
 id = 257330
 
 [territory."968".layer."bg.lgb:r1fz_a00_phs03_01"]
-phase = "p3"
+phase = "p7"
 lgb = "bg/ffxiv/roc_r1/fld/r1fz/level/bg.lgb"
 id = 257466
 kinds = "BGx5 SharedGroupx5"
@@ -14265,7 +16309,7 @@ sgb = [
 ]
 
 [territory."968".layer."bg.lgb:r1fz_a00_bos03_01"]
-phase = "p3"
+phase = "p7"
 lgb = "bg/ffxiv/roc_r1/fld/r1fz/level/bg.lgb"
 id = 257486
 kinds = "BGx71 SharedGroupx6"
@@ -14290,6 +16334,7 @@ sgb = [
 ]
 
 [territory."968".layer."bg.lgb:r1fz_a00_dst01_01"]
+phase = "p7"
 lgb = "bg/ffxiv/roc_r1/fld/r1fz/level/bg.lgb"
 id = 257490
 kinds = "BGx195 SharedGroupx1"
@@ -14333,7 +16378,7 @@ id = 257495
 kinds = "LayLightx15"
 
 [territory."968".layer."bg.lgb:r1fz_b00_a3_phs03"]
-phase = "p3"
+phase = "p1"
 lgb = "bg/ffxiv/roc_r1/fld/r1fz/level/bg.lgb"
 id = 257596
 kinds = "BGx578"
@@ -14371,7 +16416,7 @@ models = [
 ]
 
 [territory."968".layer."bg.lgb:r1fz_b00_a3_lig03"]
-phase = "p3"
+phase = "p1"
 lgb = "bg/ffxiv/roc_r1/fld/r1fz/level/bg.lgb"
 id = 257598
 kinds = "BGx16 LayLightx23 SharedGroupx16"
@@ -14379,7 +16424,7 @@ models = ["bg/ffxiv/roc_r1/fld/r1fz/bgparts/r1fz_a0_lmp02.mdl"]
 sgb = ["bg/ffxiv/roc_r1/shared/for_bg/sgbg_r1fz_a0_lmp02.sgb"]
 
 [territory."968".layer."bg.lgb:r1fz_b00_u3_phs03"]
-phase = "p3"
+phase = "p1"
 lgb = "bg/ffxiv/roc_r1/fld/r1fz/level/bg.lgb"
 id = 257599
 kinds = "BGx46"
@@ -14393,6 +16438,7 @@ models = [
 ]
 
 [territory."968".layer."bg.lgb:r1fz_b00__a1_gmc01"]
+phase = "p1"
 lgb = "bg/ffxiv/roc_r1/fld/r1fz/level/bg.lgb"
 id = 257600
 kinds = "BGx4"
@@ -14404,7 +16450,7 @@ models = [
 ]
 
 [territory."968".layer."bg.lgb:r1fz_c00_light02"]
-phase = "p1"
+phase = "p2"
 lgb = "bg/ffxiv/roc_r1/fld/r1fz/level/bg.lgb"
 id = 257654
 kinds = "LayLightx2"
@@ -14417,7 +16463,7 @@ kinds = "BGx8"
 models = ["bg/ffxiv/roc_r1/fld/r1fz/bgparts/r1fz_l1_shft1b.mdl"]
 
 [territory."968".layer."bg.lgb:r1fz_c00_stg_3456"]
-phase = "p3"
+phase = "p2"
 lgb = "bg/ffxiv/roc_r1/fld/r1fz/level/bg.lgb"
 id = 257656
 kinds = "BGx1"
@@ -14569,6 +16615,7 @@ models = [
 ]
 
 [territory."968".layer."bg.lgb:r1fz_f00_BG_r3_ruins"]
+phase = "p5"
 lgb = "bg/ffxiv/roc_r1/fld/r1fz/level/bg.lgb"
 id = 257691
 kinds = "BGx142"
@@ -14610,6 +16657,7 @@ models = [
 ]
 
 [territory."968".layer."bg.lgb:r1fz_f00_BG_t1_land"]
+phase = "p5"
 lgb = "bg/ffxiv/roc_r1/fld/r1fz/level/bg.lgb"
 id = 257692
 kinds = "BGx14 SharedGroupx2"
@@ -14623,6 +16671,7 @@ models = [
 sgb = ["bg/ffxiv/roc_r1/shared/for_bg/sgbg_r1fz_t2_dust1.sgb"]
 
 [territory."968".layer."bg.lgb:r1fz_f00_BG_t1_rock"]
+phase = "p5"
 lgb = "bg/ffxiv/roc_r1/fld/r1fz/level/bg.lgb"
 id = 257693
 kinds = "BGx19"
@@ -14635,6 +16684,7 @@ models = [
 ]
 
 [territory."968".layer."bg.lgb:r1fz_f00_BG_t1_parts"]
+phase = "p5"
 lgb = "bg/ffxiv/roc_r1/fld/r1fz/level/bg.lgb"
 id = 257694
 kinds = "BGx38"
@@ -14653,24 +16703,27 @@ models = [
 ]
 
 [territory."968".layer."bg.lgb:r1fz_f00_BG_p2_tree"]
-phase = "p2"
+phase = "p5"
 lgb = "bg/ffxiv/roc_r1/fld/r1fz/level/bg.lgb"
 id = 257695
 kinds = "BGx5"
 models = ["bg/ffxiv/roc_r1/fld/r1fz/bgparts/r1fz_p1_tre1d.mdl", "bg/ffxiv/roc_r1/fld/r1fz/bgparts/r1fz_p2_tre1d.mdl"]
 
 [territory."968".layer."bg.lgb:r1fz_f00_BG_light"]
+phase = "p5"
 lgb = "bg/ffxiv/roc_r1/fld/r1fz/level/bg.lgb"
 id = 257698
 kinds = "LayLightx23"
 
 [territory."968".layer."bg.lgb:r1fz_f00_trrain"]
+phase = "p5"
 lgb = "bg/ffxiv/roc_r1/fld/r1fz/level/bg.lgb"
 id = 257699
 kinds = "BGx1"
 models = ["bg/ffxiv/roc_r1/fld/r1fz/bgparts/r1fz_f0_ter01.mdl"]
 
 [territory."968".layer."bg.lgb:r1fz_f00_BG_c1_all_2"]
+phase = "p5"
 lgb = "bg/ffxiv/roc_r1/fld/r1fz/level/bg.lgb"
 id = 257822
 kinds = "BGx176 SharedGroupx1"
@@ -14705,6 +16758,7 @@ models = [
 sgb = ["bg/ffxiv/roc_r1/shared/for_bg/sgbg_r1fz_a0_temple01.sgb"]
 
 [territory."968".layer."bg.lgb:r1fz_a00_landing"]
+phase = "p7"
 lgb = "bg/ffxiv/roc_r1/fld/r1fz/level/bg.lgb"
 id = 257865
 kinds = "BGx10"
@@ -14807,6 +16861,7 @@ models = [
 sgb = ["bg/ffxiv/roc_r1/shared/for_bg/sgbg_r1fz_b1_bos02.sgb"]
 
 [territory."968".layer."bg.lgb:r1fz_a00_light_shaft02"]
+phase = "p7"
 lgb = "bg/ffxiv/roc_r1/fld/r1fz/level/bg.lgb"
 id = 258985
 kinds = "BGx16"
@@ -14818,6 +16873,7 @@ models = [
 ]
 
 [territory."968".layer."bg.lgb:r1fz_a00_lig02"]
+phase = "p7"
 lgb = "bg/ffxiv/roc_r1/fld/r1fz/level/bg.lgb"
 id = 258998
 kinds = "LayLightx15"
@@ -14957,6 +17013,8 @@ lgb = "bg/ffxiv/roc_r1/fld/r1fz/level/sound.lgb"
 id = 267395
 kinds = "Soundx7"
 
+# Shared across the rooms. fx.toml selects the original arena effects per room
+# and restricts the AutoPlay courtyard fires to P3 and P6.
 [territory."968".layer."vfx.lgb:VFX_001"]
 lgb = "bg/ffxiv/roc_r1/fld/r1fz/level/vfx.lgb"
 id = 265139
@@ -16995,6 +19053,9 @@ materials = ["bgcommon/world/air/005/material/w_air_005_mt2a.mtrl", "bgcommon/wo
 [model."bgcommon/world/air/005/bgparts/w_air_005_01h.mdl"]
 materials = ["bgcommon/world/air/005/material/w_air_005_mt2a.mtrl", "bgcommon/world/air/001/material/lod_dummy1a.mtrl"]
 
+[model."bgcommon/world/met/001/bgparts/w_met_001_01a.mdl"]
+materials = ["bgcommon/world/met/001/material/w_met_001_01a.mtrl", "bgcommon/world/met/001/material/w_met_001_01b.mtrl"]
+
 [model."chara/demihuman/d1053/obj/equipment/e0001/model/d1053e0001_top.mdl"]
 materials = [
   "chara/demihuman/d1053/obj/equipment/e0001/material/v0001/mt_d1053e0001_top_b.mtrl",
@@ -18614,6 +20675,24 @@ textures = [
   "bgcommon/texture/dummy_s.tex",
 ]
 
+[material."bgcommon/world/met/001/material/w_met_001_01a.mtrl"]
+shader = "shader/sm5/shpk/bg.shpk"
+textures = [
+  "bgcommon/world/met/001/texture/w_met_001_01_d.tex",
+  "bgcommon/world/met/001/texture/w_met_001_01_n.tex",
+  "bgcommon/world/met/001/texture/w_met_001_01_s.tex",
+]
+
+[material."bgcommon/world/met/001/material/w_met_001_01b.mtrl"]
+shader = "shader/sm5/shpk/bg.shpk"
+textures = [
+  "bgcommon/world/met/001/texture/w_met_001_01_d.tex",
+  "bgcommon/world/met/001/texture/w_met_001_02_d.tex",
+  "bgcommon/world/met/001/texture/w_met_001_01_n.tex",
+  "bgcommon/world/met/001/texture/w_met_001_01_s.tex",
+]
+
+
 [material."chara/demihuman/d1053/obj/equipment/e0001/material/v0001/mt_d1053e0001_top_a.mtrl"]
 shader = "shader/sm5/shpk/characterlegacy.shpk"
 textures = [
@@ -19496,4 +21575,647 @@ textures = [
   "chara/weapon/w8009/obj/body/b0001/texture/v01_w8009b0001_n.tex",
   "chara/weapon/w8009/obj/body/b0001/texture/v01_w8009b0001_s.tex",
   "chara/weapon/w8009/obj/body/b0001/texture/v01_w8009b0001_id.tex",
+]
+
+[model."chara/weapon/w0101/obj/body/b0031/model/w0101b0031.mdl"]
+materials = [
+  "chara/weapon/w0101/obj/body/b0031/material/v0004/mt_w0101b0031_a.mtrl",
+]
+
+[model."chara/weapon/w0201/obj/body/b0055/model/w0201b0055.mdl"]
+materials = [
+  "chara/weapon/w0201/obj/body/b0055/material/v0004/mt_w0201b0055_a.mtrl",
+]
+
+[model."chara/weapon/w0201/obj/body/b0057/model/w0201b0057.mdl"]
+materials = [
+  "chara/weapon/w0201/obj/body/b0057/material/v0004/mt_w0201b0057_a.mtrl",
+]
+
+[model."chara/weapon/w0401/obj/body/b0021/model/w0401b0021.mdl"]
+materials = [
+  "chara/weapon/w0401/obj/body/b0021/material/v0004/mt_w0401b0021_a.mtrl",
+]
+
+[model."chara/weapon/w0401/obj/body/b0048/model/w0401b0048.mdl"]
+materials = [
+  "chara/weapon/w0401/obj/body/b0048/material/v0002/mt_w0401b0048_a.mtrl",
+]
+
+[model."chara/weapon/w0404/obj/body/b0001/model/w0404b0001.mdl"]
+materials = [
+  "chara/weapon/w0404/obj/body/b0001/material/v0005/mt_w0404b0001_a.mtrl",
+]
+
+[model."chara/weapon/w0501/obj/body/b0005/model/w0501b0005.mdl"]
+materials = [
+  "chara/weapon/w0501/obj/body/b0005/material/v0008/mt_w0501b0005_a.mtrl",
+]
+
+[model."chara/weapon/w0501/obj/body/b0009/model/w0501b0009.mdl"]
+materials = [
+  "chara/weapon/w0501/obj/body/b0009/material/v0003/mt_w0501b0009_a.mtrl",
+]
+
+[model."chara/weapon/w0501/obj/body/b0020/model/w0501b0020.mdl"]
+materials = [
+  "chara/weapon/w0501/obj/body/b0020/material/v0004/mt_w0501b0020_a.mtrl",
+]
+
+[model."chara/weapon/w0801/obj/body/b0022/model/w0801b0022.mdl"]
+materials = [
+  "chara/weapon/w0801/obj/body/b0022/material/v0004/mt_w0801b0022_a.mtrl",
+]
+
+[model."chara/weapon/w0801/obj/body/b0036/model/w0801b0036.mdl"]
+materials = [
+  "chara/weapon/w0801/obj/body/b0036/material/v0003/mt_w0801b0036_a.mtrl",
+]
+
+[model."chara/weapon/w1001/obj/body/b0014/model/w1001b0014.mdl"]
+materials = [
+  "chara/weapon/w1001/obj/body/b0014/material/v0004/mt_w1001b0014_a.mtrl",
+]
+
+[model."chara/weapon/w1501/obj/body/b0035/model/w1501b0035.mdl"]
+materials = [
+  "chara/weapon/w1501/obj/body/b0035/material/v0003/mt_w1501b0035_a.mtrl",
+]
+
+[model."chara/weapon/w1501/obj/body/b0040/model/w1501b0040.mdl"]
+materials = [
+  "chara/weapon/w1501/obj/body/b0040/material/v0001/mt_w1501b0040_a.mtrl",
+]
+
+[material."chara/weapon/w0101/obj/body/b0031/material/v0004/mt_w0101b0031_a.mtrl"]
+shader = "shader/sm5/shpk/characterlegacy.shpk"
+textures = [
+  "chara/weapon/w0101/obj/body/b0031/texture/v04_w0101b0031_d.tex",
+  "chara/weapon/w0101/obj/body/b0031/texture/v04_w0101b0031_n.tex",
+  "chara/weapon/w0101/obj/body/b0031/texture/v04_w0101b0031_s.tex",
+  "chara/weapon/w0101/obj/body/b0031/texture/v04_w0101b0031_id.tex",
+]
+
+[material."chara/weapon/w0201/obj/body/b0055/material/v0004/mt_w0201b0055_a.mtrl"]
+shader = "shader/sm5/shpk/characterlegacy.shpk"
+textures = [
+  "chara/weapon/w0201/obj/body/b0055/texture/v04_w0201b0055_d.tex",
+  "chara/weapon/w0201/obj/body/b0055/texture/v04_w0201b0055_n.tex",
+  "chara/weapon/w0201/obj/body/b0055/texture/v04_w0201b0055_s.tex",
+  "chara/weapon/w0201/obj/body/b0055/texture/v04_w0201b0055_id.tex",
+]
+
+[material."chara/weapon/w0201/obj/body/b0057/material/v0004/mt_w0201b0057_a.mtrl"]
+shader = "shader/sm5/shpk/characterlegacy.shpk"
+textures = [
+  "chara/weapon/w0201/obj/body/b0057/texture/v05_w0201b0057_d.tex",
+  "chara/weapon/w0201/obj/body/b0057/texture/v05_w0201b0057_n.tex",
+  "chara/weapon/w0201/obj/body/b0057/texture/v05_w0201b0057_s.tex",
+  "chara/weapon/w0201/obj/body/b0057/texture/v05_w0201b0057_id.tex",
+]
+
+[material."chara/weapon/w0401/obj/body/b0021/material/v0004/mt_w0401b0021_a.mtrl"]
+shader = "shader/sm5/shpk/characterlegacy.shpk"
+textures = [
+  "chara/weapon/w0401/obj/body/b0021/texture/v04_w0401b0021_d.tex",
+  "chara/weapon/w0401/obj/body/b0021/texture/v04_w0401b0021_n.tex",
+  "chara/weapon/w0401/obj/body/b0021/texture/v04_w0401b0021_s.tex",
+  "chara/weapon/w0401/obj/body/b0021/texture/v04_w0401b0021_id.tex",
+]
+
+[material."chara/weapon/w0401/obj/body/b0048/material/v0002/mt_w0401b0048_a.mtrl"]
+shader = "shader/sm5/shpk/characterlegacy.shpk"
+textures = [
+  "chara/weapon/w0401/obj/body/b0048/texture/v02_w0401b0048_d.tex",
+  "chara/weapon/w0401/obj/body/b0048/texture/v02_w0401b0048_n.tex",
+  "chara/weapon/w0401/obj/body/b0048/texture/v02_w0401b0048_s.tex",
+  "chara/weapon/w0401/obj/body/b0048/texture/v02_w0401b0048_id.tex",
+]
+
+[material."chara/weapon/w0404/obj/body/b0001/material/v0005/mt_w0404b0001_a.mtrl"]
+shader = "shader/sm5/shpk/characterlegacy.shpk"
+textures = [
+  "chara/weapon/w0404/obj/body/b0001/texture/v03_w0404b0001_d.tex",
+  "chara/weapon/w0404/obj/body/b0001/texture/v03_w0404b0001_n.tex",
+  "chara/weapon/w0404/obj/body/b0001/texture/v03_w0404b0001_s.tex",
+  "chara/weapon/w0404/obj/body/b0001/texture/v03_w0404b0001_id.tex",
+]
+
+[material."chara/weapon/w0501/obj/body/b0005/material/v0008/mt_w0501b0005_a.mtrl"]
+shader = "shader/sm5/shpk/characterlegacy.shpk"
+textures = [
+  "chara/weapon/w0501/obj/body/b0005/texture/v04_w0501b0005_d.tex",
+  "chara/weapon/w0501/obj/body/b0005/texture/v04_w0501b0005_n.tex",
+  "chara/weapon/w0501/obj/body/b0005/texture/v04_w0501b0005_s.tex",
+  "chara/weapon/w0501/obj/body/b0005/texture/v04_w0501b0005_id.tex",
+]
+
+[material."chara/weapon/w0501/obj/body/b0009/material/v0003/mt_w0501b0009_a.mtrl"]
+shader = "shader/sm5/shpk/characterlegacy.shpk"
+textures = [
+  "chara/weapon/w0501/obj/body/b0009/texture/v03_w0501b0009_d.tex",
+  "chara/weapon/w0501/obj/body/b0009/texture/v03_w0501b0009_n.tex",
+  "chara/weapon/w0501/obj/body/b0009/texture/v03_w0501b0009_s.tex",
+  "chara/weapon/w0501/obj/body/b0009/texture/v03_w0501b0009_id.tex",
+]
+
+[material."chara/weapon/w0501/obj/body/b0020/material/v0004/mt_w0501b0020_a.mtrl"]
+shader = "shader/sm5/shpk/characterlegacy.shpk"
+textures = [
+  "chara/weapon/w0501/obj/body/b0020/texture/v04_w0501b0020_d.tex",
+  "chara/weapon/w0501/obj/body/b0020/texture/v04_w0501b0020_n.tex",
+  "chara/weapon/w0501/obj/body/b0020/texture/v04_w0501b0020_s.tex",
+  "chara/weapon/w0501/obj/body/b0020/texture/v04_w0501b0020_id.tex",
+]
+
+[material."chara/weapon/w0801/obj/body/b0022/material/v0004/mt_w0801b0022_a.mtrl"]
+shader = "shader/sm5/shpk/characterlegacy.shpk"
+textures = [
+  "chara/weapon/w0801/obj/body/b0022/texture/v04_w0801b0022_d.tex",
+  "chara/weapon/w0801/obj/body/b0022/texture/v04_w0801b0022_n.tex",
+  "chara/weapon/w0801/obj/body/b0022/texture/v04_w0801b0022_s.tex",
+  "chara/weapon/w0801/obj/body/b0022/texture/v04_w0801b0022_id.tex",
+]
+
+[material."chara/weapon/w0801/obj/body/b0036/material/v0003/mt_w0801b0036_a.mtrl"]
+shader = "shader/sm5/shpk/characterlegacy.shpk"
+textures = [
+  "chara/weapon/w0801/obj/body/b0036/texture/v03_w0801b0036_d.tex",
+  "chara/weapon/w0801/obj/body/b0036/texture/v03_w0801b0036_n.tex",
+  "chara/weapon/w0801/obj/body/b0036/texture/v03_w0801b0036_s.tex",
+  "chara/weapon/w0801/obj/body/b0036/texture/v03_w0801b0036_id.tex",
+]
+
+[material."chara/weapon/w1001/obj/body/b0014/material/v0004/mt_w1001b0014_a.mtrl"]
+shader = "shader/sm5/shpk/characterlegacy.shpk"
+textures = [
+  "chara/weapon/w1001/obj/body/b0014/texture/v04_w1001b0014_d.tex",
+  "chara/weapon/w1001/obj/body/b0014/texture/v04_w1001b0014_n.tex",
+  "chara/weapon/w1001/obj/body/b0014/texture/v04_w1001b0014_s.tex",
+  "chara/weapon/w1001/obj/body/b0014/texture/v04_w1001b0014_id.tex",
+]
+
+[material."chara/weapon/w1501/obj/body/b0035/material/v0003/mt_w1501b0035_a.mtrl"]
+shader = "shader/sm5/shpk/characterlegacy.shpk"
+textures = [
+  "chara/weapon/w1501/obj/body/b0035/texture/v03_w1501b0035_d.tex",
+  "chara/weapon/w1501/obj/body/b0035/texture/v03_w1501b0035_n.tex",
+  "chara/weapon/w1501/obj/body/b0035/texture/v03_w1501b0035_s.tex",
+  "chara/weapon/w1501/obj/body/b0035/texture/v03_w1501b0035_id.tex",
+]
+
+[material."chara/weapon/w1501/obj/body/b0040/material/v0001/mt_w1501b0040_a.mtrl"]
+shader = "shader/sm5/shpk/characterlegacy.shpk"
+textures = [
+  "chara/weapon/w1501/obj/body/b0040/texture/v01_w1501b0040_d.tex",
+  "chara/weapon/w1501/obj/body/b0040/texture/v01_w1501b0040_n.tex",
+  "chara/weapon/w1501/obj/body/b0040/texture/v01_w1501b0040_s.tex",
+  "chara/weapon/w1501/obj/body/b0040/texture/v01_w1501b0040_id.tex",
+]
+
+[model."chara/demihuman/d1054/obj/equipment/e0002/model/d1054e0002_met.mdl"]
+materials = [
+  "chara/demihuman/d1054/obj/equipment/e0002/material/v0001/mt_d1054e0002_met_a.mtrl",
+]
+
+[model."chara/demihuman/d1054/obj/equipment/e0002/model/d1054e0002_top.mdl"]
+materials = [
+  "chara/demihuman/d1054/obj/equipment/e0002/material/v0001/mt_d1054e0002_top_a.mtrl",
+]
+
+[model."chara/demihuman/d1054/obj/equipment/e0003/model/d1054e0003_met.mdl"]
+materials = [
+  "chara/demihuman/d1054/obj/equipment/e0003/material/v0001/mt_d1054e0003_met_a.mtrl",
+]
+
+[model."chara/demihuman/d1054/obj/equipment/e0003/model/d1054e0003_top.mdl"]
+materials = [
+  "chara/demihuman/d1054/obj/equipment/e0003/material/v0001/mt_d1054e0003_top_a.mtrl",
+]
+
+[model."chara/demihuman/d1054/obj/equipment/e0004/model/d1054e0004_met.mdl"]
+materials = [
+  "chara/demihuman/d1054/obj/equipment/e0004/material/v0001/mt_d1054e0004_met_a.mtrl",
+]
+
+[model."chara/demihuman/d1054/obj/equipment/e0004/model/d1054e0004_top.mdl"]
+materials = [
+  "chara/demihuman/d1054/obj/equipment/e0004/material/v0001/mt_d1054e0004_top_a.mtrl",
+]
+
+[material."chara/demihuman/d1053/obj/equipment/e0001/material/v0002/mt_d1053e0001_top_a.mtrl"]
+shader = "shader/sm5/shpk/characterlegacy.shpk"
+textures = [
+  "chara/demihuman/d1053/obj/equipment/e0001/texture/v01_d1053e0001_top_d.tex",
+  "chara/demihuman/d1053/obj/equipment/e0001/texture/v02_d1053e0001_top_n.tex",
+  "chara/demihuman/d1053/obj/equipment/e0001/texture/v01_d1053e0001_top_s.tex",
+  "chara/demihuman/d1053/obj/equipment/e0001/texture/v02_d1053e0001_top_id.tex",
+]
+
+[material."chara/demihuman/d1053/obj/equipment/e0001/material/v0002/mt_d1053e0001_top_b.mtrl"]
+shader = "shader/sm5/shpk/characterlegacy.shpk"
+textures = [
+  "chara/demihuman/d1053/obj/equipment/e0001/texture/v01_d1053e0001_top_b_d.tex",
+  "chara/demihuman/d1053/obj/equipment/e0001/texture/v02_d1053e0001_top_b_n.tex",
+  "chara/demihuman/d1053/obj/equipment/e0001/texture/v01_d1053e0001_top_b_s.tex",
+  "chara/demihuman/d1053/obj/equipment/e0001/texture/v02_d1053e0001_top_b_id.tex",
+]
+
+[material."chara/demihuman/d1054/obj/equipment/e0001/material/v0002/mt_d1054e0001_dwn_a.mtrl"]
+shader = "shader/sm5/shpk/characterlegacy.shpk"
+textures = [
+  "chara/demihuman/d1054/obj/equipment/e0001/texture/v01_d1054e0001_dwn_d.tex",
+  "chara/demihuman/d1054/obj/equipment/e0001/texture/v01_d1054e0001_dwn_n.tex",
+  "chara/demihuman/d1054/obj/equipment/e0001/texture/v01_d1054e0001_dwn_s.tex",
+  "chara/demihuman/d1054/obj/equipment/e0001/texture/v01_d1054e0001_dwn_id.tex",
+]
+
+[material."chara/demihuman/d1054/obj/equipment/e0001/material/v0002/mt_d1054e0001_dwn_b.mtrl"]
+shader = "shader/sm5/shpk/characterlegacy.shpk"
+textures = [
+  "chara/demihuman/d1054/obj/equipment/e0001/texture/v01_d1054e0001_dwn_b_n.tex",
+  "chara/demihuman/d1054/obj/equipment/e0001/texture/v01_d1054e0001_dwn_b_m.tex",
+  "chara/demihuman/d1054/obj/equipment/e0001/texture/v01_d1054e0001_dwn_b_id.tex",
+]
+
+[material."chara/demihuman/d1054/obj/equipment/e0001/material/v0002/mt_d1054e0001_met_a.mtrl"]
+shader = "shader/sm5/shpk/characterlegacy.shpk"
+textures = [
+  "chara/demihuman/d1054/obj/equipment/e0001/texture/v01_d1054e0001_met_d.tex",
+  "chara/demihuman/d1054/obj/equipment/e0001/texture/v01_d1054e0001_met_n.tex",
+  "chara/demihuman/d1054/obj/equipment/e0001/texture/v01_d1054e0001_met_s.tex",
+  "chara/demihuman/d1054/obj/equipment/e0001/texture/v01_d1054e0001_met_id.tex",
+]
+
+[material."chara/demihuman/d1054/obj/equipment/e0001/material/v0002/mt_d1054e0001_top_a.mtrl"]
+shader = "shader/sm5/shpk/characterlegacy.shpk"
+textures = [
+  "chara/demihuman/d1054/obj/equipment/e0001/texture/v01_d1054e0001_top_d.tex",
+  "chara/demihuman/d1054/obj/equipment/e0001/texture/v01_d1054e0001_top_n.tex",
+  "chara/demihuman/d1054/obj/equipment/e0001/texture/v01_d1054e0001_top_s.tex",
+  "chara/demihuman/d1054/obj/equipment/e0001/texture/v01_d1054e0001_top_id.tex",
+]
+
+[material."chara/demihuman/d1054/obj/equipment/e0001/material/v0003/mt_d1054e0001_dwn_a.mtrl"]
+shader = "shader/sm5/shpk/characterlegacy.shpk"
+textures = [
+  "chara/demihuman/d1054/obj/equipment/e0001/texture/v01_d1054e0001_dwn_d.tex",
+  "chara/demihuman/d1054/obj/equipment/e0001/texture/v01_d1054e0001_dwn_n.tex",
+  "chara/demihuman/d1054/obj/equipment/e0001/texture/v01_d1054e0001_dwn_s.tex",
+  "chara/demihuman/d1054/obj/equipment/e0001/texture/v01_d1054e0001_dwn_id.tex",
+]
+
+[material."chara/demihuman/d1054/obj/equipment/e0001/material/v0003/mt_d1054e0001_dwn_b.mtrl"]
+shader = "shader/sm5/shpk/characterlegacy.shpk"
+textures = [
+  "chara/demihuman/d1054/obj/equipment/e0001/texture/v01_d1054e0001_dwn_b_n.tex",
+  "chara/demihuman/d1054/obj/equipment/e0001/texture/v01_d1054e0001_dwn_b_m.tex",
+  "chara/demihuman/d1054/obj/equipment/e0001/texture/v01_d1054e0001_dwn_b_id.tex",
+]
+
+[material."chara/demihuman/d1054/obj/equipment/e0001/material/v0003/mt_d1054e0001_met_a.mtrl"]
+shader = "shader/sm5/shpk/characterlegacy.shpk"
+textures = [
+  "chara/demihuman/d1054/obj/equipment/e0001/texture/v01_d1054e0001_met_d.tex",
+  "chara/demihuman/d1054/obj/equipment/e0001/texture/v01_d1054e0001_met_n.tex",
+  "chara/demihuman/d1054/obj/equipment/e0001/texture/v01_d1054e0001_met_s.tex",
+  "chara/demihuman/d1054/obj/equipment/e0001/texture/v01_d1054e0001_met_id.tex",
+]
+
+[material."chara/demihuman/d1054/obj/equipment/e0001/material/v0003/mt_d1054e0001_top_a.mtrl"]
+shader = "shader/sm5/shpk/characterlegacy.shpk"
+textures = [
+  "chara/demihuman/d1054/obj/equipment/e0001/texture/v01_d1054e0001_top_d.tex",
+  "chara/demihuman/d1054/obj/equipment/e0001/texture/v01_d1054e0001_top_n.tex",
+  "chara/demihuman/d1054/obj/equipment/e0001/texture/v01_d1054e0001_top_s.tex",
+  "chara/demihuman/d1054/obj/equipment/e0001/texture/v01_d1054e0001_top_id.tex",
+]
+
+[material."chara/demihuman/d1054/obj/equipment/e0001/material/v0004/mt_d1054e0001_dwn_a.mtrl"]
+shader = "shader/sm5/shpk/characterlegacy.shpk"
+textures = [
+  "chara/demihuman/d1054/obj/equipment/e0001/texture/v01_d1054e0001_dwn_d.tex",
+  "chara/demihuman/d1054/obj/equipment/e0001/texture/v01_d1054e0001_dwn_n.tex",
+  "chara/demihuman/d1054/obj/equipment/e0001/texture/v01_d1054e0001_dwn_s.tex",
+  "chara/demihuman/d1054/obj/equipment/e0001/texture/v01_d1054e0001_dwn_id.tex",
+]
+
+[material."chara/demihuman/d1054/obj/equipment/e0001/material/v0004/mt_d1054e0001_dwn_b.mtrl"]
+shader = "shader/sm5/shpk/characterlegacy.shpk"
+textures = [
+  "chara/demihuman/d1054/obj/equipment/e0001/texture/v01_d1054e0001_dwn_b_n.tex",
+  "chara/demihuman/d1054/obj/equipment/e0001/texture/v01_d1054e0001_dwn_b_m.tex",
+  "chara/demihuman/d1054/obj/equipment/e0001/texture/v01_d1054e0001_dwn_b_id.tex",
+]
+
+[material."chara/demihuman/d1054/obj/equipment/e0001/material/v0005/mt_d1054e0001_dwn_a.mtrl"]
+shader = "shader/sm5/shpk/characterlegacy.shpk"
+textures = [
+  "chara/demihuman/d1054/obj/equipment/e0001/texture/v01_d1054e0001_dwn_d.tex",
+  "chara/demihuman/d1054/obj/equipment/e0001/texture/v01_d1054e0001_dwn_n.tex",
+  "chara/demihuman/d1054/obj/equipment/e0001/texture/v01_d1054e0001_dwn_s.tex",
+  "chara/demihuman/d1054/obj/equipment/e0001/texture/v01_d1054e0001_dwn_id.tex",
+]
+
+[material."chara/demihuman/d1054/obj/equipment/e0001/material/v0005/mt_d1054e0001_dwn_b.mtrl"]
+shader = "shader/sm5/shpk/characterlegacy.shpk"
+textures = [
+  "chara/demihuman/d1054/obj/equipment/e0001/texture/v01_d1054e0001_dwn_b_n.tex",
+  "chara/demihuman/d1054/obj/equipment/e0001/texture/v01_d1054e0001_dwn_b_m.tex",
+  "chara/demihuman/d1054/obj/equipment/e0001/texture/v01_d1054e0001_dwn_b_id.tex",
+]
+
+[material."chara/demihuman/d1054/obj/equipment/e0001/material/v0006/mt_d1054e0001_dwn_a.mtrl"]
+shader = "shader/sm5/shpk/characterlegacy.shpk"
+textures = [
+  "chara/demihuman/d1054/obj/equipment/e0001/texture/v01_d1054e0001_dwn_d.tex",
+  "chara/demihuman/d1054/obj/equipment/e0001/texture/v01_d1054e0001_dwn_n.tex",
+  "chara/demihuman/d1054/obj/equipment/e0001/texture/v01_d1054e0001_dwn_s.tex",
+  "chara/demihuman/d1054/obj/equipment/e0001/texture/v01_d1054e0001_dwn_id.tex",
+]
+
+[material."chara/demihuman/d1054/obj/equipment/e0001/material/v0006/mt_d1054e0001_dwn_b.mtrl"]
+shader = "shader/sm5/shpk/characterlegacy.shpk"
+textures = [
+  "chara/demihuman/d1054/obj/equipment/e0001/texture/v01_d1054e0001_dwn_b_n.tex",
+  "chara/demihuman/d1054/obj/equipment/e0001/texture/v01_d1054e0001_dwn_b_m.tex",
+  "chara/demihuman/d1054/obj/equipment/e0001/texture/v01_d1054e0001_dwn_b_id.tex",
+]
+
+[material."chara/demihuman/d1054/obj/equipment/e0001/material/v0007/mt_d1054e0001_dwn_a.mtrl"]
+shader = "shader/sm5/shpk/characterlegacy.shpk"
+textures = [
+  "chara/demihuman/d1054/obj/equipment/e0001/texture/v01_d1054e0001_dwn_d.tex",
+  "chara/demihuman/d1054/obj/equipment/e0001/texture/v01_d1054e0001_dwn_n.tex",
+  "chara/demihuman/d1054/obj/equipment/e0001/texture/v01_d1054e0001_dwn_s.tex",
+  "chara/demihuman/d1054/obj/equipment/e0001/texture/v01_d1054e0001_dwn_id.tex",
+]
+
+[material."chara/demihuman/d1054/obj/equipment/e0001/material/v0007/mt_d1054e0001_dwn_b.mtrl"]
+shader = "shader/sm5/shpk/characterlegacy.shpk"
+textures = [
+  "chara/demihuman/d1054/obj/equipment/e0001/texture/v01_d1054e0001_dwn_b_n.tex",
+  "chara/demihuman/d1054/obj/equipment/e0001/texture/v01_d1054e0001_dwn_b_m.tex",
+  "chara/demihuman/d1054/obj/equipment/e0001/texture/v01_d1054e0001_dwn_b_id.tex",
+]
+
+[material."chara/demihuman/d1054/obj/equipment/e0001/material/v0008/mt_d1054e0001_dwn_a.mtrl"]
+shader = "shader/sm5/shpk/characterlegacy.shpk"
+textures = [
+  "chara/demihuman/d1054/obj/equipment/e0001/texture/v01_d1054e0001_dwn_d.tex",
+  "chara/demihuman/d1054/obj/equipment/e0001/texture/v01_d1054e0001_dwn_n.tex",
+  "chara/demihuman/d1054/obj/equipment/e0001/texture/v01_d1054e0001_dwn_s.tex",
+  "chara/demihuman/d1054/obj/equipment/e0001/texture/v01_d1054e0001_dwn_id.tex",
+]
+
+[material."chara/demihuman/d1054/obj/equipment/e0001/material/v0008/mt_d1054e0001_dwn_b.mtrl"]
+shader = "shader/sm5/shpk/characterlegacy.shpk"
+textures = [
+  "chara/demihuman/d1054/obj/equipment/e0001/texture/v01_d1054e0001_dwn_b_n.tex",
+  "chara/demihuman/d1054/obj/equipment/e0001/texture/v01_d1054e0001_dwn_b_m.tex",
+  "chara/demihuman/d1054/obj/equipment/e0001/texture/v01_d1054e0001_dwn_b_id.tex",
+]
+
+[material."chara/demihuman/d1054/obj/equipment/e0001/material/v0009/mt_d1054e0001_dwn_a.mtrl"]
+shader = "shader/sm5/shpk/characterlegacy.shpk"
+textures = [
+  "chara/demihuman/d1054/obj/equipment/e0001/texture/v01_d1054e0001_dwn_d.tex",
+  "chara/demihuman/d1054/obj/equipment/e0001/texture/v01_d1054e0001_dwn_n.tex",
+  "chara/demihuman/d1054/obj/equipment/e0001/texture/v01_d1054e0001_dwn_s.tex",
+  "chara/demihuman/d1054/obj/equipment/e0001/texture/v01_d1054e0001_dwn_id.tex",
+]
+
+[material."chara/demihuman/d1054/obj/equipment/e0001/material/v0009/mt_d1054e0001_dwn_b.mtrl"]
+shader = "shader/sm5/shpk/characterlegacy.shpk"
+textures = [
+  "chara/demihuman/d1054/obj/equipment/e0001/texture/v01_d1054e0001_dwn_b_n.tex",
+  "chara/demihuman/d1054/obj/equipment/e0001/texture/v01_d1054e0001_dwn_b_m.tex",
+  "chara/demihuman/d1054/obj/equipment/e0001/texture/v01_d1054e0001_dwn_b_id.tex",
+]
+
+[material."chara/demihuman/d1054/obj/equipment/e0001/material/v0010/mt_d1054e0001_dwn_a.mtrl"]
+shader = "shader/sm5/shpk/characterlegacy.shpk"
+textures = [
+  "chara/demihuman/d1054/obj/equipment/e0001/texture/v01_d1054e0001_dwn_d.tex",
+  "chara/demihuman/d1054/obj/equipment/e0001/texture/v01_d1054e0001_dwn_n.tex",
+  "chara/demihuman/d1054/obj/equipment/e0001/texture/v01_d1054e0001_dwn_s.tex",
+  "chara/demihuman/d1054/obj/equipment/e0001/texture/v01_d1054e0001_dwn_id.tex",
+]
+
+[material."chara/demihuman/d1054/obj/equipment/e0001/material/v0010/mt_d1054e0001_dwn_b.mtrl"]
+shader = "shader/sm5/shpk/characterlegacy.shpk"
+textures = [
+  "chara/demihuman/d1054/obj/equipment/e0001/texture/v01_d1054e0001_dwn_b_n.tex",
+  "chara/demihuman/d1054/obj/equipment/e0001/texture/v01_d1054e0001_dwn_b_m.tex",
+  "chara/demihuman/d1054/obj/equipment/e0001/texture/v01_d1054e0001_dwn_b_id.tex",
+]
+
+[material."chara/demihuman/d1054/obj/equipment/e0001/material/v0011/mt_d1054e0001_dwn_a.mtrl"]
+shader = "shader/sm5/shpk/characterlegacy.shpk"
+textures = [
+  "chara/demihuman/d1054/obj/equipment/e0001/texture/v01_d1054e0001_dwn_d.tex",
+  "chara/demihuman/d1054/obj/equipment/e0001/texture/v01_d1054e0001_dwn_n.tex",
+  "chara/demihuman/d1054/obj/equipment/e0001/texture/v01_d1054e0001_dwn_s.tex",
+  "chara/demihuman/d1054/obj/equipment/e0001/texture/v01_d1054e0001_dwn_id.tex",
+]
+
+[material."chara/demihuman/d1054/obj/equipment/e0001/material/v0011/mt_d1054e0001_dwn_b.mtrl"]
+shader = "shader/sm5/shpk/characterlegacy.shpk"
+textures = [
+  "chara/demihuman/d1054/obj/equipment/e0001/texture/v01_d1054e0001_dwn_b_n.tex",
+  "chara/demihuman/d1054/obj/equipment/e0001/texture/v01_d1054e0001_dwn_b_m.tex",
+  "chara/demihuman/d1054/obj/equipment/e0001/texture/v01_d1054e0001_dwn_b_id.tex",
+]
+
+[material."chara/demihuman/d1054/obj/equipment/e0001/material/v0012/mt_d1054e0001_dwn_a.mtrl"]
+shader = "shader/sm5/shpk/characterlegacy.shpk"
+textures = [
+  "chara/demihuman/d1054/obj/equipment/e0001/texture/v01_d1054e0001_dwn_d.tex",
+  "chara/demihuman/d1054/obj/equipment/e0001/texture/v01_d1054e0001_dwn_n.tex",
+  "chara/demihuman/d1054/obj/equipment/e0001/texture/v01_d1054e0001_dwn_s.tex",
+  "chara/demihuman/d1054/obj/equipment/e0001/texture/v01_d1054e0001_dwn_id.tex",
+]
+
+[material."chara/demihuman/d1054/obj/equipment/e0001/material/v0012/mt_d1054e0001_dwn_b.mtrl"]
+shader = "shader/sm5/shpk/characterlegacy.shpk"
+textures = [
+  "chara/demihuman/d1054/obj/equipment/e0001/texture/v01_d1054e0001_dwn_b_n.tex",
+  "chara/demihuman/d1054/obj/equipment/e0001/texture/v01_d1054e0001_dwn_b_m.tex",
+  "chara/demihuman/d1054/obj/equipment/e0001/texture/v01_d1054e0001_dwn_b_id.tex",
+]
+
+[material."chara/demihuman/d1054/obj/equipment/e0002/material/v0001/mt_d1054e0002_met_a.mtrl"]
+shader = "shader/sm5/shpk/characterlegacy.shpk"
+textures = [
+  "chara/demihuman/d1054/obj/equipment/e0002/texture/v01_d1054e0002_met_d.tex",
+  "chara/demihuman/d1054/obj/equipment/e0002/texture/v01_d1054e0002_met_n.tex",
+  "chara/demihuman/d1054/obj/equipment/e0002/texture/v01_d1054e0002_met_s.tex",
+  "chara/demihuman/d1054/obj/equipment/e0002/texture/v01_d1054e0002_met_id.tex",
+]
+
+[material."chara/demihuman/d1054/obj/equipment/e0002/material/v0001/mt_d1054e0002_top_a.mtrl"]
+shader = "shader/sm5/shpk/characterlegacy.shpk"
+textures = [
+  "chara/demihuman/d1054/obj/equipment/e0002/texture/v01_d1054e0002_top_d.tex",
+  "chara/demihuman/d1054/obj/equipment/e0002/texture/v01_d1054e0002_top_n.tex",
+  "chara/demihuman/d1054/obj/equipment/e0002/texture/v01_d1054e0002_top_s.tex",
+  "chara/demihuman/d1054/obj/equipment/e0002/texture/v01_d1054e0002_top_id.tex",
+]
+
+[material."chara/demihuman/d1054/obj/equipment/e0002/material/v0002/mt_d1054e0002_met_a.mtrl"]
+shader = "shader/sm5/shpk/characterlegacy.shpk"
+textures = [
+  "chara/demihuman/d1054/obj/equipment/e0002/texture/v01_d1054e0002_met_d.tex",
+  "chara/demihuman/d1054/obj/equipment/e0002/texture/v01_d1054e0002_met_n.tex",
+  "chara/demihuman/d1054/obj/equipment/e0002/texture/v01_d1054e0002_met_s.tex",
+  "chara/demihuman/d1054/obj/equipment/e0002/texture/v01_d1054e0002_met_id.tex",
+]
+
+[material."chara/demihuman/d1054/obj/equipment/e0002/material/v0002/mt_d1054e0002_top_a.mtrl"]
+shader = "shader/sm5/shpk/characterlegacy.shpk"
+textures = [
+  "chara/demihuman/d1054/obj/equipment/e0002/texture/v01_d1054e0002_top_d.tex",
+  "chara/demihuman/d1054/obj/equipment/e0002/texture/v01_d1054e0002_top_n.tex",
+  "chara/demihuman/d1054/obj/equipment/e0002/texture/v01_d1054e0002_top_s.tex",
+  "chara/demihuman/d1054/obj/equipment/e0002/texture/v01_d1054e0002_top_id.tex",
+]
+
+[material."chara/demihuman/d1054/obj/equipment/e0002/material/v0003/mt_d1054e0002_met_a.mtrl"]
+shader = "shader/sm5/shpk/characterlegacy.shpk"
+textures = [
+  "chara/demihuman/d1054/obj/equipment/e0002/texture/v01_d1054e0002_met_d.tex",
+  "chara/demihuman/d1054/obj/equipment/e0002/texture/v01_d1054e0002_met_n.tex",
+  "chara/demihuman/d1054/obj/equipment/e0002/texture/v01_d1054e0002_met_s.tex",
+  "chara/demihuman/d1054/obj/equipment/e0002/texture/v01_d1054e0002_met_id.tex",
+]
+
+[material."chara/demihuman/d1054/obj/equipment/e0002/material/v0003/mt_d1054e0002_top_a.mtrl"]
+shader = "shader/sm5/shpk/characterlegacy.shpk"
+textures = [
+  "chara/demihuman/d1054/obj/equipment/e0002/texture/v01_d1054e0002_top_d.tex",
+  "chara/demihuman/d1054/obj/equipment/e0002/texture/v01_d1054e0002_top_n.tex",
+  "chara/demihuman/d1054/obj/equipment/e0002/texture/v01_d1054e0002_top_s.tex",
+  "chara/demihuman/d1054/obj/equipment/e0002/texture/v01_d1054e0002_top_id.tex",
+]
+
+[material."chara/demihuman/d1054/obj/equipment/e0003/material/v0001/mt_d1054e0003_met_a.mtrl"]
+shader = "shader/sm5/shpk/characterlegacy.shpk"
+textures = [
+  "chara/demihuman/d1054/obj/equipment/e0003/texture/v01_d1054e0003_met_d.tex",
+  "chara/demihuman/d1054/obj/equipment/e0003/texture/v01_d1054e0003_met_n.tex",
+  "chara/demihuman/d1054/obj/equipment/e0003/texture/v01_d1054e0003_met_s.tex",
+  "chara/demihuman/d1054/obj/equipment/e0003/texture/v01_d1054e0003_met_id.tex",
+]
+
+[material."chara/demihuman/d1054/obj/equipment/e0003/material/v0001/mt_d1054e0003_top_a.mtrl"]
+shader = "shader/sm5/shpk/characterlegacy.shpk"
+textures = [
+  "chara/demihuman/d1054/obj/equipment/e0003/texture/v01_d1054e0003_top_d.tex",
+  "chara/demihuman/d1054/obj/equipment/e0003/texture/v01_d1054e0003_top_n.tex",
+  "chara/demihuman/d1054/obj/equipment/e0003/texture/v01_d1054e0003_top_s.tex",
+  "chara/demihuman/d1054/obj/equipment/e0003/texture/v01_d1054e0003_top_id.tex",
+]
+
+[material."chara/demihuman/d1054/obj/equipment/e0003/material/v0002/mt_d1054e0003_met_a.mtrl"]
+shader = "shader/sm5/shpk/characterlegacy.shpk"
+textures = [
+  "chara/demihuman/d1054/obj/equipment/e0003/texture/v01_d1054e0003_met_d.tex",
+  "chara/demihuman/d1054/obj/equipment/e0003/texture/v01_d1054e0003_met_n.tex",
+  "chara/demihuman/d1054/obj/equipment/e0003/texture/v01_d1054e0003_met_s.tex",
+  "chara/demihuman/d1054/obj/equipment/e0003/texture/v01_d1054e0003_met_id.tex",
+]
+
+[material."chara/demihuman/d1054/obj/equipment/e0003/material/v0002/mt_d1054e0003_top_a.mtrl"]
+shader = "shader/sm5/shpk/characterlegacy.shpk"
+textures = [
+  "chara/demihuman/d1054/obj/equipment/e0003/texture/v01_d1054e0003_top_d.tex",
+  "chara/demihuman/d1054/obj/equipment/e0003/texture/v01_d1054e0003_top_n.tex",
+  "chara/demihuman/d1054/obj/equipment/e0003/texture/v01_d1054e0003_top_s.tex",
+  "chara/demihuman/d1054/obj/equipment/e0003/texture/v01_d1054e0003_top_id.tex",
+]
+
+[material."chara/demihuman/d1054/obj/equipment/e0003/material/v0003/mt_d1054e0003_met_a.mtrl"]
+shader = "shader/sm5/shpk/characterlegacy.shpk"
+textures = [
+  "chara/demihuman/d1054/obj/equipment/e0003/texture/v01_d1054e0003_met_d.tex",
+  "chara/demihuman/d1054/obj/equipment/e0003/texture/v01_d1054e0003_met_n.tex",
+  "chara/demihuman/d1054/obj/equipment/e0003/texture/v01_d1054e0003_met_s.tex",
+  "chara/demihuman/d1054/obj/equipment/e0003/texture/v01_d1054e0003_met_id.tex",
+]
+
+[material."chara/demihuman/d1054/obj/equipment/e0003/material/v0003/mt_d1054e0003_top_a.mtrl"]
+shader = "shader/sm5/shpk/characterlegacy.shpk"
+textures = [
+  "chara/demihuman/d1054/obj/equipment/e0003/texture/v01_d1054e0003_top_d.tex",
+  "chara/demihuman/d1054/obj/equipment/e0003/texture/v01_d1054e0003_top_n.tex",
+  "chara/demihuman/d1054/obj/equipment/e0003/texture/v01_d1054e0003_top_s.tex",
+  "chara/demihuman/d1054/obj/equipment/e0003/texture/v01_d1054e0003_top_id.tex",
+]
+
+[material."chara/demihuman/d1054/obj/equipment/e0004/material/v0001/mt_d1054e0004_met_a.mtrl"]
+shader = "shader/sm5/shpk/characterlegacy.shpk"
+textures = [
+  "chara/demihuman/d1054/obj/equipment/e0004/texture/v01_d1054e0004_met_d.tex",
+  "chara/demihuman/d1054/obj/equipment/e0004/texture/v01_d1054e0004_met_n.tex",
+  "chara/demihuman/d1054/obj/equipment/e0004/texture/v01_d1054e0004_met_s.tex",
+  "chara/demihuman/d1054/obj/equipment/e0004/texture/v01_d1054e0004_met_id.tex",
+]
+
+[material."chara/demihuman/d1054/obj/equipment/e0004/material/v0001/mt_d1054e0004_top_a.mtrl"]
+shader = "shader/sm5/shpk/characterlegacy.shpk"
+textures = [
+  "chara/demihuman/d1054/obj/equipment/e0004/texture/v01_d1054e0004_top_d.tex",
+  "chara/demihuman/d1054/obj/equipment/e0004/texture/v01_d1054e0004_top_n.tex",
+  "chara/demihuman/d1054/obj/equipment/e0004/texture/v01_d1054e0004_top_s.tex",
+  "chara/demihuman/d1054/obj/equipment/e0004/texture/v01_d1054e0004_top_id.tex",
+]
+
+[material."chara/demihuman/d1054/obj/equipment/e0004/material/v0002/mt_d1054e0004_met_a.mtrl"]
+shader = "shader/sm5/shpk/characterlegacy.shpk"
+textures = [
+  "chara/demihuman/d1054/obj/equipment/e0004/texture/v01_d1054e0004_met_d.tex",
+  "chara/demihuman/d1054/obj/equipment/e0004/texture/v01_d1054e0004_met_n.tex",
+  "chara/demihuman/d1054/obj/equipment/e0004/texture/v01_d1054e0004_met_s.tex",
+  "chara/demihuman/d1054/obj/equipment/e0004/texture/v01_d1054e0004_met_id.tex",
+]
+
+[material."chara/demihuman/d1054/obj/equipment/e0004/material/v0002/mt_d1054e0004_top_a.mtrl"]
+shader = "shader/sm5/shpk/characterlegacy.shpk"
+textures = [
+  "chara/demihuman/d1054/obj/equipment/e0004/texture/v01_d1054e0004_top_d.tex",
+  "chara/demihuman/d1054/obj/equipment/e0004/texture/v01_d1054e0004_top_n.tex",
+  "chara/demihuman/d1054/obj/equipment/e0004/texture/v01_d1054e0004_top_s.tex",
+  "chara/demihuman/d1054/obj/equipment/e0004/texture/v01_d1054e0004_top_id.tex",
+]
+
+[material."chara/demihuman/d1054/obj/equipment/e0004/material/v0003/mt_d1054e0004_met_a.mtrl"]
+shader = "shader/sm5/shpk/characterlegacy.shpk"
+textures = [
+  "chara/demihuman/d1054/obj/equipment/e0004/texture/v01_d1054e0004_met_d.tex",
+  "chara/demihuman/d1054/obj/equipment/e0004/texture/v01_d1054e0004_met_n.tex",
+  "chara/demihuman/d1054/obj/equipment/e0004/texture/v01_d1054e0004_met_s.tex",
+  "chara/demihuman/d1054/obj/equipment/e0004/texture/v01_d1054e0004_met_id.tex",
+]
+
+[material."chara/demihuman/d1054/obj/equipment/e0004/material/v0003/mt_d1054e0004_top_a.mtrl"]
+shader = "shader/sm5/shpk/characterlegacy.shpk"
+textures = [
+  "chara/demihuman/d1054/obj/equipment/e0004/texture/v01_d1054e0004_top_d.tex",
+  "chara/demihuman/d1054/obj/equipment/e0004/texture/v01_d1054e0004_top_n.tex",
+  "chara/demihuman/d1054/obj/equipment/e0004/texture/v01_d1054e0004_top_s.tex",
+  "chara/demihuman/d1054/obj/equipment/e0004/texture/v01_d1054e0004_top_id.tex",
+]
+
+[model."chara/monster/m0275/obj/body/b0001/model/m0275b0001.mdl"]
+materials = [
+  "chara/monster/m0275/obj/body/b0001/material/v0001/mt_m0275b0001_a.mtrl",
+]
+
+[material."chara/monster/m0275/obj/body/b0001/material/v0001/mt_m0275b0001_a.mtrl"]
+shader = "shader/sm5/shpk/characterlegacy.shpk"
+textures = [
+  "chara/monster/m0275/obj/body/b0001/texture/v01_m0275b0001_d.tex",
+  "chara/monster/m0275/obj/body/b0001/texture/v01_m0275b0001_n.tex",
+  "chara/monster/m0275/obj/body/b0001/texture/v01_m0275b0001_s.tex",
+  "chara/monster/m0275/obj/body/b0001/texture/v01_m0275b0001_id.tex",
 ]

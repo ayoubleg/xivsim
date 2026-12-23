@@ -5,6 +5,113 @@
 //! reach the server (network), 429 (the Worker's per-minute limit on `/files/`, which sends `Retry-After`), and 5xx.
 //! Final answers (200/206, 404, 401, 403, 416 ...) are returned at once for the caller to read.
 
+/// Shared with the page's archive reader. The catalog need not exist on a
+/// static development server, where packs are still available as folders.
+#[cfg(target_arch = "wasm32")]
+pub async fn site_pack_list() -> Option<serde_json::Value> {
+    use wasm_bindgen::prelude::*;
+
+    #[wasm_bindgen]
+    extern "C" {
+        #[wasm_bindgen(catch, js_name = xivSitePackList)]
+        async fn catalog() -> Result<JsValue, JsValue>;
+    }
+    let text = catalog().await.ok()?.as_string()?;
+    serde_json::from_str(&text).ok()
+}
+
+#[cfg(target_arch = "wasm32")]
+mod installation {
+    use wasm_bindgen::prelude::*;
+
+    fn page_value(key: &str) -> Option<JsValue> {
+        web_sys::window().and_then(|w| js_sys::Reflect::get(&w, &key.into()).ok())
+    }
+
+    /// A page opened on a full site pack may use its public twin in this tab.
+    /// The query string itself stays unchanged for reloads and shared links.
+    pub fn launch_pack() -> Option<String> {
+        page_value("xivLaunchPack")?.as_string()
+    }
+
+    pub fn local_combat() -> bool {
+        page_value("xivLocalCombat").and_then(|v| v.as_bool()).unwrap_or(false)
+    }
+
+    /// Do not start a several-hundred-megabyte download just by opening the board.
+    pub fn preview_ready(location: &str) -> bool {
+        local_combat() || preview_cached(location).unwrap_or(false)
+    }
+
+    pub fn local_audio() -> bool {
+        page_value("xivLocalAudio").and_then(|v| v.as_bool()).unwrap_or(false)
+    }
+
+    pub fn game_ready() -> bool {
+        page_value("xivGameReady").and_then(|v| v.as_bool()).unwrap_or(false)
+    }
+
+    pub fn ui_revision() -> usize {
+        page_value("xivGameUIRevision").and_then(|v| v.as_f64()).unwrap_or(0.0) as usize
+    }
+
+    #[wasm_bindgen]
+    extern "C" {
+        #[wasm_bindgen(js_name = xivPreviewCached, catch)]
+        fn preview_cached(location: &str) -> Result<bool, JsValue>;
+        #[wasm_bindgen(js_name = xivReadGame, catch)]
+        async fn read_game(path: &str) -> Result<JsValue, JsValue>;
+        #[wasm_bindgen(js_name = xivOpenLibrary)]
+        pub fn open_library();
+        #[wasm_bindgen(js_name = xivOpenGameFiles)]
+        pub fn open_game_files();
+        #[wasm_bindgen(js_name = xivHasGameUI)]
+        pub fn has_ui() -> bool;
+        #[wasm_bindgen(js_name = xivLocalAppearance)]
+        pub fn appearance() -> Option<String>;
+        #[wasm_bindgen(js_name = xivResolveAppearance, catch)]
+        async fn resolve(text: &str) -> Result<JsValue, JsValue>;
+    }
+
+    pub async fn party_index(text: &[u8]) -> Result<String, String> {
+        let text = std::str::from_utf8(text).map_err(|e| e.to_string())?;
+        resolve(text).await.map_err(|e| format!("appearance: {e:?}"))?
+            .as_string().ok_or_else(|| "no local installation selected".into())
+    }
+
+    /// Only game assets may come from the installation. Pack logic, manifests, player
+    /// exports and settings must never be looked up in the user's directory.
+    pub async fn local_file(path: &str) -> Result<Option<Vec<u8>>, String> {
+        let Some(p) = path.strip_prefix("game/").or_else(|| path.rsplit_once("/game/").map(|(_, p)| p)) else { return Ok(None) };
+        if !p.contains('/') || p.split('/').any(|part| matches!(part, "" | "." | "..")) {
+            return Ok(None);
+        }
+        let data = read_game(p).await.map_err(|e| format!("local {p}: {e:?}"))?;
+        if data.is_null() || data.is_undefined() {
+            return Ok(None);
+        }
+        Ok(Some(js_sys::Uint8Array::from(data).to_vec()))
+    }
+
+    /// A missing chunk or a revoked browser permission must not suppress a
+    /// usable pack entry. Local-only consumers can use local_file for details.
+    pub async fn preferred_file(path: &str) -> Option<Vec<u8>> {
+        if !game_ready() {
+            return None;
+        }
+        match local_file(path).await {
+            Ok(data) => data,
+            Err(error) => {
+                bevy::log::warn!("XIVSIM_LOCAL trying the pack after a local read failed: {error}");
+                None
+            }
+        }
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+pub use installation::{appearance, game_ready, has_ui, launch_pack, local_audio, local_combat, local_file, open_game_files, open_library, party_index, preferred_file, preview_ready, ui_revision};
+
 /// Attempts per request (the first one included).
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 pub const ATTEMPTS: u32 = 5;
@@ -66,6 +173,48 @@ pub async fn fetch(url: &str, range: Option<&str>) -> Result<web_sys::Response, 
             }
         }
     }
+}
+
+/// What the page says about the archive downloads it runs (`window.__xpkDl()`, web/xpkstore.js): the pack and its sound are
+/// downloaded whole before the fight starts.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Dl {
+    /// a download (or its check) is running
+    pub active: bool,
+    /// the last phase of it: the downloaded copy is being checked (SHA-256)
+    pub verify: bool,
+    pub done: u64,
+    pub total: u64,
+    /// at least one archive was asked for
+    pub any: bool,
+    /// every finished archive is kept for the next visit (false: the browser refused or filled its storage, memory only)
+    pub persisted: bool,
+}
+
+/// Reads the page's download state; nothing running (the default) when the page has none (native, or a page without the store).
+#[cfg(target_arch = "wasm32")]
+pub fn dl_state() -> Dl {
+    use js_sys::Reflect;
+    use wasm_bindgen::JsCast;
+    let Some(w) = web_sys::window() else { return Dl::default() };
+    let Ok(f) = Reflect::get(&w, &"__xpkDl".into()) else { return Dl::default() };
+    let Some(f) = f.dyn_ref::<js_sys::Function>() else { return Dl::default() };
+    let Ok(o) = f.call0(&w) else { return Dl::default() };
+    let num = |k: &str| Reflect::get(&o, &k.into()).ok().and_then(|v| v.as_f64()).unwrap_or(0.0) as u64;
+    let phase = Reflect::get(&o, &"phase".into()).ok().and_then(|v| v.as_string()).unwrap_or_default();
+    Dl {
+        active: phase == "download" || phase == "verify",
+        verify: phase == "verify",
+        done: num("done"),
+        total: num("total"),
+        any: phase != "none",
+        persisted: Reflect::get(&o, &"persisted".into()).ok().and_then(|v| v.as_bool()).unwrap_or(true),
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub fn dl_state() -> Dl {
+    Dl::default()
 }
 
 /// A timer on the page's event loop.

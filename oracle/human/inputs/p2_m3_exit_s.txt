@@ -1,4 +1,0 @@
-# P2 Missiles / Enumeration: walk south out of the arena (death wall) from 86 s for 3 s.
-86.0 S
-89.0 -
-

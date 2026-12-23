@@ -49,6 +49,9 @@ pub struct HumanPart {
     pub imc_attribute_mask: Option<u16>,
     /// `VfxId` of the variant's `.imc` entry (0 = no effect of the piece)
     pub imc_vfx_id: u8,
+    /// Low nibble of the weapon IMC material animation byte (R32 14044b990).
+    /// Zero deliberately disables material.pap, even if a file exists for s0001.
+    pub material_animation: u8,
     /// the piece's looped effect file (`vfx_path`) when the id is not 0 and the game has it; docs/tech/chara-import.md section 32
     pub vfx: Option<String>,
     pub materials: Vec<String>,
@@ -77,8 +80,16 @@ pub struct HumanFiles {
     pub visor_degrees: Option<[u16; 3]>,
     /// scale of the chest bones `j_mune_l` / `j_mune_r` along their axes (the app fills it from `human.cmp` and the creator's slider range)
     pub bust_scale: Option<[f32; 3]>,
+    /// X scale of the ear bones `j_mimi_l` / `j_mimi_r` (races 2 and 3: `ear_muscle_tail_size` through the tail range of `human.cmp`)
+    pub ear_scale: Option<f32>,
+    /// the tail `n_sippo_b` of races 4, 6 and 7: `s` from byte 21 through `human.cmp`, and whether the bone scales on its three axes
+    /// (race 6) or its X axis only (races 4, 7)
+    pub tail_scale: Option<(f32, bool)>,
     /// colours that replace the palette indices (docs/tech/chara-import.md section 21)
     pub direct_colors: Option<crate::chara::DirectColors>,
+    /// the job the look is forced to (the `"job"` field of its appearance file, a `ClassJob` abbreviation), written into the index
+    /// entry so it travels with the description of the figure (docs/tech/pack-format.md section 11)
+    pub job: Option<String>,
     /// what could not be resolved or was left out (free text)
     pub notes: Vec<String>,
 }
@@ -88,7 +99,9 @@ pub struct HumanFiles {
 /// (0, 0, 0, 0) (MT, M1), `Mouth` 128..131 -> the palette entry squared (the other six), docs/tech/chara-import.md section 21.9.
 fn no_lip_tint_without_flag(columns: &mut [(&'static str, i64)]) {
     let flag = columns.iter().find(|c| c.0 == "Mouth").map(|c| c.1 & 0x80 != 0).unwrap_or(true);
-    if !flag {
+    // the executable reads the lip byte of a race 7 (Hrothgar) without the flag (`chara_face::legacy_lip`): its byte stays
+    let always = columns.iter().find(|c| c.0 == "Race").is_some_and(|c| c.1 == 7);
+    if !flag && !always {
         if let Some(c) = columns.iter_mut().find(|c| c.0 == "LipColor") {
             c.1 = 0;
         }
@@ -183,6 +196,20 @@ struct Ctx<'a, S: GameSource> {
     src: &'a S,
     lineage: Vec<u16>,
     out: HumanFiles,
+    /// the `.imc` of the main-hand weapon just resolved: the paired second model has none and follows it ([`paired_vfx_id`])
+    main_imc: Option<ImcFile>,
+}
+
+/// The effect id of a weapon's variant entry. A weapon in a pair (a main-hand item with a secondary model: the monk's second fist
+/// weapon, the dual blades) has a model set of its own but NO `.imc` in the game (`w0392`: model, skeleton, and an effect file
+/// `vw0002.avfx` that carries the id the main weapon's `.imc` names for the variant): the second model plays the effect the main
+/// weapon's variant entry names. `own` is the model's `.imc` when the game has one (then it alone decides), `main` the main-hand
+/// weapon's. docs/tech/chara-import.md section 32.
+pub fn paired_vfx_id(own: Option<&ImcFile>, main: Option<&ImcFile>, variant: u32) -> u8 {
+    match own {
+        Some(i) => imc_entry(i, 0, variant).map_or(0, |e| e.2),
+        None => main.and_then(|m| imc_entry(m, 0, variant)).map_or(0, |e| e.2),
+    }
 }
 
 impl<S: GameSource> Ctx<'_, S> {
@@ -377,6 +404,7 @@ impl<S: GameSource> Ctx<'_, S> {
                     imc_material_id: -1,
                     imc_attribute_mask: None,
                     imc_vfx_id: 0,
+                    material_animation: 0,
                     vfx: None,
                     materials,
                     dye: [0, 0],
@@ -393,10 +421,30 @@ impl<S: GameSource> Ctx<'_, S> {
         let mdl = format!("{dir}/model/w{set:04}b{ty:04}.mdl");
         let mut p = HumanPart { slot: slot.into(), kind: "weapon", set, weapon_type: Some(ty), variant, imc_material_id: -1, dye: [w.dye, w.dye2], ..Default::default() };
         let imc_path = format!("{dir}/b{ty:04}.imc");
-        match self.src.read(&imc_path).and_then(|b| ImcFile::parse(&b)) {
+        let read = self.src.read(&imc_path);
+        let paired = slot == "off_hand" && read.is_err() && self.main_imc.is_some();
+        if paired {
+            // the second model of a pair has no `.imc`: only its effect follows the main weapon's entry (the materials and the
+            // attribute mask are not taken from it)
+            let vfx = paired_vfx_id(None, self.main_imc.as_ref(), variant);
+            p.imc_vfx_id = vfx;
+            if vfx != 0 {
+                let path = weapon_vfx_path(set, ty, vfx);
+                if self.src.exists(&path) {
+                    p.vfx = Some(path);
+                } else {
+                    self.out.notes.push(format!("{slot}: imc VFX id {vfx} of the main weapon: no file {path}"));
+                }
+            }
+        }
+        match read.and_then(|b| ImcFile::parse(&b)) {
             Ok(imc) => {
+                if slot == "main_hand" {
+                    self.main_imc = Some(imc.clone());
+                }
                 p.imc = imc_path;
                 if let Some((m, a, vfx, clamped)) = imc_entry(&imc, 0, variant) {
+                    p.material_animation = imc.variant(0, variant as usize).map_or(0, |e| e.material_animation_id & 0x0f);
                     p.imc_material_id = m as i32;
                     p.imc_attribute_mask = Some(a);
                     if clamped {
@@ -413,6 +461,7 @@ impl<S: GameSource> Ctx<'_, S> {
                     }
                 }
             }
+            Err(_) if paired => self.out.notes.push(format!("{slot}: no imc {imc_path} (second model of a pair): the effect of the main weapon's entry")),
             Err(e) => self.out.notes.push(format!("{slot}: imc {imc_path}: {e}")),
         }
         if self.src.exists(&mdl) {
@@ -446,7 +495,7 @@ pub fn resolve_with<S: GameSource>(src: &S, chara: &CharaFile, default_pieces: b
         age_note = Some(format!("no body {} for this age (the game has no such body code): the adult body {} is used", c4(code), c4(adult)));
         code = adult;
     }
-    let mut cx = Ctx { src, lineage: pbd.lineage(code), out: HumanFiles::default() };
+    let mut cx = Ctx { src, lineage: pbd.lineage(code), out: HumanFiles::default(), main_imc: None };
     if pbd.deformer(code).is_none() {
         cx.out.notes.push(format!("race code {} is not in {HUMAN_PBD}: no race lineage, only its own files are looked for", c4(code)));
     }
@@ -782,6 +831,24 @@ mod tests {
         assert_eq!(weapon_vfx_path(401, 96, 1), "chara/weapon/w0401/obj/body/b0096/vfx/eff/vw0001.avfx");
         assert_eq!(piece_vfx_path("equipment", 'e', 15, 12), "chara/equipment/e0015/vfx/eff/ve0012.avfx");
         assert_eq!(piece_vfx_path("accessory", 'a', 3, 1), "chara/accessory/a0003/vfx/eff/va0001.avfx");
+    }
+
+    #[test]
+    fn the_second_model_of_a_pair_without_an_imc_plays_the_effect_of_the_main_weapons_entry() {
+        // one part (bit 0), 2 variants: (material, decal, attr lo, attr hi, vfx, anim) per entry, default first
+        let imc_with = |vfx: [u8; 3]| {
+            let mut b = vec![2, 0, 1, 0];
+            for v in vfx {
+                b.extend_from_slice(&[1, 0, 1, 0, v, 0]);
+            }
+            ImcFile::parse(&b).unwrap()
+        };
+        let main = imc_with([0, 0, 2]);
+        let own = imc_with([0, 0, 0]);
+        assert_eq!(paired_vfx_id(None, Some(&main), 2), 2, "no imc of its own: the main entry of the variant");
+        assert_eq!(paired_vfx_id(None, Some(&main), 1), 0);
+        assert_eq!(paired_vfx_id(Some(&own), Some(&main), 2), 0, "an imc of its own decides alone");
+        assert_eq!(paired_vfx_id(None, None, 2), 0, "no main imc: no effect");
     }
 
     #[test]

@@ -525,7 +525,10 @@ mod tests {
             bodies.push(body);
         }
         let meta = XpkMeta { format: FORMAT, id: "t".into(), version: "0.1.0".into(), base: None, public: false, logic_hash: "0".repeat(64), content_hash: String::new(), entries: 0 };
-        let dir = std::env::temp_dir().join(format!("xpk-remote-test-{}-{n}.xpk", std::process::id()));
+        // Two parallel tests use forty entries, so the count and process ID alone collide.
+        static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let id = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let dir = std::env::temp_dir().join(format!("xpk-remote-test-{}-{id}.xpk", std::process::id()));
         write_archive(&dir, meta, inputs, &BuildOptions { level: 3, ..Default::default() }).unwrap();
         let data = std::fs::read(&dir).unwrap();
         let _ = std::fs::remove_file(&dir);

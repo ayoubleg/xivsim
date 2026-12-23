@@ -37,12 +37,11 @@ pub fn look_at_lh(origin: Vec3, target: Vec3, up: Vec3) -> Option<Xform> {
 /// basis then normalised (mesh_particle.gd:1475-1476 `to_local` / `ibp * axis`, :1702-1703).
 pub fn camera_to_local(c: &Camera, node: &Xform) -> Camera {
     let inv = node.affine_inverse();
-    let ib = node.basis.inverse();
     Camera {
         eye: inv.xform(c.eye),
-        right: ib.xform(c.right).normalized(),
-        up: ib.xform(c.up).normalized(),
-        forward: ib.xform(c.forward).normalized(),
+        right: inv.basis.xform(c.right).normalized(),
+        up: inv.basis.xform(c.up).normalized(),
+        forward: inv.basis.xform(c.forward).normalized(),
     }
 }
 

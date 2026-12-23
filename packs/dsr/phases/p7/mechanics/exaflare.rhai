@@ -12,59 +12,74 @@ fn exa_init() {
     this.exa_k = 0;
 }
 
-// the point of the line s (0 front left, 1 front right, 2 behind) at explosion k (k = 0: the start), side d: 0 ahead, 1 and 2 at a right angle
+// The direction of each line relative to the locked boss heading: ahead, +90°, -90°.
+fn exa_bearing(c, s, d) {
+    this.turn + 180.0 - 45.0 * this.exa_h[c][s] + [0.0, 90.0, -90.0][d]
+}
+
+fn exa_helper(s, d) {
+    "p7_exa_" + s + "_" + d
+}
+
+// s is front left, front right or behind; k is the number of steps from the start.
 fn exa_point(c, s, d, k) {
     let o = this.edge_spot(p::EXA_SPOT[s]);
-    if k == 0 {
-        return o;
-    }
-    // [AS: rotation = heading * 45 degrees + his facing, direction (sin, cos) of the map where z is south: compass bearing 180 - heading * 45; the two side lines are 90 degrees to each side]
-    let b = this.turn + 180.0 - 45.0 * this.exa_h[c][s] + (if d == 0 { 0.0 } else if d == 1 { 90.0 } else { -90.0 });
-    o + bearing_dir(b) * (p::EXA_STEP * k)
+    o + bearing_dir(this.exa_bearing(c, s, d)) * (p::EXA_STEP * k)
 }
 
-// every circle of the explosion k
-fn exa_points(c, k) {
-    let out = [];
-    for s in 0..3 {
-        if k == 0 {
-            out.push(this.exa_point(c, s, 0, 0));
-        } else {
-            for d in 0..3 {
-                out.push(this.exa_point(c, s, d, k));
-            }
-        }
-    }
-    out
-}
-
-// [FFL begincast 4.06 82.96 162.91; the telegraph of the starts is on the floor for the whole cast (6.87 s up to the first explosion)]
+// 28060 begins alongside the boss cast. The starting caster later follows the -90° line.
 fn exa_cast(c) {
     this.exa_c = c;
     this.exa_k = 0;
     let n = c + 1;
     this.exa_h[c] = [choice("p7_exa" + n + "_a"), choice("p7_exa" + n + "_b"), choice("p7_exa" + n + "_c")];
-    for q in this.exa_points(c, 0) {
+    for s in 0..3 {
+        let q = this.exa_point(c, s, 0, 0);
+        let h = this.exa_helper(s, 2);
+        spawn_npc(h, "helper", q, this.exa_bearing(c, s, 0));
+        cast(h, ids::AID_EXAFLARES_EDGE_FIRST, p::EXA_HELPER_CAST_S, #{ target: h, bar: false });
         show_circle(q, p::EXA_R, p::EXA_FIRST_S);
     }
 }
 
-// [FFL 28060 / 28061 at 10.93 12.87 14.74 16.61 18.49 20.35 and the same after 78.9 and 159.0 s] one explosion of every line; the next ones are drawn (BM MaxShownExplosions 1: only the next one is shown)
+// 28061 has an instantaneous effect at each moving helper. Keep the next step visible as a practice circle.
 fn exa_step() {
     let c = this.exa_c;
     let k = this.exa_k;
     this.exa_k += 1;
-    effect("thordan", if k == 0 { ids::AID_EXAFLARES_EDGE_FIRST } else { ids::AID_EXAFLARES_EDGE_REST });
-    for q in this.exa_points(c, k) {
-        for r in roles_where(|x| in_circle(x, q, p::EXA_R)) {
-            if alive(r) && this.once("exa" + c + k + r) {
-                fail(t("dsr-p7-fail-exaflare", #{ who: role_ref(r) }));
+    let aid = if k == 0 { ids::AID_EXAFLARES_EDGE_FIRST } else { ids::AID_EXAFLARES_EDGE_REST };
+    for s in 0..3 {
+        for d in (if k == 0 { 2 } else { 0 })..3 {
+            let q = this.exa_point(c, s, d, k);
+            let h = this.exa_helper(s, d);
+            let hit = [];
+            for r in roles_where(|x| in_circle(x, q, p::EXA_R)) {
+                if alive(r) {
+                    hit.push(r);
+                }
+            }
+            if in_circle(q, center(), p::EXA_EFFECT_MAX_R) {
+                if k == 1 && d != 2 {
+                    spawn_npc(h, "helper", q, this.exa_bearing(c, s, d));
+                } else if k > 0 {
+                    teleport(h, q);
+                    set_bearing(h, this.exa_bearing(c, s, d));
+                }
+                effect(h, aid, hit, q);
+                if k + 1 == p::EXA_STEPS || !in_circle(this.exa_point(c, s, d, k + 1), center(), p::EXA_EFFECT_MAX_R) {
+                    remove_npc(h);
+                }
+            }
+            for r in hit {
+                if this.once("exa" + c + k + r) {
+                    fail(t("dsr-p7-fail-exaflare", #{ who: role_ref(r) }));
+                }
             }
         }
-    }
-    if k + 1 < p::EXA_STEPS {
-        for q in this.exa_points(c, k + 1) {
-            show_circle(q, p::EXA_R, p::EXA_AT[k + 1] - p::EXA_AT[k]);
+        if k + 1 < p::EXA_STEPS {
+            for d in 0..3 {
+                show_circle(this.exa_point(c, s, d, k + 1), p::EXA_R, p::EXA_AT[k + 1] - p::EXA_AT[k]);
+            }
         }
     }
 }

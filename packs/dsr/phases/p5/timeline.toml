@@ -1,9 +1,13 @@
-# P5 timeline: King Thordan II (cactbot "Phase 5" / BossMod DSW2 Phase5KingThordan), from Incarnation to the end of the phase. STAGE 1: Thordan's own casts only
-# (the mechanics of Wrath of the Heavens and Death of the Heavens are not scripted yet, see docs/tech/dsr-p5.md).
+# King Thordan II. Wrath of the Heavens, Death of the Heavens and both tank swaps.
 # CLOCK: phase time = FF Logs phase 6 time (docs/tech/dsr-fflogs.md section P5, median of the 5 kills; Incarnation cast 27526 = 3.92). "FFL" = that median.
 # BM2 DSW2States.cs Phase5KingThordan gives the gaps (Wrath +0.1 s after the start of the phase, Heel / Might +6.4, Death +7.1, Quaga +2.1, Heel / Might +6.2, Aetheric Burst +4.8 then 6 s cast):
-# they agree with FF Logs to about 0.5 s on the first half. NOT in the logs: the second Heel / Might and the enrage (the phase ends on Thordan's HP, Surrender 26215 at 150.44) [to confirm].
+# they agree with FF Logs to about 0.5 s on the first half. The FF Logs kills reach 3% before the second swap (median 150.44). See the late push below.
 # Trust order: LPDU > FFL > BM = BMR = LAY > AS > cactbot.
+# REPLAY 06/12 (docs/tech/dsr-replay.md): 7 pulls of the two game recordings; the first Incarnation begincast is this file's 0 and everything up to Ascalon's Might #3 agrees with it to
+# 0.1 s. From the 2nd Thordan leap on, the replay is 0.96 s earlier (Might #3 -> leap 2.88 s, 6 pulls of 7 within 2.72 to 2.95, the 7th pull 1.5 s later; pack 3.85): every entry
+# from there to the end of Death of the Heavens is recomputed as the replay median of its measured cast / effect (sd 0.04 to 0.13 s for one instant over the six concordant pulls; the
+# 7th pull adds a 0.5 to 1.5 s offset that the median ignores); an entry with an AS / BM gap follows its anchor. Each changed value says "[Replay 06/12] was <old> [source]".
+# The second Quaga retains its practice anchor unless the last meteor falls late.
 
 [[start]]
 key = "pull"
@@ -23,7 +27,12 @@ t = 54.9                           # FFL 25542 begincast 55.18 less 0.28 s
 [[start]]
 key = "death"
 label = "dsr-p5-start-death"
-t = 85.9                           # FFL 27538 begincast 86.15 less 0.25 s
+t = 84.95                          # [Replay 06/12] was 85.9 (84.94 rounded to a frame multiple) [FFL 27538 begincast 86.15 less 0.25 s]: follows the Death begincast (-0.96)
+
+[[start]]
+key = "meteors"
+label = "dsr-p5-start-meteors"
+t = 123.0                          # After Doom resolves, just before the eight targets appear. Keep the actual knockback positions.
 
 [[start]]
 key = "quaga2"
@@ -47,19 +56,20 @@ choices = ["p5_dragon", "p5_mage", "p5_tether", "p5_blue", "p5_cauterize", "p5_l
 key = "quaga_heel"
 label = "dsr-p5-mech-quaga-heel"
 start = "quaga"
-end = 85.9
+end = 84.95                        # [Replay 06/12] was 85.9 (84.94 rounded;the Death start)
 
 [[mechanic]]
 key = "death"
 label = "dsr-p5-mech-death"
 start = "death"
-end = 138.0
+end = 139.8                        # Include Meteor Impact and the delayed deaths in isolated Death practice.
 choices = ["p5_warrior", "p5_doom", "p5_thordan", "p5_eye", "p5_flame_square", "p5_flame_cross", "p5_flame_swap"]
 
 [[mechanic]]
 key = "quaga2"
 label = "dsr-p5-mech-quaga2"
 start = "quaga2"
+end = 165.15                       # Original practice cutoff, fire_tick(164.64 + 0.5) / 60.
 
 [[entry]]
 t = 0.0                            # FFL 27526 cast 3.92 (the bar starts with the phase clock)
@@ -72,6 +82,10 @@ call = "incarnation_cast"
 [[entry]]
 t = 7.08                           # FFL 27527 begincast
 call = "eye_cast"
+
+[[entry]]
+t = 9.77                           # Median of 17 replay opens, from Incarnation start to the dragons' warp_start (7737).
+call = "retire_incarnation_dragons"
 
 [[entry]]
 t = 14.31                          # FFL 25531 #1
@@ -88,6 +102,11 @@ call = "thordan_to_center"
 [[entry]]
 t = 21.72                          # FFL 25581 cast #1: Knights of the Round
 call = "knights_of_the_round"
+
+[[entry]]
+t = 23.73                          # 17 DAT sequences, median Wrath -1.11 s.
+call = "heavens_formation"
+args = [false]
 
 [[entry]]
 t = 24.84                          # FFL 27529 begincast
@@ -126,172 +145,284 @@ t = 78.07                          # FFL 25541 #3
 call = "ascalons_might"
 
 [[entry]]
-t = 81.92                          # FFL 25540 cast #2: Thordan leaps to the centre
+t = 80.93                          # [Replay 06/12] was 81.92 [FFL 25540 cast #2]: Thordan leaps to the centre
 call = "thordan_to_center"
 
 [[entry]]
-t = 83.03                          # FFL 25581 cast #2: Knights of the Round
+t = 82.02                          # [Replay 06/12] was 83.03 [FFL 25581 cast #2]: Knights of the Round
 call = "knights_of_the_round"
 
 [[entry]]
-t = 86.15                          # FFL 27538 begincast
+t = 84.07                          # 17 DAT sequences, median Death -1.12 s.
+call = "heavens_formation"
+args = [true]
+
+[[entry]]
+t = 85.19                          # [Replay 06/12] was 86.15 [FFL 27538 begincast]
 call = "death_cast"
+
+[[entry]]
+t = 85.19                          # [Replay 06/12] same instant as the cast: the eye's three level orders (10.85 / 34.28 / 35.32 s later, 7 occurrences), slot = bearing of the eye / 45
+call = "death_eye"
 
 # ---- Death of the Heavens (mechanics/death.rhai). Instants: FFL medians of the 5 kills, each = the Death cast end 90.12 + the median offset of the kills (tools/fflogs/p5_death.py); where FFL has nothing: BM, then AS
 # (AS clock = FFL - 83.15, its Death cast starts at 3.0 and FFL 27538 begincast is 86.15). The cast end of 27538 is the zero of the mechanic.
+# [Replay 06/12] the instants below are the replay medians (Death begincast 85.19, hit 89.16), the FFL / BM / AS notes are the old sources.
 
 [[entry]]
-t = 93.2                           # BM ActorTargetable false 3.1 s after the cast end (cactbot --untargetable-- +3.1; FFL Wrath: +3.09); AS: Thordan leaps at Death + 7.04 = 93.19
+t = 92.24                          # [Replay 06/12] was 93.2 [BM ActorTargetable false 3.1 s after the cast end (cactbot --untargetable-- +3.1; FFL Wrath: +3.09); AS: Thordan leaps at Death + 7.04 = 93.19]; follows the Death begincast (-0.96)
 call = "death_leave"
 
 [[entry]]
-t = 93.55                          # AS: he lands 0.35 s after the leap
+t = 92.29                          # 7737 / 7738 on Thordan, the five knights and the three dragons.
+call = "heavens_depart"
+
+[[entry]]
+t = 93.79                          # 7747 on Thordan with the five actors at the new positions.
 call = "death_thordan_land"
 
 [[entry]]
-t = 94.75                          # AS Death + 8.60: the knights and the dragons appear (FFL: first cast of Guerrique 99.3, of Zephirin 101.5)
+t = 93.79                          # [Replay 06/12] was 94.75 [AS Death + 8.60: the knights and the dragons appear (FFL: first cast of Guerrique 99.3, of Zephirin 101.5)]
 call = "death_spawn"
 
 [[entry]]
-t = 97.08                          # FFL 27540 cast (Darkscale) 90.12 + 6.96 (5 kills: 6.95 to 6.97); AS Death + 10.91
+t = 96.14                          # [Replay 06/12] was 97.08 [FFL 27540 cast (Darkscale) 90.12 + 6.96; AS Death + 10.91]; replay hit 96.14 s after the first Incarnation (7 pulls, sd 0.54 with the late pull, 0.05 without)
 call = "death_deathstorm"
 
 [[entry]]
-t = 97.88                          # FFL status 2976 applied 7.76 s after the cast end (7.75 to 7.78), the four 0.13 s apart; AS DoomsMarked Death + 11.72
+t = 96.94                          # [Replay 06/12] was 97.88 [FFL status 2976 applied 7.76 s after the cast end (7.75 to 7.78), the four 0.13 s apart; AS DoomsMarked Death + 11.72]; follows the Deathstorm (-0.94)
 call = "death_dooms"
 
 [[entry]]
-t = 99.29                          # AS Death + 13.14 (Guerrique's windup); FFL 25558 hit 105.29 = this + 6.0 (BM 25558 6.0 s cast)
+t = 98.33                          # [Replay 06/12] was 99.29 [AS Death + 13.14 (Guerrique's windup); FFL 25558 hit 105.29 = this + 6.0 (BM 25558 6.0 s cast)]; replay cast 25558 / 25557
 call = "death_heavy_cast"
 
 [[entry]]
-t = 101.15                         # FFL 25548 cast end 106.85 (offset 16.73, 5 kills) - 5.7 s cast (BM); AS Death + 15.01
+t = 100.23                         # [Replay 06/12] was 101.15 [FFL 25548 cast end 106.85 (offset 16.73, 5 kills) - 5.7 s cast (BM); AS Death + 15.01]; replay cast 25548
 call = "death_storm_cast"
 
 [[entry]]
-t = 101.45                         # FFL 27539 / 27531 / 27533 cast end 107.15 (offset 17.03) - 5.7 s; AS Death + 15.01
+t = 100.23                         # [Replay 06/12] was 101.45 [FFL 27539 / 27531 / 27533 cast end 107.15 (offset 17.03) - 5.7 s; AS Death + 15.01]; replay: the dives, the storm and Wings of Salvation begin together
 call = "death_dive_cast"
 
 [[entry]]
-t = 105.29                         # FFL 25558 offset 15.17 (4 kills; one kill without the Heavy Impact events): the circle
+t = 104.33                         # [Replay 06/12] was 105.29 [FFL 25558 offset 15.17 (4 kills; one kill without the Heavy Impact events)]: the circle
 call = "death_heavy_hit"
 args = [0]
 
 [[entry]]
-t = 107.15                         # FFL 27539 / 27531 / 27533 offset 17.03 (4 kills 17.01 to 17.06, 5 kills): the three dives
+t = 105.79                         # 4573 on Guerrique. Keep the actor for his last rings.
+call = "knight_fades"
+args = ["guerrique"]
+
+[[entry]]
+t = 106.28                         # [Replay 06/12] was 107.15 [FFL 27539 / 27531 / 27533 offset 17.03 (4 kills 17.01 to 17.06, 5 kills)]: the three dives
 call = "death_dives"
 
 [[entry]]
-t = 107.20                         # FFL 25559 offset 17.08: donut 6-12
+t = 106.28                         # [Replay 06/12] was 107.20 [FFL 25559 offset 17.08]: donut 6-12
 call = "death_heavy_hit"
 args = [1]
 
 [[entry]]
-t = 107.23                         # FFL 27542 cast end 117.23 - 10.0 s (AS PuddlesDropped Death + 21.08 = 107.23): the plain players drop their puddles
+t = 106.29                         # [Replay 06/12] was 107.23 [FFL 27542 cast end 117.23 - 10.0 s (AS PuddlesDropped Death + 21.08 = 107.23)]: the plain players drop their puddles (replay: begincast of 27542)
 call = "death_puddles"
 
 [[entry]]
-t = 107.34                         # FFL 25549 x8 offset 17.22 (5 kills 17.21 to 17.24): Lightning Storm on everyone
+t = 106.4                          # [Replay 06/12] was 107.34 [FFL 25549 x8 offset 17.22 (5 kills 17.21 to 17.24)]: Lightning Storm on everyone
 call = "death_storm_hit"
 
 [[entry]]
-t = 107.87                         # the twisters appear under everyone's place at the dive: dive + 0.72 as in Wrath (FFL 5 kills of Wrath; AS 1.09 here, UNVERIFIED)
+t = 107.0                          # [Replay 06/12] was 107.87 [the twisters appear under everyone's place at the dive: dive + 0.72 as in Wrath (FFL 5 kills of Wrath; AS 1.09 here, UNVERIFIED)]; follows the dive (-0.87)
 call = "death_twisters_show"
 
 [[entry]]
-t = 108.47                         # armed at dive + 1.32 as in Wrath (BM Twisters 1.1 s after the spreads in both; AS +2.11 UNVERIFIED)
+t = 107.6                          # [Replay 06/12] was 108.47 [armed at dive + 1.32 as in Wrath (BM Twisters 1.1 s after the spreads in both; AS +2.11 UNVERIFIED)]
 call = "death_twisters_arm"
 
 [[entry]]
-t = 109.08                         # FFL 25560 offset 18.96: donut 12-18
+t = 108.17                         # Visibility times relative to Holy Meteor (17 DAT sequences, opcode 681).
+call = "death_hide"
+args = ["guerrique"]
+
+[[entry]]
+t = 108.21                         # [Replay 06/12] was 109.08 [FFL 25560 offset 18.96]: donut 12-18
 call = "death_heavy_hit"
 args = [2]
 
 [[entry]]
-t = 110.65                         # AS Death + 27.5: Charibert, Noudenet and Grinnaux appear
+t = 109.69                         # [Replay 06/12] was 110.65 [AS Death + 27.5]: Charibert, Noudenet and Grinnaux appear; follows the Death begincast (-0.96)
 call = "death_knights"
 
 [[entry]]
-t = 110.95                         # FFL 25561 offset 20.83: donut 18-24
+t = 109.99                         # [Replay 06/12] was 110.95 [FFL 25561 offset 20.83]: donut 18-24
 call = "death_heavy_hit"
 args = [3]
 
 [[entry]]
-t = 112.82                         # FFL 25562 offset 22.70: donut 24-30
+t = 110.33                         # 4573
+call = "knight_fades"
+args = ["zephirin"]
+
+[[entry]]
+t = 111.20
+call = "death_hide"
+args = ["zephirin"]
+
+[[entry]]
+t = 111.9                          # [Replay 06/12] was 112.82 [FFL 25562 offset 22.70]: donut 24-30
 call = "death_heavy_hit"
 args = [4]
 
 [[entry]]
-t = 113.42                         # BM: the twisters are gone 0.6 s after the fifth ring (AS Death + 26.9 = 113.05)
+t = 112.45
+call = "death_hide"
+args = ["darkscale"]
+
+[[entry]]
+t = 112.5                          # [Replay 06/12] was 113.42 [BM: the twisters are gone 0.6 s after the fifth ring (AS Death + 26.9 = 113.05)]; follows the fifth ring (-0.92)
 call = "death_twisters_end"
 
 [[entry]]
-t = 115.2                          # AS SymbolsMarked Death + 29.05 (BM "icons about 0.1 s before the Heavensflame cast start" = 115.31 - 0.1)
+t = 114.30
+call = "death_hide"
+args = ["vedrfolnir"]
+
+[[entry]]
+t = 114.37                         # [Replay 06/12] was 115.2 [AS SymbolsMarked Death + 29.05 (BM "icons about 0.1 s before the Heavensflame cast start" = 115.31 - 0.1)]; follows the Heavensflame begincast (-0.83)
 call = "death_marks"
 
 [[entry]]
-t = 115.31                         # FFL 25310 cast end 122.31 (offset 32.19) - 7.0 s (BM)
+t = 114.48                         # [Replay 06/12] was 115.31 [FFL 25310 cast end 122.31 (offset 32.19) - 7.0 s (BM)]; replay cast 25310
 call = "death_flame_cast"
 
 [[entry]]
-t = 115.35                         # FFL 25552 cast end 119.31 (offset 29.19) - 3.96 s (as in P2)
+t = 114.48                         # [Replay 06/12] was 115.35 [FFL 25552 cast end 119.31 (offset 29.19) - 3.96 s (as in P2)]; replay cast 25552
 call = "death_gaze_cast"
 
 [[entry]]
-t = 116.45                         # FFL 25308 cast end 120.42 (offset 30.30) - 3.97 s (as in P2); BM: Faith Unmoving and Holy Meteor start 1.1 s after the gaze
+t = 115.51                         # [Replay 06/12] was 116.45 [FFL 25308 cast end 120.42 (offset 30.30) - 3.97 s (as in P2); BM: Faith Unmoving and Holy Meteor start 1.1 s after the gaze]; replay cast 25308 / 27543
 call = "death_faith_cast"
 
 [[entry]]
-t = 117.45                         # AS PuddleOpens Death + 31.3 (BM +2.6 after the gaze cast start = 117.95; FFL 27542 cast end 117.23)
+t = 116.5                          # [Replay 06/12] was 117.45 [AS PuddleOpens Death + 31.3 (BM +2.6 after the gaze cast start = 117.95; FFL 27542 cast end 117.23)]; replay 27542 hit 116.28, follows it (-0.95)
 call = "death_puddles_open"
 
 [[entry]]
-t = 119.27                         # FFL status 769 applied 29.15 s after the cast end (5 kills 29.08 to 29.19) = the gaze cast end (BM "chains appear just as the cast ends")
+t = 118.35                         # [Replay 06/12] was 119.27 [FFL status 769 applied 29.15 s after the cast end (5 kills 29.08 to 29.19) = the gaze cast end (BM "chains appear just as the cast ends")]; follows the gaze hit 118.39 (-0.92)
 call = "death_chains"
 
 [[entry]]
-t = 120.42                         # FFL 25308 offset 30.30 (30.24 to 30.35)
+t = 119.46                         # [Replay 06/12] was 120.42 [FFL 25308 offset 30.30 (30.24 to 30.35)]
 call = "death_faith"
 
 [[entry]]
-t = 120.46                         # FFL 25553 +0.04 s after Faith Unmoving in 5 kills (BM "Gaze" 0.1 s after the knockback)
+t = 119.6                          # [Replay 06/12] was 120.46 [FFL 25553 +0.04 s after Faith Unmoving in 5 kills (BM "Gaze" 0.1 s after the knockback)]; the replay gap is 0.14
 call = "death_gaze"
 
 [[entry]]
-t = 122.31                         # FFL 25310 cast end offset 32.19 (BM: a chain not broken at the cast end is hit; FFL: chains gone at offset 31.8)
+t = 121.33                         # [Replay 06/12] was 122.31 [FFL 25310 cast end offset 32.19 (BM: a chain not broken at the cast end is hit; FFL: chains gone at offset 31.8)]
 call = "death_chain_end"
 
 [[entry]]
-t = 122.97                         # FFL 25311 x8 offset 32.85 (32.84 to 32.88)
+t = 121.45
+call = "death_hide"
+args = ["vidofnir"]
+
+[[entry]]
+t = 121.66                         # WarpStart 7737 after both gazes.
+call = "death_hide"
+args = ["thordan"]
+
+[[entry]]
+t = 121.98                         # [Replay 06/12] was 122.97 [FFL 25311 x8 offset 32.85 (32.84 to 32.88)]
 call = "death_flame_hit"
 
 [[entry]]
-t = 123.88                         # FFL status 2976 applied 97.88 + 26 s: the end of the Doom (FFL: the four cleansed 1.1 to 2.5 s before)
+t = 122.94                         # [Replay 06/12] was 123.88 [FFL status 2976 applied 97.88 + 26 s: the end of the Doom (FFL: the four cleansed 1.1 to 2.5 s before)]; follows the Dooms (-0.94)
 call = "death_doom_end"
 
 [[entry]]
-t = 124.45                         # BM HolyMeteor 8.0 s cast started at 116.45 (AS: the meteors appear at Death + 38.23 = 124.4)
+t = 123.52                         # [Replay 06/12] was 124.45 [BM HolyMeteor 8.0 s cast started at 116.45 (AS: the meteors appear at Death + 38.23 = 124.4)]; replay hit 27543
 call = "death_meteors"
 
 [[entry]]
-t = 137.9                          # the meteors are dead and Thordan is back: 0.35 s before the second Ancient Quaga (FFL begincast 138.26), as after Wrath (cactbot: "meteors targetable" then Quaga) [to confirm]
-call = "death_back"
+t = 124.76                         # 4573
+call = "knight_fades"
+args = ["grinnaux"]
 
 [[entry]]
-t = 138.26                         # FFL 25542 begincast #2
-call = "quaga_cast"
+t = 124.80                         # 4573
+call = "knight_fades"
+args = ["charibert"]
 
 [[entry]]
-t = 144.23                         # FFL 25542 cast #2: raidwide
-call = "quaga_hit"
+t = 125.62                         # 4573
+call = "knight_fades"
+args = ["noudenet"]
+
+[[entry]]
+t = 126.40                         # Last three knights hidden at Holy Meteor +2.88 s.
+call = "death_knights_leave"
+
+[[entry]]
+t = 139.13                         # Instant 27544 per surviving circle, median +15.609 after 27543 in five wipes.
+call = "meteor_enrage"
 
 [[entry]]
 t = 148.39                         # FFL 25531 #4
 call = "auto_attack"
 
 [[entry]]
-t = 150.44                         # FFL 26215 Surrender: the phase ends on Thordan's HP (median of 5 kills)
+t = 150.46                         # Heel II. 9/9 DAT pulls that reached Quaga II and the BMR clear. Median cast start Quaga +12.20.
+call = "heel_cast"
+
+[[entry]]
+t = 154.46                         # Quaga II +16.20. The OT now needs the swap back, as in the first sequence.
+call = "heel_hit"
+
+# The party's damage can cut this sequence short. Use the complete sequence observed in replay 1, pull 8,
+# anchored to Quaga II at 138.26. Offsets +19.20, +20.89, +22.57, +25.36 and +26.38.
+[[entry]]
+t = 157.46
+call = "ascalons_might"
+
+[[entry]]
+t = 159.15
+call = "ascalons_might"
+
+[[entry]]
+t = 160.83
+call = "ascalons_might"
+
+[[entry]]
+t = 163.62
+call = "auto_attack"
+
+[[entry]]
+t = 164.64
 call = "surrender"
+
+# Eleven transitions to layout 0x2D. The last combat cue is 26215 at -13.981 s.
+[[entry]]
+t = 171.47                         # Targetability off at -7.152 s.
+call = "surrender_untargetable"
+
+[[entry]]
+t = 172.57                         # 7738 at -6.045 s.
+call = "surrender_departure"
+
+[[entry]]
+t = 176.37                         # C094 finishes at frame 114 of warp_start2.
+call = "thordan_leaves"
+
+[[entry]]
+t = 178.62                         # Layout 0x2D, map 758 and weather 3.
+call = "wyrms_room"
+
+[[entry]]
+t = 181.35                         # The phase ends 0.5 s later, on the two 7747 arrivals.
+call = "transition_end"
 
 # ---- Wrath of the Heavens (stage 2): FFL medians of 5 kills, AS = AsuMech converted to the FFL clock (AS - 4.26), BM = BossMod ----
 
@@ -300,11 +431,11 @@ t = 31.9                         # BM Trio 1 (Wrath cast end 28.81 + 3.1); AS Wr
 call = "wrath_leave"
 
 [[entry]]
-t = 32.36                         # AS Wrath + 7.52 (FFL clock = AS - 4.26)
-call = "wrath_hide"
+t = 31.99                          # 7737 / 7738 on the full ring.
+call = "heavens_depart"
 
 [[entry]]
-t = 33.14                         # AS Wrath + 8.30: dragons and knights appear
+t = 33.47                          # Vedrfolnir and his two escorts take their positions before the tethers.
 call = "wrath_spawn"
 
 [[entry]]
@@ -316,12 +447,22 @@ t = 34.7                         # FFL 27531 begincast 34.70
 call = "wrath_dive_cast"
 
 [[entry]]
+t = 35.75                          # 7748
+call = "wrath_show"
+args = ["darkscale"]
+
+[[entry]]
 t = 38.31                         # FFL 27535 cast 38.31
 call = "wrath_lightning"
 
 [[entry]]
 t = 39.34                         # AS Wrath + 14.50
 call = "wrath_casters"
+
+[[entry]]
+t = 39.80                          # 7748
+call = "wrath_show"
+args = ["vidofnir"]
 
 [[entry]]
 t = 40.68                         # FFL 27531 cast 40.68
@@ -340,6 +481,11 @@ t = 40.8                         # FFL 29346 cast 40.73 (+0.07 so the charges re
 call = "wrath_leap"
 
 [[entry]]
+t = 40.85                          # 7747
+call = "wrath_show"
+args = ["thordan"]
+
+[[entry]]
 t = 41.44                         # AS Wrath + 16.60
 call = "wrath_twisters_show"
 
@@ -348,12 +494,12 @@ t = 42.04                         # AS Wrath + 17.20; BM Twisters 42.0
 call = "wrath_twisters_arm"
 
 [[entry]]
-t = 42.96                         # FFL 25546 begincast 42.96
-call = "wrath_mercy_cast"
+t = 42.80                          # 4573 on both dragoons and Paulecrain.
+call = "wrath_knights_leave"
 
 [[entry]]
-t = 43.1                         # AS Wrath + 18.50 fade
-call = "wrath_knights_leave"
+t = 42.96                         # FFL 25546 begincast 42.96
+call = "wrath_mercy_cast"
 
 [[entry]]
 t = 47.03                         # FFL 25547 cast 47.03
@@ -431,6 +577,16 @@ call = "wrath_bursts"
 [[entry]]
 t = 54.83                         # AS Wrath + 30.25; BM Boss reappears
 call = "wrath_back"
+
+[[entry]]
+t = 57.36                          # 4573
+call = "knight_leaves"
+args = ["charibert"]
+
+[[entry]]
+t = 57.47                          # 4573
+call = "knight_leaves"
+args = ["grinnaux"]
 
 [[entry]]
 t = 57.84                         # AS Wrath + 33.00

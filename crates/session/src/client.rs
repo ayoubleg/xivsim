@@ -217,6 +217,11 @@ impl Client {
                 }
                 TransportEvent::Message { bytes, .. } => match decode::<HostMsg>(&bytes) {
                     Some(m) => self.on_message(m, now_s),
+                    // the first answer of a host whose protocol has another layout does not decode: that is a version
+                    // difference (host 0 = unknown), not a damaged frame
+                    None if self.status == ClientStatus::Connecting => {
+                        self.status = ClientStatus::Rejected(RejectReason::ProtocolMismatch { host: 0 })
+                    }
                     None => self.errors.push(ProtocolError::BadMessage),
                 },
             }

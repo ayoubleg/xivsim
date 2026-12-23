@@ -501,7 +501,7 @@ mod tests {
     }
 
     #[test]
-    fn godot_enumeration_orders() {
+    fn choice_enumeration_matches_oracle() {
         let p = permutations(&s(&["WN", "WF", "EN", "EF"]));
         assert_eq!(p.len(), 24);
         assert_eq!(p[0], s(&["WN", "WF", "EN", "EF"]));

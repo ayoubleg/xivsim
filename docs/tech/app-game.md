@@ -71,10 +71,12 @@ d'image par seconde, coût CPU de la session et de la synchro de scène), `XIVSI
 | Entrée | Effet |
 |---|---|
 | W A S D | déplacement relatif à la caméra (`CommandKind::Move` en coordonnées du monde) |
-| les deux boutons de souris | courir en avant (PMC:118-119) |
+| les deux boutons de souris | courir en avant |
 | Espace | saut (`Jump`, la sim le gère) |
 | glisser avec un bouton de souris | tourner la caméra (0,002 rad/px) |
-| molette | zoom (0,5 sim = 0,217 y par cran, de 0,04 à 13,04 y) |
+| molette | zoom de 10 % par cran, avec un pas minimal de 0,217 y, entre 0,043 et 60 y en orbite. En vol libre, règle la vitesse. |
+| V | vue du dessus, nord en haut. Un second appui restaure le cadrage précédent. |
+| Page précédente / suivante | changer le joueur suivi, y compris après un démarrage avec `--follow` ou `--cam-on` |
 | P | pause / reprise (`HostCtl::Pause` / `Resume`) |
 | `[` `]` | vitesse 1/4, 1/2, 1, 2, 4 (`SetSpeed`) |
 | flèche gauche / droite | retour arrière / avance de 5 s (`SeekTo`) |
@@ -83,8 +85,15 @@ d'image par seconde, coût CPU de la session et de la synchro de scène), `XIVSI
 
 Stick gauche / droit et bouton sud d'une manette : seulement avec `--features gamepad` (non testé, voir 09).
 
-Le cap du personnage suit la règle du contrôleur Godot (cible = caméra + décalage de course, `lerp_angle` 0,15 par
-image physique) et part en `CommandKind::Face`. Fenêtre qui perd le focus : `Move 0` (04 §4.1).
+Le personnage se tourne vers sa direction de déplacement, sauf en déplacement purement latéral où il garde
+le cap de la caméra. Après relâchement, il finit de se tourner vers la dernière direction demandée.
+Le client applique un lissage angulaire de 15 % par 1/60 s et envoie `CommandKind::Face` après plus de 0,5° de
+variation. À la perte de focus, il envoie `Move 0` si le joueur avançait (04 §4.1).
+
+La vue du dessus se centre sur l'arène de la phase, sauf suivi explicite d'un joueur ou cible de capture.
+La distance initiale tient compte du rayon, du champ de vision et du format d'écran. Elle s'ajuste au
+redimensionnement tant que le joueur ne zoome pas. Le stick droit tourne à 1,62 rad/s à pleine course,
+hors vue du dessus. Ces valeurs sont des réglages du simulateur.
 
 ## 3. Ce qui est dessiné (provisoire)
 
@@ -170,8 +179,8 @@ maximale 570 à 620 ms pendant ce temps).
   agent donne un autre run (vu : 4 fails contre 3 sur P2 Limit Cut).
 - L'hôte de l'application n'écrit pas les champs d'en-tête que remplit la cli (mécanique, libellés) : pour
   `journal diff`, recopier la première ligne du journal de la cli.
-- `--cam-dist` au-delà de 13,04 y (zoom max du jeu Godot) est accepté pour les captures ; la molette ramène dans la
-  plage.
+- Une distance de capture `--cam-dist` supérieure à 60 y reste accessible avec la molette. La distance doit
+  être positive et le champ vertical `--fov` strictement compris entre 0° et 180°.
 - La police par défaut de Bevy n'a pas certains caractères des libellés du pack (flèches) : ils s'affichent en carré
   (vu sur les libellés de choix P3). Sujet de l'interface finale (polices embarquées, `06` §7).
 - Régénérer `packs/*/manifest.json` (`xivsim-cli pack manifest`) après toute modification du pack, sinon le
@@ -182,6 +191,4 @@ maximale 570 à 620 ms pendant ce temps).
 ## 7. Ce qui manque
 
 Icônes de statuts et de marqueurs (texte à la place), modèles et décor du jeu, VFX, sélection de cible, Sprint /
-Arm's Length / Dash au clavier, manette non testée, interface finale. Le cap envoyé par le client est la règle du
-contrôleur Godot recopiée (aussi présente, en double, dans le rejeu des journaux humains de la cli : à mettre en
-commun).
+Arm's Length / Dash au clavier, manette non testée sur matériel, interface finale.

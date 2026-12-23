@@ -13,7 +13,7 @@ use super::super::kit::gfx::GameGfx;
 use super::super::kit::input::{rect_of, Disabled, Draggable, Focusable, Hit, Interact, Steps, UiBlock};
 use super::super::kit::plate::Look;
 use super::super::kit::text::Style;
-use super::super::kit::widgets::{cut, Selected, Tooltip};
+use super::super::kit::widgets::{cut, ControlLabel, Selected, Tooltip};
 use super::super::kit::{Activate, DragMsg, DragPhase, Kit, StepMsg};
 use super::super::settings::{Dirty, UiSettings};
 use super::Memo;
@@ -25,28 +25,115 @@ const SPEEDS: [(u16, u16); 5] = [(1, 4), (1, 2), (1, 1), (2, 1), (4, 1)];
 const BAND_H: f32 = 104.0;
 const PHASE_ROW: f32 = 16.0;
 
-/// The strip's root node (the compact layout takes it out of the layout).
+/// The strip's root node. The same seek band is used in both layouts.
 #[derive(Component)]
 pub struct StripRoot;
 
 #[derive(Resource)]
 pub struct StripRefs {
     root: Entity,
+    desktop: Entity,
+    mobile: MobileControls,
     band_wrap: Entity,
     band: Entity,
     marks: Entity,
+    casts: Entity,
+    fails: Entity,
     cursor: Entity,
     clock: Entity,
-    play: Entity,
+    transport: Transport,
     speeds: Vec<Entity>,
     collapse: Entity,
     host_note: Entity,
+}
+
+struct MobileControls {
+    row: Entity,
+    transport: Transport,
+    speed: Entity,
+    clock: Entity,
+    expand: Entity,
+}
+
+struct Transport {
+    back: Entity,
+    play: Entity,
+    ahead: Entity,
+}
+
+impl Transport {
+    fn buttons(&self) -> [Entity; 3] {
+        [self.back, self.play, self.ahead]
+    }
+}
+
+// Equal flexible sides keep the playback button on the centre of the ruler,
+// independently of the clock width, the speed selection and the guest label.
+fn side(justify_content: JustifyContent) -> Node {
+    Node {
+        flex_basis: px(0), flex_grow: 1.0, min_width: px(0), column_gap: px(6),
+        align_items: AlignItems::Center, justify_content, ..default()
+    }
+}
+
+fn transport(kit: &mut Kit, row: Entity, compact: bool) -> Transport {
+    let group = kit.node(row, Node {
+        column_gap: px(if compact { 4 } else { 8 }), align_items: AlignItems::Center, flex_shrink: 0.0, ..default()
+    });
+    let mut button = |symbol: &str, tip: &str, action: StripBtn| {
+        let b = kit.icon_button_styled(group, symbol, tip, 0, Style::NumBig);
+        let (w, h) = match (compact, action) {
+            (true, StripBtn::Play) => (54, 48),
+            (true, _) => (46, 44),
+            (false, StripBtn::Play) => (76, 48),
+            (false, _) => (60, 42),
+        };
+        kit.commands.entity(b).insert((action, Node {
+            width: px(w), height: px(h), align_items: AlignItems::Center, justify_content: JustifyContent::Center, ..default()
+        }));
+        b
+    };
+    Transport {
+        back: button("\u{23EA}", "ui-ka-seek-back", StripBtn::StepSeconds(-5)),
+        play: button("\u{23EF}", "ui-strip-play", StripBtn::Play),
+        ahead: button("\u{23E9}", "ui-ka-seek-fwd", StripBtn::StepSeconds(5)),
+    }
+}
+
+/// Keep the transport within one thumb row. On phones the ruler opens above
+/// this row, so expanding it never moves the button that closes it.
+fn mobile_controls(kit: &mut Kit, root: Entity) -> MobileControls {
+    let row = kit.node(root, Node {
+        display: Display::None, column_gap: px(4), align_items: AlignItems::Center,
+        justify_content: JustifyContent::Center, ..default()
+    });
+    let touch = |width: i32| Node {
+        height: px(44), width: percent(100), max_width: px(width), column_gap: px(4),
+        align_items: AlignItems::Center, justify_content: JustifyContent::Center, ..default()
+    };
+    let left = kit.node(row, side(JustifyContent::FlexStart));
+    let speed = kit.icon_button(left, "×1", "ui-strip-speed", 0);
+    kit.commands.entity(speed).insert((StripBtn::CycleSpeed, touch(72)));
+    let transport = transport(kit, row, true);
+    let right = kit.node(row, side(JustifyContent::FlexEnd));
+    let expand = kit.icon_button(right, "\u{25b4}", "ui-strip-collapse", 0);
+    kit.commands.entity(expand).insert((StripBtn::MobileBand, touch(96)));
+    let clock = kit.text(expand, "", Style::Num, kit.theme.time);
+    MobileControls { row, transport, speed, clock, expand }
+}
+
+fn next_speed(current: (u16, u16)) -> (u16, u16) {
+    SPEEDS.iter().position(|v| *v == current)
+        .map_or((1, 1), |i| SPEEDS[(i + 1) % SPEEDS.len()])
 }
 
 #[derive(Component, Clone, Copy)]
 pub enum StripBtn {
     Play,
     Speed(usize),
+    StepSeconds(i8),
+    CycleSpeed,
+    MobileBand,
     Collapse,
     /// seek to this time (s) of this phase (block start, phase start, fail mark)
     Seek(usize, f64),
@@ -54,9 +141,69 @@ pub enum StripBtn {
 
 #[derive(Default)]
 pub struct StripState {
-    sig: Option<(u8, usize, usize, String, bool, Vec<(String, String)>, bool)>,
+    layout: Option<LayoutKey>,
+    span: (Vec<Seg>, f64),
+    history: History,
     preview: Option<f64>,
     last_host: Option<bool>,
+    mobile_open: bool,
+}
+
+/// Only structural changes invalidate the ruler, buttons, focus targets and text.
+/// The owning entity also changes when starting another fight on the same phase.
+struct LayoutKey {
+    owner: Entity,
+    phase: Option<u8>,
+    lang: String,
+    theme: &'static str,
+    host: bool,
+    measured: bool,
+    fixed: Vec<bool>,
+}
+
+#[derive(Default)]
+struct History {
+    casts: Vec<Entity>,
+    run: Option<(Option<u32>, u32)>,
+    failures: usize,
+}
+
+impl History {
+    fn sync_casts(
+        &mut self,
+        commands: &mut Commands,
+        nodes: &mut Query<&mut Node>,
+        parent: Entity,
+        color: Color,
+        ticks: impl Iterator<Item = (Val, Val)>,
+    ) {
+        let mut count = 0;
+        for (left, width) in ticks {
+            if let Some(&e) = self.casts.get(count) {
+                if let Ok(mut n) = nodes.get_mut(e) {
+                    if (n.left, n.width) != (left, width) {
+                        (n.left, n.width) = (left, width);
+                    }
+                }
+            } else {
+                let tick = Node { position_type: PositionType::Absolute, left, width, bottom: px(12), height: px(4), ..default() };
+                self.casts.push(commands.spawn((tick, BackgroundColor(color), ChildOf(parent))).id());
+            }
+            count += 1;
+        }
+        for e in self.casts.drain(count..) {
+            commands.entity(e).despawn();
+        }
+    }
+
+    /// A replay seek can replace failures with different ones even when the count stays the same.
+    fn new_failures(&mut self, run: (Option<u32>, u32), count: usize) -> (bool, usize) {
+        let reset = self.run != Some(run) || count < self.failures;
+        let start = if reset { 0 } else { self.failures };
+        self.run = Some(run);
+        self.failures = count;
+        (reset, start)
+    }
 }
 
 /// The band (drag / click = seek).
@@ -77,23 +224,23 @@ pub fn build(mut kit: Kit, st: Option<Res<Static>>, refs: Option<Res<StripRefs>>
     kit.commands.entity(root).insert((UiBlock, GlobalZIndex(120), StripRoot, super::hudlayout::Elem::fixed("frise")));
     // controls
     let ctl = kit.node(root, Node { column_gap: px(6), align_items: AlignItems::Center, ..default() });
-    let play = kit.icon_button(ctl, "\u{23EF}", "ui-strip-play", 0);
-    kit.commands.entity(play).insert(StripBtn::Play);
+    let left = kit.node(ctl, side(JustifyContent::FlexStart));
     let mut speeds = Vec::new();
     for (i, (n, d)) in SPEEDS.iter().enumerate() {
         let label = if *d == 1 { format!("\u{00D7}{n}") } else { format!("\u{00D7}{n}/{d}") };
-        let b = kit.button_ex(ctl, None, Some(&label), false, 0);
+        let b = kit.button_ex(left, None, Some(&label), false, 0);
         kit.commands.entity(b).insert((StripBtn::Speed(i), Node { padding: UiRect::axes(px(8), px(3)), align_items: AlignItems::Center, ..default() }));
         speeds.push(b);
     }
-    let clock = kit.text(ctl, "", Style::NumBig, th.time);
-    kit.commands.entity(clock).insert(Node { margin: UiRect::left(px(10)), ..default() });
-    let host_note = kit.label(ctl, "ui-strip-host-only", false, Style::Small, th.ink_3);
+    let transport = transport(&mut kit, ctl, false);
+    let right = kit.node(ctl, side(JustifyContent::FlexEnd));
+    let host_note = kit.label(right, "ui-strip-host-only", false, Style::Small, th.ink_3);
     kit.commands.entity(host_note).insert(Node { display: Display::None, ..default() });
-    let spacer = kit.node(ctl, Node { flex_grow: 1.0, ..default() });
-    let _ = spacer;
-    let collapse = kit.icon_button(ctl, "\u{25BE}", "ui-strip-collapse", 0);
+    let clock = kit.text(right, "", Style::NumBig, th.time);
+    kit.commands.entity(clock).insert(Node { margin: UiRect::axes(px(8), px(0)), ..default() });
+    let collapse = kit.icon_button(right, "\u{25BE}", "ui-strip-collapse", 0);
     kit.commands.entity(collapse).insert(StripBtn::Collapse);
+    let mobile = mobile_controls(&mut kit, root);
     // band
     let band_wrap = kit.node(root, Node { flex_direction: FlexDirection::Column, display: if s.strip_collapsed { Display::None } else { Display::Flex }, ..default() });
     let band = kit
@@ -113,7 +260,10 @@ pub fn build(mut kit: Kit, st: Option<Res<Static>>, refs: Option<Res<StripRefs>>
         .id();
     let tip = kit.tr.t("ui-strip-band-tip");
     kit.commands.entity(band).insert(Tooltip(tip));
-    let marks = kit.node(band, Node { position_type: PositionType::Absolute, left: px(0), right: px(0), top: px(0), bottom: px(0), ..default() });
+    let lane = || Node { position_type: PositionType::Absolute, left: px(0), right: px(0), top: px(0), bottom: px(0), ..default() };
+    let marks = kit.node(band, lane());
+    let casts = kit.node(band, lane());
+    let fails = kit.node(band, lane());
     let cursor = kit
         .commands
         .spawn((
@@ -124,7 +274,7 @@ pub fn build(mut kit: Kit, st: Option<Res<Static>>, refs: Option<Res<StripRefs>>
             ChildOf(band),
         ))
         .id();
-    kit.commands.insert_resource(StripRefs { root, band_wrap, band, marks, cursor, clock, play, speeds, collapse, host_note });
+    kit.commands.insert_resource(StripRefs { root, desktop: ctl, mobile, band_wrap, band, marks, casts, fails, cursor, clock, transport, speeds, collapse, host_note });
 }
 
 /// `text` cut with an ellipsis so that it is at most `room` px wide in the font the theme draws (unchanged for the kit's
@@ -158,14 +308,16 @@ struct Seg {
     len: f64,
 }
 
-/// The stretches of the band, in order: every phase of a full pull (the fight is one session, the band is the whole
-/// fight), else the phase shown only. Also the total length.
-fn axis(st: &Static, shown: &Shown, cur: usize) -> (Vec<Seg>, f64) {
+/// A full pull uses one fixed axis for the whole fight. A single phase uses its own axis.
+fn active_phase(st: &Static, shown: &Shown, cur: u8) -> Option<u8> {
     let full = matches!(shown.config.as_ref().map(|c| &c.mode), Some(RunMode::FullPull)) && st.defs.phases.len() > 1;
-    let phases: Vec<usize> = if full { (0..st.defs.phases.len()).collect() } else { vec![cur] };
+    (!full).then_some(cur)
+}
+
+fn axis(st: &Static, phase: Option<u8>) -> (Vec<Seg>, f64) {
+    let phases = phase.map_or(0..st.defs.phases.len(), |p| p as usize..p as usize + 1);
     let mut off = 0.0;
     let segs = phases
-        .into_iter()
         .map(|phase| {
             let s = Seg { phase, off, len: phase_len(st, phase) };
             off += s.len;
@@ -204,7 +356,9 @@ pub fn update(
     mut dirty: ResMut<Dirty>,
     mut memo: ResMut<Memo>,
     (mut acts, mut drags, mut steps): (MessageReader<Activate>, MessageReader<DragMsg>, MessageReader<StepMsg>),
-    (btns, choice_ui, mut gfx): (Query<&StripBtn>, Res<ChoiceUi>, ResMut<GameGfx>),
+    (btns, choice_ui, mut gfx, compact, labels): (
+        Query<&StripBtn>, Res<ChoiceUi>, ResMut<GameGfx>, Res<super::super::kit::touch::Compact>, Query<&ControlLabel>,
+    ),
     mut nodes: Query<&mut Node>,
     mut texts: Query<&mut Text>,
     mut sel: Query<&mut Selected>,
@@ -213,23 +367,34 @@ pub fn update(
     time: Res<Time<Real>>,
     mut state: Local<StripState>,
 ) {
-    let StripState { sig, preview, last_host } = &mut *state;
+    let StripState { layout, span, history, preview, last_host, mobile_open } = &mut *state;
     let _cost = super::super::kit::Cost::start();
     let (Some(st), Some(r)) = (st, refs) else { return };
     let Some(v) = &shown.view else { return };
+    if layout.as_ref().is_none_or(|key| key.owner != r.marks) {
+        *last_host = None;
+        *mobile_open = false;
+        *preview = None;
+        *history = History::default();
+    }
     let host = shown.moves_time();
-    let (segs, total) = axis(&st, &shown, v.phase as usize);
-    let full = segs.len() > 1;
+    let phase = active_phase(&st, &shown, v.phase);
+    let full = phase.is_none();
+    if layout.as_ref().is_none_or(|key| key.owner != r.marks || key.phase != phase) {
+        *span = axis(&st, phase);
+    }
+    let segs = &span.0;
+    let total = span.1;
     let now = v.phase_tick as f64 / 60.0;
     // where the cursor is on the band
     let here_g = segs.iter().find(|s| s.phase == v.phase as usize).map_or(0.0, |s| s.off) + now;
     let seek = |outbox: &mut Outbox, phase: usize, t: f64| {
-        if let Some(tick) = host_tick_at(&shown, &segs, phase, t) {
+        if let Some(tick) = host_tick_at(&shown, segs, phase, t) {
             outbox.ctl.push(HostCtl::SeekTo { tick });
         }
     };
     let seek_g = |outbox: &mut Outbox, g: f64| {
-        let (phase, t) = locate(&segs, g.clamp(0.0, total));
+        let (phase, t) = locate(segs, g.clamp(0.0, total));
         seek(outbox, phase, t);
     };
     // choice tiles show what the next attempt will use: the summary changes with the settings
@@ -239,7 +404,6 @@ pub fn update(
             seek_g(&mut outbox, here_g + m.dir as f64 * if m.big { 15.0 } else { 5.0 });
         }
     }
-    let tok_sig: Vec<(String, String)> = st.defs.choices.iter().map(|c| (c.key.clone(), format!("{:?}", choice_ui.setting(&shown, &st.defs.choices, &c.key)))).collect();
     // buttons
     for a in activated.iter().map(|e| Activate(*e)) {
         let Ok(b) = btns.get(a.0) else { continue };
@@ -248,12 +412,20 @@ pub fn update(
                 s.strip_collapsed = !s.strip_collapsed;
                 dirty.mark(time.elapsed_secs_f64());
             }
+            StripBtn::MobileBand => *mobile_open = !*mobile_open,
             _ if !host => {}
             StripBtn::Play => {
                 let paused = shown.time.as_ref().is_some_and(|t| t.paused);
                 outbox.ctl.push(if paused { HostCtl::Resume } else { HostCtl::Pause });
             }
             StripBtn::Speed(i) => outbox.ctl.push(HostCtl::SetSpeed { num: SPEEDS[i].0, den: SPEEDS[i].1 }),
+            StripBtn::StepSeconds(seconds) => seek_g(&mut outbox, here_g + f64::from(seconds)),
+            StripBtn::CycleSpeed => {
+                if let Some(ts) = &shown.time {
+                    let (num, den) = next_speed((ts.speed_num, ts.speed_den));
+                    outbox.ctl.push(HostCtl::SetSpeed { num, den });
+                }
+            }
             StripBtn::Seek(phase, t) => seek(&mut outbox, phase, t - 1.0),
         }
     }
@@ -279,11 +451,11 @@ pub fn update(
     // permission: disabled controls for a non-host (only when it changes)
     if *last_host != Some(host) {
         *last_host = Some(host);
-        for e in r.speeds.iter().chain([&r.play]) {
+        for e in r.speeds.iter().copied().chain(r.transport.buttons()).chain(r.mobile.transport.buttons()).chain([r.mobile.speed]) {
             if host {
-                kit.commands.entity(*e).remove::<Disabled>();
+                kit.commands.entity(e).remove::<Disabled>();
             } else {
-                kit.commands.entity(*e).insert(Disabled);
+                kit.commands.entity(e).insert(Disabled);
             }
         }
     }
@@ -293,10 +465,21 @@ pub fn update(
             n.display = d;
         }
     }
-    if let Ok(mut n) = nodes.get_mut(r.band_wrap) {
-        let d = if s.strip_collapsed { Display::None } else { Display::Flex };
-        if n.display != d {
-            n.display = d;
+    let show_band = if compact.on { *mobile_open } else { !s.strip_collapsed };
+    for (entity, visible) in [(r.desktop, !compact.on), (r.mobile.row, compact.on), (r.band_wrap, show_band)] {
+        if let Ok(mut n) = nodes.get_mut(entity) {
+            let d = if visible { Display::Flex } else { Display::None };
+            if n.display != d { n.display = d; }
+        }
+    }
+    if let Ok(mut n) = nodes.get_mut(r.root) {
+        let (edge, pad, dir) = if compact.on {
+            (px(0), UiRect::axes(px(5), px(4)), FlexDirection::ColumnReverse)
+        } else {
+            (px(12), UiRect::axes(px(10), px(6)), FlexDirection::Column)
+        };
+        if (n.left, n.right, n.padding, n.flex_direction) != (edge, edge, pad, dir) {
+            (n.left, n.right, n.padding, n.flex_direction) = (edge, edge, pad, dir);
         }
     }
     // speed selection
@@ -309,10 +492,24 @@ pub fn update(
                 }
             }
         }
-        if let Ok(mut q) = sel.get_mut(r.play) {
-            if q.0 != ts.paused {
-                q.0 = ts.paused;
+        for e in [r.transport.play, r.mobile.transport.play] {
+            if let Ok(mut q) = sel.get_mut(e) {
+                if q.0 != ts.paused { q.0 = ts.paused; }
             }
+        }
+        if compact.on {
+            let (n, d) = (ts.speed_num, ts.speed_den);
+            let speed = if d == 1 { format!("×{n}") } else { format!("×{n}/{d}") };
+            if let Ok(label) = labels.get(r.mobile.speed) {
+                super::set_text(&mut texts, label.0, &speed);
+            }
+        }
+    }
+    if compact.on {
+        let seconds = now.max(0.0) as u64;
+        super::set_text(&mut texts, r.mobile.clock, &format!("{:02}:{:02}", seconds / 60, seconds % 60));
+        if let Ok(label) = labels.get(r.mobile.expand) {
+            super::set_text(&mut texts, label.0, if show_band { "\u{25be}" } else { "\u{25b4}" });
         }
     }
     super::set_text(&mut texts, r.clock, &memo.num(&kit.tr, "ui-hud-time", "t", now, 1));
@@ -324,29 +521,57 @@ pub fn update(
             n.left = want;
         }
     }
-    // marks: rebuilt when the phase shown (a single-phase band), the learned casts, the fails or the language change
-    let key_learned = |phase: usize| st.defs.phases.get(phase).map(|p| format!("{}/{}/{}", st.pack.id(), p.id, st.req.strat)).unwrap_or_default();
-    let learned: usize = segs.iter().map(|g| s.learned.get(&key_learned(g.phase)).map_or(0, |l| l.len())).sum();
     // the labels are measured with the font the theme draws (FDT): rebuilt when its files are loaded
     // (the figures' font too: the tokens' die glyph is tested against it, and an unloaded font answers "drawn")
     let measured = gfx.measure(&kit.theme, Style::Tiny, "A").is_some() && gfx.measure(&kit.theme, Style::Num, "A").is_some();
-    let want = Some((if full { u8::MAX } else { v.phase }, learned, v.fails.len(), kit.tr.lang.clone(), host, tok_sig, measured));
-    if *sig == want {
+    let fixed = || st.defs.choices.iter().map(|c| choice_ui.fixed(&shown, c));
+    let same_axis = layout.as_ref().is_some_and(|key| {
+        key.owner == r.marks && key.phase == phase && key.theme == kit.theme.id && key.lang == kit.tr.lang
+    });
+
+    // A cast can be learned midway through a frame. Updating its small tick must not take the entire
+    // interactive strip out of the UI for a layout pass. Reuse earlier ticks even for out-of-order casts.
+    if !same_axis {
+        kit.commands.entity(r.casts).despawn_children();
+        *history = History::default();
+    }
+    let pct = |g: f64| percent((g / total * 100.0).clamp(0.0, 100.0) as f32);
+    if !same_axis || s.is_changed() {
+        let ticks = segs.iter().flat_map(|sg| {
+            let key = st.defs.phases.get(sg.phase).map(|p| format!("{}/{}/{}", st.pack.id(), p.id, st.req.strat));
+            key.and_then(|k| s.learned.get(&k)).into_iter().flatten().map(move |c| {
+                (pct(sg.off + c.t), percent((c.cast_s / total * 100.0).max(0.2) as f32))
+            })
+        });
+        let color = kit.theme.cast_lane_on;
+        history.sync_casts(&mut kit.commands, &mut nodes, r.casts, color, ticks);
+    }
+    let (reset, first) = history.new_failures((shown.run_id, shown.seek_epoch), v.fails.len());
+    if reset {
+        kit.commands.entity(r.fails).despawn_children();
+    }
+    let dy = if full { PHASE_ROW } else { 0.0 };
+    for f in v.fails[first..].iter().filter(|f| f.listed) {
+        let Some(sg) = segs.iter().find(|g| g.phase == f.phase as usize) else { continue };
+        let t = f.phase_tick as f64 / 60.0;
+        let m = kit.plate(Some(r.fails), Look::FailBand, cut::CHIP, Node { position_type: PositionType::Absolute, left: pct(sg.off + t), top: px(2.0 + dy), width: px(10), height: px(14), margin: UiRect::left(px(-5)), ..default() });
+        let txt = st.loc.render(&kit.tr.lang, &f.text);
+        kit.commands.entity(m).insert((Hit, Interact::default(), StripBtn::Seek(sg.phase, t - 4.0), Tooltip(txt)));
+    }
+    if same_axis && layout.as_ref().is_some_and(|key| key.host == host && key.measured == measured && fixed().eq(key.fixed.iter().copied())) {
         return;
     }
-    *sig = want;
+    *layout = Some(LayoutKey { owner: r.marks, phase, theme: kit.theme.id, lang: kit.tr.lang.clone(), host, measured, fixed: fixed().collect() });
     let th = kit.theme.clone();
     let lang = kit.tr.lang.clone();
     kit.commands.entity(r.marks).despawn_children();
     // a full pull: a row of phase blocks above the rest, which moves down
-    let dy = if full { PHASE_ROW } else { 0.0 };
     if let Ok(mut n) = nodes.get_mut(r.band) {
         n.height = px(BAND_H + dy);
     }
-    let pct = |g: f64| percent((g / total * 100.0).clamp(0.0, 100.0) as f32);
     // height the wrapped tokens of the folded blocks need beyond the band's own
     let mut extra = 0.0f32;
-    for sg in &segs {
+    for sg in segs {
         if full {
             let label = st.pack.phase(&st.defs.phases[sg.phase].id).map(|p| memo.pack(&st, &lang, &p.label)).unwrap_or_default();
             let b = kit.plate(Some(r.marks), Look::Chip, 5.0, Node { position_type: PositionType::Absolute, left: pct(sg.off), width: percent((sg.len / total * 100.0) as f32), top: px(0), height: px(PHASE_ROW - 2.0), padding: UiRect::axes(px(6), px(0)), align_items: AlignItems::Center, overflow: Overflow::clip(), ..default() });
@@ -368,7 +593,7 @@ pub fn update(
             t += 10.0;
         }
     }
-    for sg in &segs {
+    for sg in segs {
     let (off, len) = (sg.off, sg.len);
     if let Some(p) = st.defs.phases.get(sg.phase) {
         // mechanics: blocks. Windows that overlap in time would be drawn on top of each other: each block stops where the
@@ -478,30 +703,11 @@ pub fn update(
             kit.commands.entity(d).insert(Node { position_type: PositionType::Absolute, left: pct(off + sp.t), bottom: px(0), margin: UiRect::left(px(-4)), ..default() });
         }
     }
-    // learned casts: ticks at the bottom
-    if let Some(l) = s.learned.get(&key_learned(sg.phase)) {
-        for c in l {
-            let w = (c.cast_s / total * 100.0).max(0.2) as f32;
-            kit.commands.spawn((
-                Node { position_type: PositionType::Absolute, left: pct(off + c.t), width: percent(w), bottom: px(12), height: px(4), ..default() },
-                BackgroundColor(th.cast_lane_on),
-                ChildOf(r.marks),
-            ));
-        }
-    }
     }
     if extra > 0.0 {
         if let Ok(mut n) = nodes.get_mut(r.band) {
             n.height = px(BAND_H + dy + extra);
         }
-    }
-    // fails: red marks (click = seek 5 s before)
-    for f in v.fails.iter().filter(|f| f.listed) {
-        let Some(sg) = segs.iter().find(|g| g.phase == f.phase as usize) else { continue };
-        let t = f.phase_tick as f64 / 60.0;
-        let m = kit.plate(Some(r.marks), Look::FailBand, cut::CHIP, Node { position_type: PositionType::Absolute, left: pct(sg.off + t), top: px(2.0 + dy), width: px(10), height: px(14), margin: UiRect::left(px(-5)), ..default() });
-        let txt = st.loc.render(&lang, &f.text);
-        kit.commands.entity(m).insert((Hit, Interact::default(), StripBtn::Seek(sg.phase, t - 4.0), Tooltip(txt)));
     }
     let _ = r.root;
     let _ = r.collapse;
@@ -530,6 +736,11 @@ pub fn start_at(opts: Res<crate::game::Opts>, st: Option<Res<Static>>, shown: Re
         return;
     }
     let (Some(st), Some(v)) = (st, &shown.view) else { return };
+    // The host applies RunRequest::begin on start and retry, including with
+    // no HUD. A second seek here used to re-enter the selected phase.
+    if st.req.begin.is_some() {
+        return;
+    }
     if shown.config.is_none() {
         return;
     }
@@ -545,7 +756,7 @@ pub fn start_at(opts: Res<crate::game::Opts>, st: Option<Res<Static>>, shown: Re
     }
     seen.done = Some(shown.run_id);
     let Some((phase, key)) = &opts.0.at else { return };
-    let (segs, _) = axis(&st, &shown, v.phase as usize);
+    let (segs, _) = axis(&st, active_phase(&st, &shown, v.phase));
     let t = st.defs.phases.get(*phase).and_then(|p| p.starts.iter().find(|s| &s.key == key)).map(|s| s.t);
     match (t, host_tick_at(&shown, &segs, *phase, t.unwrap_or(0.0))) {
         (Some(_), Some(tick)) => {
@@ -567,7 +778,7 @@ pub fn clearance(
     mut nodes: Query<(&mut Node, &ComputedNode), Without<super::super::kit::widgets::HintBar>>,
 ) {
     let (Ok(bar), Some(refs), Some(hud)) = (bar.single(), refs, hud) else { return };
-    let strip_bottom = (bar.size().y * bar.inverse_scale_factor() + theme.gap).round();
+    let strip_bottom = if compact.on { 0.0 } else { (bar.size().y * bar.inverse_scale_factor() + theme.gap).round() };
     let mut strip_h = 0.0;
     if let Ok((mut n, c)) = nodes.get_mut(refs.root) {
         strip_h = c.size().y * c.inverse_scale_factor();
@@ -578,7 +789,7 @@ pub fn clearance(
     let mut actions_bottom = (strip_bottom + strip_h + theme.gap).round();
     // compact portrait: the bar sits above the touch stick (bottom left) and jump button instead of between them
     if compact.on && compact.portrait {
-        actions_bottom = (theme.stick_radius * 2.0 + theme.gap * 4.0).round();
+        actions_bottom = actions_bottom.max((super::touch::control_bottom(true) + theme.stick_radius * 2.0 + theme.gap).round());
     }
     if let Ok((mut n, _)) = nodes.get_mut(hud.actions) {
         if n.bottom != px(actions_bottom) {
@@ -591,8 +802,57 @@ pub fn clearance(
 mod tests {
     use super::*;
 
+    #[test]
+    fn compact_speed_reaches_every_desktop_rate_and_wraps() {
+        let mut current = (1, 1);
+        for expected in [(2, 1), (4, 1), (1, 4), (1, 2), (1, 1)] {
+            current = next_speed(current);
+            assert_eq!(current, expected);
+        }
+        assert_eq!(next_speed((3, 5)), (1, 1));
+    }
+
     fn segs() -> Vec<Seg> {
         vec![Seg { phase: 0, off: 0.0, len: 100.0 }, Seg { phase: 1, off: 100.0, len: 200.0 }, Seg { phase: 2, off: 300.0, len: 50.0 }]
+    }
+
+    #[test]
+    fn learning_an_earlier_cast_reuses_the_existing_tick_and_preserves_the_ruler() {
+        let mut app = App::new();
+        let band = app.world_mut().spawn_empty().id();
+        let ruler = app.world_mut().spawn((Node::default(), ChildOf(band))).id();
+        let lane = app.world_mut().spawn((Node::default(), ChildOf(band))).id();
+        app.add_systems(Update, move |mut commands: Commands, mut nodes: Query<&mut Node>, mut history: Local<History>, mut step: Local<usize>| {
+            let ticks: &[f32] = match *step {
+                0 => &[40.0],
+                1 => &[20.0, 40.0],
+                _ => &[],
+            };
+            history.sync_casts(&mut commands, &mut nodes, lane, Color::WHITE, ticks.iter().map(|&x| (percent(x), percent(2))));
+            *step += 1;
+        });
+        app.update();
+        let first = app.world().get::<Children>(lane).unwrap()[0];
+        assert_eq!(app.world().get::<Node>(first).unwrap().left, percent(40));
+        app.update();
+        let ticks = app.world().get::<Children>(lane).unwrap();
+        assert_eq!(ticks.len(), 2);
+        assert_eq!(ticks[0], first);
+        assert_eq!(app.world().get::<Node>(first).unwrap().left, percent(20));
+        assert_eq!(app.world().get::<Node>(ticks[1]).unwrap().left, percent(40));
+        app.update();
+        assert!(app.world().get::<Children>(lane).is_none());
+        assert_eq!(app.world().get::<Children>(band).unwrap()[0], ruler);
+    }
+
+    #[test]
+    fn a_seek_or_retry_replaces_failures_even_at_the_same_count() {
+        let mut h = History::default();
+        assert_eq!(h.new_failures((Some(4), 0), 2), (true, 0));
+        assert_eq!(h.new_failures((Some(4), 0), 3), (false, 2));
+        assert_eq!(h.new_failures((Some(4), 1), 3), (true, 0));
+        assert_eq!(h.new_failures((Some(5), 1), 3), (true, 0));
+        assert_eq!(h.new_failures((Some(5), 1), 1), (true, 0));
     }
 
     #[test]

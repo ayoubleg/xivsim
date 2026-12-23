@@ -40,6 +40,8 @@ pub enum Page {
     Files,
     /// the key bindings (`ui::keys::screen`), reached from the settings page
     Keys,
+    /// the local party display settings, reached from the settings page
+    Party,
     /// the players of a relay session (who sits where; the host's kick / seat actions)
     Players,
     /// the host's "change fight / phase": the board's selectors, then everybody restarts at the new point
@@ -51,6 +53,8 @@ pub enum Page {
 pub struct PauseMenu {
     pub open: bool,
     pub page: Page,
+    /// Keep the fight paused while the plugin settings window owns input.
+    pub(crate) plugins: bool,
     /// this menu paused the run, so it resumes it on close
     paused_by_menu: bool,
     /// real seconds of the last pause request (repeated until the host's state shows it)
@@ -71,12 +75,16 @@ pub struct PauseMenu {
 impl PauseMenu {
     /// Escape / B: one level back, or open the menu.
     pub fn back(&mut self) {
+        if self.plugins {
+            self.plugins = false;
+            return;
+        }
         match (self.open, self.page) {
             (false, _) => {
                 self.open = true;
                 self.page = Page::Main;
             }
-            (true, Page::Keys) => self.page = Page::Settings,
+            (true, Page::Keys | Page::Party) => self.page = Page::Settings,
             (true, Page::Players) if self.rename.is_some() => self.rename = None,
             (true, Page::Settings | Page::Video | Page::Audio | Page::Files | Page::Players | Page::Change) => self.page = Page::Main,
             (true, Page::Main) => self.open = false,
@@ -92,6 +100,7 @@ pub enum Btn {
     Resume,
     Restart,
     Settings,
+    Plugins,
     Seat,
     Home,
     Quit,
@@ -103,11 +112,12 @@ pub enum Btn {
     Video,
     /// the audio page
     Audio,
-    /// the game files page (native)
-    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    /// the game files settings
     Files,
     /// the key bindings page of the settings
     Keys,
+    /// the party display page of the settings
+    Party,
     /// the players page (relay sessions)
     Players,
     /// the change page (host and solo: another fight / phase / start point inside this session)
@@ -181,8 +191,11 @@ fn sel_control(kit: &mut Kit, row: Entity, sel: Sel) -> Entity {
         }
         return b;
     }
-    let (s, v) = kit.selector(row, "", LAYER, SEL_WIDTH);
+    let (s, v) = kit.setting_selector(row, LAYER, SEL_WIDTH);
     kit.commands.entity(s).insert(sel);
+    if matches!(sel, Sel::Vid(Vid::Theme)) {
+        kit.commands.entity(s).insert(super::super::kit::dropdown::CloseOnChoiceCountChange);
+    }
     kit.commands.entity(v).insert(SelValue(sel));
     if let Some(t) = tip {
         kit.commands.entity(s).insert(t);
@@ -209,9 +222,7 @@ fn next_value(sel: Sel, shown: &Shown, st: Option<&Static>) -> bool {
         Sel::ImmBots => r.immortal_bots,
         Sel::Opt(i) => {
             let Some(o) = st.and_then(|st| st.defs.options.get(i)) else { return false };
-            match r.options.get(&o.id).unwrap_or(&o.default) {
-                xivsim_sim_core::OptionValue::Bool(b) => *b,
-            }
+            matches!(r.options.get(&o.id).unwrap_or(&o.default), xivsim_sim_core::OptionValue::Bool(true))
         }
         _ => false,
     }
@@ -222,7 +233,7 @@ fn choices_of(sel: Sel, tr: &Tr, s: &UiSettings, debug: bool, on: bool) -> (Vec<
     match sel {
         Sel::Lang => (LANGS.iter().map(|l| tr.t(&format!("ui-lang-{l}"))).collect(), LANGS.iter().position(|l| *l == tr.lang).unwrap_or(0)),
         Sel::Scale => (settings::scale_labels(tr),settings::scale_index(s.scale)),
-        Sel::Telegraph => ((0..3).map(|i| tr.t(&format!("ui-tg-preset-{i}"))).collect(), s.telegraph_preset as usize),
+        Sel::Telegraph => ((0..settings::TELEGRAPH_PRESETS).map(|i| tr.t(&format!("ui-tg-preset-{i}"))).collect(), s.telegraph_preset as usize),
         Sel::Debug => (vec![tr.t("ui-pause-off"), tr.t("ui-pause-on")], debug as usize),
         Sel::ImmPlayers | Sel::ImmBots | Sel::Opt(_) => (vec![tr.t("ui-set-opt-off"), tr.t("ui-set-opt-on")], on as usize),
         Sel::Vid(v) => video::choices(v, tr, s),
@@ -270,12 +281,20 @@ pub fn update(
     (mut s, mut dirty, mut debug, real): (ResMut<UiSettings>, ResMut<Dirty>, ResMut<DebugOverlay>, Res<Time<Real>>),
     (mut exit, mut goto, mut layout): (MessageWriter<AppExit>, ResMut<crate::shell::Goto>, MessageWriter<super::hudlayout::LayoutToggle>),
     (mut owner, choices, mut pick, mut packs, opts): (ResMut<KeyboardOwner>, Res<super::choices::ChoiceUi>, ResMut<Pick>, ResMut<Packs>, Res<crate::game::Opts>),
-    (rename_field, rig): (Query<&super::super::kit::field::TextField, With<RenameField>>, Res<crate::game::control::Rig>),
+    (rename_field, rig, video_tab, mut last_theme_available): (
+        Query<&super::super::kit::field::TextField, With<RenameField>>,
+        Res<crate::game::control::Rig>,
+        Res<video::sections::Current>,
+        Local<bool>,
+    ),
 ) {
     let _cost = super::super::kit::Cost::start();
     let now = real.elapsed_secs_f64();
     // while open the interface owns the keyboard: arrows and Enter drive the menu, Escape / B always go back (the
     // choices window is such a screen too)
+    if !menu.open {
+        menu.plugins = false;
+    }
     let owns = menu.open || choices.is_open();
     if owner.menu_screen != owns {
         owner.menu_screen = owns;
@@ -301,11 +320,16 @@ pub fn update(
                 }
             }
             Btn::Settings => menu.page = Page::Settings,
+            Btn::Plugins => menu.plugins = true,
             Btn::Back => menu.back(),
             Btn::Video => menu.page = Page::Video,
             Btn::Audio => menu.page = Page::Audio,
+            #[cfg(not(target_arch = "wasm32"))]
             Btn::Files => menu.page = Page::Files,
+            #[cfg(target_arch = "wasm32")]
+            Btn::Files => crate::game::webio::open_game_files(),
             Btn::Keys => menu.page = Page::Keys,
+            Btn::Party => menu.page = Page::Party,
             Btn::Players => menu.page = Page::Players,
             Btn::Change if may_pause => {
                 // the selectors start on the fight that is running; the installed fights are listed on first use
@@ -400,7 +424,7 @@ pub fn update(
                 s.lang = l;
             }
             Sel::Scale => s.scale = settings::step_scale(s.scale, d),
-            Sel::Telegraph => s.telegraph_preset = wrap(s.telegraph_preset as usize, d, 3) as u8,
+            Sel::Telegraph => s.telegraph_preset = wrap(s.telegraph_preset as usize, d, settings::TELEGRAPH_PRESETS) as u8,
             Sel::Debug => debug.0 = !debug.0,
             Sel::Pick(_) if !may_pause => continue,
             Sel::Pick(h) => {
@@ -458,17 +482,18 @@ pub fn update(
     if menu.open && menu.page == Page::Change {
         home::ensure_packs(&mut packs);
     }
-    let want = menu.open.then_some((menu.page, shown.seat.is_some(), may_pause, n_opts, packs.list.len()));
+    let want = (menu.open && !menu.plugins).then_some((menu.page, shown.seat.is_some(), may_pause, n_opts, packs.list.len()));
     if menu.built != want {
         info!("XIVSIM_INPUT menu {:?} host_paused={paused}", want.map(|w| w.0));
     }
     // a new ping measure never rebuilds the page (the texts are refreshed in place, `panel_live`)
-    let steady: Vec<Peer> = shown.roster.iter().cloned().map(|mut p| {
+    let players_open = menu.open && menu.page == Page::Players;
+    let steady: Vec<Peer> = shown.roster.iter().filter(|_| players_open).cloned().map(|mut p| {
         p.ping_ms = None;
         p
     }).collect();
-    let players_key = (steady, shown.net.as_ref().map_or(0, |n| n.reconnecting), shown.is_host, shown.admin, menu.rename, menu.rename_bad, shown.net.as_ref().is_some_and(|n| crate::game::net::invite_link(n).is_some()));
-    let roster_changed = menu.open && menu.page == Page::Players && menu.built_roster != players_key;
+    let players_key = (steady, shown.net.as_ref().map_or(0, |n| n.reconnecting), shown.is_host, shown.admin, menu.rename, menu.rename_bad, players_open && shown.net.as_ref().is_some_and(|n| crate::game::net::invite_link(n).is_some()));
+    let roster_changed = players_open && menu.built_roster != players_key;
     if menu.built != want || roster_changed {
         for r in &roots {
             kit.commands.entity(r).despawn();
@@ -491,15 +516,16 @@ pub fn update(
                 rename: menu.rename,
                 rename_bad: menu.rename_bad,
             };
-            build(&mut kit, &mut focus, &s, page, has_seat, may, n, fights, &ctx);
+            build(&mut kit, &mut focus, &s, page, has_seat, may, n, fights, &ctx, video_tab.0, st.as_ref().map(|st| &st.loc));
         }
     }
     let wanted_hints = match (menu.open, menu.page) {
+        (true, _) if menu.plugins => vec![],
         (false, _) if choices.is_open() => vec![Hint::Navigate, Hint::Confirm, Hint::Back],
-        (false, _) => super::hints_for(&shown, rig.free),
+        (false, _) => super::hints_for(&shown, st.as_deref(), rig.free),
         (true, Page::Main | Page::Players) => vec![Hint::Navigate, Hint::Confirm, Hint::Back],
         (true, Page::Settings | Page::Video | Page::Audio | Page::Files | Page::Change) =>vec![Hint::Navigate, Hint::Step, Hint::Confirm, Hint::Back],
-        (true, Page::Keys) => vec![Hint::Navigate, Hint::Confirm, Hint::Back],
+        (true, Page::Keys | Page::Party) => vec![Hint::Navigate, Hint::Confirm, Hint::Back],
     };
     if hints.0 != wanted_hints {
         hints.0 = wanted_hints;
@@ -510,7 +536,20 @@ pub fn update(
             Sel::Pick(h) => home::choices_of(h, &pick, &packs, &kit.tr, &s),
             _ => choices_of(sel, &kit.tr, &s, debug.0, next_value(sel, &shown, st.as_deref())),
         };
+        // Most graphics rows are in hidden categories. Avoid formatting all
+        // their translated alternatives twice per frame while playing online.
+        let theme_available = super::super::kit::gfx::available();
+        let theme_availability_changed = std::mem::replace(&mut *last_theme_available, theme_available) != theme_available;
+        let refresh = |sel| {
+            !matches!(sel, Sel::Vid(v) if v != Vid::WindowSize)
+                || kit.tr.is_changed()
+                || s.is_changed()
+                || (theme_availability_changed && matches!(sel, Sel::Vid(Vid::Theme)))
+        };
         for (sv, mut t) in &mut vals {
+            if !t.is_added() && !refresh(sv.0) {
+                continue;
+            }
             let (items, cur) = choose(sv.0);
             let v = items.get(cur).cloned().unwrap_or_default();
             if t.0 != v {
@@ -518,6 +557,9 @@ pub fn update(
             }
         }
         for (sel, mut c) in &mut sels {
+            if !c.is_added() && !refresh(*sel) {
+                continue;
+            }
             let (items, cur) = choose(*sel);
             Choices::set(&mut c, items, cur);
         }
@@ -552,13 +594,15 @@ fn button(kit: &mut Kit, parent: Entity, key: &str, b: Btn, primary: bool, enabl
 /// `enabled` false = read-only (a guest).
 fn sel_row(kit: &mut Kit, body: Entity, label: Option<&str>, opt: Option<usize>, sel: Sel, enabled: bool) -> Entity {
     let th = kit.theme.clone();
-    let r = kit.node(body, Node { column_gap: px(th.gap), align_items: AlignItems::Center, justify_content: JustifyContent::SpaceBetween, ..default() });
+    let r = kit.node(body, Node { column_gap: px(th.gap), row_gap: px(4), flex_wrap: FlexWrap::Wrap, align_items: AlignItems::Center, justify_content: JustifyContent::SpaceBetween, ..default() });
     match (label, opt) {
         (Some(k), _) => {
-            kit.label(r, k, true, Style::Label, th.ink_2);
+            let l = kit.label(r, k, true, Style::Label, th.ink_2);
+            kit.setting_label(l);
         }
         (None, Some(i)) => {
             let l = kit.text(r, "", Style::Label, th.ink_2);
+            kit.setting_label(l);
             kit.commands.entity(l).insert(OptLabel(i));
         }
         _ => {}
@@ -570,20 +614,33 @@ fn sel_row(kit: &mut Kit, body: Entity, label: Option<&str>, opt: Option<usize>,
     s
 }
 
-/// The change page's body: it scrolls when the window is too small for it (`scroll`).
+/// A pause page body that scrolls when the window is too small for it.
 #[derive(Component)]
-pub struct ChangeBody;
+pub struct ScrollBody;
 
-/// The wheel scrolls the change page's body (the board does the same with its page).
-pub fn scroll(mut wheel: MessageReader<bevy::input::mouse::MouseWheel>, mut body: Query<(&mut ScrollPosition, &ComputedNode), With<ChangeBody>>, drop: Res<super::super::kit::DropState>) {
+/// The wheel or a vertical swipe scrolls the active page. Closing the menu
+/// gives the next drag back to the camera, including after a visit to Home.
+pub fn scroll(
+    mut wheel: MessageReader<bevy::input::mouse::MouseWheel>,
+    mut body: Query<(&mut ScrollPosition, &ComputedNode), With<ScrollBody>>,
+    drop: Res<super::super::kit::DropState>,
+    menu: Res<PauseMenu>,
+    mut touch: ResMut<super::super::kit::touch::TouchMode>,
+) {
     use bevy::input::mouse::MouseScrollUnit;
+    if touch.drag_scroll != menu.open {
+        touch.drag_scroll = menu.open;
+        touch.drag = Vec2::ZERO;
+    }
     let dy: f32 = wheel.read().map(|w| if w.unit == MouseScrollUnit::Line { w.y * 40.0 } else { w.y }).sum();
-    if dy == 0.0 || drop.open {
+    if !menu.open || drop.open {
         return;
     }
     for (mut sp, n) in &mut body {
-        let max = ((n.content_size().y - n.size().y) * n.inverse_scale_factor()).max(0.0);
-        sp.y = (sp.y - dy).clamp(0.0, max);
+        let k = n.inverse_scale_factor();
+        let max = ((n.content_size().y - n.size().y) * k).max(0.0);
+        let y = (sp.y - dy - touch.drag.y * k).clamp(0.0, max);
+        if y != sp.y { sp.y = y; }
     }
 }
 
@@ -779,23 +836,21 @@ fn button_small(kit: &mut Kit, parent: Entity, key: &str, b: Btn) -> Entity {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn build(kit: &mut Kit, focus: &mut Focus, settings: &UiSettings, page: Page, has_seat: bool, may_pause: bool, n_opts: usize, fights: usize, players: &PlayersCtx) {
+fn build(kit: &mut Kit, focus: &mut Focus, settings: &UiSettings, page: Page, has_seat: bool, may_pause: bool, n_opts: usize, fights: usize, players: &PlayersCtx, video_tab: video::sections::Category, loc: Option<&xivsim_pack::i18n::Localizer>) {
     let th = kit.theme.clone();
     let (root, body) = match page {
-        Page::Players => kit.modal_ex(super::super::kit::widgets::Title::Key("ui-players-title"), LAYER, Node { min_width: px(th.players_w), max_width: percent(96), ..default() }),
+        Page::Players => kit.modal_ex(super::super::kit::widgets::Title::Key("ui-players-title"), LAYER, Node { width: px(th.players_w), max_width: percent(96), max_height: percent(92), ..default() }),
         // never wider than the window, and its body scrolls when the window is short
         Page::Change => kit.modal_ex(super::super::kit::widgets::Title::Key("ui-pause-change"), LAYER, Node { min_width: px(300), max_width: percent(94), max_height: percent(92), ..default() }),
+        Page::Video => kit.modal_ex(super::super::kit::widgets::Title::Key("ui-set-video"), LAYER, Node { width: px(610), max_width: percent(94), max_height: percent(92), ..default() }),
+        Page::Audio => kit.modal_ex(super::super::kit::widgets::Title::Key("ui-set-audio"), LAYER, Node { width: px(560), max_width: percent(94), max_height: percent(92), ..default() }),
         Page::Keys => kit.modal_ex(super::super::kit::widgets::Title::Key("ui-keys-title"), LAYER, super::super::keys::screen::panel_node()),
-        _ => kit.modal(
-            match page {
-                Page::Main => "ui-pause-title",
-                Page::Settings => "ui-pause-settings",
-                Page::Video => "ui-set-video",
-                Page::Audio => "ui-set-audio",
-                Page::Files => "ui-gf-title",
-                Page::Players | Page::Change | Page::Keys => unreachable!(),
-            },
+        Page::Party => kit.modal_ex(super::super::kit::widgets::Title::Key("ui-party-title"), LAYER, crate::ui::party::panel_node()),
+        Page::Settings => kit.modal_ex(super::super::kit::widgets::Title::Key("ui-pause-settings"), LAYER, Node { width: px(560), max_width: percent(94), max_height: percent(92), ..default() }),
+        Page::Main | Page::Files => kit.modal_ex(
+            super::super::kit::widgets::Title::Key(if page == Page::Main { "ui-pause-title" } else { "ui-gf-title" }),
             LAYER,
+            Node { min_width: px(300), max_width: percent(94), max_height: percent(92), ..default() },
         ),
     };
     kit.commands.entity(root).insert(PauseRoot);
@@ -803,10 +858,14 @@ fn build(kit: &mut Kit, focus: &mut Focus, settings: &UiSettings, page: Page, ha
     if page == Page::Keys {
         body_node = super::super::keys::screen::body_node(&th);
     }
-    if page == Page::Change {
+    if page == Page::Party {
+        body_node = crate::ui::party::body_node(&th);
+    }
+    if matches!(page, Page::Main | Page::Files | Page::Players | Page::Change | Page::Video | Page::Audio | Page::Settings) {
         body_node.overflow = Overflow::scroll_y();
         body_node.min_height = px(0);
-        kit.commands.entity(body).insert((ChangeBody, ScrollPosition::default()));
+        body_node.flex_shrink = 1.0;
+        kit.commands.entity(body).insert((ScrollBody, ScrollPosition::default()));
     }
     kit.commands.entity(body).insert(body_node);
     let mut first = None;
@@ -843,9 +902,9 @@ fn build(kit: &mut Kit, focus: &mut Focus, settings: &UiSettings, page: Page, ha
                 kit.label(body, "ui-change-host-only", false, Style::Small, th.ink_3);
             }
             button(kit, body, "ui-pause-settings", Btn::Settings, false, true);
+            button(kit, body, "ui-plugins-menu", Btn::Plugins, false, true);
             button(kit, body, "ui-set-video", Btn::Video, false, true);
             button(kit, body, "ui-set-audio", Btn::Audio, false, true);
-            #[cfg(not(target_arch = "wasm32"))]
             button(kit, body, "ui-gf-title", Btn::Files, false, true);
             if players.in_session {
                 button(kit, body, "ui-pause-players", Btn::Players, false, true);
@@ -859,9 +918,7 @@ fn build(kit: &mut Kit, focus: &mut Focus, settings: &UiSettings, page: Page, ha
             let mut rows: Vec<(&str, Sel)> = vec![("ui-set-lang", Sel::Lang), ("ui-set-scale", Sel::Scale), ("ui-set-telegraph", Sel::Telegraph), ("ui-pause-debug", Sel::Debug)];
             rows.extend(Vid::interface().into_iter().map(|v| (v.label(), Sel::Vid(v))));
             for (key, sel) in rows {
-                let r = kit.node(body, Node { column_gap: px(th.gap), align_items: AlignItems::Center, justify_content: JustifyContent::SpaceBetween, ..default() });
-                kit.label(r, key, true, Style::Label, th.ink_2);
-                let s = sel_control(kit, r, sel);
+                let s = sel_row(kit, body, Some(key), None, sel, true);
                 first.get_or_insert(s);
             }
             // the next attempt's training settings and the pack's options: the host's to change, read-only for a guest
@@ -872,10 +929,15 @@ fn build(kit: &mut Kit, focus: &mut Focus, settings: &UiSettings, page: Page, ha
             }
             kit.label(body, if may_pause { "ui-set-next" } else { "ui-set-host-decides" }, true, Style::Small, th.ink_3);
             button(kit, body, "ui-set-keys-open", Btn::Keys, false, true);
+            button(kit, body, "ui-party-title", Btn::Party, false, true);
             button(kit, body, "ui-pause-back", Btn::Back, false, true);
         }
         Page::Keys => {
             first = Some(super::super::keys::screen::fill(kit, body));
+            button(kit, body, "ui-pause-back", Btn::Back, false, true);
+        }
+        Page::Party => {
+            first = Some(crate::ui::party::fill(kit, body, settings, loc));
             button(kit, body, "ui-pause-back", Btn::Back, false, true);
         }
         Page::Players => {
@@ -884,12 +946,12 @@ fn build(kit: &mut Kit, focus: &mut Focus, settings: &UiSettings, page: Page, ha
             first.get_or_insert(back);
         }
         Page::Video => {
-            for v in Vid::graphics() {
-                let r = kit.node(body, Node { column_gap: px(th.gap), align_items: AlignItems::Center, justify_content: JustifyContent::SpaceBetween, ..default() });
-                kit.label(r, v.label(), true, Style::Label, th.ink_2);
-                let s = sel_control(kit, r, Sel::Vid(v));
-                first.get_or_insert(s);
-            }
+            first = Some(video::sections::build(kit, body, LAYER, video_tab, settings.gfx_character_light, SEL_WIDTH, |kit, parent, v| {
+                let r = kit.node(parent, Node { column_gap: px(th.gap), flex_wrap: FlexWrap::Wrap, align_items: AlignItems::Center, justify_content: JustifyContent::SpaceBetween, ..default() });
+                let l = kit.label(r, v.label(), true, Style::Label, th.ink_2);
+                kit.setting_label(l);
+                sel_control(kit, r, Sel::Vid(v))
+            }));
             button(kit, body, "ui-pause-back", Btn::Back, false, true);
         }
         Page::Audio => {
@@ -915,7 +977,7 @@ pub fn sync_lang(s: Res<UiSettings>, mut tr: ResMut<Tr>) {
 }
 
 /// Capture aid: `--ui-menu-at <phase s>` opens the menu once the run reaches that phase time (`--ui-menu-settings-at`
-/// on the settings page, `--ui-menu-video-at` on the graphical settings page).
+/// on the settings page, `--ui-menu-video-at` on the graphical settings page, `--ui-menu-party-at` on the party settings page).
 pub fn aid(shown: Res<Shown>, mut menu: ResMut<PauseMenu>, mut done: Local<bool>) {
     if *done {
         return;
@@ -924,7 +986,8 @@ pub fn aid(shown: Res<Shown>, mut menu: ResMut<PauseMenu>, mut done: Local<bool>
     let get = |k: &str| raw.iter().position(|a| a == k).and_then(|i| raw.get(i + 1)).and_then(|v| v.parse::<f64>().ok());
     let (main, settings, players, video, keys, audio) = (get("--ui-menu-at"), get("--ui-menu-settings-at"), get("--ui-menu-players-at"), get("--ui-menu-video-at"), get("--ui-menu-keys-at"), get("--ui-menu-audio-at"));
     let files = get("--ui-menu-files-at");
-    let Some(at) = main.or(settings).or(players).or(video).or(keys).or(audio).or(files) else {
+    let party = get("--ui-menu-party-at");
+    let Some(at) = main.or(settings).or(players).or(video).or(keys).or(audio).or(files).or(party) else {
         *done = true;
         return;
     };
@@ -944,6 +1007,8 @@ pub fn aid(shown: Res<Shown>, mut menu: ResMut<PauseMenu>, mut done: Local<bool>
             Page::Settings
         } else if players.is_some() {
             Page::Players
+        } else if party.is_some() && main.is_none() {
+            Page::Party
         } else {
             Page::Main
         };

@@ -47,11 +47,11 @@ fn wrath_init() {
     this.w_blue = w_first_free(choice("p5_blue"), this.w_tether);
     this.w_caut = w_first_free(choice("p5_cauterize"), this.w_tether + [this.w_blue]);
     this.w_liquid = w_first_free(choice("p5_liquid"), this.w_tether + [this.w_blue, this.w_caut]);
-    // the Altar Flare baiter is one of the three marked players [AS St:Eruptions "a tethered player or the defamation"; FFL: 3 of 5 kills have him on the west wall with the tether holders and the blue
-    // marker, 2 of 5 have him at the Cauterize place (0 ; -19): to confirm]; he is never the Liquid Heaven baiter [FFL: two different players in 5 of 5 kills]
+    // LPDU guide, divebomb POV: the Cauterize target can also bait Altar Flare. The two
+    // ground baiters are distinct (FFL: 5 of 5 kills).
     let not_marked = [];
     for r in rs {
-        if !this.w_tether.contains(r) && r != this.w_blue {
+        if !this.w_tether.contains(r) && r != this.w_blue && r != this.w_caut {
             not_marked.push(r);
         }
     }
@@ -91,10 +91,6 @@ fn wrath_leave() {
     clear_aggro("thordan");
 }
 
-fn wrath_hide() {
-    set_visible("thordan", false);
-}
-
 // [AS Wrath + 8.30: the dragons and the knights appear (FFL 33.1); positions FFL 27531 / 27530 / 27535 sources and AS state: dragon on the axis, the two dragoons 30 deg either side of it, Paulecrain
 // opposite, Darkscale to the west (FFL (-23 ; 0)) and Vidofnir to the east (not in the logs, AS symmetric)]
 fn wrath_spawn() {
@@ -104,6 +100,12 @@ fn wrath_spawn() {
     spawn_npc("paulecrain", "paulecrain", this.w_drag_at(180.0), this.w_db);
     spawn_npc("darkscale", "darkscale", this.w_drag_at(-90.0), this.w_db + 90.0);
     spawn_npc("vidofnir", "vidofnir", this.w_drag_at(90.0), this.w_db - 90.0);
+    // The dragon actors only become visible on their separate 7748 cues.
+    set_visible("darkscale", false);
+    set_visible("vidofnir", false);
+    face_point("ignasse", center());
+    face_point("vellguine", center());
+    npc_fx("vedrfolnir", "timeline", 7747);
 }
 
 // [BM: the tethers and the blue marker appear together; AS: Ignasse ties the first holder, Vellguine the second] 34.6
@@ -153,7 +155,11 @@ fn wrath_dive() {
             this.w_twisters.push(pos(r));
         }
     }
-    set_visible("thordan", true);                                  // [AS Wrath + 15.83: Thordan is back for the proteans]
+}
+
+fn wrath_show(key) {
+    set_visible(key, true);
+    npc_fx(key, "timeline", if key == "thordan" { 7747 } else { 7748 });
 }
 
 // [AS Wrath + 15.90 (FFL 40.74); BM: "icon appears right as spiral pierces complete"]
@@ -185,7 +191,7 @@ fn wrath_leap() {
     clear_headmarker(blue, ids::ICON_SKYWARD_LEAP_P5);
     let at = pos(blue);
     let inside = alive_in_circle(at, p::LEAP_R);
-    effect("paulecrain", ids::AID_SKYWARD_LEAP_P5, inside);
+    player_aoe("paulecrain", ids::AID_SKYWARD_LEAP_P5, blue, inside);
     show_circle(at, p::LEAP_R, 0.6);
     for r in inside {
         if r != blue && this.w_once("lp:" + r) {
@@ -197,8 +203,11 @@ fn wrath_leap() {
 // ---- twisters (AS: spawn 41.44 under everyone's place at the landing, armed 42.04; BM: gone with the proteans) --------------------------------
 
 fn wrath_twisters_show() {
-    for at in this.w_twisters {
+    for i in 0..this.w_twisters.len() {
+        let at = this.w_twisters[i];
         show_circle(at, p::TWISTER_R, 5.6);
+        // The helper hint precedes the game object. It forms at the snapshot position.
+        after(0.55, "ground_object", ["wrath_twister_" + i, "twister", at, 4.85]);
     }
 }
 
@@ -210,9 +219,7 @@ fn wrath_twisters_arm() {
 
 fn wrath_knights_leave() {
     for k in ["ignasse", "vellguine", "paulecrain"] {
-        if exists(k) {
-            remove_npc(k);
-        }
+        knight_leaves(k);
     }
 }
 
@@ -236,7 +243,7 @@ fn wrath_tick() {
 // ---- proteans (FFL 25546 begincast 42.96, cast 46.22, 25547 x8 at 47.03; BM cone(50, 15 deg half-angle), every player is a target) ----------------
 
 fn wrath_mercy_cast() {
-    cast("thordan", ids::AID_ASCALONS_MERCY_REVEALED, p::MERCY_CAST_S);
+    windup("thordan", ids::AID_ASCALONS_MERCY_REVEALED, p::MERCY_CAST_S, 3.25);
 }
 
 fn wrath_mercy() {
@@ -249,36 +256,45 @@ fn wrath_mercy() {
             alive_roles.push(r);
         }
     }
-    effect("thordan", ids::AID_ASCALONS_MERCY_REVEALED_AOE, alive_roles);
     for tgt in alive_roles {
         let b = bearing_of(pos(tgt) - o);
         show_cone(o, b, p::MERCY_R, p::MERCY_HALF * 2.0, 0.6);
+        let victims = [tgt];
         for r in alive_roles {
-            if r != tgt && in_cone(pos(r), o, b, p::MERCY_R, p::MERCY_HALF * 2.0) && this.w_once("mc:" + r) {
-                fail(t("dsr-p5-fail-mercy", #{ who: role_ref(r) }));
+            if r != tgt && in_cone(pos(r), o, b, p::MERCY_R, p::MERCY_HALF * 2.0) {
+                victims.push(r);
+                if this.w_once("mc:" + r) {
+                    fail(t("dsr-p5-fail-mercy", #{ who: role_ref(r) }));
+                }
             }
         }
+        helper_impact("wrath_mercy_hit_" + tgt, ids::AID_ASCALONS_MERCY_REVEALED_AOE, o, b, victims);
     }
 }
 
 // ---- Altar Flare (FFL 25572 Charibert 47.03; 25573 puddles begincast 47.03 / 48.54 / 50.06 / 51.57, cast +3.97) and Liquid Heaven (FFL 27537 at 47.07 + k * 1.16) -------
 
 fn wrath_altar_cast() {
-    cast("charibert", ids::AID_ALTAR_FLARE, 3.48);
+    windup("charibert", ids::AID_ALTAR_FLARE, 3.2, 3.52);
 }
 
 // a puddle is placed where the baiter stands when the cast begins [AS: "each eruption lands where its target stood as it began"]; it bursts 3.97 s later
 fn wrath_altar(k) {
     let at = pos(this.w_altar);
-    show_circle(at, p::ALTAR_R, p::ALTAR_S);
-    after(p::ALTAR_S, "wrath_altar_hit", [at]);
+    let h = "altar_" + k;
+    spawn_npc(h, "helper", at, 180.0);
+    cast(h, ids::AID_ALTAR_FLARE_AOE, 3.7, #{ bar: false });
+    show_circle(at, p::ALTAR_R, 3.7);
+    after(p::ALTAR_S, "wrath_altar_hit", [h, at]);
 }
 
-fn wrath_altar_hit(at) {
+fn wrath_altar_hit(h, at) {
     let rolls = #{ altar: this.w_altar, liquid: this.w_liquid, caut: this.w_caut, tether: this.w_tether, blue: this.w_blue };
     if debug_enabled("p5") { debug(`[P5 ${now()}] altar at=${at} ${rolls} ` + roles().map(|r| r + ":" + pos(r))); }
-    effect("charibert", ids::AID_ALTAR_FLARE_AOE, alive_in_circle(at, p::ALTAR_R), at);
-    for r in alive_in_circle(at, p::ALTAR_R) {
+    let victims = alive_in_circle(at, p::ALTAR_R);
+    effect(h, ids::AID_ALTAR_FLARE_AOE, victims, at);
+    remove_npc(h);
+    for r in victims {
         if this.w_once("af:" + r) {
             fail(t("dsr-p5-fail-altar", #{ who: role_ref(r) }));
         }
@@ -290,6 +306,7 @@ fn wrath_liquid(k) {
     let at = pos(this.w_liquid);
     effect("vedrfolnir", ids::AID_LIQUID_HEAVEN, [this.w_liquid], at);
     show_circle(at, p::LIQUID_R, p::LIQUID_LIFE_S);
+    after(0.18, "ground_object", ["liquid_" + k, "voidzone_liquid_heaven", at, p::LIQUID_LIFE_S]);
     for r in alive_in_circle(at, p::LIQUID_R) {
         if r != this.w_liquid && this.w_once("ld:" + r) {
             fail(t("dsr-p5-fail-liquid-drop", #{ who: role_ref(r) }));
@@ -329,6 +346,7 @@ fn wrath_cauterize() {
 
 fn wrath_empty_cast() {
     cast("grinnaux", ids::AID_EMPTY_DIMENSION, p::EMPTY_S);
+    show_donut(pos("grinnaux"), p::EMPTY_INNER, p::EMPTY_OUTER, p::EMPTY_S);
 }
 
 // [BM donut(6, 70); LAY: the safe spot is the circle on Grinnaux] everybody must be in the circle
@@ -336,9 +354,10 @@ fn wrath_empty() {
     let g = pos("grinnaux");
     let rolls = #{ altar: this.w_altar, liquid: this.w_liquid, light: this.w_lightning };
     if debug_enabled("p5") { debug(`[P5 ${now()}] empty g=${g} ${rolls} ` + roles().map(|r| r + ":" + pos(r).distance(g))); }
-    effect("grinnaux", ids::AID_EMPTY_DIMENSION, roles());
-    for r in roles() {
-        if alive(r) && in_donut(pos(r), g, p::EMPTY_INNER, p::EMPTY_OUTER) && this.w_once("ed:" + r) {
+    let victims = roles().filter(|r| alive(r) && in_donut(pos(r), g, p::EMPTY_INNER, p::EMPTY_OUTER));
+    effect("grinnaux", ids::AID_EMPTY_DIMENSION, victims, g);
+    for r in victims {
+        if this.w_once("ed:" + r) {
             fail(t("dsr-p5-fail-empty", #{ who: role_ref(r) }));
         }
     }
@@ -352,30 +371,30 @@ fn wrath_bursts() {
             continue;
         }
         let at = pos(c);
-        effect("darkscale", ids::AID_CHAIN_LIGHTNING_AOE, [c], at);
+        let victims = alive_in_circle(at, p::LIGHTNING_R).filter(|r| r != c);
+        helper_impact("wrath_lightning_hit_" + c, ids::AID_CHAIN_LIGHTNING_AOE, at, face(c), victims);
         show_circle(at, p::LIGHTNING_R, 0.6);
         remove_status(c, "thunderstruck");
-        for r in alive_in_circle(at, p::LIGHTNING_R) {
-            if r != c && this.w_once("lg:" + r) {
+        for r in victims {
+            if this.w_once("lg:" + r) {
                 fail(t("dsr-p5-fail-lightning", #{ who: role_ref(r) }));
             }
         }
     }
 }
 
-// [BM "Boss reappears" 1.0 s after the donuts; AS: targetable 54.83 (FFL Quaga begincast 55.18)] Thordan comes back to his tank
+// Thordan appeared on 7747 at 40.85. Only targetability returns here.
 fn wrath_back() {
-    set_visible("thordan", true);
     set_targetable("thordan", true);
     set_aggro("thordan", this.holder);
     set_stationary("thordan", true);
 }
 
-// [AS: the dragons, Charibert and Grinnaux fade 33 s after the Wrath cast starts = FFL 57.84]
+// Close the mechanic. The knights retire at the end of their own hide clips.
 fn wrath_end() {
     this.w_tick_on = false;
     this.w_active = false;
-    for k in ["vedrfolnir", "darkscale", "vidofnir", "grinnaux", "charibert", "ignasse", "vellguine", "paulecrain"] {
+    for k in ["vedrfolnir", "darkscale", "vidofnir"] {
         if exists(k) {
             remove_npc(k);
         }

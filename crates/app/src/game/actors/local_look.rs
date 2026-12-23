@@ -107,7 +107,7 @@ pub fn drive(mut models: ResMut<Models>, mut load: Local<Load>, real: Res<Time<R
             match r {
                 Ok((folder, c)) => {
                     info!("XIVSIM_LOCAL_LOOK converted skin {} checked in {secs:.2} s: {}; sharing: {}", folder.display(), crate::game::skinshare::folder::summary(&c), c.sharing.err().unwrap_or("allowed by its author"));
-                    models.set_local_skin(folder, c.src, c.table);
+                    models.set_local_skin(folder, c.src, c.table, crate::game::skinshare::folder::chosen_class());
                 }
                 Err(e) => warn!("XIVSIM_LOCAL_LOOK the converted skin is not usable: {e}; the role's character is shown"),
             }

@@ -5,6 +5,19 @@ use std::collections::BTreeMap;
 
 use crate::PackError;
 
+/// Paths eligible for lookup in the game installation. The same rule applies to
+/// pack validation and the native fallback. Pack indexes always come from a layer.
+pub fn installation_serves(game_path: &str) -> bool {
+    const SERVED: [&str; 11] = ["bg", "bgcommon", "vfx", "chara", "ui", "common", "shader", "exd", "sound", "music", "cut"];
+    let p = game_path.trim_start_matches('/');
+    let Some((top, rest)) = p.split_once('/') else { return false };
+    if !SERVED.contains(&top) || rest.split('/').any(|c| c == ".." || c.is_empty()) {
+        return false;
+    }
+    let ext = p.rsplit('.').next().unwrap_or("");
+    !(ext.eq_ignore_ascii_case("toml") || ext.eq_ignore_ascii_case("json"))
+}
+
 /// Normalised pack path: '/' separated, relative to the pack root, no leading '/', no "." or ".." component.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct PackPath(String);

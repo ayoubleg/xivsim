@@ -178,7 +178,7 @@ tea-opt-p2-ot-cleave-fail = 失敗（前に留まる）
 # P2:186
 tea-opt-p2-ot-shield-middle = 中央
 tea-opt-p2-ot-shield-10 = 10°ずれ（OK）
-tea-opt-p2-ot-shield-35 = 35°ずれ（失敗）
+tea-opt-p2-ot-shield-35 = 50°ずれ（失敗）
 # P2:187
 tea-opt-p2-ice-mt = MT（BJ）
 tea-opt-p2-ice-ot = ST（CC）
@@ -204,7 +204,7 @@ tea-npc-plasma-shield = プラズマシールド
 
 ## ボスのセリフ (yell, ソースの text_en)
 # P2:1336
-tea-p2-yell-final-judgment = 新たな戦闘プロトコルを起動……最後の審判を開始する！
+tea-p2-yell-final-judgment = コンバットシステム……「最後ノ審判モード」ニ移行！
 
 ## Nisi の文字 (LETTERS P2:61)
 tea-p2-letter-0 = α
@@ -369,7 +369,7 @@ tea-npc-plasmasphere-zone = プラズマスフィアの範囲
 
 ## ボスのセリフ (yell, ソースの text_en)
 # P3:700
-tea-p3-yell-creator = 我はアレキサンダー……創造主である。おまえたち、ユートピアにふさわしいと証明しようとする者よ……裁きを受けよ。
+tea-p3-yell-creator = 我はアレキサンダー……機械仕掛けの神なり……。 理想郷に到る道を導くため……我が審判を受けよ……。
 
 ## 失敗行で使う術名 (hit, SEQ:867)
 # P3:835, P3:1378, P3:1635
@@ -617,3 +617,7 @@ tea-option-lc-numbers-aid = 持続するリミッターカット番号（練習�
 tea-option-lc-numbers-aid-desc = ゲームの数字エフェクトが表示されていても、シミュレータ独自のリミッターカット番号を機構の間ずっと頭上に表示し続ける（P2 リミッターカット、P3 次元断絶）。
 tea-option-show-clone-text = P4 分身の上のテキスト（練習補助）
 tea-option-show-clone-text-desc = P4 の各未来投影の上に、その分身が何を求めているか（言葉が明らかになるたびに）を表示する。
+
+tea-choice-p4-ig1-target = 連帯刑1：頭割りの対象
+tea-choice-p4-ig2-target = 連帯刑2：頭割りの対象
+tea-p4-fail-ig-no-target = 連帯刑 { $n } に生存中の対象がいませんでした。

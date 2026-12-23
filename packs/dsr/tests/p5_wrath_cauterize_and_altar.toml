@@ -1,0 +1,13 @@
+# LPDU divebomb POV: R2 holds the dive at Charibert and baits all four Altar Flares.
+[run]
+phase = "p5"
+strat = "lpdu"
+seed = 42
+choices = { p5_dragon = 0, p5_mage = 1, p5_tether = 0, p5_blue = 2, p5_cauterize = 7, p5_altar = 7, p5_liquid = 6 }
+pilots = "bots"
+
+[expect]
+clean = true
+fail_count = 0
+dead = []
+fails = []

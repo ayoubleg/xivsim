@@ -1,36 +1,44 @@
 //! Camera rig and player control. Input never touches the sim: it becomes `CommandKind`s in the [`Outbox`] (movement
 //! in world space resolved from the camera, facing, jump) and `HostCtl`s for the time controls.
 //!
-//! Camera numbers. Default pitch / distance / FOV: fitted on game clips (args.rs, docs/phase0/report.md section 3). The
-//! rest still comes from the Godot player rig (player.tscn, player_movement_controller.gd = PMC), in yalms (sim units /
-//! 2.3): pivot 3.5 sim above the feet, zoom step 0.5 sim between 0.1 and 30 sim, mouse 0.002 rad per pixel, pitch
-//! clamped to +-89 deg (PMC:88, 105). The game's zoom range, pitch range, pivot height and camera collision were not
-//! read from the client: OPEN (docs/night/game-look.md), the Godot numbers stand in.
+//! Pitch, distance and FOV are fitted on game clips (args.rs). Handling uses the original Waju defaults converted
+//! to yalms and seconds (docs/design/09-implementation-notes.md, app-game). These are tuning choices. The game's own pivot,
+//! pitch limits and camera collision remain unmeasured (docs/night/game-look.md).
+
+pub(crate) mod mouse;
 
 use bevy::input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll, MouseScrollUnit};
 use bevy::prelude::*;
 use xivsim_session::HostCtl;
-use xivsim_sim_core::{CommandKind, Slot, Vec2 as GVec2};
+use xivsim_sim_core::{geom, CommandKind, Slot, Vec2 as GVec2};
 
+use super::args::{DEFAULT_DISTANCE, DEFAULT_PITCH};
 use super::shapes::to_world;
 use crate::ui::keys::{Act, Bindings};
+use crate::ui::kit::touch::TouchMode;
+use crate::ui::settings::UiSettings;
 use super::{Opts, Outbox, Shown};
 
-/// PMC:14 BASE_MOUSE_SENS, radians per pixel.
+/// Radians per pixel.
 const MOUSE_SENS: f32 = 0.002;
-/// PMC:25 camera_zoom_speed, sim units per wheel notch.
-const ZOOM_STEP: f32 = 0.5 / 2.3;
-/// PMC:254 lower bound 0.1 sim.
-const ZOOM_MIN: f32 = 0.1 / 2.3;
-/// Farthest the camera goes (yalms): the whole arena and some margin around it, the game's widest view. The Godot
-/// rig's own limit (PMC:24, 30 sim = 13 yalms) was far too close to see a whole arena.
+/// A selection click and a camera drag share a button. Measure both in logical pixels.
+pub(crate) const SELECT_DRAG_PX: f32 = 5.0;
+/// Minimum wheel step and orbit range, in yalms. The step, minimum and pivot preserve the original
+/// 0.5, 0.1 and 3.5 units respectively at 2.3 units per yalm.
+const ZOOM_STEP: f32 = 0.217_391_3;
+const ZOOM_MIN: f32 = 0.043_478_26;
 const ZOOM_MAX: f32 = 60.0;
+/// Default third-person distances documented by two FFXIV camera tools:
+/// https://github.com/svr2kos2/FFXIV_ACT_ViewUnlocker#readme
+/// https://github.com/FFXIV-CombatReborn/EasyZoomReborn/blob/main/EasyZoomRebornPlugin.cs
+const FFXIV_ZOOM_MIN: f32 = 1.5;
+const FFXIV_ZOOM_MAX: f32 = 20.0;
 /// Wheel notch = this fraction of the current distance (at least `ZOOM_STEP`).
 const ZOOM_RATIO: f32 = 0.1;
-/// player.tscn:26 TwistPivot at y = 3.5 sim.
-const PIVOT_Y: f32 = 3.5 / 2.3;
-/// PMC:15 BASE_X_SENS / BASE_Y_SENS, radians per physics frame at full stick deflection (60 Hz).
-const STICK_SENS: f32 = 0.027;
+/// Pivot above the player's feet in yalms.
+const PIVOT_Y: f32 = 1.521_739_1;
+/// Radians per second at full stick deflection.
+const STICK_SPEED: f32 = 1.62;
 /// Pixels of a "pixel" scroll event that count as one wheel notch (browsers / touchpads; chosen, not measured).
 const PIXELS_PER_NOTCH: f32 = 100.0;
 /// Speeds offered by the time control (`HostCtl::SetSpeed`, 1/4 .. 4, 04 §4.1).
@@ -54,21 +62,25 @@ pub struct Rig {
     pub pitch: f32,
     /// yalms
     pub dist: f32,
+    mouse: mouse::Orbit,
     /// last movement / facing sent
     last_dir: GVec2,
+    input_epoch: u32,
     last_face: Option<f64>,
-    /// model facing being approached (PMC:169) and its target
+    /// model facing being approached and its target
     model_face: Option<f64>,
     target_face: Option<f64>,
-    /// PMC rotation_offset (deg, Godot counter-clockwise) and last_input_back
-    offset: f32,
-    last_input_back: bool,
     speed_i: usize,
     init: bool,
     /// seat the camera follows (None = the own seat, or the arena centre when spectating)
     pub follow: Option<Slot>,
     /// top view (north up) is on; `saved` = (bearing, pitch, dist) to come back to
     pub top: bool,
+    /// Distance that fitted the arena on the previous frame. Keep an explicit wheel zoom across resizes.
+    top_fit: Option<f32>,
+    /// Apply a saved preference once on entry, then only when the user edits
+    /// it. Toggling the camera or zooming manually must remain possible.
+    overview_setting: Option<bool>,
     saved: (f32, f32, f32),
     /// own seat of the previous frame: the commanded motion restarts when it changes
     prev_seat: Option<Slot>,
@@ -131,7 +143,9 @@ pub fn parse_cam_pose(s: &str) -> Option<(Vec3, Vec3, f32)> {
     let pos = v3(parts.next()?)?;
     let look = v3(parts.next()?)?;
     let fov = parts.next()?.trim().parse::<f32>().ok()?;
-    (parts.next().is_none() && fov > 0.0 && fov < 180.0).then_some((pos, look, fov))
+    let delta = look - pos;
+    (parts.next().is_none() && delta.is_finite() && delta != Vec3::ZERO && fov > 0.0 && fov < 180.0)
+        .then_some((pos, look, fov))
 }
 
 /// Free-flight cruise speed, yalms per second.
@@ -177,10 +191,74 @@ pub fn keys_fly_camera(free: bool, seated: bool, ctrl: bool) -> bool {
     free && (!seated || ctrl)
 }
 
-/// Top view distance, world units (the whole arena in view).
-const TOP_DIST: f32 = 30.0 / 2.3;
+/// Look almost straight down to keep a stable up axis.
+const TOP_PITCH: f32 = 89.0;
+
+/// Fit the arena on the tighter screen axis, with 5% margin and the depth variation along the tilted floor.
+fn overview_distance(radius: f32, fov_rad: f32, aspect: f32, bottom: f32) -> f32 {
+    let half_span = (0.5 * fov_rad).tan() * aspect.min(1.0 - bottom);
+    radius * (1.05 / half_span + TOP_PITCH.to_radians().cos())
+}
 
 impl Rig {
+    pub(crate) fn mouse_dragged(&self) -> bool {
+        self.mouse.dragged
+    }
+
+    /// --follow and --cam-on seed `follow` once. PageUp / PageDown and the HUD can change or clear it.
+    fn orbit_seat(&self, own: Option<Slot>, centered: bool) -> Option<Slot> {
+        self.follow.or(if centered || self.top { None } else { own })
+    }
+
+    fn orbit(&mut self, radians: Vec2) {
+        if !self.top && radians != Vec2::ZERO {
+            self.bearing = (self.bearing + radians.x.to_degrees()).rem_euclid(360.0);
+            self.pitch = (self.pitch + radians.y.to_degrees()).clamp(-89.0, 89.0);
+        }
+    }
+
+    fn stick_orbit(&mut self, x: f32, y: f32, dt: f32) {
+        // Bound jumps after a window stall, as for the FOV keys.
+        self.orbit(Vec2::new(x, -y) * (STICK_SPEED * dt.min(0.1)));
+    }
+
+    fn zoom(&mut self, notches: f32, ffxiv_zoom: bool, launch_dist: f32) {
+        let limits = if ffxiv_zoom && !self.top {
+            self.dist = self.dist.clamp(FFXIV_ZOOM_MIN, FFXIV_ZOOM_MAX);
+            (FFXIV_ZOOM_MIN, FFXIV_ZOOM_MAX)
+        } else {
+            (ZOOM_MIN, ZOOM_MAX.max(launch_dist).max(self.top_fit.unwrap_or_default()))
+        };
+        if notches != 0.0 {
+            let step = (self.dist * ZOOM_RATIO).max(ZOOM_STEP);
+            self.dist = (self.dist - notches * step).clamp(limits.0, limits.1);
+        }
+    }
+
+    fn fit_overview(&mut self, distance: f32) {
+        if self.top_fit.is_none_or(|old| self.dist == old) {
+            self.dist = distance;
+        }
+        self.top_fit = Some(distance);
+    }
+
+    fn apply_overview(&mut self, requested: bool, explicit_camera: bool) {
+        if !self.init || self.overview_setting == Some(requested) {
+            return;
+        }
+        let first = self.overview_setting.replace(requested).is_none();
+        if first && (explicit_camera || !requested) {
+            return;
+        }
+        if requested {
+            self.follow = None;
+            self.top_fit = None;
+        }
+        if self.top != requested {
+            self.toggle_top();
+        }
+    }
+
     /// Next / previous seat to follow in `Slot::ALL` order.
     pub fn cycle_follow(&mut self, own: Option<Slot>, step: i32) {
         let cur = self.follow.or(own).map(|s| s.index() as i32);
@@ -208,13 +286,13 @@ impl Rig {
 
     pub fn toggle_top(&mut self) {
         self.free = false;
+        self.top_fit = None;
         if self.top {
             (self.bearing, self.pitch, self.dist) = self.saved;
         } else {
             self.saved = (self.bearing, self.pitch, self.dist);
             self.bearing = 0.0;
-            self.pitch = 89.0;
-            self.dist = TOP_DIST;
+            self.pitch = TOP_PITCH;
         }
         self.top = !self.top;
     }
@@ -224,19 +302,21 @@ impl Default for Rig {
     fn default() -> Rig {
         Rig {
             bearing: 0.0,
-            pitch: 30.0,
-            dist: 22.0 / 2.3,
+            pitch: DEFAULT_PITCH,
+            dist: DEFAULT_DISTANCE,
+            mouse: mouse::Orbit::default(),
             last_dir: GVec2::ZERO,
+            input_epoch: 0,
             last_face: None,
             model_face: None,
             target_face: None,
-            offset: 0.0,
-            last_input_back: false,
             speed_i: 2,
             init: false,
             follow: None,
             top: false,
-            saved: (0.0, 30.0, 22.0 / 2.3),
+            top_fit: None,
+            overview_setting: None,
+            saved: (0.0, DEFAULT_PITCH, DEFAULT_DISTANCE),
             prev_seat: None,
             free: false,
             free_pos: Vec3::new(0.0, 20.0, 20.0),
@@ -251,12 +331,19 @@ impl Default for Rig {
 pub struct GameCamera;
 
 pub fn setup_camera(mut commands: Commands, opts: Res<Opts>) {
-    commands.spawn((
+    let mut camera = commands.spawn((
         Camera3d::default(),
         Projection::Perspective(PerspectiveProjection { fov: opts.0.fov.to_radians(), ..default() }),
         Transform::from_xyz(0.0, 20.0, 20.0).looking_at(Vec3::ZERO, Vec3::Y),
         GameCamera,
     ));
+    // Bevy draws without the GPU-built indirect parameters (no bin unpacking / uniform allocation / indirect-parameter compute passes, no
+    // per-view bind groups for them): same draws, same image, the render thread's CPU 7.5 -> 3.8 ms. `XIVSIM_NO_INDIRECT=0` brings the
+    // indirect path back (A/B, docs/tech/perf-decor.md)
+    // (native only: the web build has no way here to check the change, it keeps Bevy's own choice of mode)
+    if cfg!(not(target_arch = "wasm32")) && std::env::var("XIVSIM_NO_INDIRECT").map_or(true, |v| v != "0") {
+        camera.insert(bevy::render::view::NoIndirectDrawing);
+    }
     // Lights only Bevy's StandardMaterial, i.e. the fallback / debug shapes of `scene.rs` (capsules, placeholder floor).
     // The game's level, models and effects have their own shaders and light inputs (level lights + .amb ambient,
     // docs/tech/arena.md); this light is not a game light (invented, placeholder lighting).
@@ -268,54 +355,32 @@ pub fn setup_camera(mut commands: Commands, opts: Res<Opts>) {
     ));
 }
 
-/// PMC:32 rotation_speed, lerp weight per physics frame.
+/// Facing approaches the desired bearing by 15% in 1/60 s.
 const FACE_LERP: f64 = 0.15;
 
-/// Godot's `Input.get_vector("move_left", "move_right", "move_forward", "move_backward")`: x right, y BACKWARD, length
-/// limited to 1 (a diagonal is (0.707, 0.707)).
-pub fn godot_input(right: f32, forward: f32) -> (f32, f32) {
-    let (x, y) = (right, -forward);
-    let l = (x * x + y * y).sqrt();
-    if l > 1.0 {
-        (x / l, y / l)
-    } else {
-        (x, y)
-    }
-}
-
-/// `rotation_offset` of PMC:141-152 in degrees (Godot rotation: counter-clockwise), None = unchanged.
-pub fn run_offset(x: f32, y: f32, last_input_back: bool) -> Option<f32> {
-    if x == 0.0 && y == 1.0 {
-        Some(180.0)
-    } else if y < 0.0 && y > -1.0 {
-        Some(-63.65 * x)
-    } else if y > 0.0 && y < 1.0 {
-        Some(-190.95 * x)
-    } else if !last_input_back {
-        Some(0.0)
-    } else {
-        None
-    }
-}
-
-/// Unit ground vector (game frame: x east, z south) of a compass bearing.
-fn bearing_dir(b: f32) -> GVec2 {
-    let r = b.to_radians() as f64;
-    GVec2::new(r.sin(), -r.cos())
-}
-
-/// Movement input (x right, y forward, each -1..1) to a world direction, camera-relative (PMC:121-123).
+/// Local movement (right, forward) to a unit world direction. The ground axes are east and south.
 pub fn world_dir(cam_bearing: f32, right: f32, forward: f32) -> GVec2 {
-    let f = bearing_dir(cam_bearing);
-    let r = bearing_dir(cam_bearing + 90.0);
-    let d = GVec2::new(r.x * right as f64 + f.x * forward as f64, r.z * right as f64 + f.z * forward as f64);
-    let l = d.length();
-    // PMC:123 normalizes the direction (a diagonal is not faster)
-    if l > 1e-9 {
-        GVec2::new(d.x / l, d.z / l)
+    let f = geom::bearing_dir(f64::from(cam_bearing));
+    let r = GVec2::new(-f.z, f.x);
+    (r * f64::from(right) + f * f64::from(forward)).normalized()
+}
+
+/// Pure strafes keep facing forward. Otherwise use the actual movement bearing, including partial stick deflections.
+/// Releasing the controls leaves the last target untouched.
+fn movement_face(cam_bearing: f32, dir: GVec2, forward: f32) -> Option<f64> {
+    if dir == GVec2::ZERO {
+        None
+    } else if forward == 0.0 {
+        Some(f64::from(cam_bearing).rem_euclid(360.0))
     } else {
-        GVec2::ZERO
+        Some(geom::bearing_of(dir))
     }
+}
+
+/// The UI also sends its drag as mouse motion for consumers outside the fight.
+/// When the mouse orbit is held, that total already includes the touch drag.
+fn camera_drag(mouse_orbit: bool, mouse_motion: Vec2, touch_drag: Vec2) -> Vec2 {
+    if mouse_orbit { mouse_motion } else { touch_drag }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -325,7 +390,7 @@ pub fn read_input(
     motion: Res<AccumulatedMouseMotion>,
     scroll: Res<AccumulatedMouseScroll>,
     gamepads: Query<&Gamepad>,
-    windows: Query<&Window>,
+    windows: Query<&Window, With<bevy::window::PrimaryWindow>>,
     opts: Res<Opts>,
     shown: Res<Shown>,
     time: Res<Time<Real>>,
@@ -333,9 +398,9 @@ pub fn read_input(
     mut outbox: ResMut<Outbox>,
     mut exit: MessageWriter<AppExit>,
     mut debug: ResMut<super::scene::DebugDraw>,
-    touch: Option<ResMut<TouchAxes>>,
+    (touch, touch_mode): (Option<ResMut<TouchAxes>>, Option<Res<TouchMode>>),
     st: Option<Res<super::Static>>,
-    binds: Res<Bindings>,
+    (binds, settings, hold): (Res<Bindings>, Option<Res<UiSettings>>, Res<super::LoadHold>),
 ) {
     // F3: the debug view (placeholder marks, labels, bait previews; scene.rs)
     if keys.just_pressed(KeyCode::F3) {
@@ -370,13 +435,28 @@ pub fn read_input(
         }
         rig.init = true;
     }
-    // camera: drag with either mouse button (PMC:236-240 captures the mouse on left or right press)
-    // (the top view keeps north up: no orbit there, the wheel still zooms)
-    let (orbit_a, orbit_b) = (buttons.pressed(binds.button(Act::OrbitA)), buttons.pressed(binds.button(Act::OrbitB)));
-    if (orbit_a || orbit_b) && !rig.top {
-        rig.bearing = (rig.bearing + (motion.delta.x * MOUSE_SENS).to_degrees()).rem_euclid(360.0);
-        rig.pitch = (rig.pitch + (motion.delta.y * MOUSE_SENS).to_degrees()).clamp(-89.0, 89.0);
+    if hold.0 {
+        return;
     }
+    let window = windows.single().ok();
+    let focused = window.is_some_and(|w| w.focused);
+    // On the web a canvas can receive pointer gestures before it has keyboard focus.
+    let allow_touch = focused || cfg!(target_arch = "wasm32");
+    // camera: drag with either mouse button or with one finger
+    // (the top view keeps north up: no orbit there, the wheel still zooms)
+    let orbit = [binds.button(Act::OrbitA), binds.button(Act::OrbitB)];
+    let [orbit_a, orbit_b] = if let Some(window) = window.filter(|_| !touch_mode.as_ref().is_some_and(|m| m.emulates_mouse())) {
+        rig.mouse.sample(&buttons, orbit, window, motion.delta)
+    } else {
+        rig.mouse = mouse::Orbit::default();
+        [false; 2]
+    };
+    let touch_drag = touch_mode.filter(|_| allow_touch).map_or(Vec2::ZERO, |mode| mode.orbit_delta);
+    // Mouse motion in the press frame may predate the click. Only orbit once this is a drag.
+    let select = binds.button(Act::Select);
+    let click = shown.seat.is_some() && buttons.pressed(select) && (orbit_a ^ orbit_b)
+        && orbit.contains(&select) && !rig.mouse_dragged();
+    rig.orbit(camera_drag(focused && (orbit_a || orbit_b) && !click, motion.delta, touch_drag) * MOUSE_SENS);
     // camera keys: PageUp / PageDown follow the previous / next seat, G back to the free camera, V top view, J takes
     // the followed seat (human) or gives the own seat back to the bot
     if binds.just_pressed(Act::CamNextSeat, &keys) {
@@ -412,9 +492,11 @@ pub fn read_input(
             }
         }
     }
-    if rig.prev_seat != shown.seat {
+    if rig.prev_seat != shown.seat || rig.input_epoch != shown.seek_epoch {
         info!("XIVSIM_INPUT seat {:?} -> {:?}", rig.prev_seat, shown.seat);
         rig.prev_seat = shown.seat;
+        // The host released the old direction. Sample held keys/sticks again at the new head.
+        rig.input_epoch = shown.seek_epoch;
         rig.last_dir = GVec2::ZERO;
         rig.last_face = None;
         rig.model_face = None;
@@ -424,14 +506,17 @@ pub fn read_input(
         MouseScrollUnit::Line => scroll.delta.y,
         MouseScrollUnit::Pixel => scroll.delta.y / PIXELS_PER_NOTCH,
     };
-    // wheel up = closer (PMC:253-260); a --cam-dist beyond the range (overview captures) stays reachable
-    // the step grows with the distance so the long range stays a few notches (wheel and pinch alike)
-    if notches != 0.0 && rig.free {
-        // free flight: the wheel sets the speed (up = faster)
-        rig.fly_speed = (rig.fly_speed * FLY_WHEEL_FACTOR.powf(notches)).clamp(FLY_SPEED_MIN, FLY_SPEED_MAX);
-    } else if notches != 0.0 {
-        let step = (rig.dist * ZOOM_RATIO).max(ZOOM_STEP);
-        rig.dist = (rig.dist - notches * step).clamp(ZOOM_MIN, ZOOM_MAX.max(opts.0.cam_dist));
+    // Wheel up and pinch out move closer. In free flight, the wheel sets speed instead.
+    if rig.free {
+        if notches != 0.0 {
+            rig.fly_speed = (rig.fly_speed * FLY_WHEEL_FACTOR.powf(notches)).clamp(FLY_SPEED_MIN, FLY_SPEED_MAX);
+        }
+    } else {
+        let key_notches = if focused {
+            f32::from(binds.just_pressed(Act::CamZoomIn, &keys))
+                - f32::from(binds.just_pressed(Act::CamZoomOut, &keys))
+        } else { 0.0 };
+        rig.zoom(notches + key_notches, settings.is_some_and(|s| s.ffxiv_zoom_limits), opts.0.cam_dist);
     }
 
     // movement: WASD / arrows-free (arrows seek) and the left stick
@@ -455,7 +540,7 @@ pub fn read_input(
     if binds.pressed(Act::MoveBack, &keys) {
         fwd -= 1.0;
     }
-    // both mouse buttons = run forward (PMC:118-119)
+    // both mouse buttons = run forward
     if orbit_a && orbit_b {
         fwd = 1.0;
     }
@@ -467,11 +552,6 @@ pub fn read_input(
     }
     if binds.pressed(Act::FlyDown, &keys) {
         up -= 1.0;
-    }
-    if let Some(mut t) = touch {
-        right += t.axes.x;
-        fwd += t.axes.y;
-        jump |= std::mem::take(&mut t.jump);
     }
     for pad in &gamepads {
         if pad.pressed(GamepadButton::RightTrigger2) {
@@ -489,16 +569,25 @@ pub fn read_input(
         }
         let rx = pad.get(GamepadAxis::RightStickX).unwrap_or(0.0);
         let ry = pad.get(GamepadAxis::RightStickY).unwrap_or(0.0);
-        rig.bearing = (rig.bearing + (rx * STICK_SENS).to_degrees()).rem_euclid(360.0);
-        rig.pitch = (rig.pitch - (ry * STICK_SENS).to_degrees()).clamp(-89.0, 89.0);
+        if focused {
+            rig.stick_orbit(rx, ry, time.delta_secs());
+        }
         jump |= pad.just_pressed(GamepadButton::South);
     }
     // window without focus: the held keys are released (04 §4.1 "focus lost = stop"), the test input is not
-    let focused = windows.iter().next().map(|w| w.focused).unwrap_or(true);
     if !focused && !auto {
         right = 0.0;
         fwd = 0.0;
         up = 0.0;
+        jump = false;
+    }
+    if let Some(mut t) = touch {
+        let touch_jump = std::mem::take(&mut t.jump);
+        if allow_touch || auto {
+            right += t.axes.x;
+            fwd += t.axes.y;
+            jump |= touch_jump;
+        }
     }
     // free flight: the movement keys (and the left stick) move the camera, the character gets nothing meanwhile
     let ctrl = binds.pressed(Act::FlyCtrl, &keys);
@@ -517,25 +606,17 @@ pub fn read_input(
             info!("XIVSIM_INPUT move dir=({:.2},{:.2})", dir.x, dir.z);
             rig.last_dir = dir;
         }
-        // model facing (PMC:131-169): target = camera + run offset while an input is held, approached by lerp_angle
-        // with weight 0.15 per physics frame, also after the keys are released
-        let (gx, gy) = godot_input(right.clamp(-1.0, 1.0), fwd.clamp(-1.0, 1.0));
-        let idle = gx == 0.0 && gy == 0.0;
-        if let Some(o) = run_offset(gx, gy, rig.last_input_back) {
-            rig.offset = o;
-        }
-        rig.last_input_back = (gx == 0.0 && gy == 1.0) || idle;
-        if !idle {
-            rig.target_face = Some((rig.bearing - rig.offset).rem_euclid(360.0) as f64);
+        if let Some(face) = movement_face(rig.bearing, dir, fwd) {
+            rig.target_face = Some(face);
         }
         if let Some(target) = rig.target_face {
             let me = shown.view.as_ref().and_then(|v| v.players.iter().find(|p| Some(p.slot) == shown.seat)).and_then(|p| p.face);
             let cur = rig.model_face.or(me).unwrap_or(target);
-            // frame-rate independent form of the per-frame weight (60 Hz physics in Godot)
+            // Same angular response over a given duration, independent of display refresh rate.
             let w = 1.0 - (1.0 - FACE_LERP).powf(time.delta_secs_f64() * 60.0);
-            let next = (cur + xivsim_sim_core::geom::angle_difference_deg(cur, target) * w).rem_euclid(360.0);
+            let next = (cur + geom::angle_difference_deg(cur, target) * w).rem_euclid(360.0);
             rig.model_face = Some(next);
-            if rig.last_face.is_none_or(|f| xivsim_sim_core::geom::angle_difference_deg(f, next).abs() > 0.5) {
+            if rig.last_face.is_none_or(|f| geom::angle_difference_deg(f, next).abs() > 0.5) {
                 outbox.cmds.push(CommandKind::Face { bearing: next });
                 rig.last_face = Some(next);
             }
@@ -574,9 +655,12 @@ pub fn read_input(
     }
 }
 
-/// Orbit around the local seat (pivot height of the Godot rig), or the arena centre when spectating.
+/// Orbit around the active seat, or the phase's arena centre when spectating.
 pub fn place_camera(
     shown: Res<Shown>,
+    bars: crate::ui::fight::hudlayout::BottomBars,
+    st: Option<Res<super::Static>>,
+    settings: Option<Res<crate::ui::settings::UiSettings>>,
     mut rig: ResMut<Rig>,
     opts: Res<Opts>,
     mut cam: Query<(&mut Transform, &mut Projection), With<GameCamera>>,
@@ -586,13 +670,22 @@ pub fn place_camera(
     poses: Res<super::actors::ActorPoses>,
 ) {
     let Ok((mut tf, mut proj)) = cam.single_mut() else { return };
-    // camera tool: the FOV keys (free camera only) and a FOV asked by `--cam-pose`
-    if let Projection::Perspective(p) = &mut *proj {
-        if let Some(f) = rig.pending_fov.take() {
-            p.fov = f.to_radians();
+    if let Some(s) = settings {
+        if rig.overview_setting != Some(s.arena_overview) && rig.init {
+            let explicit = rig.free || rig.follow.is_some() || opts.0.cam_center
+                || super::args::raw_args().iter().any(|a| a.starts_with("--cam-") || a == "--isolate");
+            rig.apply_overview(s.arena_overview, explicit);
         }
-        if rig.free {
-            let dir = f32::from(binds.pressed(Act::CamFovUp, &keys)) - f32::from(binds.pressed(Act::CamFovDown, &keys));
+    }
+    // camera tool: the FOV keys (free camera only) and a FOV asked by `--cam-pose`
+    let dir = if rig.free {
+        f32::from(binds.pressed(Act::CamFovUp, &keys)) - f32::from(binds.pressed(Act::CamFovDown, &keys))
+    } else { 0.0 };
+    if rig.pending_fov.is_some() || dir != 0.0 {
+        if let Projection::Perspective(p) = &mut *proj {
+            if let Some(f) = rig.pending_fov.take() {
+                p.fov = f.to_radians();
+            }
             if dir != 0.0 {
                 let deg = (p.fov.to_degrees() + dir * FOV_RATE * time.delta_secs().min(0.1)).clamp(FOV_GUARD.0, FOV_GUARD.1);
                 p.fov = deg.to_radians();
@@ -605,14 +698,27 @@ pub fn place_camera(
         rig.eye = eye;
         return;
     }
-    let mut target = Vec3::new(0.0, PIVOT_Y, 0.0);
-    if let (Some(v), Some(seat), false) = (&shown.view, rig.follow.or(shown.seat), opts.0.cam_center && rig.follow.is_none()) {
-        if let Some(p) = v.players.iter().find(|p| p.slot == seat) {
-            target = to_world(p.pos, p.y) + Vec3::Y * PIVOT_Y;
+    let arena = st.as_ref().map(|st| {
+        shown.view.as_ref().and_then(|v| st.defs.phases.get(v.phase as usize)).map_or(st.defs.arena, |p| p.arena)
+    }).unwrap_or_default();
+    let mut shift = 0.0;
+    if rig.top {
+        if let Projection::Perspective(p) = &*proj {
+            let r = arena.shape.half_extent();
+            if p.aspect_ratio > 0.0 && p.aspect_ratio.is_finite() {
+                // Move the centre to the middle of the unobstructed area, keeping
+                // both edges in view. Following a player keeps them centred.
+                let bottom = if rig.follow.is_none() && opts.0.cam_target.is_none() {
+                    bars.inset().1.min(0.45)
+                } else { 0.0 };
+                rig.fit_overview(overview_distance(r as f32, p.fov, p.aspect_ratio, bottom));
+                shift = rig.dist * (0.5 * p.fov).tan() * bottom;
+            }
         }
     }
-    // capture aids: `--cam-on <seat>` orbits that player (spectating too), `--cam-target x,z` a ground point
-    if let (Some(v), Some(seat)) = (&shown.view, opts.0.cam_on) {
+    let mut target = to_world(arena.center, 0.0) + Vec3::Y * PIVOT_Y + Vec3::Z * shift;
+    let orbit_seat = rig.orbit_seat(shown.seat, opts.0.cam_center);
+    if let (Some(v), Some(seat)) = (&shown.view, orbit_seat) {
         if let Some(p) = v.players.iter().find(|p| p.slot == seat) {
             target = to_world(p.pos, p.y) + Vec3::Y * PIVOT_Y;
         }
@@ -623,7 +729,7 @@ pub fn place_camera(
     if let Some(h) = opts.0.cam_height {
         target.y = h;
     }
-    if let (Some(d), Some(seat)) = (opts.0.cam_head, rig.follow.or(opts.0.cam_on).or(shown.seat)) {
+    if let (Some(d), Some(seat)) = (opts.0.cam_head, orbit_seat) {
         if let Some(head) = poses.0.get(&xivsim_sim_core::EntityRef::Player(seat)).and_then(|p| p.bone_world("j_kao")) {
             target.y = head.w_axis.y + d;
         }
@@ -632,20 +738,76 @@ pub fn place_camera(
     // `--isolate <seat>`: the bearing is relative to the player's facing, so a view (front, three quarters back) is the same
     // for every character whatever way it stands
     let mut bearing = rig.bearing;
-    if let (Some(v), Some(seat), Some(_)) = (&shown.view, opts.0.cam_on, opts.0.isolate) {
+    if let (Some(v), Some(seat), Some(_)) = (&shown.view, orbit_seat, opts.0.isolate) {
         if let Some(face) = v.players.iter().find(|p| p.slot == seat).and_then(|p| p.face) {
             bearing = (face as f32 + rig.bearing).rem_euclid(360.0);
         }
     }
     let look = look_dir(bearing, rig.pitch);
     let eye = target - look * rig.dist;
-    *tf = Transform::from_translation(eye).looking_at(target, Vec3::Y);
+    tf.set_if_neq(Transform::from_translation(eye).looking_at(target, Vec3::Y));
     rig.eye = eye;
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ffxiv_zoom_limits_apply_even_without_scroll_and_bound_both_directions() {
+        let mut rig = Rig { dist: 60.0, ..default() };
+        rig.zoom(0.0, true, 60.0);
+        assert_eq!(rig.dist, 20.0);
+        rig.zoom(100.0, true, 60.0);
+        assert_eq!(rig.dist, 1.5);
+        rig.zoom(-0.5, true, 60.0);
+        assert!(rig.dist > 1.5);
+        rig.zoom(-100.0, true, 60.0);
+        assert_eq!(rig.dist, 20.0);
+    }
+
+    #[test]
+    fn extended_and_overview_zoom_keep_their_existing_range() {
+        let mut rig = Rig::default();
+        rig.zoom(100.0, false, DEFAULT_DISTANCE);
+        assert_eq!(rig.dist, ZOOM_MIN);
+        rig.zoom(-1000.0, false, DEFAULT_DISTANCE);
+        assert_eq!(rig.dist, ZOOM_MAX);
+        rig.zoom(-100.0, false, 80.0);
+        assert_eq!(rig.dist, 80.0);
+        rig.toggle_top();
+        rig.fit_overview(73.0);
+        rig.zoom(-100.0, true, DEFAULT_DISTANCE);
+        assert_eq!(rig.dist, 73.0);
+        rig.toggle_top();
+        rig.zoom(0.0, true, DEFAULT_DISTANCE);
+        assert_eq!(rig.dist, 20.0);
+    }
+
+    #[test]
+    fn touch_drag_orbits_with_or_without_the_mouse_binding() {
+        let touch = Vec2::new(14.0, -6.0);
+        let combined = touch + Vec2::new(2.0, 3.0);
+        assert_eq!(camera_drag(false, combined, touch), touch);
+        assert_eq!(camera_drag(true, combined, touch), combined);
+        assert_eq!(camera_drag(false, combined, Vec2::ZERO), Vec2::ZERO);
+    }
+
+    #[test]
+    fn preferred_overview_respects_launch_pose_and_manual_orbit() {
+        let mut r = Rig { init: true, ..Default::default() };
+        let previous = (r.pitch, r.dist);
+        r.apply_overview(true, true);
+        assert!(!r.top);
+        r.apply_overview(false, false);
+        r.apply_overview(true, false);
+        assert!(r.top);
+        r.fit_overview(73.0);
+        r.toggle_top();
+        r.apply_overview(true, false);
+        assert!(!r.top);
+        assert_eq!((r.pitch, r.dist), previous);
+    }
 
     #[test]
     fn movement_is_camera_relative() {
@@ -715,22 +877,76 @@ mod tests {
     }
 
     #[test]
-    fn run_offsets_follow_the_godot_controller() {
-        // PMC:141-152: back = 180, forward and pure strafes = 0, diagonals +-45 (forward) / +-135 (back)
-        let o = |r: f32, f: f32, back: bool| {
-            let (x, y) = godot_input(r, f);
-            run_offset(x, y, back)
-        };
-        assert_eq!(o(0.0, -1.0, false), Some(180.0));
-        assert_eq!(o(0.0, 1.0, false), Some(0.0));
-        assert_eq!(o(-1.0, 0.0, false), Some(0.0));
-        assert!((o(-1.0, 1.0, false).unwrap() - 45.0).abs() < 0.01);
-        // -190.95 * 0.7071 = -135.02 (PMC's constant, not exactly 135)
-        assert!((o(1.0, -1.0, false).unwrap() + 135.0).abs() < 0.05);
-        // released after running back: the offset stays
-        assert_eq!(o(0.0, 0.0, true), None);
-        // facing bearing = camera - offset: forward-left diagonal faces 45 deg left of the camera
-        let cam = 90.0f32;
-        assert!(((cam - o(-1.0, 1.0, false).unwrap()) - 45.0).abs() < 0.01);
+    fn facing_uses_the_movement_bearing_except_for_pure_strafes() {
+        let face = |cam, r, f| movement_face(cam, world_dir(cam, r, f), f);
+        assert_eq!(face(40.0, 0.0, 0.0), None);
+        assert_eq!(face(40.0, -1.0, 0.0), Some(40.0));
+        for (cam, r, f, expected) in [
+            (0.0, 0.0, -0.5, 180.0),
+            (0.0, 0.5, -0.5, 135.0),
+            (90.0, -1.0, 1.0, 45.0),
+            (350.0, 0.3, 0.4, 26.86989765),
+        ] {
+            assert!((face(cam, r, f).unwrap() - expected).abs() < 1e-5);
+        }
+    }
+
+    #[test]
+    fn stick_orbit_depends_on_elapsed_time_and_respects_top_view() {
+        for fps in [30, 60, 144] {
+            let mut rig = Rig::default();
+            for _ in 0..fps {
+                rig.stick_orbit(1.0, 0.25, 1.0 / fps as f32);
+            }
+            assert!((rig.bearing - STICK_SPEED.to_degrees()).abs() < 0.001);
+            assert!((rig.pitch - (DEFAULT_PITCH - 0.25 * STICK_SPEED.to_degrees())).abs() < 0.001);
+            rig.toggle_top();
+            rig.stick_orbit(1.0, 1.0, 0.01);
+            assert_eq!((rig.bearing, rig.pitch), (0.0, TOP_PITCH));
+        }
+    }
+
+    #[test]
+    fn overview_fits_the_arena_and_remembers_manual_zoom_and_previous_orbit() {
+        let mut rig = Rig::default();
+        let initial = (rig.bearing, rig.pitch, rig.dist);
+        rig.toggle_top();
+        rig.orbit(Vec2::ONE);
+        assert_eq!((rig.bearing, rig.pitch), (0.0, TOP_PITCH));
+        let fov = 45.0_f32.to_radians();
+        for aspect in [16.0 / 9.0, 0.5] {
+            for bottom in [0.0, 0.22, 0.45] {
+                rig.fit_overview(overview_distance(20.0, fov, aspect, bottom));
+                let half_height = rig.dist * (fov / 2.0).tan();
+                let shift = half_height * bottom;
+                assert!(half_height * aspect >= 20.0);
+                assert!(shift + 20.0 <= half_height); // north to top of screen
+                assert!(20.0 - shift <= half_height * (1.0 - 2.0 * bottom)); // south to strip
+            }
+        }
+        rig.dist = 25.0;
+        rig.fit_overview(overview_distance(20.0, fov, 1.0, 0.0));
+        assert_eq!(rig.dist, 25.0);
+        rig.toggle_top();
+        assert_eq!((rig.bearing, rig.pitch, rig.dist), initial);
+    }
+
+    #[test]
+    fn follow_tracks_seat_changes_and_takes_priority_over_arena_centering() {
+        let mut rig = Rig::default();
+        let own = Some(Slot::ALL[0]);
+        assert_eq!(rig.orbit_seat(own, false), own);
+        rig.toggle_top();
+        assert_eq!(rig.orbit_seat(own, false), None);
+        rig.follow = Some(Slot::ALL[1]);
+        rig.cycle_follow(own, 1);
+        assert_eq!(rig.orbit_seat(own, true), Some(Slot::ALL[2]));
+    }
+
+    #[test]
+    fn camera_pose_needs_two_finite_distinct_points() {
+        assert!(parse_cam_pose("1,2,3;1,2,3;45").is_none());
+        assert!(parse_cam_pose("NaN,2,3;4,5,6;45").is_none());
+        assert!(parse_cam_pose("1,2,3;4,5,inf;45").is_none());
     }
 }

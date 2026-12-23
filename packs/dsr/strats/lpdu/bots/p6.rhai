@@ -1,14 +1,13 @@
 // LPDU decisions of the 8 bots for P6 (Nidhogg + Hraesvelgr). A bot is a player: it moves and uses its own actions (Sprint). Combat rules live in phases/p6.
 // Played: the first Wyrmsbreath (tether pairs, tanks), Mortal Vow spread, Akh Afah stacks (G1 north, G2 south), the first Hallowed Wings / Plume / Cauterize, Wroth Flames (Akh Morn walk, Hot Wing / Tail places of the
 // flames), the four Mortal Vow passes, the second Akh Afah, the second Hallowed Wings, the second Wyrmsbreath (5-1 north row), the final Cauterize x2 (lane by debuff, tanks in front) and the Touchdown (the party
-// on the north wall). NOT played: the orbs of Wroth Flames (Flame Blast), the Akh Morn puddles, the 3 % HP rule (no HP in the engine).
+// on the north wall).
 // LPDU sheet: "Vow passes are in the middle of the arena, excluding the last one. DPS > tank > tank > M1 (M2 otherwise) > caster (stay north)"; "G1 hits Nidhogg, G2 hits Hraesvelgr"; "Akh Afah: G1 slightly north,
 // G2 slightly south". Roles: t1 = MT, t2 = OT, h1 = regen, h2 = shield, m1 = melee A, m2 = melee B, r1 = phys ranged, r2 = caster. G1 = t1 h1 m1 r1, G2 = t2 h2 m2 r2.
 //
 // WHAT THE BOTS READ THAT A PLAYER WOULD NOT SEE (stated in docs/tech/dsr-p6.md): the bots read the mechanic state (mech_state()) for the variant of the first Hallowed Wings (which wing glows, head up or down:
 // a player sees both on Hraesvelgr's model), for the corner Nidhogg waits in (a player sees Nidhogg), and for the first Mortal Vow holder (a player sees the debuff in the party list; the bots read the status for the
-// passes, not the state). Also read from mech_state(): the colour of each Wyrmsbreath tether (wy_fire: a player sees the coloured lines) and which mouths glow (wy_glow: a player sees the glow); the side of the Akh Morn
-// row (wr_row: a player works it out from the third set of orbs, which this stage does not draw: the bots therefore read information the screen does not show in this build); the Hot Wing / Hot Tail variant
+// passes, not the state). Also read from mech_state(): the colour of each Wyrmsbreath tether (wy_fire: a player sees the coloured lines) and which mouths glow (wy_glow: a player sees the glow); the Hot Wing / Hot Tail variant
 // (wi_hot: a player reads the cast name). The Entangled / Spreading Flames holders are read from the statuses (party list). The final Cauterize reads no mech_state(): the side of each dragon is read from pos("nidhogg")
 // (a player sees the dragons) and the lane from the Boiling / Freezing statuses (party list); the second Wyrmsbreath reads wy_fire (tether colours: visible) and wy_glow (glowing mouths: visible), and
 // the positions of the other players (visible). Nothing else: no roll of a hidden target is read.
@@ -30,12 +29,18 @@ fn sprint_now(r) {
     }
 }
 
-// cluster spot i of a group of up to 6 around a point (AS Cluster: 0.5 apart on a 3 x 2 grid)
-fn cluster_at(c, i) {
-    c + v(sp::CLUSTER * ((i % 3) - 1), sp::CLUSTER * ((i / 3) - 0.5))
+// Players do not collide. Every member of a stack aims for the same point.
+fn stack_at(group, at) {
+    for r in group {
+        move(r, at);
+    }
 }
 
 fn setup() {
+    tank_cue("t1", "aggro", "nidhogg", 0.0, 9.0);
+    tank_cue("t2", "aggro", "hraesvelgr", 0.0, 9.0);
+    this.morn_side = 0.0;
+    this.morn_row_sign = 0.0;
     let mp = #{};
     mp["t1"] = pt(sp::TANK_N);
     mp["t2"] = pt(sp::TANK_H);
@@ -50,6 +55,20 @@ fn setup() {
 }
 
 // ---- Wyrmsbreath (the n-th) -----------------------------------------------------------------------------------------------------
+
+// Keep the initial LPDU order until someone occupies another legal spot.
+// Each list contains interchangeable players only. Stop early enough for
+// a displaced bot to reach the vacancy before the mechanic resolves.
+fn adjust_open_spots(order, spots, radius, cutoff) {
+    if order.len() < 2 { return; }
+    let next = bot_reclaim(order, spots, radius);
+    for (r, i) in next {
+        if order[i] != r { move(r, spots[i]); }
+    }
+    if now() + 0.25 <= cutoff {
+        after(0.25, "adjust_open_spots", [next, spots, radius, cutoff]);
+    }
+}
 
 // the three role pairs stand on their own place and every place must hold one red and one ice tether [LPDU video: "G1 (M1, H1, R1) anchor, G2 adjusts; you want fire and ice together in each place"]. A G2 player stays on
 // the place of his own role when his partner has the other colour, else he goes to the free place whose G1 player has the other colour. Reads mech_state() for the tether colours: a player sees them on the lines.
@@ -78,8 +97,19 @@ fn bot_wyrm_pairs(n) {
         }
     }
     for k in 0..3 {
-        move(anchors[k], spots[k] + v(-sp::CLUSTER / 2.0, 0.0));
-        move(movers[k], spots[dest[k]] + v(sp::CLUSTER / 2.0, 0.0));
+        move(anchors[k], spots[k]);
+        move(movers[k], spots[dest[k]]);
+    }
+    for colour in [false, true] {
+        let group = [];
+        let legal = [];
+        for i in 0..3 {
+            if fire.contains(movers[i]) == colour {
+                group.push(movers[i]);
+                legal.push(spots[dest[i]]);
+            }
+        }
+        this.adjust_open_spots(group, legal, 2.4, now() + 3.75);
     }
 }
 
@@ -88,8 +118,7 @@ fn bot_wyrm_tanks(n) {
     let g = mech_state().wy_glow[n - 1];
     if g == 2 {
         // [LPDU sheet / video: "stacked if both mouths glow", "stack middle if it is the double tank buster": the first breath's measured place for both]
-        move("t1", pt(sp::TANK_STACK) + v(-sp::CLUSTER / 2.0, 0.0));
-        move("t2", pt(sp::TANK_STACK) + v(sp::CLUSTER / 2.0, 0.0));
+        stack_at(["t1", "t2"], pt(sp::TANK_STACK));
     } else if n == 1 {
         move("t1", pt(sp::TANK_NW));
         move("t2", pt(sp::TANK_NE));
@@ -177,6 +206,17 @@ fn bot_wyrm2() {
             sprint_now(who[i]);
         }
     }
+    for colour in [false, true] {
+        let group = [];
+        let legal = [];
+        for i in 0..5 {
+            if who[i] != "" && who[i] != "h2" && fire.contains(who[i]) == colour {
+                group.push(who[i]);
+                legal.push(slots[i]);
+            }
+        }
+        this.adjust_open_spots(group, legal, 2.5, now() + 4.0);
+    }
 }
 
 // ---- Mortal Vow spread ---------------------------------------------------------------------------------------------------------
@@ -185,27 +225,35 @@ fn bot_wyrm2() {
 // off tank, melee B, caster, phys ranged, melee A (neighbours 6.1 apart: more than the radius 5 of the Vow + the 0.5 hitbox)
 fn bot_vow_spread() {
     let order = ["t1", "h1", "h2", "t2", "m2", "r2", "r1", "m1"];
+    let spots = [];
     for i in 0..8 {
-        move(order[i], center() + bearing_dir(22.5 + 45.0 * i) * sp::VOW_RING_R);
+        spots.push(center() + bearing_dir(22.5 + 45.0 * i) * sp::VOW_RING_R);
+        move(order[i], spots[i]);
     }
+    this.adjust_open_spots(order, spots, 1.8, now() + 3.75);
 }
 
 // ---- Akh Afah stacks -----------------------------------------------------------------------------------------------------------
 
-// [AS LightPartiesNorthAndSouth, 0.4 s after the Vow lands; LPDU "G1 slightly north, G2 slightly south"] G1 on regen healer's group north of the centre, G2 south; the healer is in his own cluster
+// [LPDU "G1 slightly north, G2 slightly south"] Four on each healer.
 fn bot_akh_stacks() {
-    let g1 = ["h1", "t1", "m1", "r1"];
-    let g2 = ["h2", "t2", "m2", "r2"];
-    for i in 0..4 {
-        move(g1[i], cluster_at(center() + pt(sp::AKH_N), i));
-        move(g2[i], cluster_at(center() + pt(sp::AKH_S), i));
-    }
+    stack_at(["h1", "t1", "m1", "r1"], center() + pt(sp::AKH_N));
+    stack_at(["h2", "t2", "m2", "r2"], center() + pt(sp::AKH_S));
 }
 
 // ---- first Hallowed Wings, Plume, Cauterize -------------------------------------------------------------------------------------
 
 // the one safe quarter and the plume spots [BM P6HallowedPlume1.SafeSpots (FFL: tanks at (100.8 ; 98.6) and (102.5 ; 80.0), (97.1 ; 119.7) and (94.9 ; 102.0) in 3 kills): the quarter centre is the
 // mirror of the wing origin and of the Cauterize corner; tanks at +-9 north / south of it, 9 towards Nidhogg (far Plume) or towards Hraesvelgr (near Plume); the others on the opposite side]
+// The tank sheet gives the middle to GNB > DRK > WAR > PLD.
+fn plume_tanks() {
+    for action in ["superbolide", "living_dead", "holmgang", "hallowed_ground"] {
+        if has_action("t1", action) { return ["t1", "t2"]; }
+        if has_action("t2", action) { return ["t2", "t1"]; }
+    }
+    ["t2", "t1"]
+}
+
 fn bot_wings1() {
     let m = mech_state();
     let k = m.wi_variant[0];                        // 0 LN, 1 LF, 2 RN, 3 RF
@@ -215,14 +263,11 @@ fn bot_wings1() {
     let cx = center().x + (if m.wi_caut % 2 == 0 { -sp::HALF } else { sp::HALF }); // x of the Cauterize corner
     let q = v(2.0 * center().x - cx, 2.0 * center().z - wy);
     let tx = if far { -sp::PLUME_DX } else { sp::PLUME_DX };
-    // LPDU: "tank prio on the middle spot: GNB > DRK > PLD > WAR" = the off tank (GNB) takes the spot nearest to the centre line, the main tank (WAR) the outer one
+    let tanks = plume_tanks();
     let mid_dy = if q.z < center().z { sp::PLUME_DY } else { -sp::PLUME_DY };
-    move("t2", inside(q + v(tx, mid_dy)));
-    move("t1", inside(q + v(tx, -mid_dy)));
-    for i in 0..6 {
-        let r = ["h1", "h2", "m1", "m2", "r1", "r2"][i];
-        move(r, inside(cluster_at(q + v(-tx, 0.0), i)));
-    }
+    move(tanks[0], inside(q + v(tx, mid_dy)));
+    move(tanks[1], inside(q + v(tx, -mid_dy)));
+    stack_at(["h1", "h2", "m1", "m2", "r1", "r2"], inside(q + v(-tx, 0.0)));
     for r in roles() {
         sprint_now(r);
     }
@@ -230,28 +275,24 @@ fn bot_wings1() {
 
 // ---- Wroth Flames -------------------------------------------------------------------------------------------------------------
 
-// 8 players in a tight group (0.4 apart on a 4 x 2 grid): the Akh Morn stack has radius 6
-fn cluster8(c, i) {
-    c + v(0.4 * ((i % 4) - 1.5), 0.4 * ((i / 4) - 0.5))
+// A west lane covers the Nidhogg start. The centre and east lanes leave it clear.
+fn morn_start_side() {
+    if pos("hraesvelgr").x < center().x - 5.0 { 1.0 } else { -1.0 }
 }
 
-// y of the row the group walks on [FFL; the side is read from mech_state(): a player sees the orbs that decide it, which this stage does not draw]
-fn morn_y(m) {
-    if m.wr_row < 0.0 { sp::MORN_Y_N } else { sp::MORN_Y_S }
+fn bot_morn_stage() {
+    stack_at(roles(), center() + v(morn_start_side() * 10.0, 0.0));
 }
 
-// k = 0: wait on the row near Nidhogg (before the first hit), 1: hit 3's place, 2: hit 4's place, 3: towards the middle after the fourth hit
+// Read the third group only when it has appeared. Memory of its side is reused after it explodes.
+// The first four waypoints bait Akh Morn and the last leaves the fourth puddle to wait out the final crosses.
 fn bot_morn_step(k) {
-    let m = mech_state();
-    let at = if k == 3 { v(sp::MORN_END[0], center().z + m.wr_row * sp::MORN_END[1]) } else { v(sp::MORN_X[k], morn_y(m)) };
-    let i = 0;
-    for r in roles() {
-        move(r, cluster8(at, i));
-        i += 1;
-        if k == 1 {
-            sprint_now(r);
-        }
+    if k == 0 {
+        this.morn_side = morn_start_side();
+        this.morn_row_sign = if pos("wroth_orb_2_1").z < center().z { -1.0 } else { 1.0 };
     }
+    let step = sp::MORN_PATH[k];
+    stack_at(roles(), center() + v(this.morn_side * step[0], this.morn_row_sign * step[1]));
 }
 
 // the order the LPDU sheet gives from Nidhogg to the middle [LPDU video: melee, ranged, healer, tank]
@@ -260,19 +301,23 @@ fn flames_order() {
 }
 
 // the places of Spreading / Entangled Flames once Hot Wing / Hot Tail is cast [LPDU video: spreads 1 to 4 from Nidhogg in that order, the stacks beyond them; tail: away from the row, wing: the centre line].
-// The pairs of the two stacks: the Nth Entangled Flames holder (in that order) with the Nth player without a debuff [to confirm: the video pairs them with the markers of an auto-marker macro]. A player sees the debuffs
+// Pair the Nth Entangled Flames holder with the Nth player without a debuff. The optional signs use this same order. A player sees the debuffs
 // in the party list and the cast name; the hot choice is read from mech_state() for the cast name only.
 fn bot_flames_spots(n) {
     let m = mech_state();
     let tail = m.wi_hot[n - 1] == 0;
-    let y = if tail { center().z - m.wr_row * sp::FLAMES_OFF } else { center().z };
-    let sp_i = 0;
+    let y = if tail { center().z - this.morn_row_sign * sp::FLAMES_OFF } else { center().z };
+    let spreads = [];
+    let singles = [];
+    let pairs = [];
     let holders = [];
     let free = [];
     for r in flames_order() {
         if has_status(r, "spreading_flames") {
-            move(r, v(sp::SPREAD_X[sp_i], y));
-            sp_i += 1;
+            let at = inside(v(sp::SPREAD_X[spreads.len()], y));
+            spreads.push(r);
+            singles.push(at);
+            move(r, at);
         } else if has_status(r, "entangled_flames") {
             holders.push(r);
         } else {
@@ -280,12 +325,18 @@ fn bot_flames_spots(n) {
         }
     }
     for k in 0..holders.len() {
-        let x = sp::STACK_X[k];
-        move(holders[k], v(x - 0.25, y));
+        let at = inside(v(sp::STACK_X[k], y));
+        pairs.push(at);
+        move(holders[k], at);
         if k < free.len() {
-            move(free[k], v(x + 0.25, y));
+            move(free[k], at);
         }
     }
+    // Each pair needs one stack holder and one player with no fire debuff.
+    let cutoff = now() + 2.25;
+    this.adjust_open_spots(spreads, singles, 2.2, cutoff);
+    this.adjust_open_spots(holders, pairs, 2.2, cutoff);
+    if free.len() == pairs.len() { this.adjust_open_spots(free, pairs, 2.2, cutoff); }
     for r in roles() {
         sprint_now(r);
     }
@@ -293,7 +344,7 @@ fn bot_flames_spots(n) {
 
 // ---- second Hallowed Wings + Hot Wing / Hot Tail + Plumes ---------------------------------------------------------------------------
 
-// the safe side is opposite to the wing that glows, the tanks stand on the line (the off tank on the inner spot: LPDU "GNB > DRK > PLD > WAR" for the middle spot), the six others together on the other side of the
+// the safe side is opposite to the wing that glows, the tanks stand on the line in the same order, the six others together on the other side of the
 // arena. Reads mech_state() for the wing, the head and the Hot variant: a player sees the glowing wing and the head on Hraesvelgr's model and reads the cast name of Hot Wing / Hot Tail.
 fn bot_wings2() {
     let m = mech_state();
@@ -304,14 +355,11 @@ fn bot_wings2() {
     let off = if tail { sp::PLUME2_TAIL } else { sp::PLUME2_WING };
     let y = center().z + (if south_hit { -off } else { off });
     let xs = if far { sp::PLUME2_FAR } else { sp::PLUME2_NEAR };
-    move("t2", v(xs[0], y));
-    move("t1", v(xs[1], y));
+    let tanks = plume_tanks();
+    move(tanks[0], v(xs[0], y));
+    move(tanks[1], v(xs[1], y));
     let ox = center().x + (if far { sp::PLUME2_OTHER_X } else { -sp::PLUME2_OTHER_X });
-    let i = 0;
-    for r in ["h1", "h2", "m1", "m2", "r1", "r2"] {
-        move(r, cluster_at(v(ox, y), i));
-        i += 1;
-    }
+    stack_at(["h1", "h2", "m1", "m2", "r1", "r2"], v(ox, y));
     for r in roles() {
         sprint_now(r);
     }
@@ -328,21 +376,28 @@ fn lane_west(r, nid_west) {
 // Once the dragons are back (145.03) and the lanes are known. Reads the position of the two dragons (a player sees them) and the statuses (party list); no mech_state().
 fn bot_caut2() {
     let nid_west = pos("nidhogg").x < center().x;
-    let k_w = 0;
-    let k_e = 0;
-    for r in flames_order() {
+    // The rear spot lets H1 reach either lane from due south before Pyretic without Sprint.
+    for r in roles() {
         let west = lane_west(r, nid_west);
         let sgn = if west { -1.0 } else { 1.0 };
-        if is_tank_role(r) {
-            move(r, inside(center() + v(sgn * sp::CAUT2_TANK[0], sp::CAUT2_TANK[1] - center().z)));
-        } else {
-            let k = if west { k_w } else { k_e };
-            let s = sp::CAUT2_SLOT[if k > 2 { 2 } else { k }];
-            move(r, inside(center() + v(sgn * s[0], s[1] - center().z)));
-            if west { k_w += 1; } else { k_e += 1; }
-        }
+        let s = if is_tank_role(r) { sp::CAUT2_TANK } else { sp::CAUT2_GROUP };
+        move(r, inside(v(center().x + sgn * s[0], s[1])));
         sprint_now(r);
     }
+}
+
+// Both lane leaders invuln the final simultaneous charges, not the
+// earlier Cauterizes during Wings or Wroth.
+fn caut2_cast() {
+    let delay = p::CAUTERIZE_CAST_S - 2.0;
+    for tank in ["t1", "t2"] {
+        tank_cue(tank, "invuln", t("dsr-tank-hit", #{ hit: game_ref("Action", ids::AID_CAUTERIZE_N) }), delay, 2.0);
+        after(delay, "caut_protect", [tank]);
+    }
+}
+
+fn caut_protect(tank) {
+    use_action(tank, invuln_action(tank));
 }
 
 fn is_tank_role(r) {
@@ -350,12 +405,11 @@ fn is_tank_role(r) {
 }
 
 // After the Pyretic of the Boiling holders is cleansed (FFL 151.9 to 152.2) everybody goes to the north wall for the Touchdown [LPDU video: "do not leave the north wall", "stand on the very edge";
-// FFL: all 8 players at y 79 to 82, x 95 to 104 in 5 of 5 kills]: in a row of 0.5 apart on the edge of the arena (the clamp puts each on the circle of radius 20.5, more than the circle 20 of the Touchdown)
+// FFL: all 8 players at y 79 to 82, x 95 to 104 in 5 of 5 kills]. Stack due north beyond the 20-yalm circle.
 fn bot_touchdown() {
-    let i = 0;
+    let wall = inside(center() + v(0.0, -sp::WALL_R));
     for r in roles() {
-        move(r, inside(center() + v(0.5 * (i - 3.5), -sp::WALL_R)));
-        i += 1;
+        move(r, wall);
         sprint_now(r);
     }
 }
@@ -364,10 +418,26 @@ fn bot_touchdown() {
 
 // who takes the n-th pass [LPDU: main tank, off tank, M1 (M2 if M1 had the first Vow), caster; the first holder is read from the mechanic state, a player sees the debuff]
 fn pass_taker(first, n) {
-    if n == 1 { "t1" } else if n == 2 { "t2" } else if n == 3 { if first == "m1" { "m2" } else { "m1" } } else { if first == "r2" { "r1" } else { "r2" } }
+    if n == 1 { "t1" } else if n == 2 { "t2" } else if n == 3 { if first == "m1" { "m2" } else { "m1" } } else { "r2" }
 }
 
-// [AS VowHolderMeetsTank: holder and taker on the pass spot 0.3 either side, the others at rest, 9 south of it; LPDU: the passes are in the middle, the last one at the north wall]
+// R2 may still have Mortal Atonement when the party leaves the wall at 158.4.
+// Check again at 159.9, after its normal expiry at 159.65 and with enough time
+// to exchange the two ranged players' spots before the pass at 161.8.
+fn check_last_vow() {
+    if has_status("r2", "mortal_atonement") {
+        move("r1", center() + pt(sp::NORTH_WALL));
+        move("r2", center() - pt(sp::REST));
+    }
+}
+
+fn regroup_after_dragons() {
+    // Leave the north wall after the final pass. Keep the centre clear
+    // for the eyes, then face the north of the arena.
+    stack_at(roles(), center() + v(0.0, 5.0));
+}
+
+// LPDU: the pair stacks at centre for the first three passes and at the north wall for the last.
 fn bot_vow_meet(n) {
     let m = mech_state();
     let holder = "";
@@ -381,22 +451,19 @@ fn bot_vow_meet(n) {
     }
     let taker = pass_taker(m.v_first, n);
     let spot = if n < 4 { center() } else { center() + pt(sp::NORTH_WALL) };
+    if n == 4 && has_status("r2", "mortal_atonement") {
+        after(1.5, "check_last_vow");
+    }
     // the rest spot is the mirror of AS's (0 ; 9) on the side the player comes from (geometry: a player coming from the north never crosses the stack of the pass to reach it)
     let rest_s = center() + pt(sp::REST);
     let rest_n = center() - pt(sp::REST);
-    let i_s = 0;
-    let i_n = 0;
     for r in roles() {
-        if r == holder {
-            move(r, spot + v(-sp::PASS_SEP, 0.0));
-        } else if r == taker {
-            move(r, spot + v(sp::PASS_SEP, 0.0));
+        if r == holder || r == taker {
+            move(r, spot);
         } else if pos(r).z < center().z && n > 1 {
-            move(r, cluster_at(rest_n, i_n));
-            i_n += 1;
+            move(r, rest_n);
         } else {
-            move(r, cluster_at(rest_s, i_s));
-            i_s += 1;
+            move(r, rest_s);
         }
         sprint_now(r);
     }

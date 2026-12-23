@@ -1,7 +1,7 @@
 // P3: Drachenlance x2, the four Darkdragon Dive towers, Soul Tether. Then Revenge of the Horde (boss.rhai).
 // Sources: BM / BMR (identical for P3) DSW2.cs P3Drachenlance / P3SoulTether, P3DarkdragonDiveCounter.cs, AS DsrP3NidhoggScenario.cs ("[AS Sc:N]"), FFL, LPDU video.
 
-// [FFL 26379 begincast 67.05 (2.85 s), helper 26380 67.09 (3.48 s)] Drachenlance: cone 13, 90 degrees, in front of Nidhogg. The first one faces his tank
+// Drachenlance: cone 13, 90 degrees, in front of Nidhogg. The first one faces his tank
 // [AS Sc:CastDrachenlance]; the last one always points south [LPDU video; AS Sc:CastDrachenlanceSouth].
 fn lance_cast(n) {
     let o = pos("nidhogg");
@@ -14,12 +14,24 @@ fn lance_cast(n) {
     }
     this.lance_b = b;
     set_bearing("nidhogg", b);
+    lock_facing("nidhogg", true);
     cast("nidhogg", ids::AID_DRACHENLANCE, p::LANCE_WINDUP_S);
-    show_cone(o, b, p::LANCE_R, p::LANCE_ANGLE, p::LANCE_CAST_S);
+}
+
+fn lance_release() {
+    effect("nidhogg", ids::AID_DRACHENLANCE, ["nidhogg"], pos("nidhogg"));
+}
+
+fn lance_omen() {
+    let at = pos("nidhogg");
+    let b = this.lance_b;
+    spawn_npc("lance_omen", "helper", at, b);
+    cast("lance_omen", ids::AID_DRACHENLANCE_AOE, p::LANCE_CAST_S, #{ bar: false });
+    show_cone(at, b, p::LANCE_R, p::LANCE_ANGLE, p::LANCE_CAST_S);
 }
 
 fn lance_hit() {
-    let o = pos("nidhogg");
+    let o = pos("lance_omen");
     let hit = [];
     let lb = this.lance_b;
     for r in roles_where(|q| in_cone(q, o, lb, p::LANCE_R, p::LANCE_ANGLE)) {
@@ -27,7 +39,9 @@ fn lance_hit() {
             hit.push(r);
         }
     }
-    effect("nidhogg", ids::AID_DRACHENLANCE_AOE, hit);
+    effect("lance_omen", ids::AID_DRACHENLANCE_AOE, hit, o);
+    remove_npc("lance_omen");
+    lock_facing("nidhogg", false);
     for r in hit {
         fail(t("dsr-p3-fail-lance", #{ who: role_ref(r) }));
     }
@@ -77,6 +91,7 @@ fn tower4_hit() {
 // [AS Sc:TetherSoulTethers, 0.09 s before the towers] two non-tanks are tethered, one by Nidhogg and one by the quiet tower's dragon (tether id 84 = BM TetherID.HolyShieldBash)
 fn soul_tethers() {
     this.tethers = [["nidhogg", this.tether_to[0]], ["tk" + this.quiet, this.tether_to[1]]];
+    this.soul_inside = [[], []];
     for s in this.tethers {
         tether(s[0], s[1], ids::TETHER_HOLY_SHIELD_BASH);
     }
@@ -98,39 +113,59 @@ fn seg_dist(p, a, b) {
     p.distance(a + d * u)
 }
 
-// [AS Sc:PassSoulTether] a tank who steps into the beam (half width 0.5, not on the holder) takes the tether over; only a tank does. AS also asks for "more than 2 from the source":
-// not kept, the LPDU sheet puts the tanks "under boss / add" and the FFL tanks stand 1.7 from their source (HAD7FL 33, 84.18).
-fn soul_pass() {
-    for i in 0..2 {
-        let src = this.tethers[i][0];
-        let holder = this.tethers[i][1];
-        if is_tank(holder) || !alive(holder) {
-            continue;
-        }
-        let a = pos(src);
-        let b = pos(holder);
-        let best = "";
-        let bd = 9999.0;
-        for r in ["t1", "t2"] {
-            let busy = this.tethers[0][1] == r || this.tethers[1][1] == r;
-            if alive(r) && r != holder && (!busy || is_human(r)) {
-                let q = pos(r);
-                if seg_dist(q, a, b) <= 0.5 + 0.5 && q.distance(b) > 0.5&& q.distance(b) < bd {
-                    bd = q.distance(b);
-                    best = r;
-                }
+fn soul_interceptors(src, holder) {
+    let a = pos(src);
+    let b = pos(holder);
+    let inside = [];
+    for r in roles() {
+        if r != holder && alive(r) {
+            let q = pos(r);
+            if q.distance(b) > 0.5 && seg_dist(q, a, b) <= 1.0 {
+                inside.push(r);
             }
         }
+    }
+    inside
+}
+
+// Replay B shows transfers as soon as the beams appear, including from a tank to M1. Take a link on entry into its beam.
+fn soul_pass() {
+    // Both beams can be crossed in the same tick. Reserve the starting
+    // holders and each new holder until both transfers have been resolved.
+    let occupied = [];
+    for link in this.tethers { occupied.push(link[1]); }
+    for i in 0..this.tethers.len() {
+        let s = this.tethers[i];
+        let holder = s[1];
+        if !alive(holder) {
+            continue;
+        }
+        let b = pos(holder);
+        let inside = soul_interceptors(s[0], holder);
+        let best = "";
+        let bd = 9999.0;
+        for r in inside {
+            let d = pos(r).distance(b);
+            if !occupied.contains(r) && !this.soul_inside[i].contains(r) && d < bd {
+                bd = d;
+                best = r;
+            }
+        }
+        this.soul_inside[i] = inside;
         if best != "" {
-            untether(src);
-            tether(src, best, ids::TETHER_HOLY_SHIELD_BASH);
+            occupied.push(best);
+            untether(s[0]);
+            tether(s[0], best, ids::TETHER_HOLY_SHIELD_BASH);
             this.tethers[i][1] = best;
+            // A transfer can rotate the beam. Existing overlaps with the new beam do not cause another transfer.
+            this.soul_inside[i] = soul_interceptors(s[0], best);
         }
     }
 }
 
-// [FFL 26396 cast 84.09 x2; BM TankbusterTether radius 5; AS Sc:ResolveSoulTethers] the holder and everybody within 5: a non-tank is lethal, a tank hit by both is lethal
+// [FFL 26396 cast 84.09 x2; BM TankbusterTether radius 5] the holder and everybody within 5. A tank hit by both needs an active invulnerability.
 fn soul_hit() {
+    this.soul_pass();
     let taken = #{};
     if debug_enabled("p3") { debug(`[P3 ${now()}] soul ${this.tethers} t1=${pos("t1")} t2=${pos("t2")} quiet=${this.quiet} src=${pos("tk" + this.quiet)}`); for s in this.tethers { debug(`  holder ${s[1]} at ${pos(s[1])}`); } }
     for s in this.tethers {
@@ -141,7 +176,7 @@ fn soul_hit() {
         }
         show_circle(pos(h), p::SOUL_R, 0.6);
         let in_ = alive_in_circle(pos(h), p::SOUL_R);
-        effect(s[0], ids::AID_SOUL_TETHER, in_);
+        player_aoe(s[0], ids::AID_SOUL_TETHER, h, in_);
         for r in in_ {
             if is_tank(r) {
                 taken[r] = (if taken.contains(r) { taken[r] } else { 0 }) + 1;
@@ -152,7 +187,7 @@ fn soul_hit() {
     }
     for r in ["t1", "t2"] {
         if taken.contains(r) && taken[r] > 1 {
-            fail(t("dsr-p3-fail-soul-both", #{ who: role_ref(r) }));
+            kill(r, t("dsr-p3-fail-soul-both", #{ who: role_ref(r) }));
         }
     }
     this.tethers = [];

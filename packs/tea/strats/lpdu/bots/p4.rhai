@@ -4,13 +4,11 @@
 
 // --- Places (P4:615-651) ---
 
-// P4:647-651 _cluster: a small ring of `rs` around `c`, role i at 360 / n x i.
-fn cluster(c, rs, r_y) {
+// A stack has one shared destination. Keep the two light parties separate.
+fn stack_at(c, rs) {
     let out = #{};
-    let n = rs.len();
-    let step = 360.0 / (if n > 1 { n } else { 1 });
-    for i in 0..n {
-        out[rs[i]] = c + bearing_dir(step * i) * r_y;
+    for role in rs {
+        out[role] = c;
     }
     out
 }
@@ -65,8 +63,8 @@ fn optical_stack_spots(m) {
             west.push(mover);
         }
     }
-    let spots = cluster(point("OPT_STACK_W"), west, sp::OPT_STACK_RING_Y);
-    spots.mixin(cluster(point("OPT_STACK_E"), east, sp::OPT_STACK_RING_Y));
+    let spots = stack_at(point("OPT_STACK_W"), west);
+    spots.mixin(stack_at(point("OPT_STACK_E"), east));
     spots
 }
 
@@ -76,18 +74,15 @@ fn alpha_spots(m) {
     let toward = bearing_dir(b);
     let right = bearing_dir(b + 90.0);                                        // right when looking at the safe clone
     let out = #{};
-    let left_n = 0;
-    let right_n = 0;
+    let far = center() - toward * sp::ALPHA_FAR_Y;
     for role in roles() {
         let k = m.alpha[role];
         if k == "def" {
             out[role] = center() + toward * sp::ALPHA_DEF_Y;
         } else if k == "aa" {
-            out[role] = center() - toward * (sp::ALPHA_FAR_Y + sp::ALPHA_FAR_STEP_Y * right_n) + right * sp::ALPHA_SIDE_Y;
-            right_n += 1;
+            out[role] = far + right * sp::ALPHA_SIDE_Y;
         } else {
-            out[role] = center() - toward * (sp::ALPHA_FAR_Y + sp::ALPHA_FAR_STEP_Y * left_n) - right * sp::ALPHA_SIDE_Y;
-            left_n += 1;
+            out[role] = far - right * sp::ALPHA_SIDE_Y;
         }
     }
     out
@@ -100,9 +95,8 @@ fn first_spots(m) {
     let db = point("BETA_DB");
     let u = (point("BETA_LB") - db).normalized();
     let u_south = (point("BETA_S_WALL") - db).normalized();
-    let side = v(-u.z, u.x);
+    let north_corner = db + u * sp::BETA_CORNER_Y;
     let out = #{};
-    let n = 0;
     for role in roles() {
         let idx = m.beta[role];
         if idx == 0 {
@@ -114,8 +108,7 @@ fn first_spots(m) {
         } else if idx == 6 {
             out[role] = db + u_south * (dist(db, point("BETA_S_WALL")) - p::MARCH_Y);
         } else {
-            out[role] = db + u * sp::BETA_CORNER_Y + side * (sp::BETA_CORNER_SIDE_Y * (n - 1.5));
-            n += 1;
+            out[role] = north_corner;
         }
     }
     out
@@ -204,7 +197,6 @@ fn skip_to(start) {
     let m = mech_state();
     if start == "optical_sight" {                                             // P4:584-594
         let spots = #{};
-        let i = 0;
         for role in roles() {
             let k = m.fw[role];
             if k == "lb" {
@@ -212,8 +204,7 @@ fn skip_to(start) {
             } else if k == "db" {
                 spots[role] = point("FW_DB");
             } else {
-                spots[role] = point("FW_SKIP_FOLLOW") + bearing_dir(sp::FW_FOLLOW_TURN * i) * sp::FW_FOLLOW_RING_Y;
-                i += 1;
+                spots[role] = point("FW_SKIP_FOLLOW");
             }
         }
         teleport_all(spots);
@@ -292,7 +283,6 @@ fn update_follow() {
 // P4:837-845 LPDU: light beacon on the north wall, dark beacon inside C, everybody else on the edge of C [Script, Tb].
 fn fw_positions() {
     let m = mech_state();
-    let i = 0;
     for role in roles() {
         let k = m.fw[role];
         if k == "lb" {
@@ -300,8 +290,7 @@ fn fw_positions() {
         } else if k == "db" {
             move(role, point("FW_DB"));
         } else {
-            move(role, point("FW_FOLLOW") + bearing_dir(sp::FW_FOLLOW_TURN * i) * sp::FW_FOLLOW_RING_Y);
-            i += 1;
+            move(role, point("FW_FOLLOW"));
         }
     }
 }
@@ -368,7 +357,7 @@ fn post_positions(front) {
 // P4:1680-1681 the MT shares the 1st one.
 fn ocp_cast(n) {
     this.take_aggro(sp::OCP_TARGET[n]);
-    if n == 0 { move("t1", point("TANK_SHARE")); }
+    if n == 0 { move("t1", point("TANK_FRONT")); }
 }
 
 // R24 (user R25: the boss hits and faces whoever tanks it, never a buster in its back): the tank who takes the next buster
@@ -412,6 +401,18 @@ fn beta_march() {
     let m = mech_state();
     move(beta_role_of(m, 0), p::BETA_E_WALL);
     move(beta_role_of(m, 2), p::BETA_W_WALL);
+    after(p::MARCH_Y / p::MARCH_SPEED_Y, "beta_shared", []);
+}
+
+// Keep the march anchors in place until the walk ends. The three wall baits
+// stay out of Shared Sentence, including the dark half of the long tether.
+fn beta_shared() {
+    let m = mech_state();
+    for role in roles() {
+        if m.beta[role] in [1, 3, 4, 5, 7] {
+            move(role, point("BETA_LIGHT_STACK"));
+        }
+    }
 }
 
 // P4:2090-2107 stack variant: light stack north on the light beacon, dark stack in the middle on the dark beacon;
@@ -419,16 +420,9 @@ fn beta_march() {
 fn beta_optical_positions() {
     let m = mech_state();
     if m.beta_stack {
-        let light = [];
-        let dark = [];
         for role in roles() {
-            if m.beta[role] % 2 == 1 { light.push(role); } else { dark.push(role); }
+            move(role, point(if m.beta[role] % 2 == 1 { "BETA_LIGHT_STACK" } else { "BETA_DARK_STACK" }));
         }
-        let spots = cluster(point("BETA_LIGHT_STACK"), light, sp::BETA_STACK_RING_Y);
-        spots.mixin(cluster(point("BETA_DARK_STACK"), dark, sp::BETA_STACK_RING_Y));
-        spots[beta_role_of(m, 1)] = point("BETA_LIGHT_STACK");
-        spots[beta_role_of(m, 0)] = point("BETA_DARK_STACK");
-        move_all(spots);
     } else {
         for role in m.beta_order {
             let k = "" + m.beta[role];
@@ -444,14 +438,22 @@ fn beta_donut_positions() {
     let m = mech_state();
     let i = if m.beta_nnw_jumps { [0, 3, 1][m.beta_donut] } else { [0, 3, 2][m.beta_donut] };
     let c = if ("" + i) in m.jump_landing { m.jump_landing["" + i] } else { pos("clone" + i) };
-    move_all(cluster(c + (center() - c).normalized() * sp::DONUT_IN_Y, roles(), sp::DONUT_RING_Y));
+    let dest = c + (center() - c).normalized() * sp::DONUT_IN_Y;
+    for role in roles() {
+        // After spreads, a wall baiter can be over 30 y from the stack opposite.
+        if !is_human(role) && dist(pos(role), dest) > move_speed(role) * p::RADIANT_CAST_S
+                && has_action(role, "sprint") && action_ready(role, "sprint") {
+            use_action(role, "sprint");
+        }
+        move(role, dest);
+    }
 }
 
 // --- Almighty Judgment ---
 
 // P4:2162-2163
 fn aj_wait() {
-    move_all(cluster(point("AJ_WAIT"), roles(), sp::AJ_WAIT_RING_Y));
+    move_all(stack_at(point("AJ_WAIT"), roles()));
 }
 
 // P4:2216-2233 the party packs ON the marker of the group that appears 3rd; the South <-> 1 diagonal goes round the
@@ -463,10 +465,10 @@ fn aj_plan(n) {
     let via = ();
     if (order[2] == "S" && order[0] == "1") || (order[2] == "1" && order[0] == "S") {
         let c = aj_cell(3, 3);                                                // the marker-4 trine (wave 2 in both orders)
-        via = aj_waypoint(a, b, c, p::AJ_R + p::PLAYER_HITBOX_Y + sp::AJ_MARGIN_Y + sp::AJ_PACK_Y);
+        via = aj_waypoint(a, b, c, p::AJ_R + p::PLAYER_HITBOX_Y + sp::AJ_MARGIN_Y);
     }
     this.aj_plan["" + n] = [a, b, via];
-    move_all(cluster(a, roles(), sp::AJ_PACK_Y));
+    move_all(stack_at(a, roles()));
 }
 
 // P4:2237-2247 right after wave 1: to the 1st group's marker, once (through the waypoint on the diagonal).
@@ -477,16 +479,16 @@ fn aj_to_b(n, after_wave) {
     }
     let plan = this.aj_plan[k];
     if plan[2] == () {
-        move_all(cluster(plan[1], roles(), sp::AJ_PACK_Y));
+        move_all(stack_at(plan[1], roles()));
         return;
     }
-    move_all(cluster(plan[2], roles(), sp::AJ_PACK_Y));
+    move_all(stack_at(plan[2], roles()));
     after(dist(plan[0], plan[2]) / sp::BOT_SPEED_Y, "aj_leg2", [n]);         // P4:2246-2247 create_timer(leg)
 }
 
 // P4:2247
 fn aj_leg2(n) {
-    move_all(cluster(this.aj_plan["" + n][1], roles(), sp::AJ_PACK_Y));
+    move_all(stack_at(this.aj_plan["" + n][1], roles()));
 }
 
 // --- Temporal Interference ---

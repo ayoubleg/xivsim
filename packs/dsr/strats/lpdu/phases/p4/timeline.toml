@@ -6,8 +6,12 @@ t = 3.55                           # [AS Ai:18.0] 0.51 s after the Souls (FFL 3.
 call = "bot_eyes"
 
 [[entry]]
+t = 15.95                          # 0.31 s after Hatebound starts. Cross before the 19.42 colour application.
+call = "bot_hatebound_sides"
+
+[[entry]]
 id = "trade"
-repeat = { k = [0, 10], t0 = 21.17, every = 0.5 }    # [AS Ai:Every(35.5, 40.5)] 1.75 s after the tethers (AS 33.75 = FFL 19.30) to 5 s later: wrong colours trade in the middle, the others to their orb
+repeat = { k = [0, 26], t0 = 19.67, every = 0.25 }   # React after colours appear. Leave Estinien as soon as the swap succeeds.
 call = "bot_trade"
 
 [[entry]]

@@ -1,7 +1,7 @@
 // Sanctity of the Ward: the paladins' charges with Brightspheres, Sacred Sever stacks (one / two swords), Dragon's Gaze, then the meteors
 // (Holy Comet), Heaven's Stake, Hiemal Storm with fire / ice puddles, two sets of Conviction towers and Faith Unmoving.
 // Sources: AS Sc:871-1235 (timeline and rules), AS St (positions, charge paths), BM2 P2SanctityOfTheWard1/2 (shapes), LPDU sheet + video.
-// Not modelled: Hysteria of the gaze, Burns / Frostbite as statuses (standing in an active puddle is the fail), Physical Vulnerability Up as a
+// Not modelled: Burns / Frostbite as statuses (standing in an active puddle is the fail), Physical Vulnerability Up as a
 // status (the double-hit rule is scripted on the hit times), the 4th stake donut radius of AS (UNVERIFIED, BM2 used).
 
 fn path_pt(k, sgn, side) {
@@ -17,16 +17,29 @@ fn knights_ring_sanctity() {
         rm(names[i]);
         spawn_npc(names[i], ab(45.0 * i, p::KNIGHT_RING_R), norm(45.0 * i + 180.0));
         set_targetable(names[i], false);
+        knight_appears(names[i]);
     }
 }
 
 fn sanctity_cast() {
-    cast("thordan", ids::AID_SANCTITY_OF_THE_WARD, p::SANCTITY_CAST_S);
+    windup("thordan", ids::AID_SANCTITY_OF_THE_WARD, p::SANCTITY_CAST_S, 3.97);
+}
+
+// [Replay 06/12] The eye on the wall, as the game shows it: three MapEffect packets on the slot = bearing / 45 of the eye (the choice
+// p2_eye_offset decides it, `eye_b`), 8.25 / 17.73 / 18.64 s after the begincast of Sanctity of the Ward (17 pulls: 8.27 / 17.72 / 18.65, sd 0.07):
+// state 1 flag 0x0002 = the eye appears, 1 / 0x0010 = it glares (Dragon's Gaze), 0x20 / 0x0040 = it closes. Its own entry and function, apart from
+// the cast: a sim without `map_order` skips only this call (the eye is not drawn), never the cast.
+fn sanctity_eye() {
+    let slot = (this.eye_b / 45.0).round().to_int() % 8;
+    map_order(slot, 1, 2, 8.25);
+    map_order(slot, 1, 16, 17.73);
+    map_order(slot, 32, 64, 18.64);
 }
 
 // [AS Sc:884-892] Thordan untargetable, the knights warp out
 fn sanctity_warp_out() {
     set_targetable("thordan", false);
+    set_visible("thordan", false);
     for k in ["hermenost", "grinnaux", "noudenet", "janlenoux", "adelphel", "charibert", "zephirin", "haumeric"] {
         set_visible(k, false);
     }
@@ -54,7 +67,6 @@ fn sanctity_place() {
     let at = ab(this.st_b, p::SANCTITY_THORDAN_R);
     teleport("thordan", at);
     face_point("thordan", center());
-    set_visible("thordan", true);
     this.gaze_srcs = [at, ab(this.eye_b, p::EYE_R)];
     for k in ["adelphel", "janlenoux", "zephirin"] {
         set_visible(k, true);
@@ -69,22 +81,31 @@ fn swords_mark() {
 
 // [AS Sc:109] Dragon's Gaze: 3.7 s cast
 fn gaze_cast() {
-    cast("thordan", ids::AID_DRAGONS_GAZE, p::GAZE_CAST_S);
+    windup("thordan", ids::AID_DRAGONS_GAZE, p::GAZE_CAST_S, 3.98);
 }
 
-// [AS Sc:946-953, DamageSolver.cs:128-146] two gazes (Thordan and the eye on the wall): whoever has one inside its front 90 degree arc dies.
-// (UNVERIFIED as lethal in AS: the real gaze gives Hysteria.)
+// [AS Sc:946-953, DamageSolver.cs:128-146] facing either source (Thordan or wall eye) inside the front 90 degrees applies Hysteria.
 fn gaze_hit() {
-    effect("thordan", ids::AID_DRAGONS_GAZE_AOE, []);
-    for r in roles() {
-        if alive(r) {
-            for s in this.gaze_srcs {
-                if faces(r, s, p::GAZE_ARC / 2.0) {
-                    fail(t("dsr-p2-fail-gaze", #{ who: role_ref(r) }));
-                    break;
+    let live = roles().filter(|r| alive(r));
+    helper_impact("sanctity_gaze_hit", ids::AID_DRAGONS_GAZE_AOE, this.gaze_srcs[0], face("thordan"), live);
+    for r in live {
+        for s in this.gaze_srcs {
+            if faces(r, s, p::GAZE_ARC / 2.0) {
+                let heading = roll("sanctity_hysteria:" + r, 360);
+                if flee(r, heading, p::GAZE_HYSTERIA_S) {
+                    add_status(r, "hysteria", p::GAZE_HYSTERIA_S);
+                    after(p::GAZE_HYSTERIA_S, "gaze_hysteria_end", [r]);
                 }
+                break;
             }
         }
+    }
+}
+
+// Let the death wall count the KO, including when practice mode holds the player on the boundary.
+fn gaze_hysteria_end(r) {
+    if alive(r) && (pos(r) - center()).length() < p::ARENA_R - 0.0001 {
+        kill(r, t("dsr-p2-fail-gaze", #{ who: role_ref(r) }));
     }
 }
 
@@ -103,7 +124,7 @@ fn sever_hit(k) {
             inside.push(r);
         }
     }
-    effect("zephirin", ids::AID_SACRED_SEVER, inside);
+    player_aoe("zephirin", ids::AID_SACRED_SEVER, marked, inside);
     if inside.len() < p::SEVER_MIN {
         fail(t("dsr-p2-fail-sever", #{ who: role_ref(marked), n: inside.len() }));
     }
@@ -178,8 +199,12 @@ fn orb_remove(key) {
 }
 
 fn paladins_fade() {
-    rm("adelphel");
-    rm("janlenoux");
+    knight_leaves("adelphel");
+    knight_leaves("janlenoux");
+}
+
+fn thordan_gaze_in() {
+    set_visible("thordan", true);
 }
 
 // [AS Sc:318] the four knights of the second half warp in where they were placed
@@ -189,13 +214,30 @@ fn meteor_knights_in() {
     }
 }
 
-// [AS Sc:1014-1018] Thordan leaves the arena
-fn thordan_leaves() {
-    set_visible("thordan", false);
+fn thordan_to_sword() {
+    thordan_jump(ab(0.0, p::UE_KNIGHT_R), 180.0);
+}
+
+// 4575 is a standalone animation. It also supplies both sword VFX.
+fn thordan_plants() {
+    npc_fx("thordan", "timeline", 4575);
+    after(217.0 / 30.0, "thordan_leaves");
+}
+
+// 0x3316 is a separate, untargetable actor. Its 7750 cue coincides with
+// the held sword shrinking to 1% in hide/mon_sp003, before the first towers.
+fn plant_ascalon() {
+    spawn_npc("ascalon", ab(0.0, p::UE_KNIGHT_R), 180.0);
 }
 
 fn zephirin_fade() {
-    rm("zephirin");
+    knight_leaves("zephirin");
+}
+
+fn stake_knights_out() {
+    knight_leaves("charibert");
+    knight_leaves("haumeric");
+    set_visible("grinnaux", true);
 }
 
 // ---- second half ----
@@ -209,25 +251,8 @@ fn towers1_spawn() {
 }
 
 fn towers1_cast() {
-    cast("hermenost", ids::AID_CONVICTION2, p::TOWERS1_WINDUP_S);
-    for at in this.tw1 {
-        show_circle(at, p::TOWER_SOAK_R, p::TOWERS1_CAST_S);
-    }
-}
-
-fn tower_resolve(list, aid) {
-    for at in list {
-        let soakers = [];
-        for r in roles_where(|q| in_circle(q, at, p::TOWER_SOAK_R)) {
-            if alive(r) {
-                soakers.push(r);
-            }
-        }
-        effect("hermenost", aid, soakers);
-        if soakers.len() == 0 {
-            fail(t("dsr-p2-fail-tower", #{}));
-        }
-    }
+    windup("hermenost", ids::AID_CONVICTION2, p::TOWERS1_WINDUP_S, 9.24);
+    tower_cast(this.tw1, ids::AID_CONVICTION2_AOE, p::TOWERS1_CAST_S);
 }
 
 fn towers1_hit() {
@@ -244,36 +269,42 @@ fn meteors_mark() {
 }
 
 fn comet_cast() {
-    cast("noudenet", ids::AID_HOLY_COMET, p::COMET_CAST_S);
+    windup("noudenet", ids::AID_HOLY_COMET, p::COMET_CAST_S, 12.0);
 }
 
 // [AS Sc:1073-1089] Heaven's Stake: Charibert 6.7 s; four circles (radius 7) at the intercardinals 12 out and a donut (15 to 30 [BM2])
 fn stake_cast() {
-    cast("charibert", ids::AID_HEAVENS_STAKE, p::STAKE_CAST_S);
-    for b in [45.0, 135.0, 225.0, 315.0] {
-        show_circle(ab(b, p::TOWER_R), p::STAKE_R, p::STAKE_AOE_CAST_S);
+    windup("charibert", ids::AID_HEAVENS_STAKE, p::STAKE_CAST_S, 6.95);
+    for i in 0..4 {
+        let at = ab(45.0 + 90.0 * i, p::TOWER_R);
+        ground_cast("stake_" + i, at, 180.0, ids::AID_HEAVENS_STAKE_AOE, p::STAKE_AOE_CAST_S);
+        show_circle(at, p::STAKE_R, p::STAKE_AOE_CAST_S);
     }
+    ground_cast("stake_ring", center(), 180.0, ids::AID_HEAVENS_STAKE_DONUT, p::STAKE_AOE_CAST_S);
+    show_donut(center(), p::STAKE_DONUT_IN, p::STAKE_DONUT_OUT, p::STAKE_AOE_CAST_S);
 }
 
 fn stake_hit() {
-    effect("charibert", ids::AID_HEAVENS_STAKE_AOE, []);
-    for b in [45.0, 135.0, 225.0, 315.0] {
-        let at = ab(b, p::TOWER_R);
-        for r in roles_where(|q| in_circle(q, at, p::STAKE_R)) {
-            if alive(r) {
-                fail(t("dsr-p2-fail-stake", #{ who: role_ref(r) }));
-            }
+    for i in 0..4 {
+        let h = "stake_" + i;
+        let hit = living_in(pos(h), p::STAKE_R);
+        ground_hit(h, ids::AID_HEAVENS_STAKE_AOE, hit);
+        for r in hit {
+            fail(t("dsr-p2-fail-stake", #{ who: role_ref(r) }));
         }
     }
     let c = center();
+    let victims = [];
     for r in roles_where(|q| in_donut(q, c, p::STAKE_DONUT_IN, p::STAKE_DONUT_OUT)) {
         if alive(r) {
+            victims.push(r);
             fail(t("dsr-p2-fail-stake-donut", #{ who: role_ref(r) }));
         }
     }
+    ground_hit("stake_ring", ids::AID_HEAVENS_STAKE_DONUT, victims);
 }
 
-// [AS Sc:1106-1110] 132.08: the fire puddles at the intercardinals, radius 12 from the centre
+// The fire puddles sit on the intercardinals at radius 12.
 fn fire_spawn() {
     this.fire_c = [];
     for b in [45.0, 135.0, 225.0, 315.0] {
@@ -282,21 +313,36 @@ fn fire_spawn() {
 }
 
 fn hiemal_cast() {
-    cast("haumeric", ids::AID_HIEMAL_STORM, p::HIEMAL_CAST_S);
+    windup("haumeric", ids::AID_HIEMAL_STORM, p::HIEMAL_CAST_S, 7.0);
 }
 
 // [AS Sc:1155-1186] one ice circle (7) under each support (tank / healer); a player inside two circles dies. The circles stay as puddles.
 fn hiemal_hit() {
     let centres = [];
+    // The impact reuses the four outer Dimensional Collapse helper positions.
+    let origins = [];
+    for i in 4..p::PUDDLE_SPOTS.len() {
+        let spot = p::PUDDLE_SPOTS[i];
+        origins.push(ab(this.t_b + spot.x, spot.z));
+    }
     for r in ["t1", "t2", "h1", "h2"] {
         if alive(r) {
-            centres.push(pos(r));
+            let at = pos(r);
+            centres.push(at);
+            let victims = living_in(at, p::HIEMAL_R);
+            let nearest = 0;
+            for i in 1..origins.len() {
+                if at.distance(origins[i]) < at.distance(origins[nearest]) {
+                    nearest = i;
+                }
+            }
+            let origin = origins.remove(nearest);
+            helper_at_player("hiemal_hit_" + r, ids::AID_HIEMAL_STORM_AOE, origin, bearing_of(center() - origin), r, victims);
         }
     }
     this.ice_c = centres;
-    for c in centres {
-        effect("haumeric", ids::AID_HIEMAL_STORM_AOE, [], c);
-    }
+    // 12 December and BMR, simultaneous groups with a 17 s lifetime.
+    after(0.45, "sanctity_ground");
     for r in roles() {
         if alive(r) {
             let n = 0;
@@ -333,8 +379,8 @@ fn puddle_check(which) {
     }
 }
 
-// [AS Sc:1189-1213] 7 drops (136.80 + 1.43 k): each Prey player drops a comet where he stands; it explodes 1.04 s later (radius 20, damage only);
-// a comet within 5 of an earlier one sets off Holy Impact 3.1 s later (raidwide, lethal)
+// Lock each Prey position before the fall. The early actor is a VFX origin, not a grounded rock.
+// On a collision the older comet also explodes, in the same frame as the newer one.
 fn comet_drop(k) {
     for i in 0..this.meteors.len() {
         let r = this.meteors[i];
@@ -342,34 +388,44 @@ fn comet_drop(k) {
             continue;
         }
         let at = pos(r);
-        let close = false;
-        for c in this.comets {
-            if c.distance(at) < p::COMET_MIN_SPACING {
-                close = true;
-            }
-        }
-        this.comets.push(at);
         let key = "comet" + k + "_" + i;
         rm(key);
         spawn_npc(key, "comet", at, 0.0);
+        set_visible(key, false);
         after(p::COMET_EXPLODE_S, "comet_hit", [key]);
-        if close {
-            after(p::IMPACT_DELAY_S, "holy_impact", [key]);
+        if !this.comet_impact_pending {
+            for c in this.comets {
+                if c.point.distance(at) < p::COMET_MIN_SPACING {
+                    this.comet_impact_pending = true;
+                    after(p::IMPACT_DELAY_S, "holy_impact", [c.key, key]);
+                    break;
+                }
+            }
         }
+        this.comets.push(#{ point: at, key: key });
     }
 }
 
 fn comet_hit(key) {
     if exists(key) {
+        // m0106 mon_sp003.tmb starts cbbm_sp_pop at frame 0, 20.5 units above ground.
+        // The clip falls through both C012 effects (frame 14) and settles at impact (17).
+        // Showing it before the action would draw the grounded idle pose first.
+        set_visible(key, true);
         effect(key, ids::AID_HOLY_COMET_AOE, []);
     }
 }
 
-fn holy_impact(key) {
-    if exists(key) {
-        effect(key, ids::AID_HOLY_IMPACT, roles());
+fn holy_impact(first, second) {
+    for key in [first, second] {
+        if exists(key) { effect(key, ids::AID_HOLY_IMPACT, roles()); }
     }
-    fail(t("dsr-p2-fail-impact", #{}));
+    // m0106/mon_sp004.tmb: explosion at frame 17, damage at 20. One critical failure for the pair.
+    after(20.0 / 30.0, "holy_impact_wipe");
+}
+
+fn holy_impact_wipe() {
+    wipe_party(t("dsr-p2-fail-impact", #{}));
 }
 
 // [AS Sc:1027-1032] 138.77: eight towers 18 out on the cardinals and intercardinals
@@ -381,10 +437,8 @@ fn towers2_spawn() {
 }
 
 fn towers2_cast() {
-    cast("hermenost", ids::AID_CONVICTION3, p::TOWERS2_WINDUP_S);
-    for at in this.tw2 {
-        show_circle(at, p::TOWER_SOAK_R, p::TOWERS2_CAST_S);
-    }
+    windup("hermenost", ids::AID_CONVICTION3, p::TOWERS2_WINDUP_S, 8.18);
+    tower_cast(this.tw2, ids::AID_CONVICTION3_AOE, p::TOWERS2_CAST_S);
 }
 
 fn towers2_hit() {
@@ -398,13 +452,12 @@ fn faith_cast() {
     cast("grinnaux", ids::AID_FAITH_UNMOVING, p::FAITH_CAST_S);
 }
 
-// [AS Sc:1221-1234] knockback 16 from Grinnaux. AS resists it for bots farther than 10: the game stops a player at the wall, so no push there.
-// Players inside 10 fly out (those who stood at 2.3 land on the outer towers); the puddle check ignores them while they fly.
+// Faith Unmoving pushes 16 from Grinnaux. Arm's Length and Surecast resist it through the normal player action system.
 fn faith_hit() {
     effect("grinnaux", ids::AID_FAITH_UNMOVING, roles());
-    let c = center();
+    let c = pos("grinnaux");
     for r in roles() {
-        if alive(r) && pos(r).distance(c) < p::KB_SKIP_R {
+        if alive(r) {
             knockback(r, p::KB_DIST, c);
         }
     }
@@ -412,6 +465,15 @@ fn faith_hit() {
 }
 
 // [AS Sc:358-361] the puddles are gone at 149.34, the comets at 155.04 (removed with the knights at the Ultimate End)
+fn sanctity_ground() {
+    for i in 0..this.fire_c.len() {
+        ground_object("flame_" + i, "voidzone_fire", this.fire_c[i], 17.0);
+    }
+    for i in 0..this.ice_c.len() {
+        ground_object("frost_" + i, "voidzone_ice", this.ice_c[i], 17.0);
+    }
+}
+
 fn puddles_end() {
     this.fire_c = [];
     this.ice_c = [];

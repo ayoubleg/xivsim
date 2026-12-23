@@ -65,7 +65,7 @@ impl UvScrollConsts {
         Vec4::new(c[0] * s[0], c[1] * s[1], 0.0, 0.0)
     }
 
-    /// `(speed.xy, 0, T)`: what `BgParams::scroll` holds, with `T = 0` until the clock is written.
+    /// `(speed.xy, 0, 0)`, the material's fixed velocity. The clock lives in a shared buffer.
     pub fn scroll(&self) -> Vec4 {
         Vec4::new(self.speed[0], self.speed[1], 0.0, 0.0)
     }

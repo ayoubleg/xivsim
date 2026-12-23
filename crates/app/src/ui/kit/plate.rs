@@ -378,3 +378,19 @@ pub fn apply_looks(
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Every tool tip has a dark fill under its art in both themes (the game theme's art is a thin frame: without the fill the text
+    /// floats over the controls below it).
+    #[test]
+    fn tool_tip_has_a_fill_in_every_theme() {
+        for id in super::super::theme::THEMES {
+            let t = Theme::by_id(id);
+            let (top, bottom, ..) = Look::Tip.colors(&t);
+            assert!(top.to_srgba().alpha > 0.5 && bottom.to_srgba().alpha > 0.5, "{id}: tool tip fill is not opaque enough");
+        }
+    }
+}

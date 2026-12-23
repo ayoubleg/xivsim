@@ -888,6 +888,10 @@ impl ParticleKind for PowderKind {
 }
 
 impl ParticleState for PowderState {
+    fn palette_roll(&self) -> i32 {
+        self.rolls.tp
+    }
+
     fn frame(&mut self, def: &ParticleDef, age: f64, rng: &mut Rng) -> KindFrame {
         if self.hidden {
             return KindFrame { base: None, visible: false };
@@ -963,16 +967,25 @@ pub struct LineState {
     pub seg_col: Vec<[f32; 4]>,
 }
 
-/// `_line_blockers` (mesh_particle.gd:858): bSCt 1, no model-vertex fill, a Smpl block.
-pub fn line_blockers(p: &ParticleDef) -> Vec<&'static str> {
+/// Lines and Powder share the Smpl pool. A model supplying positions or
+/// directions needs emitter vertices (VEmt/VNum), not a drawable mesh.
+pub fn line_blockers(eff: &EffectDef, p: &ParticleDef) -> Vec<&'static str> {
     let raw = &p.src.raw;
     let sm = raw.child("Smpl");
     let mut out = Vec::new();
     if ri(Some(raw), "bSCt", 1) != 1 {
         out.push("bSCt 0");
     }
-    if ri(sm, "SIPT", 0) == 1 || ri(sm, "SIDT", 0) >= 5 || ri(sm, "VBMN", -1) >= 0 {
-        out.push("model-vertex fills");
+    let sidt = ri(sm, "SIDT", 0);
+    if sidt > 5 || ri(sm, "VBMN", -1) >= 0 {
+        out.push("unsupported direction or bind model");
+    } else if ri(sm, "SIPT", 0) == 1 || sidt == 5 {
+        let model = ri(sm, "IJMN", -1);
+        if !eff.file.models.get(model as usize).is_some_and(|m| {
+            !m.emit_order.is_empty() && m.emit_order.iter().all(|&i| (i as usize) < m.emit_vertices.len())
+        }) {
+            out.push("missing or invalid emitter vertices");
+        }
     }
     if sm.is_none() {
         out.push("no Smpl block");
@@ -981,9 +994,9 @@ pub fn line_blockers(p: &ParticleDef) -> Vec<&'static str> {
 }
 
 impl ParticleKind for LineKind {
-    /// Line (mesh_particle.gd:345-350): the item creation only (`powder_items(smpl_from_raw(Smpl), [])`); no particle
+    /// Line (mesh_particle.gd:345-350): the item creation only, no particle
     /// base (the sim gives the Line no `_bi`). A blocked Line is hidden before any draw (mesh_particle.gd:336).
-    fn construct(&self, _eff: &EffectDef, def: &ParticleDef, rng: &mut Rng) -> Box<dyn ParticleState> {
+    fn construct(&self, eff: &EffectDef, def: &ParticleDef, rng: &mut Rng) -> Box<dyn ParticleState> {
         let sm = def.src.raw.child("Smpl");
         let data = def.src.raw.child("Data");
         let mut st = LineState {
@@ -996,11 +1009,13 @@ impl ParticleKind for LineKind {
             seg_pos: Vec::new(),
             seg_col: Vec::new(),
         };
-        if !line_blockers(def).is_empty() {
+        if !line_blockers(eff, def).is_empty() {
             st.hidden = true;
             return Box::new(st);
         }
-        st.items = powder_items(&ItemsS::from_raw(sm), &[], rng);
+        let params = ItemsS::from_raw(sm);
+        let models = if params.posmode == 1 || params.dirmode == 5 { powder_models(eff, sm) } else { Vec::new() };
+        st.items = powder_items(&params, &models, rng);
         Box::new(st)
     }
 }

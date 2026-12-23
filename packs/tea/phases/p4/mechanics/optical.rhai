@@ -42,7 +42,7 @@ fn spreads(list, spell_key, aid) {
     for src in list {
         let c = pos(src);
         show_circle(c, p::OPT_R, p::OPT_SHOW_S, "p4_spread");
-        effect("pa", aid, [src]);
+        effect("pa", aid, [src], c);
         let r = p::OPT_R;
         for role in roles_where(|q| in_circle(q, c, r)) {
             if role != src {
@@ -60,7 +60,7 @@ fn stacks(targets, spell_key, aid) {
         show_circle(c, p::OPT_R, p::OPT_SHOW_S, "p4_stack");
         let r = p::OPT_R;
         let hits = roles_where(|q| in_circle(q, c, r));
-        effect("pa", aid, hits);
+        effect("pa", aid, hits, c);
         if hits.len() < p::OPT_STACK_MIN {
             for role in hits {
                 kill(role, t("tea-p4-death-stack", #{ spell: t(spell_key), src: role_ref(src), count: hits.len(), needed: p::OPT_STACK_MIN }));

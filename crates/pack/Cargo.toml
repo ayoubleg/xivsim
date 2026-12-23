@@ -25,11 +25,11 @@ semver = "1"
 serde_path_to_error = "0.1"
 # remote.rs: manifest.json of the HTTP download (browser build)
 serde_json = { workspace = true }
-# .xpk archives (src/xpk*.rs): ZIP container, zstd (method 93) per entry. Reading is pure Rust and wasm-compatible.
+# .xpk archives: the web build and readers without libzstd use the pure Rust decoder.
 ruzstd = "0.9"
 crc32fast = "1"
 
-# Writing an archive (`xivsim-cli pack build`) is native only: the reference zstd encoder (C, levels up to 22).
+# Native archive builds use the reference library for both writing and fast single-entry decompression.
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 zstd = { version = "0.13", default-features = false, optional = true }
 

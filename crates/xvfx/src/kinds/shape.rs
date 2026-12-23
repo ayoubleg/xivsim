@@ -54,6 +54,10 @@ impl ParticleKind for QuadKind {
 }
 
 impl ParticleState for QuadState {
+    fn palette_roll(&self) -> i32 {
+        self.rolls.tp
+    }
+
     fn frame(&mut self, def: &ParticleDef, age: f64, rng: &mut Rng) -> KindFrame {
         if self.hidden {
             return KindFrame { base: None, visible: false };
@@ -71,9 +75,10 @@ impl ParticleState for QuadState {
             let plane = if g.billboard.is_some() || crate::particle::is_billboard(g.def.src.billboard) { 2 } else { g.def.src.billboard };
             return (geom::quad_mesh(plane), Space::Particle);
         }
-        let b = &g.world.basis;
-        let f = geom::decal_scale_factor(self.ss, f64::from(b.column(0).length()), f64::from(b.column(2).length())) as f32;
+        // 1403e85e0 reads the complete instance axes, including the host scale.
         let full = g.billboard.unwrap_or_else(|| g.node.mul(&g.world));
+        let b = &full.basis;
+        let f = geom::decal_scale_factor(self.ss, f64::from(b.column(0).length()), f64::from(b.column(2).length())) as f32;
         let w = if f != 1.0 { Xform::new(full.basis.mul(&Basis::from_scale(Vec3::new(f, 1.0, f))), full.origin) } else { full };
         (Geometry::DecalBox { ring: None }, Space::Explicit(w))
     }
@@ -109,6 +114,10 @@ impl ParticleKind for DecalRingKind {
 }
 
 impl ParticleState for DecalRingState {
+    fn palette_roll(&self) -> i32 {
+        self.rolls.tp
+    }
+
     /// Curves, then `decalring_wid` (engine.gd:4070) before the chain (mesh_particle.gd:1347).
     fn frame(&mut self, def: &ParticleDef, age: f64, rng: &mut Rng) -> KindFrame {
         let f = ptcl_curve_eval(def, &self.rolls, age, age, rng);
@@ -118,15 +127,17 @@ impl ParticleState for DecalRingState {
     /// The ring box (unit decalring/140404d30 + 14037fef0, mesh_particle.gd:805-839): world = the particle matrix, the
     /// VS box scale `2 WID + 1` and the PS band `wid_eff` as parameters; the submit mode needs the camera.
     fn geometry(&self, g: &GeomIn) -> (Geometry, Space) {
-        let b = &g.world.basis;
+        // 140404d30 and 14037fef0 use the same world matrix for width and camera distance.
+        let full = g.billboard.unwrap_or_else(|| g.node.mul(&g.world));
+        let b = &full.basis;
         let (ax, ay, az) = (f64::from(b.column(0).length()), f64::from(b.column(1).length()), f64::from(b.column(2).length()));
         let (wid_eff, box_scale) = geom::decalring_params(self.wid, self.ss, ax, az);
-        let mode = match g.cam_local {
-            Some(c) => geom::decalring_mode(self.rf, self.wid, wid_eff, ax, ay, az, c.eye, g.world.origin),
+        let mode = match g.cam {
+            Some(c) => geom::decalring_mode(self.rf, self.wid, wid_eff, ax, ay, az, c.eye, full.origin),
             None => -1,
         };
         let ring = RingParams { wid_eff: wid_eff as f32, box_scale: box_scale as f32, fan_half: geom::fan_half(self.rf) as f32, mode };
-        (Geometry::DecalBox { ring: Some(ring) }, Space::Particle)
+        (Geometry::DecalBox { ring: Some(ring) }, Space::Explicit(full))
     }
     fn as_any(&self) -> &dyn std::any::Any {
         self
@@ -197,6 +208,10 @@ impl ParticleKind for DiscKind {
 }
 
 impl ParticleState for DiscState {
+    fn palette_roll(&self) -> i32 {
+        self.rolls.tp
+    }
+
     fn frame(&mut self, def: &ParticleDef, age: f64, rng: &mut Rng) -> KindFrame {
         KindFrame { base: Some(ptcl_curve_eval(def, &self.rolls, age, age, rng)), visible: true }
     }
@@ -282,6 +297,10 @@ impl ParticleKind for LaserKind {
 }
 
 impl ParticleState for LaserState {
+    fn palette_roll(&self) -> i32 {
+        self.rolls.tp
+    }
+
     fn frame(&mut self, def: &ParticleDef, age: f64, rng: &mut Rng) -> KindFrame {
         if self.hidden {
             return KindFrame { base: None, visible: false };
@@ -354,6 +373,10 @@ impl ParticleKind for WindmillKind {
 }
 
 impl ParticleState for WindmillState {
+    fn palette_roll(&self) -> i32 {
+        self.rolls.tp
+    }
+
     fn frame(&mut self, def: &ParticleDef, age: f64, rng: &mut Rng) -> KindFrame {
         if self.hidden {
             return KindFrame { base: None, visible: false };

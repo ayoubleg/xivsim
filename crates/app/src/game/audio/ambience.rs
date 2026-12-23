@@ -4,13 +4,13 @@
 //!
 //! What is proven (separam.md): the block of parameters (`pack::audio::SoundParam`: r0, r1, RV, volume) and the law
 //! `SoundParam::gain` (linear by pieces, 3D distance). What is the engine's, not proven (each also written where it applies):
-//! - the layer of an object is shown in the phases the index lists (`phases`); an object whose layer no phase lists (the 7 of
-//!   DSR sit in `sound.lgb:Spot`) is not phase-gated by the pack and plays during the whole fight;
+//! - objects play in the phases the index lists (`phases`), or throughout the fight if the list is empty.
+//!   Layers listed in `phase_bound_layers` require an explicit phase assignment;
 //! - beyond `r1` the gain is 0 (the client's function writes nothing there);
 //! - a `.scd` of the scenery names no sound number in the block: sound 0 of the file, first track; a sound of an unknown kind
 //!   (the thunder, kind 4, four tracks) has no readable track and stays silent;
 //! - loop: the ADPCM entry's own loop in samples (`Clip::loop_frames`, intro then loop); an entry without loop plays once;
-//! - the volume of the effects' setting (`sound_volume`, `sound_on`) multiplies the gain: no slider of its own;
+//! - the ambience volume multiplies the gain; the shared `sound_on` switch controls playback;
 //! - no occlusion, no pan of the game, no slope limiter, no proximity fade (separam.md §3, §5).
 //!
 //! Not played: `AutoPlay = 0` objects (trigger unknown), the shapes that are not a point (the space of their vertices is
@@ -38,7 +38,7 @@ struct Obj {
     phases: Vec<String>,
     /// the file would not decode: said once, not asked again
     failed: bool,
-    /// a sound without loop that has played to its end: stays done until its layer is gone
+    /// a one-shot stays done until its layer goes away or playback is reset
     done: bool,
 }
 
@@ -55,9 +55,11 @@ pub struct Ctx<'a> {
     pub t: f64,
     pub ended: bool,
     pub paused: bool,
-    /// the effects' switch is on and their volume is not 0
+    /// the playhead moved to a new seek epoch this frame
+    pub seeked: bool,
+    /// the shared effects switch is on
     pub enabled: bool,
-    /// the effects' volume, 0..1
+    /// the ambience volume, 0..1
     pub volume: f32,
     pub head: Vec3,
 }
@@ -73,12 +75,20 @@ fn shown_in(o: &Obj, phase: &str) -> bool {
     o.phases.is_empty() || o.phases.iter().any(|p| p == phase)
 }
 
+fn layer_allowed(phase_bound_layers: &[String], layer: &str, phases: &[String]) -> bool {
+    !phases.is_empty() || !phase_bound_layers.iter().any(|bound| bound == layer)
+}
+
 impl AmbRt {
     /// Lists what plays and what does not (the journal says it). Nothing when the pack has no ambience.
     pub fn arm(&mut self, pack: &AudioPack) {
         let Some(a) = pack.index.ambience.as_ref() else { return };
-        let (mut stopped, mut other, mut nofile, mut bad) = (0, 0, 0, 0);
+        let (mut stopped, mut other, mut nofile, mut bad, mut unmapped) = (0, 0, 0, 0, 0);
         for o in &a.object {
+            if !layer_allowed(&a.phase_bound_layers, &o.layer, &o.phases) {
+                unmapped += 1;
+                continue;
+            }
             let p = match o.param() {
                 Ok(p) => p,
                 Err(e) => {
@@ -107,14 +117,15 @@ impl AmbRt {
             return;
         }
         info!(
-            "XIVSIM_AUDIO ambience: {} point objects with AutoPlay play ({} of {} objects: {} wait for a trigger we do not know, {} are not points, {} without file, {} unreadable)",
+            "XIVSIM_AUDIO ambience: {} point objects with AutoPlay play ({} of {} objects: {} wait for a trigger we do not know, {} are not points, {} without file, {} unreadable, {} missing a required phase assignment)",
             self.objs.len(),
             a.object.len() - self.objs.len(),
             a.object.len(),
             stopped,
             other,
             nofile,
-            bad
+            bad,
+            unmapped
         );
     }
 
@@ -125,8 +136,7 @@ impl AmbRt {
 
     fn stop_one(&mut self, at: usize, c: &Ctx, why: &str) {
         let l = self.live.remove(at);
-        let o = &mut self.objs[l.obj];
-        o.done = false;
+        let o = &self.objs[l.obj];
         debug!("XIVSIM_AUDIO t={:.3} ambience stop in phase {}: object {} ({}) {} ({why}), last gain {:.4}", c.t, c.phase, o.id, o.layer, o.scd, l.gain);
         if let Some(v) = l.voice {
             v.stop();
@@ -148,6 +158,9 @@ impl AmbRt {
     pub fn step(&mut self, c: &Ctx, cache: &mut Cache, out: Option<&Out>) {
         if self.objs.is_empty() {
             return;
+        }
+        if c.seeked {
+            self.stop_all();
         }
         if c.paused != self.paused {
             self.paused = c.paused;
@@ -269,7 +282,7 @@ mod tests {
     }
 
     fn ctx(phase: &str, head: Vec3, enabled: bool, ended: bool) -> Ctx<'_> {
-        Ctx { phase, t: 0.0, ended, paused: false, enabled, volume: 0.5, head }
+        Ctx { phase, t: 0.0, ended, paused: false, seeked: false, enabled, volume: 0.5, head }
     }
 
     /// An object shown in `p2` only, a real (synthetic) file, no device: it starts with its phase, follows the distance law, goes
@@ -326,5 +339,53 @@ mod tests {
         assert_eq!(live(&amb), vec![1, 2]);
         amb.step(&ctx("p2", head, true, true), &mut cache, None);
         assert!(amb.live.is_empty(), "end of the run");
+
+        // A device-free mixer supplies a finished one-shot and an active loop.
+        use rodio::{Player, Source};
+        let channels = std::num::NonZeroU16::new(1).unwrap();
+        let rate = std::num::NonZeroU32::new(48_000).unwrap();
+        let (mixer, mut samples) = rodio::mixer::mixer(channels, rate);
+        let c = ctx("p2", head, true, false);
+        step(&mut amb, &mut cache, &c);
+        assert_eq!(live(&amb), vec![1, 2]);
+        amb.live[0].voice = Some(Voice::Flat(Player::connect_new(&mixer)));
+        let looping = Player::connect_new(&mixer);
+        looping.append(rodio::buffer::SamplesBuffer::new(channels, rate, vec![0.25, 0.5]).repeat_infinite());
+        amb.live[1].voice = Some(Voice::Flat(looping));
+        amb.step(&c, &mut cache, None);
+        assert_eq!(live(&amb), vec![2], "a finished one-shot stays finished in its layer");
+
+        for (volume, expected) in [(0.0, 0.0), (0.75, 0.6)] {
+            amb.step(&Ctx { volume, ..c }, &mut cache, None);
+            assert_eq!(live(&amb), vec![2]);
+            samples.by_ref().take(16).for_each(drop);
+            let Some(Voice::Flat(voice)) = &amb.live[0].voice else {
+                panic!("changing volume replaced the loop");
+            };
+            assert!(!voice.empty(), "the loop outlives its original sample buffer");
+            assert!((voice.volume() - expected).abs() < 1e-6);
+        }
+
+        amb.step(&ctx("p3", head, true, false), &mut cache, None);
+        assert_eq!(live(&amb), vec![2]);
+        amb.step(&c, &mut cache, None);
+        assert_eq!(live(&amb), vec![2, 1], "the one-shot rearms when its layer returns");
+        amb.live[1].voice = Some(Voice::Flat(Player::connect_new(&mixer)));
+        amb.step(&c, &mut cache, None);
+        assert_eq!(live(&amb), vec![2]);
+        amb.step(&Ctx { seeked: true, ..c }, &mut cache, None);
+        assert_eq!(live(&amb), vec![1, 2], "seeking rearms the current layer");
+        amb.live[0].voice = Some(Voice::Flat(Player::connect_new(&mixer)));
+        amb.step(&c, &mut cache, None);
+        assert_eq!(live(&amb), vec![2], "a later frame does not reapply the seek");
+    }
+
+    #[test]
+    fn skips_only_unassigned_objects_in_phase_bound_layers() {
+        let phase_bound = ["sound.lgb:Spot".into()];
+        assert!(!layer_allowed(&phase_bound, "sound.lgb:Spot", &[]));
+        assert!(layer_allowed(&phase_bound, "sound.lgb:Spot", &["p2".into()]));
+        assert!(layer_allowed(&phase_bound, "sound.lgb:Other", &[]));
+        assert!(layer_allowed(&[], "sound.lgb:Spot", &[]));
     }
 }

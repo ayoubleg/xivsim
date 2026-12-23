@@ -148,7 +148,7 @@ struct ViewerState {
 pub fn run() {
     let args = parse();
     let mut app = App::new();
-    app.add_plugins(DefaultPlugins.set(WindowPlugin {
+    app.add_plugins(crate::default_plugins().set(WindowPlugin {
         primary_window: Some(crate::game::args::window(Window {
             title: "xivsim models".into(),
             present_mode: PresentMode::AutoNoVsync,

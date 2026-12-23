@@ -66,13 +66,13 @@ r2 = [-9.9, -7.5]
 
 [p1.tables.POS_PROTEAN_STACK]   # P1:77-78
 t1 = [0.4, 3.8]
-t2 = [0.1, 5.0]
-h1 = [-0.8, -3.7]
-h2 = [0.8, -5.0]
-m1 = [-0.4, -4.6]
-m2 = [0.5, -3.7]
-r1 = [-0.2, -7.2]
-r2 = [-0.3, -6.2]
+t2 = [0.4, 3.8]
+h1 = [-0.1, -4.6]
+h2 = [-0.1, -4.6]
+m1 = [-0.1, -4.6]
+m2 = [-0.1, -4.6]
+r1 = [-0.1, -4.6]
+r2 = [-0.1, -4.6]
 
 [p1.tables.POS_PROTEAN_A]       # P1:79-80
 t1 = [3.1, 3.6]
@@ -97,22 +97,22 @@ r2 = [-4.7, 1.0]
 [p1.tables.POS_TETHERS]         # P1:83-84
 t1 = [5.1, 5.9]
 t2 = [-5.1, 5.8]
-h1 = [-1.1, -6.3]
-h2 = [0.2, -7.4]
-m1 = [-1.2, -6.9]
-m2 = [0.0, -8.2]
-r1 = [-0.3, -8.4]
-r2 = [-1.0, -8.7]
+h1 = [-0.5, -7.7]
+h2 = [-0.5, -7.7]
+m1 = [-0.5, -7.7]
+m2 = [-0.5, -7.7]
+r1 = [-0.5, -7.7]
+r2 = [-0.5, -7.7]
 
 [p1.tables.POS_P2_STACK]        # P1:85-86
 t1 = [-0.6, -6.8]
-t2 = [0.6, 6.6]
-h1 = [-0.3, -5.1]
+t2 = [0.1, 3.7]
+h1 = [-0.6, -6.8]
 h2 = [0.1, 3.7]
-m1 = [-0.6, 4.5]
-m2 = [-0.4, 5.9]
-r1 = [0.7, 4.8]
-r2 = [-0.3, -8.3]
+m1 = [0.1, 3.7]
+m2 = [0.1, 3.7]
+r1 = [0.1, 3.7]
+r2 = [-0.6, -6.8]
 
 [p1.tables.POS_P2_A]            # P1:87-88
 t1 = [2.9, -2.8]
@@ -443,16 +443,16 @@ values = []
 [p3.points]
 # Temporal Stasis (P3:731-747): LPDU blue = supports east / DPS west, green = N / S of the east robot, AA = wall on BJ's
 # side, none = N / S of the west robot [LPDU image, TB, Script, BM].
-STASIS_AA_SUP_W = [81.0, 101.5]     # P3:740 BJ west
-STASIS_AA_DPS_W = [81.0, 100.5]
-STASIS_AA_SUP_E = [119.0, 101.5]    # P3:740 BJ east
-STASIS_AA_DPS_E = [119.0, 100.5]
+STASIS_AA_SUP_W = [81.0, 100.0]     # P3:740 BJ west
+STASIS_AA_DPS_W = [81.0, 100.0]
+STASIS_AA_SUP_E = [119.0, 100.0]    # P3:740 BJ east
+STASIS_AA_DPS_E = [119.0, 100.0]
 STASIS_GREEN_SUP = [106.0, 98.0]    # P3:742
 STASIS_GREEN_DPS = [106.0, 102.0]
 STASIS_BLUE_SUP_CC_E = [114.0, 100.0]   # P3:745 CC east
-STASIS_BLUE_SUP_CC_W = [119.0, 99.5]    # P3:745 CC west
+STASIS_BLUE_SUP_CC_W = [119.0, 100.0]    # P3:745 CC west
 STASIS_BLUE_DPS_CC_W = [86.0, 100.0]    # P3:746 CC west
-STASIS_BLUE_DPS_CC_E = [81.0, 99.5]     # P3:746 CC east
+STASIS_BLUE_DPS_CC_E = [81.0, 100.0]     # P3:746 CC east
 STASIS_NONE_SUP = [94.0, 98.0]      # P3:747
 STASIS_NONE_DPS = [94.0, 102.0]
 # Chastening Heat / Divine Spear [Déduit] (P3:143-147): MT holds Alex facing north, party behind (south).
@@ -460,7 +460,7 @@ CH_MT = [100.0, 87.0]
 CH_OT = [106.5, 89.5]
 CH_MT_AFTER = [92.5, 101.0]
 CH_PARTY = [100.0, 108.5]
-TO_MID = [100.0, 104.0]             # P3:922 to_mid ring centre (also the late starts 2 / 6, P3:562)
+TO_MID = [100.0, 104.0]             # P3:922 party stack (also the late starts 2 / 6, P3:562)
 # Inception, frame "Alex north, BJ west" [Script / TB / BM] (P3:149-181)
 INC_OT_FLARE1 = [83.0, 107.5]       # P3:170
 INC_MT_WAIT = [87.0, 94.3]          # P3:171 [TB] step 10
@@ -477,6 +477,7 @@ INC_TETHER_W = [96.5, 100.0]        # P3:181
 LC3_LAYOUT1_WAIT = [84.0, 111.0]    # P3:1682-1683 layout 1: number 3 waits at (84, 111) [Déduit]
 ENUM_W = [95.5, 100.0]              # P3:197 [Script][TB] healers, true north: left (west)
 ENUM_E = [106.0, 100.0]             # P3:198 [Script][TB] tanks, true north: right (east)
+ENUM_OUT = [100.0, 93.0]            # both unmarked DPS wait together north of the Enumerations
 SUMMON_STACK = [101.0, 105.5]       # P3:1974 the party stacked between BJ and CC [fflogs, 7 kills]
 
 [p3.tables.P_START]             # P3:140-142 [TB] Timestop 1
@@ -512,17 +513,8 @@ keys = ["5", "6", "7", "8"]
 # P3:192-195 [User 23/11] waiting spots: due west / due east at the wall, ~9 y from the holes in both layouts
 WH_WAIT_W = [[81.0, 100.0], [81.0, 100.0], [81.0, 100.0]]
 WH_WAIT_E = [[119.0, 100.0], [119.0, 100.0], [119.0, 100.0]]
-ENUM_OUT = [[98.9, 93.0], [101.5, 93.0]]   # P3:199 [TB] DPS without Enumeration
 
 [p3.params]                     # module sp::
-# Ring spots (P3:614-618 _ring_spots(centre, r): role i at 45° x i) radii of each call
-TANK_RING_Y = 1.5               # P3:878
-MID_RING_Y = 1.5                # P3:922, P3:953, P3:1201, P3:1958, P3:1974 (and late starts P3:562, P3:569, P3:579)
-NORTH_RING_Y = 1.5              # P3:1135 _inc_north_spots
-FLARE_RING_Y = 0.9              # P3:1155
-WH_RING_Y = 0.5                 # P3:1435 [TB] steps 1-2: everyone baits the chakrams in the middle
-IH_RING_Y = 1.2                 # P3:1905 [TB] step 15 (and late start P3:574)
-SKIP3_RING_Y = 1.2              # P3:567
 # Temporal Stasis: CC strikes the 3 players around it from their back [user] (P3:763-772)
 STASIS_BACK_COUNT = 3           # P3:766 slice(0, 3)
 LOOK_AHEAD_Y = 10.0             # P3:771, P3:1618 look_at_direction(pos + away * yl(10))
@@ -534,12 +526,6 @@ INC_BOX_Y_NEAR = 107.94         # P3:158 INC_BOX_Y[0]
 INC_BOX_Y_FAR = 118.26          # P3:158 INC_BOX_Y[1]
 # Inception split (P3:1239-1263): tanks + Shared Sentence right, the rest left [LPDU], 17.5 y [Script]
 SPLIT_Y = 17.5                  # P3:1249-1250
-SPLIT_SPREAD_Y = 1.0            # P3:1262
-SPLIT_SPREAD_TURN = 72.0        # P3:1262
-# After Sacrament (P3:1348-1351): the others line up in two columns of 3 at INC_GROUP_E
-POST_SAC_Y0 = 98.8              # P3:1349
-POST_SAC_DY = 1.2               # P3:1349
-POST_SAC_BACK_X = 1.0           # P3:1350 (i >= 3)
 # Wormhole
 WH_SOAK_D = [6.6, 4.6, 2.0]     # P3:187 [fflogs] soakers stand 6.7 / 4.5 / 2.4 y out (radius 8 / 6 / 3)
 WH_CORNER_JUMP = 18.0           # P3:189 [Log] BJ landed at (112.8, 112.8)
@@ -548,7 +534,6 @@ JUMP_WALL_Y = 19.6              # P3:1577, P3:1591
 JUMP_STEPS = [8.0, 6.0, 4.0, 2.0]   # P3:1590 the step north is cut short to stay out of a hole
 JUMP_HOLE_MARGIN = 1.5          # P3:1592 WORMHOLE_R[0] + 1.5
 LC3_WAIT_DELAY = 0.5            # P3:1683 layout 1: number 3 stays on its corner until Repentance 1 has fired
-ENUM_STACK_DZ = 1.8             # P3:1933-1937 the tanks / healers 1.8 y north and south of their Enumeration DPS
 
 # --- P4 Perfect Alexander (positions of tea_p4_seq.gd P4:130-254, P4:1659-1662, P4:2190-2193; sources as tagged
 # there: LPDU toolbox "Tea P4 LPDU" (ref/toolbox/p4.md), the user's P4 scripts, LPDU waymarks).
@@ -564,7 +549,6 @@ FW_SKIP_FOLLOW = [100.2, 90.5]      # P4:592 late start 1 (Optical Sight): the f
 OPT_STACK_W = [93.0, 100.0]         # P4:148 [user 22/11, LPDU / Tessan] light party 1
 OPT_STACK_E = [107.0, 100.0]        # P4:149 light party 2
 TANK_FRONT = [99.9, 90.4]           # P4:159 [Tb step 18]
-TANK_SHARE = [101.7, 90.6]          # P4:160
 TANK_EAST = [110.5, 98.5]           # P4:161 moved 2 y east so that Ordained Punishment (r5) on it misses M1 [Déduit]
 BETA_DB = [113.77, 99.93]           # P4:165 marker 2
 BETA_LB = [93.047, 83.879]          # P4:166 new marker 3
@@ -629,8 +613,6 @@ keys = ["1", "3", "5", "7", "4"]
 JIGGLE_Y = 0.6                  # P4:113 bots step back and forth this far for Ordained Motion [Déduit]
 JIGGLE_TAIL_S = 0.3             # P4:855, P4:1595 the steps go on until the check + 0.3 s
 ALPHA_JIGGLE_Y = 0.5            # P4:1596 Fate alpha: one step of 0.5 y towards / away from the centre
-FW_FOLLOW_RING_Y = 0.6          # P4:592, P4:844 followers 60° apart, 0.6 y around FW_FOLLOW
-FW_FOLLOW_TURN = 60.0           # P4:592, P4:844
 # Optical Sight [user 22/11, LPDU / Tessan] (P4:141-147): spread on the LPDU clock spots, 10 y out; stacks West / East,
 # R1 / M2 flex.
 OPT_CLOCK = { t1 = 0.0, r2 = 45.0, h2 = 90.0, m2 = 135.0, t2 = 180.0, m1 = 225.0, h1 = 270.0, r1 = 315.0 }   # P4:144
@@ -640,11 +622,9 @@ OPT_GROUP_W = ["t1", "h1", "m1", "r1"]   # P4:146
 OPT_GROUP_E = ["t2", "h2", "m2", "r2"]   # P4:147
 OPT_FLEX_W = "r1"               # P4:921
 OPT_FLEX_E = "m2"               # P4:921
-OPT_STACK_RING_Y = 1.0          # P4:938-939
 # Fate alpha relative to the safe clone [Script Alpha + BM] (P4:150-154)
 ALPHA_DEF_Y = 16.5              # P4:152
 ALPHA_FAR_Y = 17.4              # P4:153
-ALPHA_FAR_STEP_Y = 0.4          # P4:1551, P4:1554
 ALPHA_SIDE_Y = 3.0              # P4:154 BM 3, script 2.5, toolbox ~2.9
 # Bots follow their projection during the film (P4:1196-1201)
 FOLLOW_EVERY_S = 0.4            # P4:1198
@@ -655,13 +635,8 @@ OCP_TARGET = ["t2", "t2", "t1"]  # P4:1661
 OP_TARGET = ["t1", "t1", "t2"]   # P4:1662
 # Fate beta first spots [Tb step 11, Script] (P4:1977-1999)
 BETA_CORNER_Y = 2.5             # P4:1994, P4:1997 db + u * 2.5, dark nothing 2.5 y west of the dark beacon
-BETA_CORNER_SIDE_Y = 0.3        # P4:1997 side * 0.3 * (n - 1.5)
-BETA_STACK_RING_Y = 0.9         # P4:2099-2100
 DONUT_IN_Y = 5.0                # P4:2138 the party stacks 5 y inside the donut clone
-DONUT_RING_Y = 0.8              # P4:2138
 # Almighty Judgment [user 27/11] (P4:2190-2193)
-AJ_WAIT_RING_Y = 1.5            # P4:2163
-AJ_PACK_Y = 0.4                 # P4:2191 tight pack
 AJ_MARGIN_Y = 1.0               # P4:2192 [user 27/11 "un peu de marge"]
 BOT_SPEED_Y = 6.22              # P4:2193 PlayableCharacter.move_speed 14.3 / TeaGlobal.YALM 2.3
 AJ_WAYPOINT_STEP_Y = 0.01       # P4:2206 1 cm steps

@@ -37,6 +37,35 @@ fn packs() -> Option<Packs> {
     tea.join("bg").is_dir().then(|| Packs(vec![DirSource::new(tea), DirSource::new(common)]))
 }
 
+/// Real duty scenes exercise both empty leading slots and a non-sorted table.
+/// The public packs do not contain raw level files.
+#[test]
+fn ambient_weather_tracks_match_the_scene() {
+    for (dir, stem, location, time, count, samples) in [
+        ("packs/tea/game/bg/ex1/02_dra_d2/alx/d2az/level", "d2az", 8097323, 43_200.0, 6, [(105, 2, 0.0590546), (71, 7, 0.0590962)]),
+        ("packs/dsr/game/bg/ffxiv/roc_r1/fld/r1fz/level", "r1fz", 8572616, 57_600.0, 44, [(66, 6, 0.0327615), (3, 2, 0.0347991)]),
+    ] {
+        let path = repo().join(dir);
+        let lvb = path.join(format!("{stem}.lvb"));
+        let amb = path.join(format!("envl/evl{location}.amb"));
+        if !lvb.exists() || !amb.exists() {
+            continue;
+        }
+        let w = xivsim_xivformats::amb::WeatherSlots::from_lvb(&std::fs::read(lvb).unwrap()).unwrap();
+        let a = AmbFile::parse(&std::fs::read(amb).unwrap()).unwrap();
+        assert_eq!(a.keys.len(), count);
+        assert_eq!(w.time, time);
+        for (i, &id) in w.ids.iter().enumerate() {
+            assert_eq!(id != 0, a.slot(i).is_some(), "{stem} weather {id}, slot {i}");
+        }
+        for (id, slot, red) in samples {
+            assert_eq!(w.ids[slot], id);
+            let sh = a.sample(slot, w.time).unwrap();
+            assert!((sh[0][0] - red).abs() < 1e-6);
+        }
+    }
+}
+
 fn ref_dir() -> PathBuf {
     std::env::var_os("XIVSIM_XIVEXPORT_REF").map(PathBuf::from).unwrap_or_else(|| repo().join("target-fmt/xivexport-ref")).join("level")
 }
@@ -86,9 +115,12 @@ fn every_level_file_parses() {
         let bytes = std::fs::read(p).unwrap();
         // `bgcommon/nature/sky/ambient/skylight.amb` (806544 bytes) is not the EnvLocation layout: magic, version, u16 entry
         // count 0x250 at +10, u32 total units 7424 at +12, then 592 entries `{u16 id, u16 units (1, 2 or 24), u32 first
-        // unit}` (units add up to 7424 with no gap) and 7424 units of 108 bytes (27 floats, no "time" float). Indexed
-        // by id with 24 keys per id, a different reader (not written: the sim does not read it); only that file is skipped.
+        // unit}` (units add up to 7424 with no gap) and 7424 units of 108 bytes (27 floats, no "time" float).
+        // The global reader samples equal intervals. Only the EnvLocation reader should reject it.
         if g.ends_with("nature/sky/ambient/skylight.amb") {
+            let sky = xivsim_xivformats::amb::SkyLights::parse(&bytes).unwrap();
+            assert!(sky.sample(130, 57_600.0).unwrap()[2][0] > 0.3);
+            assert!(sky.sample(131, 57_600.0).unwrap()[0][0] > 0.14);
             assert!(matches!(AmbFile::parse(&bytes), Err(FormatError::Unsupported { .. })), "{g}: the reader should refuse this layout");
             continue;
         }

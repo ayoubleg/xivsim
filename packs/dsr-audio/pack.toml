@@ -4,9 +4,9 @@ format = 1
 
 [pack]
 id = "dsr-audio"
-version = "0.1.0"
+version = "0.1.2"
 engine = "^0.1"
 engine_min = "0.1.4"   # audio packs exist from 0.1.4 (kind = "audio")
-engine_best = "0.1.4"
+engine_best = "0.1.17"
 kind = "audio"
 for = "dsr"

@@ -1,5 +1,5 @@
 //! Key bindings: the one table of the actions a player can bind (stable id, label key, default = the keys the game always
-//! used), the current bindings, their text (help lines, hotbar, the settings screen), and the form kept in `ui.json`.
+//! used), the current bindings, their text (help lines, hotbar, the settings screen), and the form kept in `settings.json`.
 //!
 //! Everything that reads a key in the fight goes through [`Bindings`] (`game::control`, targeting, hotbar, timeline, HUD
 //! toggles). Keys are kept by physical code (`KeyCode`, the same on AZERTY and QWERTY) and named for the player with the
@@ -19,7 +19,7 @@ use super::kit::text::Tr;
 
 pub mod screen;
 
-/// Version of the `keys` field of `ui.json`.
+/// Version of the `keys` field of `settings.json`.
 pub const KEYS_VERSION: u8 = 1;
 
 /// Modifier bits of a binding.
@@ -72,7 +72,7 @@ macro_rules! acts {
         /// One line of the table.
         pub struct Def {
             pub act: Act,
-            /// stable identifier, the one written in `ui.json`
+            /// stable identifier, the one written in `settings.json`
             pub id: &'static str,
             /// label key of the interface's texts
             pub label: &'static str,
@@ -103,13 +103,16 @@ acts! {
     Jump, "jump", "ui-ka-jump", Movement, k(KeyCode::Space), true;
     CamFree, "cam_free", "ui-ka-cam-free", Camera, k(KeyCode::KeyG), true;
     CamTop, "cam_top", "ui-ka-cam-top", Camera, k(KeyCode::KeyV), true;
+    CamZoomIn, "cam_zoom_in", "ui-ka-cam-zoom-in", Camera, k(KeyCode::NumpadAdd), true;
+    CamZoomOut, "cam_zoom_out", "ui-ka-cam-zoom-out", Camera, k(KeyCode::NumpadSubtract), true;
     CamPrevSeat, "cam_prev_seat", "ui-ka-cam-prev-seat", Camera, k(KeyCode::PageUp), true;
     CamNextSeat, "cam_next_seat", "ui-ka-cam-next-seat", Camera, k(KeyCode::PageDown), true;
     TakeSeat, "take_seat", "ui-ka-take-seat", Camera, k(KeyCode::KeyJ), true;
     FlyUp, "fly_up", "ui-ka-fly-up", Camera, k(KeyCode::KeyE), true;
     FlyDown, "fly_down", "ui-ka-fly-down", Camera, k(KeyCode::KeyQ), true;
     FlyFast, "fly_fast", "ui-ka-fly-fast", Camera, k(KeyCode::ShiftLeft), true;
-    FlyCtrl, "fly_ctrl", "ui-ka-fly-ctrl", Camera, k(KeyCode::ControlLeft), true;
+    // Holding Ctrl while moving forward can close the browser tab with Ctrl+W.
+    FlyCtrl, "fly_ctrl", "ui-ka-fly-ctrl", Camera, k(if cfg!(target_arch = "wasm32") { KeyCode::KeyX } else { KeyCode::ControlLeft }), true;
     // camera tool (free camera): copy the pose as a TOML block; narrow / widen the vertical FOV
     CamCopy, "cam_copy", "ui-ka-cam-copy", Camera, k(KeyCode::KeyC), true;
     CamFovDown, "cam_fov_down", "ui-ka-cam-fov-down", Camera, k(KeyCode::Minus), true;
@@ -244,7 +247,7 @@ fn button_name(b: MouseButton) -> Option<&'static str> {
 }
 
 impl Bind {
-    /// The text kept in `ui.json`: `Ctrl+Shift+Alt+<KeyCode name>`, or `Mouse:<button>`.
+    /// The text kept in `settings.json`: `Ctrl+Shift+Alt+<KeyCode name>`, or `Mouse:<button>`.
     pub fn encode(&self) -> String {
         match *self {
             Bind::Key { code, mods } => {
@@ -334,7 +337,7 @@ impl Layout {
         }
     }
 
-    /// Id kept in `ui.json` and shown as the layout's name.
+    /// Id kept in `settings.json` and shown as the layout's name.
     pub fn id(self) -> &'static str {
         match self {
             Layout::Qwerty => "qwerty",
@@ -347,7 +350,7 @@ impl Layout {
         Layout::ALL.into_iter().find(|l| l.id() == id)
     }
 
-    /// The layout in use: the player's explicit choice (`ui.json`, `""` = none) wins, whatever the language.
+    /// The layout in use: the player's explicit choice (`settings.json`, `""` = none) wins, whatever the language.
     pub fn resolve(choice: &str, lang: &str) -> Layout {
         Layout::from_id(choice).unwrap_or_else(|| Layout::for_lang(lang))
     }
@@ -422,8 +425,8 @@ pub fn key_name_in(code: KeyCode, tr: &Tr, layout: Layout) -> String {
             c @ (KeyCode::Numpad0 | KeyCode::Numpad1 | KeyCode::Numpad2 | KeyCode::Numpad3 | KeyCode::Numpad4 | KeyCode::Numpad5 | KeyCode::Numpad6 | KeyCode::Numpad7 | KeyCode::Numpad8 | KeyCode::Numpad9) => {
                 format!("{}{}", special("ui-kn-num"), format!("{c:?}").trim_start_matches("Numpad"))
             }
-            KeyCode::NumpadAdd => format!("{}+", special("ui-kn-num")),
-            KeyCode::NumpadSubtract => format!("{}-", special("ui-kn-num")),
+            KeyCode::NumpadAdd => special("ui-kn-num-plus"),
+            KeyCode::NumpadSubtract => special("ui-kn-num-minus"),
             KeyCode::NumpadMultiply => format!("{}*", special("ui-kn-num")),
             KeyCode::NumpadDivide => format!("{}/", special("ui-kn-num")),
             KeyCode::NumpadDecimal => format!("{}.", special("ui-kn-num")),
@@ -459,7 +462,7 @@ pub fn key_name_in(code: KeyCode, tr: &Tr, layout: Layout) -> String {
     s
 }
 
-/// The form kept in `ui.json`: the actions whose binding is not the default (`""` = no key at all).
+/// The form kept in `settings.json`: the actions whose binding is not the default (`""` = no key at all).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct KeysSaved {
     /// version of this form ([`KEYS_VERSION`]); 0 = no field in the file
@@ -532,12 +535,23 @@ impl Bindings {
         self.slots[a as usize]
     }
 
-    pub fn set(&mut self, a: Act, b: Option<Bind>) {
+    /// Assign an exact chord in one step. The previous owner gets this action's
+    /// old binding, including None when the action was unbound.
+    pub fn set(&mut self, a: Act, b: Option<Bind>) -> Option<Act> {
+        let old = self.get(a);
+        if old == b {
+            return None;
+        }
+        let other = b.and_then(|key| self.conflict(a, key));
+        if let Some(other) = other {
+            self.slots[other as usize] = old;
+        }
         self.slots[a as usize] = b;
+        other
     }
 
-    pub fn reset(&mut self, a: Act) {
-        self.slots[a as usize] = a.def().default;
+    pub fn reset(&mut self, a: Act) -> Option<Act> {
+        self.set(a, a.def().default)
     }
 
     pub fn reset_all(&mut self) {
@@ -547,13 +561,6 @@ impl Bindings {
     /// The other action that already has this exact binding (same key, same modifiers).
     pub fn conflict(&self, a: Act, b: Bind) -> Option<Act> {
         DEFS.iter().find(|d| d.act != a && d.rebind && self.get(d.act) == Some(b)).map(|d| d.act)
-    }
-
-    /// Gives `b` to `a` and what `a` had to the other action (the swap the screen offers on a conflict).
-    pub fn swap_in(&mut self, a: Act, b: Bind, other: Act) {
-        let old = self.get(a);
-        self.set(other, old);
-        self.set(a, Some(b));
     }
 
     /// The modifiers of `a`'s binding are held and no other action bound to the same key asks for more of them (Shift+Tab
@@ -666,7 +673,7 @@ mod tests {
             (Act::MoveForward, KeyCode::KeyW), (Act::MoveBack, KeyCode::KeyS), (Act::MoveLeft, KeyCode::KeyA), (Act::MoveRight, KeyCode::KeyD),
             (Act::Jump, KeyCode::Space), (Act::CamFree, KeyCode::KeyG), (Act::CamTop, KeyCode::KeyV), (Act::CamPrevSeat, KeyCode::PageUp),
             (Act::CamNextSeat, KeyCode::PageDown), (Act::TakeSeat, KeyCode::KeyJ), (Act::FlyUp, KeyCode::KeyE), (Act::FlyDown, KeyCode::KeyQ),
-            (Act::FlyFast, KeyCode::ShiftLeft), (Act::FlyCtrl, KeyCode::ControlLeft), (Act::TargetNext, KeyCode::Tab), (Act::Focus, KeyCode::KeyF),
+            (Act::FlyFast, KeyCode::ShiftLeft), (Act::TargetNext, KeyCode::Tab), (Act::Focus, KeyCode::KeyF),
             (Act::Slot1, KeyCode::Digit1), (Act::Slot2, KeyCode::Digit2), (Act::Slot3, KeyCode::Digit3), (Act::Slot4, KeyCode::Digit4),
             (Act::Slot5, KeyCode::Digit5), (Act::Slot6, KeyCode::Digit6), (Act::Pause, KeyCode::KeyP), (Act::SpeedDown, KeyCode::BracketLeft),
             (Act::SpeedUp, KeyCode::BracketRight), (Act::SeekBack, KeyCode::ArrowLeft), (Act::SeekFwd, KeyCode::ArrowRight),
@@ -674,6 +681,15 @@ mod tests {
         ];
         for (a, c) in want {
             assert_eq!(b.get(a), Some(Bind::Key { code: c, mods: 0 }), "{a:?}");
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        assert_eq!(b.get(Act::FlyCtrl), k(KeyCode::ControlLeft));
+        #[cfg(target_arch = "wasm32")]
+        {
+            assert_eq!(b.get(Act::FlyCtrl), k(KeyCode::KeyX));
+            let forward_in_camera = keys(&[KeyCode::KeyX, KeyCode::KeyW]);
+            assert!(b.pressed(Act::FlyCtrl, &forward_in_camera));
+            assert!(b.pressed(Act::MoveForward, &forward_in_camera));
         }
         assert_eq!(b.get(Act::TargetPrev), Some(Bind::Key { code: KeyCode::Tab, mods: SHIFT }));
         assert_eq!(b.get(Act::ClearFocus), Some(Bind::Key { code: KeyCode::KeyF, mods: SHIFT }));
@@ -818,7 +834,7 @@ mod tests {
         assert_eq!(b.conflict(Act::Pause, want), None);
         // the same key with other modifiers is another binding
         assert_eq!(b.conflict(Act::Jump, Bind::Key { code: KeyCode::KeyP, mods: CTRL }), None);
-        b.swap_in(Act::Jump, want, Act::Pause);
+        assert_eq!(b.set(Act::Jump, Some(want)), Some(Act::Pause));
         assert_eq!(b.get(Act::Jump), Some(want));
         assert_eq!(b.get(Act::Pause), Some(Bind::Key { code: KeyCode::Space, mods: 0 }));
         assert_eq!(b.conflict(Act::Pause, Bind::Key { code: KeyCode::Space, mods: 0 }), None);
@@ -827,8 +843,41 @@ mod tests {
     }
 
     #[test]
+    fn camera_takes_digits_in_six_steps_and_both_sides_survive_a_reload() {
+        let mut b = Bindings::default();
+        let cameras = [Act::CamFree, Act::CamTop, Act::CamZoomIn, Act::CamZoomOut, Act::CamPrevSeat, Act::CamNextSeat];
+        for (i, cam) in cameras.into_iter().enumerate() {
+            let slot = Act::slot(i).unwrap();
+            assert_eq!(b.set(cam, slot.def().default), Some(slot));
+            assert_eq!(b.get(slot), cam.def().default);
+            assert_eq!(b.get(cam), slot.def().default);
+        }
+        let mut restored = Bindings::from_saved(&b.to_saved());
+        assert_eq!(restored, b);
+        for (i, cam) in cameras.into_iter().enumerate() {
+            assert_eq!(restored.reset(cam), Act::slot(i));
+        }
+        assert_eq!(restored, Bindings::default());
+    }
+
+    #[test]
+    fn swapping_an_unbound_key_preserves_modified_shortcuts() {
+        let mut b = Bindings::default();
+        assert_eq!(b.set(Act::Multiplayer, k(KeyCode::Tab)), Some(Act::TargetNext));
+        assert_eq!(b.get(Act::TargetNext), None);
+        assert_eq!(b.get(Act::TargetPrev), km(KeyCode::Tab, SHIFT));
+        assert_eq!(b.set(Act::Multiplayer, k(KeyCode::Tab)), None);
+        assert_eq!(Bindings::from_saved(&b.to_saved()), b);
+        assert_eq!(b.reset(Act::TargetNext), Some(Act::Multiplayer));
+        assert_eq!(b, Bindings::default());
+    }
+
+    #[test]
     fn modifiers_pick_the_most_specific_binding() {
-        let b = Bindings::default();
+        let b = Bindings::from_saved(&KeysSaved {
+            v: KEYS_VERSION,
+            bind: BTreeMap::from([("fly_ctrl".into(), k(KeyCode::ControlLeft).unwrap().encode())]),
+        });
         // Tab = next target, Shift+Tab = previous
         let k = keys(&[KeyCode::Tab]);
         assert!(b.pressed(Act::TargetNext, &k) && !b.pressed(Act::TargetPrev, &k));

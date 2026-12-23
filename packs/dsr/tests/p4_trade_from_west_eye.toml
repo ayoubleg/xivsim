@@ -1,0 +1,14 @@
+# MT starts on the west eye. If he crosses through a blue melee after
+# receiving red, the 2777 lock prevents the intended swap.
+[run]
+phase = "p4"
+strat = "lpdu"
+seed = 42
+choices = { p4_red = 12 }
+pilots = "bots"
+
+[expect]
+clean = true
+fail_count = 0
+dead = []
+fails = []

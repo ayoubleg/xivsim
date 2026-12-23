@@ -21,6 +21,13 @@
 //!   --shot <t>:<file.png>      screenshot when the effect clock reaches t seconds (repeatable)
 //!   --gpu-timings              add Bevy's RenderDiagnosticsPlugin and log per-pass GPU times
 
+#![cfg_attr(all(windows, not(test)), windows_subsystem = "windows")]
+
+#[cfg(windows)]
+mod windows_log;
+#[cfg(any(windows, target_os = "linux"))]
+mod window_icon;
+
 use bevy::{
     camera::Hdr,
     core_pipeline::schedule::Core3d,
@@ -35,13 +42,10 @@ use xivsim_xivformats::tex::TexFile;
 use xivsim_xvfx::instance::SpawnParams;
 use xivsim_xvfx::math::{Vec3 as EVec3, Xform};
 
-/// Optional extension layer (feature `ext`); the folder is absent from the public tree.
-#[cfg(feature = "ext")]
-#[path = "ext/mod.rs"]
-mod ext;
-
 /// Playable fight (`--phase N` / `--full-pull`), docs/tech/app-game.md.
 mod game;
+
+mod plugin_ui;
 
 /// The interface (kit, HUD, timeline, home board), docs/tech/ui.md.
 mod ui;
@@ -109,8 +113,8 @@ impl RunConfig {
             env: 2,
             adapt: 0.0,
             // Default view: the sim's isolated-effect gallery camera `--xcam=0,40,70 --xlook=0,3,0` in sim units
-            // (REF/vfx_perf.md:4), divided by YALM = 2.3 (xvfx_cmp.gd:23): eye (0, 17.39, 30.43), target (0, 1.30, 0)
-            // = distance 34.42, pitch 27.87 deg, on +Z (the sim mirrors x only, instance.gd:81-86): yaw 180.
+            // (REF/vfx_perf.md:4), divided by YALM = 2.3. Eye (0, 17.39, 30.43), target (0, 1.30, 0),
+            // distance 34.42, pitch 27.87 deg, on +Z, yaw 180.
             cam_dist: 34.42,
             cam_pitch: 27.87,
             cam_yaw: 180.0,
@@ -210,7 +214,48 @@ impl RunConfig {
     }
 }
 
-fn main() {
+fn default_plugins() -> bevy::app::PluginGroupBuilder {
+    use bevy::app::PluginGroup;
+    let plugins = DefaultPlugins.build();
+    #[cfg(windows)]
+    let plugins = windows_log::configure(plugins);
+    #[cfg(any(windows, target_os = "linux"))]
+    let plugins = plugins.add(window_icon::WindowIcon);
+    plugins
+}
+
+fn main() -> AppExit {
+    #[cfg(not(target_arch = "wasm32"))]
+    if std::env::args().nth(1).as_deref() == Some("--check-plugins") {
+        return if plugin_ui::runtime::check(&std::env::args().skip(2).collect::<Vec<_>>()) {
+            AppExit::Success
+        } else {
+            AppExit::error()
+        };
+    }
+    #[cfg(windows)]
+    windows_log::init();
+    #[cfg(target_arch = "wasm32")]
+    {
+        unsafe extern "C" {
+            fn __wasm_call_ctors();
+        }
+        // SAFETY: wasm-ld supplies this initializer. wasm-bindgen starts main once per
+        // instance, including the SqPack worker. Register Bevy's inventory before either
+        // path can use it. The explicit call also keeps wasm-ld from running the entire
+        // constructor list on every JS-to-Wasm callback (inventory 0.3, WebAssembly).
+        unsafe { __wasm_call_ctors() };
+    }
+    // The local SqPack reader reuses this module in a worker. Only the page owns a window.
+    #[cfg(target_arch = "wasm32")]
+    if web_sys::window().is_none() {
+        return AppExit::Success;
+    }
+    #[cfg(target_arch = "wasm32")]
+    if game::web_preview::requested() {
+        game::web_preview::run();
+        return AppExit::Success;
+    }
     game::bench::mark("main");
     // converted skins of the library (`--import-skin <folder>`, `--delete-skin <id>`): no window
     #[cfg(not(target_arch = "wasm32"))]
@@ -225,34 +270,35 @@ fn main() {
     // model viewer (`--model <key>`, docs/tech/render-models.md)
     if game::actors::viewer::requested() {
         game::actors::viewer::run();
-        return;
+        return AppExit::Success;
     }
     // component gallery of the interface (`--ui-gallery`, docs/tech/ui.md)
     if ui::gallery::requested() {
         ui::gallery::run();
-        return;
+        return AppExit::Success;
     }
     // the fight straight away (`--phase` / `--full-pull` / `--join`), or the home board (no screen asked, or `--home`):
     // one window, one app, the screens follow each other in it (shell.rs, docs/tech/ui.md)
     if game::requested() {
-        match game::args::GameArgs::parse() {
+        return match game::args::GameArgs::parse() {
             Ok(a) => shell::run(shell::Start::Fight(Box::new(a))),
             Err(e) => {
+                #[cfg(windows)]
+                windows_log::startup_error(&e);
+                #[cfg(not(windows))]
                 eprintln!("xivsim: {e}");
                 std::process::exit(2);
             }
-        }
-        return;
+        };
     }
     if ui::home::requested() {
-        shell::run(shell::Start::Home);
-        return;
+        return shell::run(shell::Start::Home);
     }
     let cfg = RunConfig::from_args();
     let gpu_timings = cfg.gpu_timings;
 
     let mut app = App::new();
-    app.add_plugins(DefaultPlugins.set(WindowPlugin {
+    app.add_plugins(default_plugins().set(WindowPlugin {
         primary_window: Some(game::args::window(Window {
             title: "xivsim".into(),
             // VSync off natively. In a browser the frame rate is driven by requestAnimationFrame whatever this says.
@@ -280,7 +326,7 @@ fn main() {
     // UI stays after the game post chain (Bevy's ui_pass already runs after PostProcess; explicit for clarity).
     app.sub_app_mut(RenderApp).configure_sets(Core3d, GamePostSystems.before(bevy::ui_render::ui_pass));
 
-    app.run();
+    app.run()
 }
 
 /// Engine-space point (left-handed) -> Bevy world (right-handed): z mirrored (xivsim_render::frame::mirror).
@@ -310,7 +356,7 @@ fn setup(
     let mut cam_tf = Transform::from_translation(eye).looking_at(target, Vec3::Y);
     if let Some((fx, fy)) = cfg.feet {
         // Re-aim the view (the eye stays put) until the actor's feet (world origin) land on the frame fraction
-        // (fx, fy): the same iteration as the sim's comparison camera (xvfx_cmp.gd:128-129), pinhole projection,
+        // (fx, fy): pinhole projection for the comparison camera,
         // vertical FOV `cfg.fov`.
         let (w, h) = (cfg.width as f32, cfg.height as f32);
         let f_px = (h * 0.5) / (cfg.fov.to_radians() * 0.5).tan();
@@ -342,9 +388,8 @@ fn setup(
         cam_tf,
     ));
 
-    // Neutral stage of the sim's comparison renderer (xvfx_cmp.gd:78-118): floor albedo (0.16, 0.14, 0.12), capsule
-    // 1.7 x 0.3 yalm (0.8, 0.55, 0.3), one directional light at (-50, 30) degrees in Godot axes. Godot space = engine
-    // mirrored in x, Bevy = engine mirrored in z: Godot -> Bevy is a half turn about Y, hence the yaw 30 + 180.
+    // Neutral comparison stage. The reference mirrors X, Bevy mirrors Z.
+    // Converting the light's yaw between the two frames adds a half turn about Y.
     commands.spawn((
         Mesh3d(meshes.add(Plane3d::default().mesh().size(400.0, 400.0))),
         MeshMaterial3d(materials.add(StandardMaterial { base_color: Color::srgb(0.16, 0.14, 0.12), perceptual_roughness: 1.0, ..default() })),

@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 128 128">
+<style>@media (prefers-color-scheme: dark) { .replay { fill: #f8f2e7 } }</style>
+<defs>
+<linearGradient id="r" x1="0%" y1="100%" x2="95%" y2="10%">
+<stop stop-color="#fc5139"/>
+<stop offset=".55" stop-color="#b31b2c"/>
+<stop offset="1" stop-color="#692132"/>
+</linearGradient>
+<mask id="cut" maskUnits="userSpaceOnUse" x="0" y="0" width="128" height="128">
+<rect width="128" height="128" fill="white"/>
+<path d="M64 34 A34 34 0 1 1 63.99 34 Z M42 28 L67 34 L54 56Z" fill="black" stroke="black" stroke-width="12" stroke-linejoin="round"/>
+</mask>
+</defs>
+<g mask="url(#cut)">
+<path fill="url(#r)" fill-rule="evenodd" d="M21 100 A53 53 0 0 1 77 17 Q8 21 21 100Z M93 36 L124 5 L106 35Z M98 103 L112 87 Q80 137 30 110Z M8 119 L29 96 L39 102Z"/>
+</g>
+<path class="replay" fill="#19161b" fill-rule="evenodd" d="M92 48 A35 35 0 1 1 47 37 L42 27 L68 35 L54 58 L51 48 A23 23 0 1 0 82 54Z M56 53 L82 68 L56 83Z"/>
+</svg>

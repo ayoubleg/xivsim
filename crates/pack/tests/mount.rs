@@ -1,6 +1,7 @@
 //! pack tests: layering of `tests/fixtures/fight` over `tests/fixtures/common`, schema validation errors with
 //! positions, static checks, logic hash, locales.
 
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 
 use xivsim_pack::i18n::Localizer;
@@ -57,6 +58,76 @@ fn warnings_with(changes: &[(&str, &str)]) -> Vec<Diagnostic> {
 
 fn find<'a>(d: &'a [Diagnostic], code: &str) -> &'a Diagnostic {
     d.iter().find(|x| x.code == code).unwrap_or_else(|| panic!("{code} expected in {d:#?}"))
+}
+
+#[test]
+fn shared_mechanics_are_explicit_and_never_resolve_outside_their_directory() {
+    let source = include_str!("fixtures/fight/pack.toml");
+    let manifest = |names: &str| source.replace("[[phase]]", &format!("[[phase]]\nshared_mechanics = [{names}]"));
+    let common = dir_mem("common");
+    let mut fight = dir_mem("fight");
+    fight.insert("mechanics/one.rhai", "fn shared_one() {}");
+    fight.insert("mechanics/unused.rhai", "fn unused() {}");
+    fight.insert("pack.toml", manifest(r#""one""#));
+    let pack = mount_mem(&common, &fight).unwrap();
+    let scripts: Vec<_> = pack.phase("p1").unwrap().scripts.iter().map(|p| p.as_str()).collect();
+    assert_eq!(scripts, ["phases/p1/boss.rhai", "mechanics/one.rhai", "phases/p1/mechanics/a.rhai", "phases/p1/mechanics/b.rhai"]);
+    fight.insert("mechanics/one.rhai", "fn shared_one() { let x = 1; }");
+    assert_ne!(pack.logic_hash, mount_mem(&common, &fight).unwrap().logic_hash);
+    for bad in [r#""missing""#, r#""../phases/p1/boss""#, r#""one", "one""#] {
+        fight.insert("pack.toml", manifest(bad));
+        let errors = mount_mem(&common, &fight).err().unwrap();
+        assert!(find(&errors, "P011").message.contains("shared mechanic"));
+    }
+}
+
+#[test]
+fn movement_uses_the_party_layer_and_rejects_invalid_speeds() {
+    let common = dir_mem("common");
+    let mut fight = dir_mem("fight");
+    fight.insert("party.toml", "[movement]\nrun_speed = 6.0\nsprint_multiplier = 1.3\n");
+    let pack = mount_mem(&common, &fight).unwrap();
+    assert_eq!(pack.party.movement.run_speed, 6.0);
+    assert_eq!(pack.party.movement.sprint_multiplier, 1.3);
+    for spec in ["run_speed = 0.0", "run_speed = nan", "sprint_multiplier = 0.9", "sprint_multiplier = inf"] {
+        let errors = errors_with(&[("party.toml", &format!("[movement]\n{spec}"))]);
+        assert!(find(&errors, "P011").message.contains("[movement]"));
+    }
+}
+
+#[test]
+fn arena_dimensions_must_match_the_shape() {
+    let manifest = include_str!("fixtures/fight/pack.toml");
+    let change = |spec: &str| manifest.replace(r#"shape = "circle", radius = 20.0"#, spec);
+    let common = dir_mem("common");
+    let mut fight = dir_mem("fight");
+    fight.insert("pack.toml", change(r#"shape = "square", half_width = 21.0"#).as_str());
+    let defs = mount_mem(&common, &fight).unwrap().run_defs("a").unwrap();
+    assert!(defs.phases[0].arena.contains(Vec2::new(121.0, 121.0)));
+    assert!(!defs.phases[0].arena.contains(Vec2::new(121.1, 100.0)));
+    for spec in [
+        r#"shape = "circle", radius = -1.0"#,
+        r#"shape = "square", radius = 22.0"#,
+        r#"shape = "square", half_width = nan"#,
+        r#"shape = "circle", radius = 21.0, half_width = 22.0"#,
+    ] {
+        let d = errors_with(&[("pack.toml", &change(spec))]);
+        assert!(d.iter().any(|e| e.code == "P011"), "{d:?}");
+    }
+}
+
+#[test]
+fn enemy_list_distinguishes_automatic_forced_and_friendly() {
+    let c = dir_mem("common");
+    let mut f = dir_mem("fight");
+    let ids = include_str!("fixtures/fight/ids.toml");
+    for (setting, forced, excluded) in [("", false, false), ("enemy_list=true", true, false), ("enemy_list=false", false, true)] {
+        f.insert("ids.toml", format!("{ids}\n{setting}\n"));
+        let p = mount_mem(&c, &f).unwrap();
+        assert_eq!(p.ids.npcs["boss"].enemy_list, forced);
+        assert_eq!(p.ids.off_enemy_list.contains("boss"), excluded);
+        assert!(p.ids.npcs["boss"].targetable);
+    }
 }
 
 #[test]
@@ -199,6 +270,31 @@ fn game_paths_resolve_by_layer() {
     let a = find(&d, "A001");
     assert!(a.message.contains("vfx/missing.avfx"));
     assert_eq!(a.line, 6);
+}
+
+#[test]
+fn game_check_uses_installation_only_for_missing_supported_paths() {
+    let mut c = dir_mem("common");
+    let mut f = dir_mem("fight");
+    f.insert("game/index.toml", r#"paths = ["vfx/from_pack.avfx", "vfx/from_game.avfx", "vfx/missing.avfx", "players/unserved.avfx"]"#);
+    let p = mount_mem(&c, &f).unwrap();
+    assert!(p.check_static().iter().any(|d| d.code == "A002"));
+    let diags = xivsim_pack::check::check_static_with_game(&p, Some(&mut |_| false));
+    assert_eq!(diags.iter().filter(|d| d.code == "A001").count(), 4);
+
+    c.insert("game/vfx/from_pack.avfx", [0u8]);
+    let p = mount_mem(&c, &f).unwrap();
+    let mut probed = BTreeSet::new();
+    let mut has_file = |path: &str| {
+        probed.insert(path.to_owned());
+        path == "vfx/from_game.avfx"
+    };
+    let diags = xivsim_pack::check::check_static_with_game(&p, Some(&mut has_file));
+    assert_eq!(probed, BTreeSet::from(["vfx/from_game.avfx".into(), "vfx/missing.avfx".into()]));
+    let missing: Vec<_> = diags.iter().filter(|d| d.code == "A001").collect();
+    assert_eq!(missing.len(), 2);
+    assert!(missing.iter().any(|d| d.message.contains("vfx/missing.avfx")));
+    assert!(missing.iter().any(|d| d.message.contains("players/unserved.avfx")));
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

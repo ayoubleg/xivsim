@@ -2,10 +2,7 @@
 # AS Akh Morn 61.41 = 25.24, Gigaflare 85.86 = 49.69, Trinity hits 55.40 = 19.23). Series e: Exaflare's Edge e, Akh Morn's Edge e + 1, Gigaflare's Edge e + 2; edge numbers 0 .. 7 as in phases/p7/timeline.toml.
 # Swings n = 0 .. 15 (two per Edge): hits at 19.26 23.32 43.73 47.75 76.94 81.00 98.16 102.22 123.69 127.75 156.90 160.96 178.12 182.17 204.73 208.78.
 
-# ---- the tank who is not on top provokes once the cast has started (not for the first Edge: the main tank holds him from the pull) ----
-[[entry]]
-repeat = { ts = [25.77, 50.22, 83.46, 104.68, 130.20, 163.41, 184.62] }       # edge begincast + 0.5
-call = "bot_provoke"
+# The edge_cast hook calls for the swap at the facing lock, then the bot provokes at +0.5.
 
 # ---- Exaflare's Edge (edges 0, 3, 6): cast + 1.0 (the glow shows at +0.93), first explosion + 0.25 / + 2.04 / + 5.75 (swing 1) / + 9.59 (swing 2) [AS ExaflareStart, firstHit + 0.25, + 1.92 + 0.1, + delays[3] + 0.1, + delays[^1] + 0.2] ----
 [[entry]]

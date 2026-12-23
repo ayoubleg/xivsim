@@ -15,16 +15,18 @@
 //!   bucket 0..15, lower drawn first (mesh_particle.gd:705, unit sort/1403b4060), `DpOf` depth offset, `bATM` exposure
 //!   compensation (mesh_particle.gd:697), `RBDT` billboard, texture slots `TC1..TC4 TN TR TD TP`.
 
-use crate::def::EffectDef;
+use crate::def::raw_int;
+use crate::kinds::Camera;
 use crate::math::{Vec3, Xform};
-use xivsim_xivformats::avfx::Particle;
+use std::sync::Arc;
+use xivsim_xivformats::avfx::{AvfxFile, Particle};
 
 /// `RMT` (xivformats `enums::DRAW_MODE`): 0 Blend, 1 Multiply, 2 Add, 3 Subtract, 4 Screen, 5 Reverse, 6 Min, 7 Max,
 /// 8 Opacity, 9..12 the "Unknown_*" variants. Kept as the raw value; the renderer maps it with the RMT table.
 pub type BlendMode = i32;
 
 /// Render state of a particle, straight from the file.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct RenderState {
     pub blend: BlendMode,
     pub depth_test: bool,
@@ -49,19 +51,18 @@ pub struct RenderState {
 }
 
 impl RenderState {
-    pub fn of(def: &EffectDef, p: &Particle) -> RenderState {
-        let h = &def.file.header;
-        let raw = &p.raw;
+    pub(crate) fn of(file: &AvfxFile, p: &Particle, soft_range: f32) -> RenderState {
+        let h = &file.header;
         // The sim reads the TYPED `depth_test` / `depth_write` of the JSON (C# `c.Int`, AvfxModel.cs:328: 0 when the
         // 4-byte read fails), so the `get(..., 1)` default of mesh_particle.gd:601 never applies; DsSp is read from `raw`.
-        let dssp = crate::def::raw_int(raw, "DsSp").unwrap_or(0);
+        let dssp = raw_int(&p.raw, "DsSp").unwrap_or(0);
         RenderState {
             blend: p.draw_mode,
             depth_test: p.depth_test != 0,
             depth_write: p.depth_write != 0,
             culling: p.culling,
             soft: dssp == 1,
-            soft_range: crate::def::raw_f(def.file.root(), "SPFR").unwrap_or(0.0) as f32,
+            soft_range,
             priority: p.draw_priority.clamp(0, 15),
             depth_offset: p.depth_offset,
             apply_tone_map: p.apply_tone_map,
@@ -87,22 +88,28 @@ pub struct TextureSlot {
     pub calc_alpha: i32,
     pub border_u: i32,
     pub border_v: i32,
+    /// Raw `TFT` filter, -1 when absent.
+    pub filter: i32,
+    /// Raw `TBT` border for the palette sampler, 0 when absent.
+    pub palette_border: i32,
 }
 
 /// Texture slots of a particle, in the order TC1, TC2, TC3, TC4, TN, TR, TD, TP.
-pub fn texture_slots(def: &EffectDef, p: &Particle) -> Vec<TextureSlot> {
+pub(crate) fn texture_slots(file: &AvfxFile, p: &Particle) -> Arc<[TextureSlot]> {
     p.textures
         .iter()
         .map(|t| TextureSlot {
             slot: t.slot.clone(),
             enabled: t.enabled,
-            path: if t.texture_index >= 0 { def.file.textures.get(t.texture_index as usize).cloned() } else { None },
+            path: if t.texture_index >= 0 { file.textures.get(t.texture_index as usize).cloned() } else { None },
             uv_set: t.uv_set,
             color_to_alpha: t.color_to_alpha,
             calc_color: t.calc_color,
             calc_alpha: t.calc_alpha,
             border_u: t.border_u,
             border_v: t.border_v,
+            filter: raw_int(&t.raw, "TFT").unwrap_or(-1) as i32,
+            palette_border: raw_int(&t.raw, "TBT").unwrap_or(0) as i32,
         })
         .collect()
 }
@@ -167,6 +174,11 @@ pub struct RingParams {
 pub struct DrawItem {
     /// Index of the playing effect in the runtime and of the particle in its AVFX.
     pub effect: u64,
+    /// Registration order of the owner, normally the effect handle.
+    pub owner_serial: u64,
+    /// World position of the effect itself (host x root, engine space): the point the game's per-pass owner sort reads
+    /// (`REF/apricot_port/constbuf/post_chain_order_and_effect_brightness.md` section 3, unit 1403b9110).
+    pub owner_origin: Vec3,
     pub particle: usize,
     /// `PrVT`.
     pub kind: i32,
@@ -187,7 +199,7 @@ pub struct DrawItem {
     pub age: f32,
     pub life: f32,
     pub uv: Vec<UvState>,
-    pub textures: Vec<TextureSlot>,
+    pub textures: Arc<[TextureSlot]>,
     pub state: RenderState,
     pub geometry: Geometry,
     /// The billboard rotation is already in `world` (a camera was given to the draw list).
@@ -200,6 +212,8 @@ pub struct DrawItem {
     /// mesh_particle.gd:1983); shape classes: the per-vertex byte `(u8)(int)(DPow * 255)` (curve_key_eval(age, life),
     /// engine.gd:1904), quantised by the renderer.
     pub distortion: f32,
+    /// Evaluated TP palette offset before renderer quantization.
+    pub palette_offset: f32,
     /// Bits 0..3: UV sets shifted by the distortion (`TD/bT1..bT4`, see [`crate::def::ParticleDef::td_uv_sets`]).
     pub distortion_uv_sets: u8,
 }
@@ -210,24 +224,70 @@ pub struct DrawList {
     pub items: Vec<DrawItem>,
 }
 
+/// Rank of a draw layer in the game's execution order (unit constbuf/post_chain_order_and_effect_brightness.md
+/// section 2: passes 7, 6, 5, 4, 10, 11, 3, 2, 1, 0 before bloom and tone map; 8 and 9 after the tone map).
+pub fn layer_rank(layer: i32) -> u32 {
+    match layer {
+        7 => 0,
+        6 => 1,
+        5 => 2,
+        4 => 3,
+        10 => 4,
+        11 => 5,
+        3 => 6,
+        2 => 7,
+        1 => 8,
+        0 => 9,
+        8 => 10,
+        9 => 11,
+        _ => 9,
+    }
+}
+
+/// Sort key of the effect (owner) a particle belongs to, inside its layer pass (unit 1403b9110): the view depth of the
+/// effect's position times 10 plus its serial modulo 1000 times 0.01 (constants 0x14211eed4 = 10.0, 0x14211ed84 = 0.01).
+/// The game draws the owners of a pass in ascending key, each owner with all of its `DwPr` buckets in a row (unit
+/// sort/1403b4060): the `DwPr` priority orders the particles of ONE effect, not the particles of different effects.
+pub fn owner_sort_key(it: &DrawItem, cam: &Camera) -> f64 {
+    let v = it.owner_origin - cam.eye;
+    f64::from(v.dot(cam.forward)) * 10.0 + (it.owner_serial % 1000) as f64 * 0.01
+}
+
+/// Camera-specific key. Keep it separate from the item so the renderer can
+/// order a compact index without moving the geometry or allocating every frame.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub struct DrawOrder(u32, i64, u64, (i32, u8, i64, u64));
+
+impl DrawItem {
+    /// Each owner draws all its buckets in sequence. Use an integer key for a stable, total
+    /// order, including when effects with different walkers share a layer.
+    pub fn sort_key(&self, cam: &Camera) -> DrawOrder {
+        let owner = (owner_sort_key(self, cam) * 1.0e4).round() as i64;
+        DrawOrder(layer_rank(self.state.draw_layer), owner, self.effect, self.bucket_key(|it| (it.world.origin - cam.eye).dot(cam.forward)))
+    }
+
+    /// DwPr bucket then DwOT walker (1403b4060, 1403b0d50, 1403b0f70, 1403b11a0).
+    /// DwOT 2 follows the renderer's near-first convention. The exact comparator
+    /// 140406bf0 is still unresolved.
+    fn bucket_key(&self, view_depth: impl FnOnce(&Self) -> f32) -> (i32, u8, i64, u64) {
+        let (walker, depth, serial) = match self.state.draw_order_type {
+            1 => (1, 0, !self.serial),
+            2 => (2, (f64::from(view_depth(self)) * 1000.0).floor() as i64, self.serial),
+            _ => (0, 0, self.serial),
+        };
+        (self.state.priority, walker, depth, serial)
+    }
+}
+
 impl DrawList {
-    /// The game's order inside one draw layer: `DwPr` bucket first (lower first, unit sort/1403b4060), then the header
-    /// `DwOT` walker: 0 registration order, 1 reverse, 2 by view depth (comparator 140406bf0 unresolved: far to near
-    /// here, the Godot default the sim kept, mesh_particle.gd:706-720). `view_depth` gives a depth per item for DwOT 2.
+    /// Sort with the same pass, owner and particle order as the renderer.
+    pub fn sort_for_camera(&mut self, cam: &Camera) {
+        self.items.sort_by_cached_key(|it| it.sort_key(cam));
+    }
+
+    /// Without a camera, keep owners in registration order. The callback gives the
+    /// view depth of individual particles for DwOT 2, increasing away from the eye.
     pub fn sort(&mut self, view_depth: impl Fn(&DrawItem) -> f32) {
-        self.items.sort_by(|a, b| {
-            let la = (a.state.draw_layer, a.state.priority);
-            let lb = (b.state.draw_layer, b.state.priority);
-            la.cmp(&lb).then_with(|| {
-                let o = a.state.draw_order_type;
-                if o == 1 {
-                    b.serial.cmp(&a.serial)
-                } else if o == 2 {
-                    view_depth(b).partial_cmp(&view_depth(a)).unwrap_or(std::cmp::Ordering::Equal)
-                } else {
-                    (a.effect, a.serial).cmp(&(b.effect, b.serial))
-                }
-            })
-        });
+        self.items.sort_by_cached_key(|it| (layer_rank(it.state.draw_layer), it.owner_serial, it.effect, it.bucket_key(&view_depth)));
     }
 }

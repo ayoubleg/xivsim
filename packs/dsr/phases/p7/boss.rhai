@@ -8,6 +8,7 @@
 fn setup() {
     weather(p::WEATHER, 0.0);
     spawn_npc("thordan", "dragonking", p::BOSS_AT, p::BOSS_FACING);
+    npc_fx("thordan", "timeline", 7747);
     set_targetable("thordan", true);
     set_aggro("thordan", "t1");                                 // LPDU video: the main tank has him first (the first Trinity gives the main tank the dark stack)
     set_stationary("thordan", true);
@@ -16,10 +17,13 @@ fn setup() {
     this.fire = false;                                          // the sword of the current Edge (glow: visible)
     this.turn = 0.0;                                          // compass bearing of his facing when the current Edge started
     this.edge = 0;
+    if now() < p::ARRIVAL_TURN_S {
+        lock_facing("thordan", true);
+        after(p::ARRIVAL_TURN_S - now(), "edge_follow", [0]);
+    }
     this.exa_init();
     this.akh_init();
     this.giga_init();
-    this.trinity_init();
 }
 
 // ---- helpers ---------------------------------------------------------------------------------------------------------------------
@@ -75,15 +79,32 @@ fn edge_cast(e) {
     let c = e / 3;
     if k == 0 {
         cast("thordan", ids::AID_EXAFLARES_EDGE, p::EXA_CAST_S);
+        after(5.97, "edge_release", [ids::AID_EXAFLARES_EDGE]);
         this.exa_cast(c);
     } else if k == 1 {
         cast("thordan", ids::AID_AKH_MORNS_EDGE, p::AKH_CAST_S);
+        after(5.98, "edge_release", [ids::AID_AKH_MORNS_EDGE]);
         this.akh_cast(c);
     } else {
         cast("thordan", ids::AID_GIGAFLARES_EDGE, p::GIGA_CAST_S);
+        after(7.99, "edge_release", [ids::AID_GIGAFLARES_EDGE]);
         this.giga_cast(c);
     }
     after(p::GLOW_AFTER_CAST, "asc_glow", [e]);
+}
+
+// Orientation changes were seen in every complete gap between casts (23/23).
+// Only unlock the actor: locations of already placed attacks keep this.turn.
+fn edge_follow(e) {
+    if !this.over && e == this.edge && exists("thordan") {
+        lock_facing("thordan", false);
+    }
+}
+
+// The cast animation on Thordan resolves before the first helper hit.
+// Median delays from 10, 10 and 6 casts in the two DATs, respectively.
+fn edge_release(aid) {
+    if !this.over && exists("thordan") { effect("thordan", aid, ["thordan"]); }
 }
 
 // is the sword of this Edge on fire (Flames: stay out of the circle) or ice (Ice: stay inside)? choice p7_asc<e>: 0 = Flames, 1 = Ice
@@ -91,30 +112,43 @@ fn asc_fire(e) {
     choice("p7_asc" + e) == 0
 }
 
-// [AS GlowAfterCast 0.93; LPDU video: "if his swords are on fire you stay out, if ice you go inside his hitbox"] the sword lights up: the label above him says which (a player sees the glow)
+// DAT: 26 matching 2056 gains. The param chooses the loop in StatusLoopVFX.
+// The plate is a training hint, separate from the effect on the model.
 fn asc_glow(e) {
-    this.fire = this.asc_fire(e);                               // read by the bots through mech_state(): the label above him is what a player reads
-    set_label("thordan", t(if this.fire { "dsr-p7-glow-fire" } else { "dsr-p7-glow-ice" }));
+    this.fire = this.asc_fire(e);
+    status_param("thordan", "generic_mechanic", if this.fire { 298 } else { 299 });
+    add_status("thordan", "generic_mechanic", 9.0);
+    set_label("thordan", t(if this.fire { "dsr-p7-glow-fire" } else { "dsr-p7-glow-ice" }), #{ tag: "guide" });
 }
 
 // [FFL 28049 Flames / 28050 Ice of Ascalon cast 11.20 32.04 58.86 90.09 110.99 138.84 (first hit of the Edge + 0.09 to 0.27); BM circle 8 and donut 8 to 50]
 // the sword goes off: Flames hit inside the circle of 8, Ice everywhere outside it
 fn asc_land(e) {
+    // Approximation from the first observed change after each sword, not a
+    // measured client lock duration. Akh Morn holds until after its last hit.
+    if e % 3 != 1 {
+        after(p::FOLLOW_AFTER_SWORD_S, "edge_follow", [e]);
+    }
     let fire = this.asc_fire(e);
-    effect("thordan", if fire { ids::AID_FLAMES_OF_ASCALON } else { ids::AID_ICE_OF_ASCALON });
+    remove_status("thordan", "generic_mechanic");
+    let hit = roles_where(|q| if fire { in_circle(q, center(), p::ASC_R) } else { in_donut(q, center(), p::ASC_R, p::ASC_OUTER) });
+    spawn_npc("ascalon", "helper", center(), 180.0);
+    effect("ascalon", if fire { ids::AID_FLAMES_OF_ASCALON } else { ids::AID_ICE_OF_ASCALON }, hit, center());
+    remove_npc("ascalon");
     clear_label("thordan");
     if fire {
         show_circle(center(), p::ASC_R, 0.6);
-        for r in roles_where(|q| in_circle(q, center(), p::ASC_R)) {
+        for r in hit {
             if alive(r) && this.once("asc" + e + r) {
                 fail(t("dsr-p7-fail-flames", #{ who: role_ref(r) }));
             }
         }
     } else {
-        for r in roles_where(|q| in_donut(q, center(), p::ASC_R, p::ASC_OUTER)) {
+        for r in hit {
             if alive(r) && this.once("asc" + e + r) {
                 fail(t("dsr-p7-fail-ice", #{ who: role_ref(r) }));
             }
         }
+        show_donut(center(), p::ASC_R, p::ASC_OUTER, 0.6);
     }
 }

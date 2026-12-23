@@ -6,8 +6,8 @@
 //!   lands on the interface (any [`UiBlock`] node) is taken away from the fight's camera controls (the mouse button is
 //!   reset in `ButtonInput`, the wheel is zeroed), so clicking a panel never turns the camera.
 //! - **focus**: one focused node ([`Focus`]), moved by Tab / arrows / D-pad (spatial navigation on the computed
-//!   rectangles), activated by Enter / Space / A, left with Escape / B. In the fight, "no focus" = the keys drive the
-//!   fight; the first Tab or D-pad press enters the interface (mockup README §5).
+//!   rectangles), activated by Enter / Space / A, left with Escape / B. F7 and the D-pad enter the combat HUD.
+//!   Space stays available for jumping there. Enter activates the focused control.
 //! - **reticle**: four corner brackets that slide to the focused node (Signal focus indicator), visible while the
 //!   keyboard or the pad drives the focus.
 //! - **device**: the last device used (keyboard, mouse, pad) picks the glyphs of the hint bar.
@@ -134,6 +134,14 @@ pub struct KeyboardOwner {
     pub tab_targets: bool,
 }
 
+impl KeyboardOwner {
+    /// A player clicking the host's transport has not entered UI navigation.
+    /// Menus, overlays, open selectors and text fields still own their input.
+    fn fight_shortcuts(&self, layer: Option<u8>, typing: bool, dropdown: bool) -> bool {
+        self.tab_targets && !self.menu_screen && layer.unwrap_or(0) == 0 && !typing && !dropdown
+    }
+}
+
 /// What a screen waiting for "press a key" got (the key bindings screen, `ui::keys::screen`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Captured {
@@ -211,7 +219,9 @@ impl Plugin for InputPlugin {
             .add_message::<StepMsg>()
             .add_message::<NavMsg>()
             .add_systems(Startup, spawn_reticle)
-            .add_systems(PreUpdate, (capture_key, pointer, keys_and_pad).chain().after(InputSystems))
+            .add_systems(PreUpdate, (capture_key, pointer, keys_and_pad).chain().after(InputSystems).after(bevy_egui::EguiPreUpdateSet::ProcessInput)
+                .after(crate::plugin_ui::consume_escape)
+                .run_if(|hold: Option<Res<crate::game::LoadHold>>| !hold.is_some_and(|h| h.0)))
             .add_systems(PostUpdate, (interact_states, reticle).after(bevy::ui::UiSystems::Layout));
     }
 }
@@ -276,6 +286,9 @@ fn pointer(
     p.over_ui = over;
     let scale = |v: Vec2, n: &ComputedNode| v * n.inverse_scale_factor();
     if mouse.just_pressed(MouseButton::Left) || mouse.just_pressed(MouseButton::Right) {
+        // A click can follow F7 without any intervening cursor motion.
+        focus.visible = false;
+        focus.device = Device::Mouse;
         if over {
             p.captured = true;
         }
@@ -352,6 +365,13 @@ fn keys_and_pad(
     let _cost = super::Cost::start();
     // releases of a captured left button (reset in ButtonInput, so read from the raw messages)
     for m in mouse_msgs.read() {
+        // The pointer already transferred focus to any focusable hit. A click on a
+        // label or on empty space should also commit the field we just left.
+        if m.state == bevy::input::ButtonState::Pressed && m.button == MouseButton::Left
+            && focus.entity.is_some_and(|e| fields.contains(e) && p.hovered != Some(e))
+        {
+            focus.entity = None;
+        }
         if m.state == bevy::input::ButtonState::Released && m.button == MouseButton::Right {
             p.captured = false;
         }
@@ -379,9 +399,19 @@ fn keys_and_pad(
         }
     }
     let shift = keys.pressed(KeyCode::ShiftLeft) || keys.pressed(KeyCode::ShiftRight);
-    let active = focus.entity.is_some() || owner.menu_screen;
-    // a focused text field owns Space and Left / Right (text), and Escape only leaves it
+    // Text is delivered by KeyboardInput. Keep the same keystroke out of gameplay.
     let typing = focus.entity.is_some_and(|e| fields.contains(e));
+    if typing {
+        keys.clear_just_pressed(KeyCode::Space);
+    }
+    let layer = focus.entity.and_then(|e| nodes.get(e).ok()).map(|n| n.4.layer);
+    let fight_keys = owner.fight_shortcuts(layer, typing, drop.open);
+    if fight_keys && !focus.visible && focus.entity.is_some() {
+        // Pointer focus on an action or timeline control must not capture the
+        // player's next jump, Tab targeting, arrow-key seek or Escape.
+        focus.entity = None;
+    }
+    let active = focus.entity.is_some() || owner.menu_screen;
     let mut dir = IVec2::ZERO;
     let mut confirm = false;
     let mut back = false;
@@ -417,7 +447,7 @@ fn keys_and_pad(
             }
         }
         for k in [KeyCode::Enter, KeyCode::NumpadEnter, KeyCode::Space] {
-            if typing && k == KeyCode::Space {
+            if fight_keys && k == KeyCode::Space {
                 continue;
             }
             if keys.just_pressed(k) {
@@ -576,6 +606,11 @@ fn keys_and_pad(
     if confirm {
         if let Some(e) = focus.entity {
             activate.write(Activate(e));
+            // Single-line fields publish their value on blur. Keep the Activate
+            // message for screens which also have an action bound to Enter.
+            if fields.contains(e) {
+                focus.entity = None;
+            }
         }
     }
 }
@@ -712,5 +747,67 @@ fn reticle(
     }
     if *vis != Visibility::Inherited {
         *vis = Visibility::Inherited;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use super::super::{dropdown::DropState, field};
+
+    fn focused_app(menu: bool, layer: u8, visible: bool) -> (App, Entity) {
+        let mut app = App::new();
+        app.init_resource::<ButtonInput<KeyCode>>()
+            .init_resource::<Pointer>()
+            .init_resource::<Time<Real>>()
+            .init_resource::<DropState>()
+            .insert_resource(KeyboardOwner { menu_screen: menu, tab_targets: !menu })
+            .add_message::<bevy::input::mouse::MouseButtonInput>()
+            .add_message::<Activate>()
+            .add_message::<StepMsg>()
+            .add_message::<NavMsg>()
+            .add_message::<DragMsg>()
+            .add_systems(Update, keys_and_pad);
+        let e = app.world_mut().spawn((
+            ComputedNode { size: Vec2::splat(32.), ..default() },
+            UiGlobalTransform::default(), InheritedVisibility::VISIBLE, Focusable { layer },
+        )).id();
+        app.insert_resource(Focus { entity: Some(e), visible, ..default() });
+        (app, e)
+    }
+
+    fn press(app: &mut App, key: KeyCode) -> (bool, usize) {
+        app.world_mut().resource_mut::<ButtonInput<KeyCode>>().press(key);
+        app.update();
+        let gameplay = app.world().resource::<ButtonInput<KeyCode>>().just_pressed(key);
+        let activations = app.world().resource::<Messages<Activate>>().len();
+        (gameplay, activations)
+    }
+
+    #[test]
+    fn host_transport_does_not_consume_jump_or_reactivate_the_last_clicked_button() {
+        for visible in [false, true] {
+            let (mut app, e) = focused_app(false, 0, visible);
+            assert_eq!(press(&mut app, KeyCode::Space), (true, 0));
+            assert_eq!(app.world().resource::<Focus>().entity, visible.then_some(e));
+        }
+        let (mut app, _) = focused_app(false, 0, true);
+        assert_eq!(press(&mut app, KeyCode::Enter), (false, 1));
+    }
+
+    #[test]
+    fn space_stays_in_menus_dialogs_dropdowns_and_text_fields() {
+        for (menu, layer, open) in [(true, 0, false), (false, 1, false), (false, 0, true)] {
+            let (mut app, _) = focused_app(menu, layer, false);
+            app.world_mut().resource_mut::<DropState>().open = open;
+            assert_eq!(press(&mut app, KeyCode::Space), (false, 1));
+        }
+        let (mut app, e) = focused_app(false, 0, false);
+        app.world_mut().entity_mut(e).insert(field::TextField {
+            value: String::new(), select_all: false, max: 20, hint: String::new(),
+            accept: field::accept_nick, upper: false, text: Entity::PLACEHOLDER, paste: field::first_line,
+        });
+        assert_eq!(press(&mut app, KeyCode::Space), (false, 0));
+        assert_eq!(app.world().resource::<Focus>().entity, Some(e));
     }
 }

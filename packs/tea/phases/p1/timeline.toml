@@ -246,8 +246,7 @@ call = "tornadoes_clear"                # P1:239
 
 [[entry]]
 t = 89.0
-call = "protean_stack"                  # P1:240 (strat only)
-args = [2]
+call = "prepare_protean_2"              # P1:240 (strat only; orientation revealed by tornadoes_2)
 
 [[entry]]
 t = 91.01

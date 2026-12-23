@@ -1,5 +1,5 @@
-//! Sound effects of the fight (docs/tech/audio.md): played when an audio pack (`packs/<combat>-audio`, next to the
-//! combat pack) is present, silent otherwise (no message, no device opened, no work). Purely client side: the sim never
+//! Sound effects of the fight (docs/tech/audio.md): from a dedicated audio pack or the public index and the installed
+//! game. Without either the output stays closed. Purely client side: the sim never
 //! knows; nothing here touches it.
 //!
 //! Two lanes feed the same queue, both read from the effect layer (`game::fx`), which hands over requests through [`Tap`]:
@@ -29,7 +29,7 @@
 //! crossfade between tracks, its own volume and switch; sounds' stops above do not touch it.
 //!
 //! The scenery ambience (`ambience.rs`, docs/tech/audio.md §7.3): the `AutoPlay` point objects of the layout, flat, at the volume
-//! of the client's distance law, looped when the file loops; the effects' volume and switch apply.
+//! of the client's distance law, looped when the file loops. An independent ambience slider scales their gain.
 //!
 //! `XIVSIM_AUDIO` (debug level, `RUST_LOG=...xivsim_app::game::audio=debug`) lists every sound started or dropped.
 //! `XIVSIM_AUDIO_DEVICE=0` keeps the output closed (the journal still runs: checks without sound).
@@ -96,7 +96,7 @@ pub enum Req {
     /// An AVFX effect started: its emitters' start frames (the audio picks those that carry a sound)
     Effect { id: u64, path: String, at: f64, pos: [f32; 3], starts: Vec<(usize, f64)> },
     /// An action timeline plays: its `C063` entries at their frames
-    Timeline { tmb: String, label: &'static str, aid: u32, at: f64, who: Option<EntityRef> },
+    Timeline { tmb: String, label: &'static str, aid: u32, at: f64, who: Option<EntityRef>, after: Option<String> },
 }
 
 /// What the effect layer fills for the audio, inside `FxState`. Off (and free) until a bank is armed.
@@ -122,11 +122,18 @@ impl Tap {
         self.reqs.push(Req::Effect { id, path: path.to_string(), at, pos: [host[0], host[1], -host[2]], starts: emitter_starts(file) });
     }
 
-    /// An action timeline plays at `at` (phase ticks) for `who`.
+    /// An action timeline plays at `at` (phase ticks) for `who`. `after`: the action's end timeline when this one is its hit timeline,
+    /// which starts at the end timeline's `C011` frame (`TmbFrames`).
     pub fn timeline(&mut self, tmb: &str, label: &'static str, aid: u32, at: f64, who: Option<EntityRef>) {
+        self.timeline_after(tmb, label, aid, at, who, None);
+    }
+
+    /// [`Tap::timeline`] for a hit timeline: `after` = the action's end timeline.
+    pub fn timeline_after(&mut self, tmb: &str, label: &'static str, aid: u32, at: f64, who: Option<EntityRef>, after: Option<&str>) {
         let p = tmb.to_ascii_lowercase().replace('\\', "/");
         if self.tmb.contains(&p) {
-            self.reqs.push(Req::Timeline { tmb: p, label, aid, at, who });
+            let after = after.map(|a| a.to_ascii_lowercase().replace('\\', "/"));
+            self.reqs.push(Req::Timeline { tmb: p, label, aid, at, who, after });
         }
     }
 }
@@ -226,10 +233,34 @@ mod web {
     /// `None` while it works; `Some(Ok(None))` = no audio archive for this fight; `Some(Err)` = it could not be read.
     pub type Inbox = Rc<RefCell<Option<Result<Option<AudioPack>, String>>>>;
 
+    /// A mounted audio archive supplies its own SCDs. The public index has only
+    /// paths and is paired with the local worker, with no request to a server.
+    pub(super) async fn sound_file(path: &str) -> Result<Vec<u8>, String> {
+        if let Some(local) = path.strip_prefix(xivsim_pack::audio::WEB_GAME_ROOT).and_then(|p| p.strip_prefix('/')) {
+            return crate::game::webio::local_file(local).await?.ok_or_else(|| format!("{local}: missing from installation"));
+        }
+        if let Some(bytes) = crate::game::webio::preferred_file(path).await {
+            return Ok(bytes);
+        }
+        xivsim_pack::xpk_remote::read_virtual(path).await
+            .ok_or_else(|| format!("{path}: not a path inside an archive"))??
+            .ok_or_else(|| format!("{path}: not in the archive"))
+    }
+
     pub fn start(loc: &str, id: &str) -> Inbox {
         let inbox: Inbox = Default::default();
         let (out, loc, id) = (inbox.clone(), loc.to_string(), id.to_string());
         wasm_bindgen_futures::spawn_local(async move {
+            // Public packs carry the list of sounds. Mount it before asking for
+            // the site's separate audio archive when the tab has local SCDs.
+            if crate::game::webio::local_audio() {
+                if let Some(a) = xivsim_pack::xpk_remote::registered(&loc) {
+                    if let Ok(Some(index)) = xivsim_pack::audio::from_public_remote(&a, &id).await {
+                        *out.borrow_mut() = Some(Ok(Some(index)));
+                        return;
+                    }
+                }
+            }
             let r = async {
                 let Some(url) = crate::game::load::web_audio_url(&loc, &id).await else { return Ok(None) };
                 let a = match xivsim_pack::xpk_remote::registered(&url) {
@@ -247,7 +278,18 @@ mod web {
                 Ok(Some(p))
             }
             .await;
-            *out.borrow_mut() = Some(r);
+            let result = if !matches!(&r, Ok(Some(_))) && crate::game::webio::game_ready() {
+                match xivsim_pack::xpk_remote::registered(&loc) {
+                    Some(a) => match xivsim_pack::audio::from_public_remote(&a, &id).await {
+                        Ok(None) => r,
+                        local => local,
+                    },
+                    None => r,
+                }
+            } else {
+                r
+            };
+            *out.borrow_mut() = Some(result);
         });
         inbox
     }
@@ -292,6 +334,7 @@ pub fn install(app: &mut App) {
     use crate::shell::FightApp;
     app.insert_non_send(AudioRt::default());
     app.fight_only_update(|| drive.after(super::fx::sync).after(super::control::place_camera));
+    app.scene_update(|| drive.after(super::fx::sync).after(super::backdrop::camera).run_if(|bd: Res<super::backdrop::Backdrop>| bd.audible()));
 }
 
 fn entity_pos(v: &WorldView, e: &EntityRef) -> Option<[f32; 3]> {
@@ -325,7 +368,7 @@ fn load(rt: &mut AudioRt, fx: &mut FxState, st: &Static, opts: &Opts) {
 fn arm(rt: &mut AudioRt, fx: &mut FxState, st: &Static, opts: &Opts, pack: &xivsim_pack::audio::AudioPack) {
     let roots = xivsim_pack::xpk::layer_roots(&opts.0.pack, st.pack.base_id.as_deref());
     let bank = Bank::new(pack, pack.root.clone(), roots);
-    info!("XIVSIM_AUDIO pack {} read from {}: {} timelines, {} effects with sound, {} of {} files present", pack.id, pack.root, bank.tmb.len(), bank.avfx.len(), pack.present.len(), pack.index.file.len());
+    info!("XIVSIM_AUDIO pack {} read from {}: {} timelines, {} effects with sound, {} of {} files enabled", pack.id, pack.root, bank.tmb.len(), bank.avfx.len(), pack.present.len(), pack.index.file.len());
     fx.snd.avfx = bank.avfx.keys().cloned().collect();
     fx.snd.tmb = bank.tmb.keys().cloned().collect();
     fx.snd.on = true;
@@ -346,6 +389,7 @@ fn drive(
     mut rt: NonSendMut<AudioRt>,
     mut fx: ResMut<FxState>,
     shown: Res<Shown>,
+    backdrop: Res<super::backdrop::Backdrop>,
     settings: Option<Res<UiSettings>>,
     rig: Res<Rig>,
     cams: Query<&Transform, With<GameCamera>>,
@@ -357,7 +401,7 @@ fn drive(
     let dt = time.delta_secs();
     // without a bank the system returns at once (and takes no time stamp)
     let t0 = rt.bank.is_some().then(bevy::platform::time::Instant::now);
-    drive_inner(rt, &mut fx, &shown, settings.as_deref(), &rig, &cams, st.as_deref(), opts.as_deref(), dt);
+    drive_inner(rt, &mut fx, &shown, settings.as_deref(), &rig, &cams, st.as_deref(), opts.as_deref(), dt, &backdrop);
     // cost of this system, for the journal (every 600 frames while a bank is loaded)
     if let (true, Some(t0)) = (rt.bank.is_some(), t0) {
         let us = t0.elapsed().as_micros() as u64;
@@ -385,6 +429,7 @@ fn drive_inner(
     st: Option<&Static>,
     opts: Option<&Opts>,
     dt: f32,
+    backdrop: &super::backdrop::Backdrop,
 ) {
     if !rt.tried {
         let (Some(st), Some(opts)) = (st, opts) else { return };
@@ -417,11 +462,18 @@ fn drive_inner(
     let Some(v) = shown.view.as_ref() else { return };
     let tick = shown.tick;
     let now = v.phase_tick as f64 + tick.fract();
+    // Holding the preview pose stops only its host. The audio keeps playing
+    // until the normal scene reset, including the tail of the summoning sound.
+    let paused = !backdrop.active() && shown.time.as_ref().is_some_and(|t| t.paused);
 
     // --- music: follows the fight's clock; a seek puts it where it would stand had the fight been played from the start ----------
     if rt.music.ready {
+        // The lobby keeps its scene's track. Its stream and fades still advance
+        // in real time, using the loop points in the SCD, independently of VFX.
+        let held = backdrop.held_music_time();
+        let music_time = held.unwrap_or(now / 60.0);
         // the same test as the stop of the effects below, made before `rt.last` is renewed
-        let jumped = rt.last.is_some_and(|(last, epoch, phase)| {
+        let jumped = held.is_none() && rt.last.is_some_and(|(last, epoch, phase)| {
             let dt = tick - last;
             let dt = if (-BACK_DRIFT_TICKS..0.0).contains(&dt) { 0.0 } else { dt };
             epoch != shown.seek_epoch || dt < 0.0 || dt > SEEK_TICKS || phase != v.phase
@@ -429,7 +481,7 @@ fn drive_inner(
         let phase = st.and_then(|s| s.defs.phases.get(v.phase as usize)).map(|p| p.id.as_str()).unwrap_or("");
         let enabled = settings.map(|s| s.music_on && s.music_volume > 0).unwrap_or(true);
         let null_device = std::env::var("XIVSIM_AUDIO_DEVICE").map(|v| v == "0").unwrap_or(false);
-        if enabled && !shown.ended() && !null_device && !rt.out_tried && rt.music.has_target(v.phase as usize, now / 60.0) {
+        if enabled && !shown.ended() && !null_device && !rt.out_tried && rt.music.has_target(v.phase as usize, music_time) {
             rt.out_tried = true;
             rt.opening = Some(Out::open());
         }
@@ -437,11 +489,11 @@ fn drive_inner(
             opening: rt.opening.is_some(),
             phase,
             phase_idx: v.phase as usize,
-            t: now / 60.0,
-            g: v.pull_offset + now / 60.0,
+            t: music_time,
+            g: v.pull_offset + music_time,
             jumped,
             ended: shown.ended(),
-            paused: shown.time.as_ref().map(|t| t.paused).unwrap_or(false),
+            paused,
             enabled,
             volume: settings.map(|s| f32::from(s.music_volume) / 100.0).unwrap_or(0.5),
             dt,
@@ -451,13 +503,14 @@ fn drive_inner(
     }
 
     // --- seeks, phase changes, the end of the run: nothing goes on ------------------------------------------------------
-    let mut stop = shown.ended();
-    if let Some((last, epoch, phase)) = rt.last {
+    let seeked = rt.last.is_some_and(|(_, epoch, _)| epoch != shown.seek_epoch);
+    let mut stop = shown.ended() || seeked;
+    if let Some((last, _, phase)) = rt.last {
         let mut dt = tick - last;
         if (-BACK_DRIFT_TICKS..0.0).contains(&dt) {
             dt = 0.0;
         }
-        stop |= epoch != shown.seek_epoch || dt < 0.0 || dt > SEEK_TICKS || phase != v.phase;
+        stop |= dt < 0.0 || dt > SEEK_TICKS || phase != v.phase;
     }
     rt.last = Some((tick, shown.seek_epoch, v.phase));
     if stop {
@@ -509,21 +562,21 @@ fn drive_inner(
                         });
                     }
                 }
-                Req::Timeline { tmb, label, aid, at, who } => {
+                Req::Timeline { tmb, label, aid, at, who, after } => {
                     let Some(list) = bank.tmb.get(&tmb).cloned() else { continue };
-                    // an end timeline's effects start at its first hit frame (`fx`): its sounds follow them (`TmbFrames::end_shift`)
-                    let frames = if label == "end" { bank.tmb_frames(&tmb).cloned() } else { None };
+                    // a hit timeline starts at its action's end timeline's `C011` frame (as the effects of `fx::action_hits`); the
+                    // entries of an end or a start timeline keep their own frames
+                    let shift = after.as_deref().and_then(|a| bank.tmb_frames(a).map(|f| f.hit_start())).unwrap_or(0);
                     for c in &list {
                         if !bank.has_file(&c.scd) {
                             continue;
                         }
-                        let shift = frames.as_ref().map(|f| f.end_shift(c.delay)).unwrap_or(0);
                         add.push(Pending {
                             due: at + f64::from((c.delay + shift).max(0)) * TICKS_PER_FRAME,
                             scd: c.scd.clone(),
                             // a C063 has no sound number: sound 0 (engine choice)
                             sound: 0,
-                            what: format!("tmb {tmb} ({label} of action {aid}) C063 delay {}{} (sound 0 assumed)", c.delay, if shift != 0 { format!(" + {shift} with its effect (C011)") } else { String::new() }),
+                            what: format!("tmb {tmb} ({label} of action {aid}) C063 delay {}{} (sound 0 assumed)", c.delay, if shift != 0 { format!(" + {shift} (hit timeline starts at the end timeline's C011)") } else { String::new() }),
                             src: who.map(Src::Entity).unwrap_or(Src::At([0.0; 3])),
                             effect: None,
                             waited: false,
@@ -540,7 +593,7 @@ fn drive_inner(
     }
 
     // --- pause, speed --------------------------------------------------------------------------------------------------------
-    let (paused, speed_one) = shown.time.as_ref().map(|t| (t.paused, t.speed_num == t.speed_den)).unwrap_or((false, true));
+    let speed_one = shown.time.as_ref().is_none_or(|t| t.speed_num == t.speed_den);
     if paused != rt.paused {
         rt.paused = paused;
         for l in &rt.voices {
@@ -562,16 +615,18 @@ fn drive_inner(
     let right = right.try_normalize().unwrap_or(Vec3::X);
     let ears = |emitter: [f32; 3]| Where { emitter, left: (head - right * EAR_YALMS).to_array(), right: (head + right * EAR_YALMS).to_array() };
 
-    // --- scenery ambience: follows the phase, the listener and the effects' volume (ambience.rs) ----------------------------------
+    // --- scenery ambience: follows the phase and the listener (ambience.rs) ---------------------------------------------------
     let volume = settings.map(|s| f32::from(s.sound_volume) / 100.0).unwrap_or(0.7);
     {
+        let ambience_volume = settings.map(|s| f32::from(s.ambience.min(100)) / 100.0).unwrap_or(0.7);
+        let ambience_enabled = settings.is_none_or(|s| s.sound_on);
         let phase = st.and_then(|s| s.defs.phases.get(v.phase as usize)).map(|p| p.id.as_str()).unwrap_or("");
         let null_device = std::env::var("XIVSIM_AUDIO_DEVICE").map(|v| v == "0").unwrap_or(false);
-        if enabled && !shown.ended() && !null_device && !rt.out_tried && rt.amb.has_target(phase) {
+        if ambience_enabled && !shown.ended() && !null_device && !rt.out_tried && rt.amb.has_target(phase) {
             rt.out_tried = true;
             rt.opening = Some(Out::open());
         }
-        let c = ambience::Ctx { phase, t: now / 60.0, ended: shown.ended(), paused, enabled, volume, head };
+        let c = ambience::Ctx { phase, t: now / 60.0, ended: shown.ended(), paused, seeked, enabled: ambience_enabled, volume: ambience_volume, head };
         let AudioRt { amb, bank, out, .. } = &mut *rt;
         if let Some(bank) = bank.as_mut() {
             amb.step(&c, &mut bank.cache, out.as_ref());

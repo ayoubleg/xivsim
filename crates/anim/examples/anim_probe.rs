@@ -7,6 +7,7 @@
 //!                             name (is the Meddle glTF frame the rig's model frame?)
 //!   sample <pap> <anim> <base.sklb> [part.sklb...]   xivsim_anim (rig merged by name, `Clip::sample_into`) against
 //!                             `xivsim_xivformats::anim::Clip::sample_local` on the base skeleton, model space, 0..duration
+//!   bones <pap> <anim> <base.sklb> <bone>...   model-space positions and scale at the timeline's 30 Hz
 //! Paths are file paths (not game paths).
 
 use xivsim_xivformats::gltf::Gltf;
@@ -27,6 +28,10 @@ fn main() {
     }
     if cmd == "sample" {
         sample(&args[1..]);
+        return;
+    }
+    if cmd == "bones" {
+        bones(&args[1..]);
         return;
     }
     if cmd == "weapons" {
@@ -279,6 +284,33 @@ fn glbcmp(args: &[String]) {
     println!("over 1e-3: {} {:?}", over.len(), over.iter().take(20).collect::<Vec<_>>());
     if let Some((_, w)) = world.iter().find(|(n, _)| n == "n_root") {
         println!("glTF n_root world {w:?}");
+    }
+}
+
+fn bones(args: &[String]) {
+    use xivsim_xivformats::anim::RootMotion;
+    let [pap, anim, base, names @ ..] = args else {
+        eprintln!("usage: bones <pap> <anim> <base.sklb> <bone>...");
+        return;
+    };
+    let p = PapFile::parse(&std::fs::read(pap).expect("pap")).expect("pap");
+    let a = p.animations.iter().find(|a| &a.name == anim).unwrap_or_else(|| panic!("no animation {anim}"));
+    let base = read_skel(base);
+    let (rig, _) = xivsim_anim::Rig::from_parts(&[base.skeleton()]);
+    let clip = xivsim_anim::Clip::new(anim, pap, std::sync::Arc::new(p.binding(a).clone()), &base.skeleton().bone_names, &rig).expect("clip");
+    let bones: Vec<_> = names.iter().map(|n| rig.bone(n).unwrap_or_else(|| panic!("no bone {n}"))).collect();
+    let mut pose = rig.reference.clone();
+    let mut ms = Vec::new();
+    println!("frame bone x y z sx sy sz");
+    for frame in 0..=(clip.duration * 30.0).round() as u32 {
+        pose.clone_from(&rig.reference);
+        clip.sample_into(frame as f32 / 30.0, &rig, RootMotion::RemoveHorizontal, &mut pose).expect("sample");
+        rig.model_space(&pose, &mut ms);
+        for (&idx, name) in bones.iter().zip(names) {
+            let m = &ms[idx];
+            let scale = |i: usize| m[i..i+3].iter().map(|x| x*x).sum::<f32>().sqrt();
+            println!("{frame} {name} {:.4} {:.4} {:.4} {:.4} {:.4} {:.4}", m[12], m[13], m[14], scale(0), scale(4), scale(8));
+        }
     }
 }
 

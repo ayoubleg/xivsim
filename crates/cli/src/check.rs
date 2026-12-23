@@ -28,9 +28,9 @@ impl DryJob {
 }
 
 /// Static diagnostics: pack mount warnings, `pack` rules, script rules; de-duplicated.
-pub fn static_diagnostics(pack: &Pack) -> Vec<Diagnostic> {
+pub fn static_diagnostics(pack: &Pack, game_has_file: Option<&mut dyn FnMut(&str) -> bool>) -> Vec<Diagnostic> {
     let mut all: Vec<Diagnostic> = pack.mount_warnings.clone();
-    all.extend(pack.check_static());
+    all.extend(xivsim_pack::check::check_static_with_game(pack, game_has_file));
     all.extend(ScriptHost::check(pack));
     all.extend(text_keys_of_data(pack));
     let mut seen = BTreeSet::new();

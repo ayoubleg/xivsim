@@ -53,6 +53,7 @@ choices = ["p3_tower_set", "p3_tower_perm", "p3_quiet_tower", "p3_tethers"]
 key = "end"
 label = "dsr-p3-mech-end"
 start = "end"
+end = 121.38333333333334          # Original practice cutoff, fire_tick(120.87 + 0.5) / 60.
 
 [[entry]]
 t = 2.32                         # FFL 26377 cast: raidwide, Nidhogg reappears (BM)
@@ -219,9 +220,17 @@ t = 65.79                         # FFL 26416 #5
 call = "auto_attack"
 
 [[entry]]
-t = 67.05                         # FFL 26379 begincast #1 (windup 2.85 s; cone helper 26380 from 67.09, 3.48 s)
+t = 67.05                         # FFL 26379 begincast #1
 call = "lance_cast"
 args = [0]
+
+[[entry]]
+t = 67.23                         # Replay 12/12: median helper onset about 0.18 s after the first boss cast
+call = "lance_omen"
+
+[[entry]]
+t = 69.90                         # FFL 26379 release
+call = "lance_release"
 
 [[entry]]
 t = 70.57                         # FFL 26380 cast #1
@@ -246,7 +255,7 @@ args = [4]
 
 [[entry]]
 id = "soul_pass"
-repeat = { k = [0, 4], t0 = 82.0, every = 0.5 }    # [AS Sc:Tick PassSoulTether, every tick]: the engine has no tether passing, so it is checked every 0.5 s in the last 2 s before the buster (84.09); a tank crossing a beam earlier (on his way) does not take it [inferred, to confirm]
+repeat = { k = [0, 426], t0 = 76.98, every = 0.016666666666666666 }  # Every sim tick from tether spawn to impact. Replay B: the first transfer can happen at spawn.
 call = "soul_pass"
 
 [[entry]]
@@ -283,6 +292,14 @@ call = "lance_cast"
 args = [1]
 
 [[entry]]
+t = 104.94                         # Replay 12/12: the median offset for the second helper is 0 s
+call = "lance_omen"
+
+[[entry]]
+t = 107.79                        # Boss release about 2.85 s after the second boss cast
+call = "lance_release"
+
+[[entry]]
 t = 108.46                         # FFL 26380 cast #2
 call = "lance_hit"
 
@@ -293,3 +310,24 @@ call = "enrage_cast"
 [[entry]]
 t = 120.87                         # R23: 109.97 + 11.0 - 0.1
 call = "nidhogg_dies"
+
+# December DATs, 20 transitions from layout 0x5A to TeleportEye (+14.398 s).
+[[entry]]
+t = 123.92
+call = "eyes_weather"
+
+[[entry]]
+t = 126.00                        # 7750 on both eyes and Estinien
+call = "show_eyes"
+
+[[entry]]
+t = 127.06
+call = "alphinaud_appears"
+
+[[entry]]
+t = 133.25
+call = "souls_appear"
+
+[[entry]]
+t = 134.77                        # P4 begins at 135.27 with TeleportEye.
+call = "transition_end"

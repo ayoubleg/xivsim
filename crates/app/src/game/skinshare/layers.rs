@@ -257,6 +257,11 @@ impl FileReader for Recording {
             r
         })
     }
+
+    /// (only the creator's preview has one, and it shares nothing: the files a texture served from the memo did not read are not noted)
+    fn memo(&self) -> Option<&xivsim_render::model::load::TexMemo> {
+        self.inner.memo()
+    }
 }
 
 /// Wraps the reader of the local figure so the files its model reads are noted.

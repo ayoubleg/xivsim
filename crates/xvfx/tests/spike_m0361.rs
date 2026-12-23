@@ -76,7 +76,7 @@ fn m0361sp_16c0t_steps() {
     let id = rt.spawn(def.clone(), SpawnParams::default());
     let mut created_em = std::collections::BTreeMap::<usize, usize>::new();
     let mut created_p = std::collections::BTreeMap::<usize, usize>::new();
-    let mut seen = std::collections::BTreeSet::<(usize, usize)>::new();
+    let mut seen = std::collections::BTreeSet::new();
     let mut max_p = 0;
     let mut last_alive_frame = 0;
     for frame in 1..=200 {
@@ -86,9 +86,8 @@ fn m0361sp_16c0t_steps() {
             break;
         };
         let mut n_p = 0;
-        for (i, s) in e.slots.iter().enumerate() {
-            let Some(s) = s else { continue };
-            if seen.insert((i, 0)) {
+        for s in e.slots.iter().flatten() {
+            if seen.insert(s.serial) {
                 match &s.node {
                     Node::Emitter(em) => *created_em.entry(em.def).or_default() += 1,
                     Node::Particle(p) => *created_p.entry(p.def).or_default() += 1,

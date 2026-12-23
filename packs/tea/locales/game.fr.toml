@@ -7,6 +7,8 @@ version_key = "a6763f1ad063eb10"
 lang = "fr"
 
 [Action]
+30 = "Invincible"
+3638 = "Mort-vivant"
 18462 = "Échappement"
 18464 = "Complexité réductible"
 18466 = "Vague inconstante"
@@ -127,6 +129,8 @@ lang = "fr"
 19279 = "Super charge Blassty"
 
 [Status]
+82 = "Invincible"
+810 = "Mort-vivant"
 695 = "Vulnérabilité physique augmentée"
 700 = "Suffocation"
 783 = "Au tapis"

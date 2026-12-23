@@ -7,6 +7,8 @@ version_key = "a6763f1ad063eb10"
 lang = "en"
 
 [Action]
+30 = "Hallowed Ground"
+3638 = "Living Dead"
 18462 = "Exhaust"
 18464 = "Reducible Complexity"
 18466 = "Protean Wave"
@@ -127,6 +129,8 @@ lang = "en"
 19279 = "Super Blassty Charge"
 
 [Status]
+82 = "Hallowed Ground"
+810 = "Living Dead"
 695 = "Physical Vulnerability Up"
 700 = "Throttle"
 783 = "Down for the Count"

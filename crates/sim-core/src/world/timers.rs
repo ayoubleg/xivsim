@@ -1,21 +1,17 @@
 //! Timers (`after`, 01 §2.4).
 
-use crate::defs::godot_timer_frames;
+use crate::defs::timer_passes;
 use crate::script::{ScriptCall, ScriptTarget};
 use crate::types::Value;
 use crate::world::{Timer, TimerAction, World};
 
 impl World {
-    /// Creates a timer and returns its id. It fires at step 2 (due timers) of the tick its Godot `SceneTreeTimer`
-    /// would time out in (see [`World::add_timer`]).
+    /// Creates a timer and returns its id. Due callbacks run at step 2.
     pub fn after(&mut self, target: ScriptTarget, delay: f64, name: &str, args: Vec<Value>) -> u64 {
         self.add_timer(delay, TimerAction::Script(ScriptCall { target, name: name.to_string(), args }))
     }
 
-    /// Fire tick of a timer of `delay` s created now. Godot model (scene_tree.cpp `process` then `process_timers`):
-    /// a frame ends with the deferred calls (timeline entries, our step 1), then one `process_timers` pass that
-    /// subtracts the frame delta from every timer existing when the pass starts (our step 2). A timer needing
-    /// `n = godot_timer_frames(delay)` passes therefore fires:
+    /// A countdown runs once per tick, after timeline entries. For n countdown passes:
     /// - created by a timeline entry or by the start sequence (before step 2 of tick k): at tick `k + n - 1`, so a
     ///   0 s timer fires in the same tick, after the entries (measured: Splash timers `i * 1.11` s at +0, +66, +133,
     ///   +199, +266, +333 ticks, ORA p1/m4; 0.3 s at +18, ORA p1/m3);
@@ -24,8 +20,9 @@ impl World {
     ///   is `phase_tick + n - 1`.
     pub(crate) fn add_timer(&mut self, delay: f64, action: TimerAction) -> u64 {
         let seq = self.next_seq();
-        let n = godot_timer_frames(delay);
-        let fire_tick = self.clock.phase_tick + n - if self.timer_late { 0 } else { 1 };
+        let n = timer_passes(delay);
+        let offset = if self.timer_late { n } else { n - 1 };
+        let fire_tick = self.clock.phase_tick.saturating_add(offset);
         let owner = self.owner();
         let timer = Timer { seq, fire_tick, action, owner };
         // Keep the list sorted by (fire_tick, seq); seq is monotonic so the new timer goes after equal fire ticks.

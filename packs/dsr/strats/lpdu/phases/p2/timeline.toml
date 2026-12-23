@@ -1,6 +1,8 @@
 # Moves of the LPDU bots in P2. The behaviours are the AsuMech Toolbox PF bot moves (DsrP2ThordanAi.cs, ai.Move calls, AGPL: facts only); the instants are
 # on the clock of phases/p2/timeline.toml (FF Logs medians since 06/12/2026): each move keeps its AS gap to the event it reacts to, and that event is now at its
 # FF Logs instant ("-> anchor"). Segment shifts AS -> FF Logs: 1.54..1.70 s (Mercy), 2.03..2.07 s (Strength to Heel), 0.70..0.74 s (Sanctity on).
+# The LPDU regroup and adjustment times below are bot decisions. The visible cues
+# and damage snapshots stay on the replay clock in phases/p2/timeline.toml.
 # The Strat functions are in bots/p2.rhai.
 [[entry]]
 t = 12.58                          # [AS Ai:55 = 14.0] 0.05 s after the Mercy snapshot (12.53)
@@ -9,119 +11,127 @@ call = "bot_mercy_split"
 t = 14.49                          # [AS Ai:56 = 16.2] 0.4 s after the Mercy hit (14.09)
 call = "bot_mt_north"
 [[entry]]
-t = 35.33                          # [AS Ai:58 = 37.4] 1.98 s before the Strength casts (37.31)
+t = 31.0                           # Strength finished at 30.07. Wait near mid to read the knights.
+call = "bot_read_middle"
+[[entry]]
+t = 35.05                          # The dashers appeared at 34.45. Move along the free axis.
+call = "bot_strength_groups"
+[[entry]]
+t = 37.5                           # Lightning Storm started at 36.77. Fan out before the hits at 42.74.
 call = "bot_spread"
 [[entry]]
-t = 43.53                          # [AS Ai:66 = 45.6] 0.05 s after the Lightning Storm (43.48)
+t = 42.94                          # [Replay 06/12] was 43.53 [AS Ai:66 = 45.6] 0.05 s after the Lightning Storm (42.89)
 call = "bot_healers_up"
 [[entry]]
-t = 48.44                          # [AS Ai:67 = 50.18] 0.03 s after the 2nd Mercy snapshot (48.41)
+t = 47.88                          # [Replay 06/12] was 48.44 [AS Ai:67 = 50.18] 0.03 s after the 2nd Mercy snapshot (47.85)
 call = "bot_dodge_mercy"
 [[entry]]
-t = 50.01                          # [AS Ai:68 = 52.05] 0.05 s after the 2nd Mercy hit (49.96)
-call = "bot_leave_outer"
+t = 49.43                          # Cones cleared at 49.39. Come in to read the blue marks.
+call = "bot_read_middle"
 [[entry]]
-t = 50.97                          # [AS Ai:70 = 53.0] 0.52 s after the Collapse begincast (50.45)
+t = 50.36                          # Skyward Leap markers at 49.75, Thordan lands at 50.00.
 call = "bot_strength_out"
 [[entry]]
-t = 54.64                          # [AS Ai:71 = 56.95] 0.11 s after the Bash tethers (54.53)
+t = 54.32                          # [Replay 06/12] was 54.64 [AS Ai:71 = 56.95] 0.11 s after the Bash tethers (54.21)
 call = "bot_tanks_grab"
 [[entry]]
-t = 54.94                          # [AS Ai:72 = 57.7]; 0.3 s after the grab (tether grab takes 0.25 s, then a tank goes at once). Needed: every circle of the portals (BM radius 9 + hitbox) covers the way across until the Collapse (59.16)
+t = 54.62                          # LPDU step 11: cross the links 0.3 s after the grab, before the portals resolve at 58.84.
 call = "bot_tanks_cross"
 [[entry]]
-t = 59.96                          # [AS Ai:73 = 62.0] 0.5 s after the Skyward Leap (59.46)
+t = 59.41                          # [Replay 06/12] was 59.96 [AS Ai:73 = 62.0] 0.5 s after the Skyward Leap (58.91)
 call = "bot_soak_towers"
 [[entry]]
-t = 66.01                          # [AS Ai:74 = 68.05] 2.04 s (the segment shift) before AS
+t = 65.47                          # [Replay 06/12] was 66.01 [AS Ai:74 = 68.05] 2.04 s (the segment shift) before AS; follows the Quaga (-0.54)
 call = "bot_south_north"
 [[entry]]
-t = 105.6                          # [AS Ai:76 = 106.3] 0.7 s (the segment shift)
+t = 99.1                           # Regroup before Zephirin appears.
+call = "bot_read_middle"
+[[entry]]
+t = 102.36                         # Zephirin appears at 102.02. Start on the default G1 / G2 sides.
+call = "bot_sanctity_groups"
+[[entry]]
+t = 104.16                         # Swords at 103.58. Swap within roles and go to the wall.
 call = "bot_plunge"
 [[entry]]
-t = 113.2                          # [AS Ai:77 = 113.9]
+id = "sanctity_face_away"
+repeat = { k = [0, 306], t0 = 106.76, every = 0.016666666666666666 } # Each tick from Gaze cast start until the tick before the 111.88 impact.
 call = "bot_face_away"
 [[entry]]
-t = 116.52                         # [AS Ai:78 = 117.22] (when the last charge ends beside the other group: 117.77)
+t = 114.86                         # [Replay 06/12] was 116.52 [AS Ai:78 = 117.22] (when the last charge ends beside the other group: 116.11); follows the charges (-1.66)
 call = "bot_dodge_spheres_early"
 [[entry]]
-t = 117.77                         # [AS Ai:78 = 118.47]
+t = 116.11                         # [Replay 06/12] was 117.77 [AS Ai:78 = 118.47]
 call = "bot_dodge_spheres_late"
 [[entry]]
-t = 119.9                          # [AS Ai:80 = 120.6]
+t = 118.24                         # Last Bright Flare has cleared. Return to the four starting pairs.
+call = "bot_meteor_home"
+[[entry]]
+t = 123.44                         # Prey appears at 122.01. Read both marks before exchanging partners.
 call = "bot_meteor_pairs"
 [[entry]]
-t = 131.7                          # [AS Ai:81 = 132.4]
+t = 130.11                         # [Replay 06/12] was 131.7 [AS Ai:81 = 132.4]; follows the Stake hit (-1.59)
 call = "bot_first_towers"
 [[entry]]
-t = 135.8                          # [AS Ai:82 = 136.5]
+t = 134.2                          # [Replay 06/12] was 135.8 [AS Ai:82 = 136.5]
 call = "bot_wait_second"
 [[entry]]
-t = 138.0                          # [AS Ai:83 = 138.7]
+repeat = { k = [0, 4], t0 = 136.9, every = 1.1 } # Second towers visible at 136.34.
 call = "bot_ride"
 [[entry]]
-t = 139.1
-call = "bot_ride"
-[[entry]]
-t = 140.2
-call = "bot_ride"
-[[entry]]
-t = 141.3
-call = "bot_ride"
-[[entry]]
-t = 142.4
-call = "bot_ride"
-[[entry]]
-t = 136.1                          # [AS Ai:84-88] each comet drop (136.05 + 1.43 k) + 0.05
+t = 134.53                         # [Replay 06/12] was 136.1 [AS Ai:84-88] each comet drop (replay: 134.48 / 135.93 / 137.32 / 138.78 / 140.17 / 141.63 / 143.09) + 0.05
 call = "bot_sweep"
 args = [1.0]
 [[entry]]
-t = 137.53
+t = 135.98                         # [Replay 06/12] was 137.53
 call = "bot_sweep"
 args = [2.0]
 [[entry]]
-t = 138.96
+t = 137.37                         # [Replay 06/12] was 138.96
 call = "bot_sweep"
 args = [3.0]
 [[entry]]
-t = 140.39
+t = 138.83                         # [Replay 06/12] was 140.39
 call = "bot_sweep"
 args = [4.0]
 [[entry]]
-t = 141.82
+t = 140.22                         # [Replay 06/12] was 141.82
 call = "bot_sweep"
 args = [5.0]
 [[entry]]
-t = 143.25
+t = 141.68                         # [Replay 06/12] was 143.25
 call = "bot_sweep"
 args = [6.0]
 [[entry]]
-t = 144.68                         # [AS Ai:89 = 145.41] the last drop + 0.05
+t = 143.14                         # [Replay 06/12] was 144.68 [AS Ai:89 = 145.41] the last drop + 0.05
 call = "bot_follow_wall"
 args = [0]
 [[entry]]
-t = 145.5                          # second leg of the wall walk (FFL: the fire is gone at the knockback 146.06)
+t = 143.88                         # [Replay 06/12] was 145.5; second leg of the wall walk (FFL: the fire is gone at the knockback 144.44)
 call = "bot_follow_wall"
 args = [1]
 [[entry]]
-t = 147.6                          # [AS Ai:90 = 148.3]
+t = 145.98                         # [Replay 06/12] was 147.6 [AS Ai:90 = 148.3]
 call = "bot_meteors_second"
 [[entry]]
-t = 149.8                          # [AS Ai:92 = 150.5] 3.7 s before Thordan returns (153.5)
+t = 148.26                         # [Replay 06/12] was 149.8 [AS Ai:92 = 150.5] 3.7 s before Thordan returns (151.96)
 call = "bot_ue_stack"
 [[entry]]
-t = 176.18                         # [AS Ai:93 = 177.25] 0.18 s after the Broad Swing begincast (176.0, Ultimate End + 8.99: see phases/p2/timeline.toml)
+t = 175.14                         # [Replay 06/12] was 176.18 [AS Ai:93 = 177.25] 0.18 s after the Broad Swing begincast (174.96: see phases/p2/timeline.toml)
 call = "bot_behind"
 args = [0]
 [[entry]]
-t = 179.86                         # [AS Ai:94 = 180.95] 0.05 s after the first slash (179.81)
+t = 178.82                         # [Replay 06/12] was 179.86 [AS Ai:94 = 180.95] 0.05 s after the first slash (178.77)
 call = "bot_into_first"
 args = [0]
 [[entry]]
-t = 184.86                         # [AS Ai:95 = 185.65] 0.18 s after the 2nd Broad Swing begincast (184.68)
+t = 183.73                         # [Replay 06/12] was 184.86 [AS Ai:95 = 185.65] 0.18 s after the 2nd Broad Swing begincast (183.55)
 call = "bot_behind"
 args = [1]
 [[entry]]
-t = 188.54                         # [AS Ai:96 = 189.35] 0.05 s after the first slash (188.49)
+t = 187.41                         # [Replay 06/12] was 188.54 [AS Ai:96 = 189.35] 0.05 s after the first slash (187.36)
 call = "bot_into_first"
 args = [1]
+
+[[entry]]
+t = 140.75                         # During the Faith Unmoving cast; the 6 s immunity spans the hit at 144.44.
+call = "bot_faith_resist"

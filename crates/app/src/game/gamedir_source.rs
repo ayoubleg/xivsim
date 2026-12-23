@@ -13,11 +13,14 @@
 
 use std::path::Path;
 use std::sync::{Arc, Mutex};
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use bevy::prelude::*;
 use xivsim_pack::fallback::{self, GameFallback};
 
 use super::actors::chara::GameDir;
+use crate::shell::FightEnter;
+use crate::ui::settings::UiSettings;
 
 /// Environment switch (`1`, `true`, `yes`, `on` to force it on; `0`, `false`, `no`, `off` to turn it off).
 pub const ENV: &str = "XIVSIM_GAME_FALLBACK";
@@ -156,9 +159,23 @@ pub fn check_overlay(given: &str) -> Check {
 }
 
 /// What is installed now: the game folder and the benchmark folder it was opened with.
-fn current() -> &'static Mutex<Option<(String, Option<String>)>> {
-    static C: Mutex<Option<(String, Option<String>)>> = Mutex::new(None);
+struct Mounted {
+    game: String,
+    overlay: Option<String>,
+    dir: std::sync::Weak<GameDir>,
+}
+
+fn current() -> &'static Mutex<Option<Mounted>> {
+    static C: Mutex<Option<Mounted>> = Mutex::new(None);
     &C
+}
+
+// A change of directory can leave the theme available but replace its font and
+// texture data. Readers invalidate their caches only on a real mount change.
+static REVISION: AtomicUsize = AtomicUsize::new(0);
+
+pub fn ui_revision() -> usize {
+    REVISION.load(Ordering::Relaxed)
 }
 
 /// The archives of the installation, asked for the game files the pack does not hold.
@@ -173,66 +190,97 @@ impl GameFallback for Install {
     }
 }
 
-/// Installs the fallback when the option is on, and brings it to the folders of the moment when they changed since (the player
-/// edited them in the settings: the next fight reads the new ones). A game folder that cannot be used is said in the log and
-/// leaves the pack alone.
+/// The home board mounts packs at startup. Each fight must pick up any changes made
+/// since then before loading its pack, even if the debounced settings save has not run.
 pub fn install_if_requested(app: &mut App) {
+    apply_settings(app.world().resource::<UiSettings>());
+    app.add_systems(FightEnter, refresh.before(super::start_loading))
+        .add_systems(Update, (refresh_home, report));
+}
+
+fn refresh_home(settings: Res<UiSettings>, screen: Res<crate::shell::Screen>, mut last: Local<Option<(String, String, bool)>>) {
+    if *screen != crate::shell::Screen::Home || (!settings.is_changed() && !screen.is_changed()) {
+        return;
+    }
+    let key = (settings.game_dir.clone(), settings.game_overlay.clone(), settings.game_fallback);
+    if last.as_ref() != Some(&key) {
+        apply_settings(&settings);
+        *last = Some(key);
+    }
+}
+
+fn refresh(settings: Res<UiSettings>) {
+    apply_settings(&settings);
+}
+
+fn clear_installation() {
+    fallback::uninstall();
+    fallback::set_installed_version(None);
+    *current().lock().unwrap_or_else(|e| e.into_inner()) = None;
+    REVISION.fetch_add(1, Ordering::Relaxed);
+}
+
+fn apply_settings(settings: &UiSettings) {
     let args = super::args::raw_args();
     let env = std::env::var(ENV).ok();
-    let settings = crate::ui::settings::load();
-    let current = current();
     if !enabled(&args, env.as_deref(), settings.game_fallback) {
         if fallback::active() {
-            fallback::uninstall();
-            *current.lock().unwrap_or_else(|e| e.into_inner()) = None;
+            clear_installation();
             info!("XIVSIM_GAMEDIR the installation is no longer read (turned off)");
         }
         return;
     }
-    let asked = requested(&args, env.as_deref());
-    // On by default (docs/tech/game-dir-source.md): the pack is read first, the installation answers for what the pack lacks, when
-    // a game folder is known (see the order at the top of this file; read only, nothing is written). No folder and nothing asked
-    // for: the pack is read alone, without a word.
     let (game, overlay) = folders(&args, &settings.game_dir, &settings.game_overlay);
     let Some(game) = game.map(|g| g.path) else {
-        if asked {
+        if requested(&args, env.as_deref()) {
             warn!("XIVSIM_GAMEDIR {FLAG} needs the game folder (--game-dir, XIVSIM_GAME_DIR or the settings): the pack is read alone");
         }
         if fallback::active() {
-            fallback::uninstall();
-            *current.lock().unwrap_or_else(|e| e.into_inner()) = None;
+            clear_installation();
         }
         return;
     };
     let overlay = overlay.map(|o| o.path);
-    let now = (game.clone(), overlay.clone());
-    // the systems of a fight are built again for every fight: the installation stays while the folders do, the report follows
-    if fallback::active() && current.lock().unwrap_or_else(|e| e.into_inner()).as_ref() == Some(&now) {
-        app.add_systems(Update, report);
+    let same = current().lock().unwrap_or_else(|e| e.into_inner()).as_ref().is_some_and(|m| m.game == game && m.overlay == overlay);
+    if fallback::active() && same {
         return;
     }
     let t = std::time::Instant::now();
-    let dir = GameDir::open_layered(&game, overlay.as_deref()).or_else(|_| GameDir::open_layered(&game, None));
+    // open_layered(_, None) can still read the overlay named in the environment. If the
+    // requested overlay is unavailable, fall all the way back to the installation alone.
+    let dir = GameDir::open_layered(&game, overlay.as_deref()).or_else(|e| GameDir::open_plain(&game).ok_or(e));
     match dir {
         Ok(d) => {
-            // the version first: the comparison with the pack's manifests (xivsim_pack::gamemanifest) starts with the first read
+            // Remember only the source actually opened. Retry a failed overlay next fight.
+            let has_overlay = d.has_overlay();
             fallback::set_installed_version(installed_version(&game));
+            let dir = Arc::downgrade(&d);
             fallback::install(Arc::new(Install(d)));
-            *current.lock().unwrap_or_else(|e| e.into_inner()) = Some(now);
-            info!("XIVSIM_GAMEDIR game files not in the pack are read from the installation (opened in {:.1} ms{})", t.elapsed().as_secs_f64() * 1e3, if overlay.is_some() { ", with an overlay" } else { "" });
-            app.add_systems(Update, report);
+            *current().lock().unwrap_or_else(|e| e.into_inner()) = Some(Mounted { game, overlay: overlay.filter(|_| has_overlay), dir });
+            REVISION.fetch_add(1, Ordering::Relaxed);
+            info!("XIVSIM_GAMEDIR game files not in the pack are read from the installation (opened in {:.1} ms{})",
+                t.elapsed().as_secs_f64() * 1e3, if has_overlay { ", with an overlay" } else { "" });
         }
-        Err(e) => warn!("XIVSIM_GAMEDIR the game folder cannot be used ({e:?}): the pack is read alone"),
+        Err(e) => {
+            clear_installation();
+            warn!("XIVSIM_GAMEDIR the game folder cannot be used ({e:?}): the pack is read alone");
+        }
     }
 }
 
 /// What the installation served so far, every 5 s while it changes (journal for the measurements), and the files that are not
 /// the reference version's: one journal note each (at most [`fallback::DIFF_CAP`]), the version note once.
 fn report(time: Res<Time<Real>>, mut last: Local<(f64, u64)>, mut said_version: Local<bool>) {
+    if !fallback::active() {
+        return;
+    }
     let now = time.elapsed_secs_f64();
     let (files, bytes, secs) = fallback::stats();
     if now - last.0 >= 5.0 && files != last.1 {
         *last = (now, files);
+        if let Some(d) = current().lock().unwrap_or_else(|e| e.into_inner()).as_ref().and_then(|m| m.dir.upgrade()) {
+            d.report_texture_cache();
+        }
         info!("XIVSIM_GAMEDIR served {files} files, {:.1} MiB, {secs:.2} s of reading (all threads)", bytes as f64 / 1048576.0);
     }
     for d in fallback::take_new_diffs() {

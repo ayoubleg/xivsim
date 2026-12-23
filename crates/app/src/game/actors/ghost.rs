@@ -75,6 +75,21 @@ mod tests {
         w.events((1, 1), 0.0, &[], &[]);
         assert!(w.died(a).is_none());
     }
+
+    #[test]
+    fn a_jump_keeps_the_deaths_the_state_carries() {
+        let a = NpcId { index: 1, gen: 0 };
+        let mut w = DeathWatch::default();
+        w.events((1, 1), 9.0, &[], &[]);
+        w.replay((1, 1), &[ev(120, SimEvent::NpcFx { id: a, fx: "die".into(), step: 0 })]);
+        w.note(a, ModelKey::Npc(1), None, GVec2::new(0.0, 0.0), 0.0, 0.0);
+        assert_eq!(w.died(a), Some(2.0), "dead on arrival, from the instant it died");
+        // the same state seen again does not bring it back after a later seek
+        w.events((2, 1), 0.0, &[], &[]);
+        w.replay((2, 1), &[]);
+        w.note(a, ModelKey::Npc(1), None, GVec2::new(0.0, 0.0), 0.0, 0.0);
+        assert!(w.died(a).is_none());
+    }
 }
 
 /// A removed NPC still shown: its death plays on this root until `until`.
@@ -92,6 +107,9 @@ pub struct Ghost {
 pub struct DeathWatch {
     memo: BTreeMap<NpcId, Memo>,
     epoch: Option<(u32, u8)>,
+    /// deaths the state handed over after a jump carries (phase tick, linger s), applied when the NPC is first noted
+    deaths: BTreeMap<NpcId, (f64, f64)>,
+    replayed: Option<(u32, u8)>,
 }
 
 /// `XIVSIM_ANIM_KILL` (see [`DeathWatch::events`]): (npc key, phase seconds, linger seconds).
@@ -121,13 +139,40 @@ impl DeathWatch {
 
     /// Records where the view shows an NPC this frame.
     #[allow(clippy::too_many_arguments)]
-    pub fn note(&mut self, id: NpcId, key: ModelKey, model_id: Option<String>, pos: GVec2, y: f64, face: f64) {
-        let m = self.memo.entry(id).or_insert(Memo { key: key.clone(), model_id: model_id.clone(), pos, y, face, died: None, linger: 0.0 });
-        m.key = key;
-        m.model_id = model_id;
+    pub fn note(&mut self, id: NpcId, key: ModelKey, index: Option<&super::index::GameIndex>, pos: GVec2, y: f64, face: f64) {
+        // Model metadata depends on the appearance, not the changing pose.
+        let model_id = |k: &ModelKey| index.and_then(|ix| k.npc_oid().and_then(|oid| ix.model_id(oid)));
+        let m = self.memo.entry(id).or_insert_with(|| Memo {
+            key: key.clone(), model_id: model_id(&key), pos, y, face, died: None, linger: 0.0,
+        });
+        if m.key != key {
+            m.model_id = model_id(&key);
+            m.key = key;
+        }
         m.pos = pos;
         m.y = y;
         m.face = face;
+        if let Some((died, linger)) = self.deaths.remove(&id) {
+            m.died.get_or_insert(died);
+            m.linger = linger;
+        }
+    }
+
+    /// After a seek or phase change (a new `epoch`), the deaths of the phase so far that the state handed over carries
+    /// (`WorldView::recent_actions`): the NPCs that died before the jump are dead on arrival, as when played through.
+    pub fn replay(&mut self, epoch: (u32, u8), events: &[xivsim_sim_core::StampedEvent]) {
+        if self.replayed == Some(epoch) {
+            return;
+        }
+        self.replayed = Some(epoch);
+        self.deaths.clear();
+        for ev in events {
+            if let SimEvent::NpcFx { id, fx, step } = &ev.ev {
+                if fx == "die" {
+                    self.deaths.entry(*id).or_insert((ev.phase_tick as f64 / 60.0, *step as f64 / 60.0));
+                }
+            }
+        }
     }
 
     /// Applies the frame's events: deaths are recorded, removals of NPCs that died are returned (their memo goes).

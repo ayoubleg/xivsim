@@ -206,6 +206,10 @@ impl Kit<'_, '_> {
 
     /// Small square-ish icon button with a symbol (transport controls).
     pub fn icon_button(&mut self, parent: Entity, symbol: &str, tip_key: &str, layer: u8) -> Entity {
+        self.icon_button_styled(parent, symbol, tip_key, layer, Style::Num)
+    }
+
+    pub fn icon_button_styled(&mut self, parent: Entity, symbol: &str, tip_key: &str, layer: u8, style: Style) -> Entity {
         let b = self.plate(
             Some(parent),
             Look::Button,
@@ -224,7 +228,7 @@ impl Kit<'_, '_> {
             Tooltip(tip),
             TipKey(tip_key.to_string()),
         ));
-        let l = self.text(b, symbol, Style::Num, ink);
+        let l = self.text(b, symbol, style, ink);
         self.commands.entity(b).insert(ControlLabel(l));
         b
     }
@@ -392,6 +396,30 @@ impl Kit<'_, '_> {
         g
     }
 
+    /// Settings labels need a real line box even when the game font is drawn as an
+    /// overlay. Reserve enough space for the label to wrap its control onto a new line.
+    pub fn setting_label(&mut self, label: Entity) {
+        self.commands.entity(label).insert((
+            Node { flex_basis: px(130), flex_grow: 1.0, min_width: px(0), max_width: percent(100), ..default() },
+            TextLayout::default(),
+        ));
+    }
+
+    /// A selector sharing a wrapping row with a settings label (home and pause).
+    pub fn setting_selector(&mut self, parent: Entity, layer: u8, width: f32) -> (Entity, Entity) {
+        let (s, v) = self.selector(parent, "", layer, width);
+        self.commands.entity(s).entry::<Node>().and_modify(move |mut n| {
+            n.width = px(width);
+            n.min_width = px(0);
+            n.flex_grow = 1.0;
+        });
+        self.commands.entity(v).insert((
+            Node { width: percent(100), min_width: px(0), ..default() },
+            TextLayout::new(Justify::Center, bevy::text::LineBreak::WordOrCharacter),
+        ));
+        (s, v)
+    }
+
     /// Selector "◀ value ▶" (game options menu style): focusable. The left arrow steps back, the right arrow steps
     /// forward (`StepMsg`, as Left / Right on the keyboard), the value (or Enter) opens the list of every choice
     /// (`dropdown`); the screen answers a pick (`PickMsg`) and keeps the choices in the `Choices` component. Returns
@@ -407,10 +435,13 @@ impl Kit<'_, '_> {
         let arrow_node = Node { padding: UiRect::axes(px(10), px(4)), align_items: AlignItems::Center, justify_content: JustifyContent::Center, ..default() };
         let l = self.commands.spawn((arrow_node.clone(), ChildOf(s))).id();
         let la = self.text(l, "\u{25C0}", Style::Num, accent);
-        let vn = self.commands.spawn((Node { flex_grow: 1.0, padding: UiRect::axes(px(4), px(4)), align_items: AlignItems::Center, justify_content: JustifyContent::Center, ..default() }, ChildOf(s))).id();
+        let vn = self.commands.spawn((Node { flex_grow: 1.0, min_width: px(0), padding: UiRect::axes(px(4), px(4)), align_items: AlignItems::Center, justify_content: JustifyContent::Center, ..default() }, ChildOf(s))).id();
         let v = self.text(vn, value, Style::Body, self.theme.ink);
         let r = self.commands.spawn((arrow_node, ChildOf(s))).id();
         let ra = self.text(r, "\u{25B6}", Style::Num, accent);
+        for label in [la, v, ra] {
+            self.commands.entity(label).insert(super::gameskin::ButtonFace(s));
+        }
         self.commands.entity(s).insert((
             Hit,
             Focusable { layer },
@@ -581,6 +612,33 @@ pub fn tooltip(
     }
 }
 
+/// Width of the tool tip's text in the game themes. The game's text is a bitmap laid over its node, and a text node that holds
+/// it is no layout leaf any more: inside the tip (a box that shrinks to its content) it measured 0 x 0, so the box was only its
+/// padding, the dark fill a small square and the text one long line over the controls below. The width is given here, from the
+/// game font's own measure, up to the room the box leaves it (the text then wraps inside it).
+pub fn tooltip_width(
+    theme: Res<Theme>,
+    gfx: Option<ResMut<super::gfx::GameGfx>>,
+    tip: Query<(&ControlLabel, &Node), With<TooltipNode>>,
+    mut texts: Query<(&Text, &mut Node), Without<TooltipNode>>,
+) {
+    let Some(mut gfx) = gfx else { return };
+    let Ok((lab, plate)) = tip.single() else { return };
+    let Ok((t, mut n)) = texts.get_mut(lab.0) else { return };
+    if theme.game.is_none() || !super::gfx::available() {
+        if n.width != Val::Auto {
+            n.width = Val::Auto;
+        }
+        return;
+    }
+    let Some(w) = gfx.measure(&theme, Style::Small, &t.0) else { return };
+    let (Val::Px(max), Val::Px(l), Val::Px(r)) = (plate.max_width, plate.padding.left, plate.padding.right) else { return };
+    let want = px(w.ceil().min(max - l - r).max(1.0));
+    if n.width != want {
+        n.width = want;
+    }
+}
+
 // ---------------------------------------------------------------------------------------------------------------------
 // Toast
 // ---------------------------------------------------------------------------------------------------------------------
@@ -633,6 +691,7 @@ pub enum Hint {
     Move,
     Sprint,
     AntiKb,
+    Hotbar(Act, &'static str),
     Pause,
     Seek,
     Retry,
@@ -674,6 +733,7 @@ impl Hint {
             }
             Hint::Sprint => (vec![bound(Act::Slot1, None)], v(&["X"]), "ui-hint-sprint"),
             Hint::AntiKb => (vec![bound(Act::Slot2, None)], v(&["Y"]), "ui-hint-antikb"),
+            Hint::Hotbar(slot, label) => (binds.get(slot).map(|_| bound(slot, None)).into_iter().collect(), vec![], label),
             Hint::Pause => (vec![bound(Act::Pause, None)], v(&["VIEW"]), "ui-hint-pause"),
             Hint::Seek => (vec![bound(Act::SeekBack, None), bound(Act::SeekFwd, None)], vec![], "ui-hint-seek"),
             Hint::Retry => (vec![bound(Act::Restart, Some("ui-cap-home"))], v(&["VIEW"]), "ui-hint-retry"),

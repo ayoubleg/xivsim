@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 
 use toml::Value;
+use xivsim_xvfx::math::{Basis, Vec3, Xform};
 
 /// One action (`[action."<id>"]`): Action sheet values and the timelines' files.
 #[derive(Clone, Debug, Default)]
@@ -26,6 +27,8 @@ pub struct ActionEntry {
     pub tmb_start: Option<String>,
     pub tmb_end: Option<String>,
     pub tmb_hit: Option<String>,
+    /// Single-animation PAP with a second TMLB, for explicit NPC timelines only.
+    pub clip_timeline: Option<String>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -40,16 +43,40 @@ pub struct StatusEntry {
     pub loops_by_param: BTreeMap<u32, Vec<String>>,
 }
 
+/// One model effect or event object's SGB instance. The optional local matrix includes any nested groups.
+/// Legacy indices store only the uniform scale applied by the emitter.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ModelFx {
+    pub path: String,
+    pub scale: f64,
+    pub local: Xform,
+}
+
+/// Actors use Mz * R * Mx (see level::engine_host). Inside an actor's frame a layout transform
+/// becomes Mx * local * Mx. Each record is three basis columns then an origin, without homogeneous W.
+fn sgb_local(m: &[f64]) -> Xform {
+    if m.len() != 12 || !m.iter().all(|v| (*v as f32).is_finite()) {
+        return Xform::IDENTITY;
+    }
+    let col = |i: usize| Vec3::new(-m[i] as f32, m[i + 1] as f32, m[i + 2] as f32);
+    Xform::new(Basis::from_columns(col(0).scale(-1.0), col(3), col(6)), col(9))
+}
+
 /// An actor (`[npc."<oid>"]`): its model files, scale, and the effects of its model / event object.
 #[derive(Clone, Debug, Default)]
 pub struct NpcEntry {
     /// `BNpcBase.Scale` (the draw scale of the model, binder bTSc).
     pub scale: f64,
+    /// A closed target ring, even on a hostile.
+    pub omnidirectional: bool,
+    /// BNpcBase cursor selector inputs (140906bf0). Older packs omit both.
+    pub hide_target_ring: bool,
+    pub se_pack: Option<i64>,
     pub skeleton: Option<String>,
     pub eid: Option<String>,
     /// Effects of the model (imc VFX id -> `vm<NNNN>.avfx`) and of an event object's SGB (`vfx`), with the SGB
     /// instance scale of each (`vfx_scale`, missing = 1).
-    pub effects: Vec<(String, f64)>,
+    pub effects: Vec<ModelFx>,
     /// Effects named by the timeline (`.pap` TMLB section) of each resident clip, by clip name: they play, bound to the
     /// actor, for as long as that clip plays (`tools/collect`, ids.toml `clip_vfx`; docs/tech/pap-clip-vfx.md).
     pub clip_vfx: BTreeMap<String, Vec<String>>,
@@ -72,8 +99,7 @@ pub struct TerritoryEntry {
     pub common: Vec<(String, String)>,
     /// the environment file of the territory (the `.envb` of `lvb_refs`): tone map and colour filter per weather id
     pub envb: Option<String>,
-    /// sky volume texture (`sky_NNN.tex`) of each weather id (`[territory.<id>.weather.sky]`): the id of the sky of a weather is
-    /// not in the ENVB file (fog-sky.md section 4), the pack index names it
+    /// Custom sky volume or legacy fallback for a weather. Standard names can be resolved from the ENVB header.
     pub sky: BTreeMap<u32, String>,
     /// hour of the day (0..24) the sky volume of a weather is read at (`[territory.<id>.weather.sky_hour]`, weather id -> hour):
     /// a choice written in the pack. Absent for a weather = the hour of the ENVB key
@@ -89,6 +115,8 @@ pub struct FxIndex {
     /// FieldMarker sheet row -> its field effect (`[marker."<row>"] avfx`); rows 1..8 = A B C D 1 2 3 4
     pub markers: BTreeMap<u32, String>,
     pub actions: BTreeMap<u32, ActionEntry>,
+    /// (BNpcBase, ActionTimeline) for standalone actor cues.
+    pub npc_timelines: BTreeMap<(u32, u32), ActionEntry>,
     pub statuses: BTreeMap<u32, StatusEntry>,
     pub tethers: BTreeMap<u32, String>,
     pub lockons: BTreeMap<u32, String>,
@@ -98,6 +126,8 @@ pub struct FxIndex {
     pub player_race: BTreeMap<String, String>,
     /// Every effect file the index names (`[[effect]]` and the tables above), for the preload.
     pub effects: Vec<String>,
+    /// Direct script effects have no action id to include in a scoped preload.
+    pub extra_effects: Vec<String>,
 }
 
 fn s(v: &Value, k: &str) -> Option<String> {
@@ -160,6 +190,7 @@ impl FxIndex {
                 tmb_start: s(v, "tmb_start"),
                 tmb_end: s(v, "tmb_end"),
                 tmb_hit: s(v, "tmb_hit"),
+                clip_timeline: None,
             };
             self.effects.extend(e.cast.iter().cloned());
             self.effects.extend(e.hit.iter().cloned());
@@ -194,12 +225,24 @@ impl FxIndex {
             }
         }
         for (id, v) in table_by_id(&root, "npc") {
-            let mut effects: Vec<(String, f64)> = list(v, "model_vfx").into_iter().map(|p| (p, 1.0)).collect();
-            let scales = floats(v, "vfx_scale");
-            for (k, p) in list(v, "vfx").into_iter().enumerate() {
-                effects.push((p, scales.get(k).copied().unwrap_or(1.0)));
+            for (row, path) in table_by_id(v, "timeline") {
+                if let Some(tmb) = path.as_str() {
+                    self.npc_timelines.insert((id, row), ActionEntry {
+                        caster_model: s(v, "model"),
+                        tmb_end: Some(tmb.to_owned()),
+                        clip_timeline: v.get("timeline_clip").and_then(|t| s(t, &row.to_string())),
+                        ..Default::default()
+                    });
+                }
             }
-            self.effects.extend(effects.iter().map(|(p, _)| p.clone()));
+            let mut effects: Vec<_> = list(v, "model_vfx").into_iter().map(|path| ModelFx { path, scale: 1.0, local: Xform::IDENTITY }).collect();
+            let scales = floats(v, "vfx_scale");
+            let locals = floats(v, "vfx_local");
+            for (k, path) in list(v, "vfx").into_iter().enumerate() {
+                let local = locals.get(k * 12..k * 12 + 12).map(sgb_local).unwrap_or(Xform::IDENTITY);
+                effects.push(ModelFx { path, scale: scales.get(k).copied().unwrap_or(1.0), local });
+            }
+            self.effects.extend(effects.iter().map(|e| e.path.clone()));
             // `[npc."<oid>".clip_vfx."<clip>"] loop = [..]`: effects of the pap timeline of a resident clip
             let clip_vfx: BTreeMap<String, Vec<String>> = v
                 .get("clip_vfx")
@@ -213,7 +256,12 @@ impl FxIndex {
                 id,
                 NpcEntry {
                     scale: f(v, "scale").unwrap_or(1.0),
-                    skeleton: s(v, "skeleton"),
+                    omnidirectional: b(v, "omnidirectional"),
+                    hide_target_ring: b(v, "hide_target_ring"),
+                    se_pack: i(v, "se_pack"),
+                    // Human NPCs list the body before face and hair. EID binds to
+                    // that body even before the first animated pose is available.
+                    skeleton: list(v, "skeleton").into_iter().next(),
                     eid: s(v, "eid"),
                     effects,
                     clip_vfx,
@@ -259,7 +307,7 @@ impl FxIndex {
                 }
                 for (pid, pv) in tv.get("phase").and_then(|v| v.as_table()).into_iter().flatten() {
                     let mut layers = Vec::new();
-                    for k in list(pv, "layers") {
+                    for k in list(pv, "layers").into_iter().chain(list(pv, "obset_layers")) {
                         let Some((file, name)) = k.split_once(':') else { continue };
                         let lgb = layer_tables
                             .and_then(|l| l.get(&k))
@@ -287,12 +335,17 @@ impl FxIndex {
         if let Some(Value::Array(a)) = root.get("effect") {
             for e in a {
                 if let Some(p) = s(e, "avfx") {
+                    if e.get("role").and_then(Value::as_str) == Some("extra") {
+                        self.extra_effects.push(p.clone());
+                    }
                     self.effects.push(p);
                 }
             }
         }
         self.effects.sort();
         self.effects.dedup();
+        self.extra_effects.sort();
+        self.extra_effects.dedup();
         Ok(())
     }
 
@@ -306,6 +359,31 @@ mod tests {
     use super::*;
 
     #[test]
+    fn npc_bind_points_use_the_base_skeleton_before_the_first_pose() {
+        let mut ix = FxIndex::default();
+        ix.add_layer(
+            r#"
+format = 1
+[npc."13118"]
+skeleton = ["body.sklb", "face.sklb", "hair.sklb"]
+eid = "body.eid"
+[npc."11347"]
+skeleton = "monster.sklb"
+[npc."1"]
+skeleton = []
+[npc."2"]
+skeleton = 42
+"#,
+        )
+        .unwrap();
+        assert_eq!(ix.npcs[&13118].skeleton.as_deref(), Some("body.sklb"));
+        assert_eq!(ix.npcs[&13118].eid.as_deref(), Some("body.eid"));
+        assert_eq!(ix.npcs[&11347].skeleton.as_deref(), Some("monster.sklb"));
+        assert!(ix.npcs[&1].skeleton.is_none());
+        assert!(ix.npcs[&2].skeleton.is_none());
+    }
+
+    #[test]
     fn reads_the_tables() {
         let mut ix = FxIndex::default();
         ix.add_layer(
@@ -314,6 +392,10 @@ format = 1
 [[effect]]
 id = "omen/x"
 avfx = "vfx/omen/eff/x.avfx"
+[[effect]]
+id = "extra/appear"
+role = "extra"
+avfx = "vfx/monster/eff/appear.avfx"
 [action."18466"]
 cast_type = 13
 range = 40
@@ -334,6 +416,13 @@ avfx = "vfx/lockon/eff/k.avfx"
 [npc."2007519"]
 vfx = ["a.avfx", "b.avfx"]
 vfx_scale = [1.0, 0.5]
+[npc."2012807"]
+model_vfx = ["body.avfx"]
+vfx = ["sky.avfx", "object.avfx"]
+vfx_scale = [0.6, 0.251]
+vfx_local = [1,0,0, 0,1,0, 0,0,1, 0,20,0, 0,0,-1, 0,1,0, 1,0,0, 1,30,3]
+[npc."12609"]
+omnidirectional = true
 [npc."11347".clip_vfx."cbbm_sp_a_2lp"]
 loop = ["vfx/monster/m0354/eff/lp.avfx"]
 [race."c0101"]
@@ -374,11 +463,22 @@ lgb = "bg/y/level/bg.lgb"
         assert_eq!(ix.statuses[&2056].loops_by_param[&134], vec!["vfx/common/eff/cage.avfx".to_string()]);
         assert!(ix.effects.contains(&"vfx/common/eff/cage.avfx".to_string()));
         assert_eq!(ix.tethers[&3], "vfx/channeling/eff/c.avfx");
-        assert_eq!(ix.npcs[&2007519].effects, vec![("a.avfx".into(), 1.0), ("b.avfx".into(), 0.5)]);
+        let old = &ix.npcs[&2007519].effects;
+        assert_eq!(old[0], ModelFx { path: "a.avfx".into(), scale: 1.0, local: Xform::IDENTITY });
+        assert_eq!(old[1], ModelFx { path: "b.avfx".into(), scale: 0.5, local: Xform::IDENTITY });
+        let effects = &ix.npcs[&2012807].effects;
+        assert_eq!(effects[0].local, Xform::IDENTITY);
+        assert_eq!(effects[1].local.origin, Vec3::new(0.0, 20.0, 0.0));
+        assert_eq!(effects[1].scale, 0.6);
+        assert_eq!(effects[2].local.origin, Vec3::new(-1.0, 30.0, 3.0));
+        assert_eq!(effects[2].local.basis.column(2), Vec3::new(-1.0, 0.0, 0.0));
+        assert!(ix.npcs[&12609].omnidirectional);
+        assert!(!ix.npcs[&11347].omnidirectional);
         assert_eq!(ix.npcs[&11347].clip_vfx["cbbm_sp_a_2lp"], vec!["vfx/monster/m0354/eff/lp.avfx".to_string()]);
         assert!(ix.effects.contains(&"vfx/monster/m0354/eff/lp.avfx".to_string()));
         assert_eq!(ix.races["c0101"].eid.as_deref(), Some("e.eid"));
         assert_eq!(ix.player_race["mt"], "c0101");
         assert!(ix.effects.contains(&"vfx/omen/eff/x.avfx".to_string()));
+        assert_eq!(ix.extra_effects, ["vfx/monster/eff/appear.avfx"]);
     }
 }

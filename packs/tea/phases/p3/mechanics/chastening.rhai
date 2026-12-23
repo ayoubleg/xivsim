@@ -5,6 +5,7 @@
 fn alex_to_tank_spot() {
     set_bearing("alex", 0.0);
     set_stationary("alex", false);                                             // R6: from now on it follows the MT
+    lock_facing("alex", false);
 }
 
 // P3:890-892

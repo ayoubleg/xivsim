@@ -1,7 +1,7 @@
-//! Hand-computed vectors of the Godot sim's own engine test, ported literally:
+//! Hand-computed vectors derived from the Waju-Sims engine test:
 //! Waju-Sims `waju-sim/scenes/tea/visuals/xiv_vfx/tests/xvfx_engine_test.gd` lines 68-74 (binder effect scale),
-//! 254-324 (stage H9: D2 shapes, D3 life, emitter ctor rolls) and 419-425 (curve_rv). Same inputs, same expected
-//! values; Godot's `is_equal_approx` tolerance (1e-5 relative / absolute, float32) is used where the GDScript uses it.
+//! 254-324 (stage H9: D2 shapes, D3 life, emitter ctor rolls) and 419-425 (curve_rv). The emitter ctor follows
+//! 1403cb860 including the five previously omitted motion rolls. Godot's `is_equal_approx` tolerance (1e-5 relative / absolute, float32) is used where the GDScript uses it.
 
 use xivsim_xvfx::curve::{curve_rv, KeyCurve};
 use xivsim_xvfx::def::ShapeDef;
@@ -149,16 +149,21 @@ fn stage_h9_stream_consumption() {
     // the first output of the seed is 3701687786 (u16 17898) -> IDX(17898, 153) + 8 = 49
     assert_eq!(Rng::new().next(), 3_701_687_786);
     assert_eq!(spawn_idx(17898, 153) + 8, 49);
-    // emitter ctor of a SphereModel: 14 transform rolls + CrC, CrI, IAX/Y/Z + 5 sphere rolls = 24 draws
+    // 1403cb860: CrC and CrI occupy slots 17 and 18 of 24. SphereModel adds 5.
     let mut rng = Rng::new();
     let def = sphere_emitter_def();
     let mut e = EmitterInst::new(&def, None, Default::default());
     e.ctor_rolls(&def, &mut rng);
     let mut want = Rng::new();
-    for _ in 0..24 {
+    for _ in 0..16 {
         want.next();
     }
-    assert_eq!(rng, want, "emitter ctor: 24 draws");
+    assert_eq!(e.st.roll_crc, want.roll_of(0));
+    assert_eq!(e.st.roll_cri, want.roll_of(0));
+    for _ in 18..29 {
+        want.next();
+    }
+    assert_eq!(rng, want, "emitter ctor: 24 base draws + 5 sphere draws");
 }
 
 fn sphere_emitter_def() -> xivsim_xvfx::def::EmitterDef {
@@ -178,6 +183,7 @@ fn sphere_emitter_def() -> xivsim_xvfx::def::EmitterDef {
         pos: Default::default(),
         color: Default::default(),
         color_modes: [0; 5],
+        motion_modes: [0; 8],
         crc: Default::default(),
         cri: Default::default(),
         items: Vec::new(),

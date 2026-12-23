@@ -78,7 +78,7 @@ pub(super) fn build(app: &mut App) {
     if let Some(render_app) = app.get_sub_app_mut(RenderApp) {
         render_app.add_systems(
             Core3d,
-            fog_pass.after(crate::gpu::encode_pass).before(crate::gpu::vfx_pass).in_set(crate::GamePostSystems),
+            fog_pass.after(crate::gpu::encode_pass).before(crate::glare::glare_source_pass).in_set(crate::GamePostSystems),
         );
     }
 }

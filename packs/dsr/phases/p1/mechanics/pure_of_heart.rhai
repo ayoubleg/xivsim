@@ -2,39 +2,69 @@
 // rounds (cone on the 2 closest players, then a Skyblind puddle under each), Pure of Heart raidwide.
 // Sources: BM1 PureOfHeart.cs + DSW1States.cs PureHeartPhase, CB timeline (offsets from 500.0), LPDU P1 video.
 
-// BM1 PlanarPrison: pulls the whole raid next to the prison centre (89, 100) and stuns it for about a second. The prison wall
-// itself (PlanarPrisonAOE, a donut keeping everyone inside) cannot be modelled: engine gap, docs/tech/dsr-p1.md.
-fn planar_prison() {
-    pure_appear();
-    let rs = roles();
-    for i in 0..rs.len() {
-        // [AS :754] only the players farther than PRISON_R - 2 from the centre are carried in; the ring is kept for the others
-        if alive(rs[i]) {
-            teleport(rs[i], this.prison + bearing_dir(45.0 * i) * 2.0);
-        }
-    }
+// Planar Prison is shared by these phases in mechanics/planar_prison.rhai.
+
+// [Replay 06/12] SetModelState of the knights during the Pure of Heart (packet 0x3f, 2 pulls: Pure of Heart begincast + 0.13 s, back to 0 at +32.38 s).
+// Their own functions, called by their own entries: a sim without `model_state` skips only these (engine_best 0.1.5).
+fn adelphel_pose() {
+    // Both replays put 2056/438 on Adelphel with model state 5.
+    status_param("adelphel", "generic_mechanic", 438);
+    add_status("adelphel", "generic_mechanic", 33.0);
+    model_state("adelphel", 5, 0.0);
 }
 
-// [AS :195/:196, DsrP1KnightsState.cs:16-17] 1.38 s after the kill: Grinnaux (untargetable) on the prison centre, Charibert 5 south of it
-// facing south, Zephirin (untargetable) on the east edge facing west. Idempotent: also called by planar_prison for a start in the middle.
-fn pure_appear() {
-    teleport("charibert", v(p::CHARIBERT_PRISON.x, p::CHARIBERT_PRISON.z));
-    face_point("charibert", v(p::CHARIBERT_PRISON.x, p::CHARIBERT_PRISON.z + 10.0));
-    set_visible("charibert", true);
-    set_targetable("charibert", true);
-    set_stationary("charibert", true);
-    if !exists("grinnaux") {
-        spawn_npc("grinnaux", v(p::GRINNAUX_PRISON.x, p::GRINNAUX_PRISON.z), 90.0);
-        set_targetable("grinnaux", false);
-    }
-    if !exists("zephirin") {
-        spawn_npc("zephirin", "zephirin", v(p::ZEPHIRIN_POS.x, p::ZEPHIRIN_POS.z), 270.0);
-    }
+fn adelphel_rest() {
+    remove_status("adelphel", "generic_mechanic");
+    model_state("adelphel", 0, 0.0);
 }
 
 // [AS :202] Pure of Heart 35.2 s cast, 0.53 s after the Planar Prison
 fn pure_cast() {
     cast("charibert", ids::AID_PURE_OF_HEART, p::PURE_CAST_S);
+    // 12 December, relative to 25316. The shield cracks much later in Rewind.
+    after(10.21, "shield_impact");
+    after(14.92, "shield_cracks");
+}
+
+fn shield_impact() {
+    if exists("haurchefant") {
+        status_param("haurchefant", "spear_guard", 294);
+        add_status("haurchefant", "spear_guard", 50.0);
+        add_status("haurchefant", "recovery_blocked", 60.0);
+    }
+}
+
+fn shield_cracks() {
+    if exists("haurchefant") {
+        status_param("haurchefant", "generic_mechanic", 295);
+        add_status("haurchefant", "generic_mechanic", 50.0);
+    }
+}
+
+// [Replay 12/12] P1 Haurchefant is at arena centre, facing east, before the scripted entrance.
+// Keep the pose in its own entry for older engines without model_state.
+fn haurchefant_appears() {
+    spawn_npc("haurchefant", center(), 90.0);
+}
+
+fn haurchefant_pose() {
+    model_state("haurchefant", 27, 0.0);
+}
+
+fn haurchefant_targetable() {
+    set_targetable("haurchefant", true);
+}
+
+fn haurchefant_falls() {
+    // The replays give the death event, with no separate loss packet. Our NPC
+    // stays on the floor, so end the root-bound shield impact with the guard.
+    // The crack follows the shield bone, and the death clip plays the piercing.
+    remove_status("haurchefant", "spear_guard");
+    npc_fx("haurchefant", "die", 0);
+}
+
+fn haurchefant_untargetable() {
+    set_targetable("haurchefant", false);
 }
 
 // [AS :788] Zephirin's Spear of the Fury, 9.7 s cast ("hits Haurchefant": no player is involved)
@@ -43,9 +73,9 @@ fn spear_cast() {
     cast("zephirin", ids::AID_SPEAR_OF_THE_FURY, p::SPEAR_CAST_S);
 }
 
-// [AS :208-210] the spear lands; the Spear of the Fury actor appears 3 east of the centre and plays the Shockwaves
+// The spear lands against Haurchefant's shield. Its actor emits the Shockwaves.
 fn spear_end() {
-    effect("zephirin", ids::AID_SPEAR_OF_THE_FURY, []);
+    effect("zephirin", ids::AID_SPEAR_OF_THE_FURY, ["haurchefant"]);
     if !exists("spear") {
         spawn_npc("spear", "spear", v(p::SPEAR_POS.x, p::SPEAR_POS.z), 270.0);
     }
@@ -54,20 +84,40 @@ fn spear_end() {
 // [AS :211, :797-802] 7 raidwides of 5 % max HP, 1.07 s apart
 fn shockwave(k) {
     if exists("spear") {
-        effect("spear", ids::AID_SHOCKWAVE, roles());
+        let victims = roles();
+        victims.push("haurchefant");
+        effect("spear", ids::AID_SHOCKWAVE, victims);
     }
 }
 
-// BM1 Brightwing: baited on the 2 closest players (range 18); players already hit are not picked again (ForbiddenPlayers).
-fn brightwing(k) {
-    let cpos = pos("charibert");
+// Share the actual target selection between the live previews and the hit.
+// The LPDU role order is a positioning strategy, not an immunity rule.
+fn wing_origin() { pos("charibert") }
+
+fn wing_order() {
     let pool = [];
     for r in roles() {
         if alive(r) && !this.hit_wing.contains(r) {
             pool.push(r);
         }
     }
-    let order = roles_by_distance(cpos, pool);
+    roles_by_distance(pos("charibert"), pool)
+}
+
+fn wing_pick(i) {
+    let order = this.wing_order();
+    if i < order.len() { order[i] } else { "" }
+}
+
+fn wing_preview() {
+    for i in 0..2 {
+        bait_cone(3.0, "wing_origin", [], "wing_pick", [i], p::BRIGHTWING_R, p::BRIGHTWING_ANGLE);
+    }
+}
+
+fn brightwing(k) {
+    let cpos = pos("charibert");
+    let order = this.wing_order();
     let two = [];
     for i in 0..2 {
         if i < order.len() {
@@ -83,18 +133,23 @@ fn brightwing(k) {
     if two.len() > 0 {
         face_point("charibert", pos(two[0]));
     }
-    effect("charibert", ids::AID_BRIGHTWING, two);
-    for r in roles() {
-        if alive(r) && !two.contains(r) {
-            let q = pos(r);
-            for i in 0..two.len() {
-                if in_cone(q, cpos, bearings[i], p::BRIGHTWING_R, p::BRIGHTWING_ANGLE) {
-                    fail(t("dsr-p1-fail-brightwing", #{ who: role_ref(r) }));
-                    break;
-                }
+    // Two independent 0x233C cones. Each bait is protected only from
+    // its own cone. Both players are hit if they stack their baits.
+    let failed = [];
+    for i in 0..two.len() {
+        let h = "wing_" + i;
+        let victims = [two[i]];
+        for r in roles_where(|q| in_cone(q, cpos, bearings[i], p::BRIGHTWING_R, p::BRIGHTWING_ANGLE)) {
+            if alive(r) && r != two[i] {
+                victims.push(r);
+                if !failed.contains(r) { failed.push(r); }
             }
         }
+        spawn_npc(h, "helper", cpos, bearings[i]);
+        effect(h, ids::AID_BRIGHTWING, victims, cpos);
+        remove_npc(h);
     }
+    for r in failed { fail(t("dsr-p1-fail-brightwing", #{ who: role_ref(r) })); }
     for r in two {
         add_status(r, "skyblind", p::SKYBLIND_STATUS_S);
         this.hit_wing.push(r);
@@ -106,6 +161,11 @@ fn brightwing(k) {
 fn skyblind_cast(k) {
     let spots = [];
     for r in this.sky_roles[k] {
+        // 25370 is cast by a separate helper at each drop. The snapshot
+        // follows the end of the 2.2 s bar, so helper_cast would fire early.
+        let h = "sky_" + k + "_" + spots.len();
+        spawn_npc(h, "helper", pos(r), 0.0);
+        cast(h, ids::AID_SKYBLIND, p::SKYBLIND_CAST_S, #{ bar: false });
         spots.push(pos(r));
         show_circle(pos(r), p::SKYBLIND_R, p::SKYBLIND_CAST_S);
     }
@@ -113,14 +173,23 @@ fn skyblind_cast(k) {
 }
 
 fn skyblind_hit(k) {
-    let owners = this.sky_roles[k];
-    for at in this.sky_pos[k] {
-        effect("charibert", ids::AID_SKYBLIND, [], at);
+    let hit = [];
+    for i in 0..this.sky_pos[k].len() {
+        let at = this.sky_pos[k][i];
+        let h = "sky_" + k + "_" + i;
+        let targets = [];
         for r in roles_where(|q| in_circle(q, at, p::SKYBLIND_R)) {
-            if alive(r) && !owners.contains(r) {
-                fail(t("dsr-p1-fail-skyblind", #{ who: role_ref(r) }));
+            if alive(r) {
+                targets.push(r);
+                if !hit.contains(r) { hit.push(r); }
             }
         }
+        effect(h, ids::AID_SKYBLIND, targets, at);
+        remove_npc(h);
+    }
+    // Everyone must move out, including the player who left the puddle.
+    for r in hit {
+        fail(t("dsr-p1-fail-skyblind", #{ who: role_ref(r) }));
     }
 }
 
@@ -133,8 +202,8 @@ fn pure_hit() {
 fn charibert_leaves() {
     set_label("charibert", t("dsr-label-charibert-defeated"));
     set_targetable("charibert", false);
-    set_visible("charibert", false);
-    for k in ["grinnaux", "zephirin", "spear"] {
+    knight_fades("charibert");
+    for k in ["grinnaux", "zephirin", "spear", "haurchefant"] {
         if exists(k) {
             remove_npc(k);          // [AS :849-854] the knights and the spear leave with Charibert
         }

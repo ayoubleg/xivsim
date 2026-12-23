@@ -215,8 +215,15 @@ impl Creator {
         }
         let byte = d.n(r, 0, 1 + layer as usize) as u8;
         let item = d.n(r, 0, 4) as u32;
+        // the first column of an item is a row of `CharaMakeCustomize` (as in the 26-byte layout, where the face paint menu lists those rows):
+        // that row holds the pattern's thumbnail, the second column the value to store
         let values = (0..64u16).map(|k| (items.n(item, k, 0), items.n(item, k, 1), k)).take_while(|(text, value, k)| *k == 0 || *text != 0 || *value != 0);
-        let choices = Self::value_choices(values.map(|(_, v, _)| (v as u8, 0, false)));
+        let choices: Vec<Choice> = values
+            .map(|(row, v, _)| {
+                let shown = self.customize_choice(row as u32, true);
+                Choice { value: v as u8, icon: shown.as_ref().map_or(0, |c| c.icon), row: shown.map_or(0, |c| c.row), hint: String::new(), locked_in_game: false, in_creator_menu: true }
+            })
+            .collect();
         let field = Field::from_byte_8_0(byte, 255);
         Some(self.control(field, ControlKind::List, menu, self.text_or(d.n(r, 0, 0), group), group, choices.len() as u32, init, choices, None, false))
     }
@@ -239,14 +246,26 @@ impl Creator {
         for k in 0..64u16 {
             let (first, order) = (items.n(item, k, 0), items.n(item, k, 1));
             // the lock flags of these sheets are OPEN (no value is withheld here either way)
-            let (value, icon) = match which {
-                Item::Hair => (first, 0),
-                _ => (items.n(item, k, 2), first as u32),
+            let choice = match which {
+                // a hairstyle item is a row of `CharaMakeCustomize` (value and thumbnail), as in the barber's menu of the 26-byte layout
+                Item::Hair => {
+                    if first == 0 {
+                        break;
+                    }
+                    match self.customize_choice(first as u32, true) {
+                        Some(c) => c,
+                        None => continue,
+                    }
+                }
+                _ => {
+                    let value = items.n(item, k, 2);
+                    if first == 0 && value == 0 && k > 0 {
+                        break;
+                    }
+                    Choice { value: value as u8, icon: first as u32, row: 0, hint: String::new(), locked_in_game: false, in_creator_menu: true }
+                }
             };
-            if first == 0 && value == 0 && (k > 0 || which == Item::Hair) {
-                break;
-            }
-            rows.push((order, Choice { value: value as u8, icon, row: 0, hint: String::new(), locked_in_game: false, in_creator_menu: true }));
+            rows.push((order, choice));
         }
         rows.sort_by_key(|(o, _)| *o);
         let choices: Vec<Choice> = rows.into_iter().map(|(_, c)| c).collect();
@@ -269,6 +288,23 @@ impl Creator {
         // the first reference may be row 0 (a real row); after it a zero ends the list
         let n = 1 + (3..11).take_while(|i| o.n(r, 0, *i) != 0).count();
         Some(self.control(Field::FacialFeatures, ControlKind::Flags, menu, group.to_string(), group, n as u32, 0, Vec::new(), None, true))
+    }
+
+    /// Every hairstyle (value -> row, thumbnail) of the block of 130 rows of `CharaMakeCustomize` that holds `row`. **Deduced from the data**:
+    /// the hairstyle rows come in blocks of 130 starting at row `1 + 130 n` (rows 1 to 105 are the first set, 131 the second; the creator's
+    /// own lists start at the first row of their block), unused rows are zero; a value found twice keeps its first row.
+    fn hair_block(&self, row: u32) -> HashMap<u8, Choice> {
+        const BLOCK: u32 = 130;
+        let start = 1 + BLOCK * ((row.max(1) - 1) / BLOCK);
+        let mut found: HashMap<u8, Choice> = HashMap::new();
+        for r in start..start + BLOCK {
+            if let Some(c) = self.customize_choice(r, false) {
+                if c.icon != 0 && c.value != 0 {
+                    found.entry(c.value).or_insert(c);
+                }
+            }
+        }
+        found
     }
 
     /// The 8.0 menus of one clan.
@@ -325,13 +361,24 @@ impl Creator {
                 warnings.push(format!("menu line {k} ({group:?}): its references point to no readable line, left out"));
             }
         }
+        super::assign_face_bits(&mut controls);
         // the barber's list: the hairstyle models present, plus every hairstyle of the creator's own menu
         let in_menu: Vec<u8> = controls.iter().find(|c| c.field == Field::Hairstyle).map(|c| c.choices.iter().map(|c| c.value).collect()).unwrap_or_default();
         let mut values: Vec<u8> = l.hair_files.get(&row).cloned().unwrap_or_default();
         values.extend(&in_menu);
         values.sort_unstable();
         values.dedup();
-        let hairstyles = values.into_iter().map(|v| Choice { value: v, icon: 0, row: 0, hint: String::new(), locked_in_game: false, in_creator_menu: in_menu.contains(&v) }).collect();
+        // thumbnails: the barber's list has none of its own here, but the hairstyles of the creator's menu name rows of `CharaMakeCustomize`
+        // and those rows sit in a block of 130 (one block per hair set) that holds every hairstyle of the set with its thumbnail
+        let creator_rows: Vec<u32> = controls.iter().find(|c| c.field == Field::Hairstyle).map(|c| c.choices.iter().map(|c| c.row).filter(|r| *r != 0).collect()).unwrap_or_default();
+        let styles = creator_rows.iter().min().map(|r| self.hair_block(*r)).unwrap_or_default();
+        let hairstyles = values
+            .into_iter()
+            .map(|v| {
+                let known = styles.get(&v);
+                Choice { value: v, icon: known.map_or(0, |c| c.icon), row: known.map_or(0, |c| c.row), hint: known.map(|c| c.hint.clone()).unwrap_or_default(), locked_in_game: known.is_some_and(|c| c.locked_in_game), in_creator_menu: in_menu.contains(&v) }
+            })
+            .collect();
         let hair_count = controls.iter().find(|c| c.field == Field::HairColor).map(|c| c.count).unwrap_or(192);
         let extras = vec![
             Extra { field: Field::Highlights, palette: None },

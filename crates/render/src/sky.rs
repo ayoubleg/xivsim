@@ -1,5 +1,7 @@
 //! Sky volume textures (`bgcommon/nature/sky/texture/sky_NNN.tex`, A8R8G8B8 3D, 6 mips; docs/tech/decor-re/skybox.md) as
-//! GPU 3D textures, and the `cSkyParam` words of `Sky.shcd` ([`sky_params`]); the sampling is `post.wgsl` `encode_sky`.
+//! GPU 3D textures, and the `cSkyParam` words of `Sky.shcd` ([`sky_params`]); the sampling is `sky.wgsl`.
+
+pub(crate) mod solar;
 
 use bevy::math::Vec3;
 use bevy::render::{
@@ -12,8 +14,8 @@ use xivsim_xivformats::tex::{GpuFormat, TexFile};
 
 /// `cSkyParam` of `Sky.shcd` (sky-shader.md "Remplissage de cSkyParam"), the five vec4 the shader reads for one volume `A`
 /// (c21..c25; the second volume of `Sky2.shcd` is not drawn: a weather change switches the volume at once).
-/// `sun` = c21.xyz: the writer is the game's astronomical model, no file holds it (placeholder [`crate::bg::fog::SUN_DIR`],
-/// NOT PROVEN). `time` = the ENVB key time (seconds of the day, kind 13 word p0). `e` = 1, `wA` = 1 (no blend between two
+/// `sun` = c21.xyz from [`crate::bg::sun::sky_toward`] at the scene time and axial tilt.
+/// `time` is in seconds of the day. `e` = 1, `wA` = 1 (no blend between two
 /// skies), `mA` = 1 (the ctor default `S+0xc`), `o` = 0 (`s` = `*(M+8)+0x54` of an object that is null in the listing's
 /// "0 si `M+8` est nul" case). `c25` = `mix`, the mix colour and weight: PROVEN to be `(v0, v1, v2, v8)` of the fog state, i.e.
 /// the fog colour 1 (kind 13, bytes at key + p1 / 255) and the key word `p6` (parser 140084160, `v8` = `S+0xe0`; r37_decomp.c

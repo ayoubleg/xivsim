@@ -6,7 +6,7 @@ use bevy::prelude::*;
 use xivsim_sim_core::{EntityRef, GameSheet, NpcId, Slot, TextArg};
 
 use super::super::icons::Icons;
-use super::super::kit::input::{rect_of, Draggable, Focusable, Hit, Interact, UiBlock};
+use super::super::kit::input::{rect_of, Disabled, Draggable, Focusable, Hit, Interact, Pointer, UiBlock};
 use super::super::kit::plate::{role_look, Look};
 use super::super::kit::text::Style;
 use super::super::kit::text::I18n;
@@ -20,6 +20,9 @@ use crate::ui::keys::{Act, Bindings};
 /// Entities the HUD updates.
 #[derive(Resource)]
 pub struct HudRefs {
+    pub(super) tank: super::tank::Widget,
+    /// Set only after the alternative game layouts are ready. Focus, inputs and timeline remain active.
+    pub game_panels: bool,
     pub info_phase: Entity,
     pub info_mech: Entity,
     /// session code line of a relay session (empty in a solo fight)
@@ -102,12 +105,12 @@ pub enum StripOwner {
 #[derive(Component)]
 pub struct Strip {
     pub owner: StripOwner,
-    pub sig: Vec<(u32, u8, bool)>,
+    pub sig: Vec<(u32, u8, u32)>,
     pub big: bool,
 }
 
 #[derive(Component)]
-pub struct StripTimer(pub usize);
+pub struct StripTimer(pub usize, pub u32);
 
 #[derive(Component)]
 pub struct EnmityEntry(pub NpcId);
@@ -119,32 +122,15 @@ pub struct PartyRowOf(pub Slot);
 #[derive(Component)]
 pub struct PartyGrip(pub Slot);
 
-/// The party list's seats in the user's order (`UiSettings::party_order`), the missing ones after, in the default order.
-pub fn party_slots(s: &UiSettings) -> Vec<Slot> {
-    let mut out: Vec<Slot> = s.party_order.iter().filter_map(|k| Slot::from_key(k)).collect();
-    out.dedup();
-    let mut seen = Vec::new();
-    out.retain(|x| {
-        let new = !seen.contains(x);
-        seen.push(*x);
-        new
-    });
-    for x in Slot::ALL {
-        if !out.contains(&x) {
-            out.push(x);
-        }
-    }
-    out
-}
-
-/// Drag a row's grip over the other rows: the dragged seat takes the place of the row under the cursor. The rows are
-/// reordered in place (not rebuilt, so the drag goes on); the order is saved with the other settings.
+/// Apply the saved order to the live row entities and save changes from dragging a grip.
 #[allow(clippy::too_many_arguments)]
 pub fn party_reorder(
     mut drags: MessageReader<DragMsg>,
-    grips: Query<&PartyGrip>,
-    rows: Query<(Entity, &PartyRowOf, &ComputedNode, &UiGlobalTransform)>,
+    mut grips: Query<(&PartyGrip, &mut Visibility)>,
+    rows: Query<(&PartyRowOf, &ComputedNode, &UiGlobalTransform)>,
+    children: Query<&Children>,
     refs: Option<Res<HudRefs>>,
+    shown: Res<Shown>,
     mut s: ResMut<UiSettings>,
     mut dirty: ResMut<Dirty>,
     time: Res<Time<Real>>,
@@ -153,33 +139,48 @@ pub fn party_reorder(
 ) {
     *wait = wait.saturating_sub(1);
     let Some(r) = refs else { return };
+    if r.game_panels {
+        drags.clear();
+        return;
+    }
+    let Ok(children) = children.get(r.party_body) else { return };
+    let pinned = shown.seat.filter(|_| s.party_self_first);
+    for (grip, mut visibility) in &mut grips {
+        visibility.set_if_neq(if pinned == Some(grip.0) { Visibility::Hidden } else { Visibility::Inherited });
+    }
+
+    let mut by_slot = [None; 8];
+    for row in children.iter() {
+        if let Ok((seat, _, _)) = rows.get(row) {
+            by_slot[seat.0.index()] = Some(row);
+        }
+    }
+    let ordered = |settings: &UiSettings| {
+        settings.party_slots(shown.seat).into_iter().filter_map(move |slot| by_slot[slot.index()])
+    };
+    let mut sync_order = !children.iter().eq(ordered(&s));
     for d in drags.read() {
-        let Ok(grip) = grips.get(d.entity) else { continue };
-        info!("XIVSIM_INPUT grip {:?} {:?} y={:.0}", grip.0, d.phase, d.pos.y);
-        if d.phase != DragPhase::Move || *wait > 0 {
+        let Ok((grip, _)) = grips.get(d.entity) else { continue };
+        if d.phase != DragPhase::Move || *wait > 0 || sync_order || pinned == Some(grip.0) {
             continue;
         }
-        let mut list: Vec<(Entity, Slot, f32, f32)> = rows
-            .iter()
-            .map(|(e, p, cn, tf)| {
-                let (min, size) = rect_of(cn, tf);
-                (e, p.0, min.y, size.y)
-            })
-            .collect();
-        list.sort_by(|a, b| a.2.total_cmp(&b.2));
-        let Some(over) = list.iter().position(|(_, _, y, h)| d.pos.y >= *y && d.pos.y < y + h) else { continue };
-        let Some(from) = list.iter().position(|(_, sl, _, _)| *sl == grip.0) else { continue };
-        if over == from {
-            continue;
+        let dest = children.iter().find_map(|row| {
+            let (seat, node, transform) = rows.get(row).ok()?;
+            let (min, size) = rect_of(node, transform);
+            (min.y <= d.pos.y && d.pos.y < min.y + size.y).then_some(seat.0)
+        });
+        if let Some(dest) = dest {
+            if s.move_party_slot(grip.0, dest, shown.seat) {
+                dirty.mark(time.elapsed_secs_f64());
+                info!("XIVSIM_INPUT party order {:?}", s.party_order);
+                sync_order = true;
+            }
         }
-        let item = list.remove(from);
-        list.insert(over, item);
-        s.party_order = list.iter().map(|(_, sl, _, _)| sl.key().to_string()).collect();
-        dirty.mark(time.elapsed_secs_f64());
-        info!("XIVSIM_INPUT party order {:?}", s.party_order);
-        let ents: Vec<Entity> = list.iter().map(|x| x.0).collect();
+    }
+    if sync_order {
+        let ents: Vec<_> = ordered(&s).collect();
         commands.entity(r.party_body).replace_children(&ents);
-        // the layout of the moved rows is known next frame: no second swap before then
+        // Wait for layout to update the row rectangles before using them again.
         *wait = 2;
     }
 }
@@ -210,6 +211,18 @@ fn clock_gradient(scrim: Color, left: f32) -> BackgroundGradient {
             AngularColorStop::new(scrim, std::f32::consts::TAU),
         ],
     ))])
+}
+
+pub(super) fn lb_label(tr: &super::super::kit::Tr, effect: xivsim_sim_core::ActionEffectKind) -> Option<String> {
+    lb_label_key(effect).map(|key| tr.t(key))
+}
+
+pub(super) fn lb_label_key(effect: xivsim_sim_core::ActionEffectKind) -> Option<&'static str> {
+    match effect {
+        xivsim_sim_core::ActionEffectKind::TankLimitBreak { .. } => Some("ui-action-short-tank-lb"),
+        xivsim_sim_core::ActionEffectKind::GroundLimitBreak { .. } => Some("ui-action-short-caster-lb"),
+        _ => None,
+    }
 }
 
 /// Name of a player action: the game's, or the interface's own when the pack lacks the sheet row.
@@ -300,7 +313,7 @@ fn frame(kit: &mut Kit, parent: Entity, big: bool, owner: StripOwner) -> Frame {
     kit.commands.entity(hp_fill).insert(BackgroundColor(t.ok));
     let hp_text = kit.text(hp_row, "", Style::Num, t.ink_2);
     let strip = kit.node(parent, Node { column_gap: px(3), flex_wrap: FlexWrap::Wrap, min_height: px(4), ..default() });
-    kit.commands.entity(strip).insert(Strip { owner, sig: vec![(u32::MAX, 0, false)], big });
+    kit.commands.entity(strip).insert(Strip { owner, sig: vec![(u32::MAX, 0, 0)], big });
     Frame { root: parent, icon, name, sub, aggro, cast_row, cast_name, cast_left, cast_fill, hp_row, hp_fill, hp_text }
 }
 
@@ -323,9 +336,11 @@ pub fn build(mut kit: Kit, st: Option<Res<Static>>, s: Res<UiSettings>, refs: Op
     kit.commands.entity(b).insert(CopyBtn::Code);
     let b = kit.button(copy_row, "ui-hud-copy-link", false);
     kit.commands.entity(b).insert(CopyBtn::Link);
-    let row =kit.node(body, Node { column_gap: px(10), align_items: AlignItems::Baseline, ..default() });
+    let row = kit.node(body, Node { column_gap: px(10), align_items: AlignItems::Baseline, ..default() });
     let info_time = kit.text(row, "", Style::NumBig, t.time);
+    kit.commands.entity(info_time).insert((super::super::kit::gfx::StreamingText::default(), Node { flex_shrink: 0.0, ..default() }));
     let info_state = kit.text(row, "", Style::Small, t.ink_2);
+    kit.commands.entity(info_state).insert((Node { min_width: px(0), flex_grow: 1.0, flex_basis: px(0), ..default() }, TextLayout::default()));
     // party
     let (_, party_body, _) = hud_panel(&mut kit, &s, "party", "ui-hud-party", Anchor::TopLeft(14.0, 12.0), 300.0);
     kit.commands.entity(party_body).insert(Node { flex_direction: FlexDirection::Column, padding: UiRect::all(px(4)), row_gap: px(1), ..default() });
@@ -354,7 +369,10 @@ pub fn build(mut kit: Kit, st: Option<Res<Static>>, s: Res<UiSettings>, refs: Op
         .id();
     // cactbot-style timeline
     let (timeline_root, timeline_body, _) = hud_panel(&mut kit, &s, "timeline", "ui-hud-timeline", Anchor::TopRight(14.0, 428.0), 260.0);
+    let tank = super::tank::build(&mut kit);
     kit.commands.insert_resource(HudRefs {
+        tank,
+        game_panels: false,
         info_phase,
         info_mech,
         info_net,
@@ -528,55 +546,111 @@ fn job_badge(kit: &mut Kit, icons: &mut Icons, st: &Static, lang: &str, parent: 
     }
 }
 
+/// The roster (nickname) and the combat snapshot (bot / human) can arrive
+/// on successive ticks. Both affect player_label. Store the two separately,
+/// including which row belongs to this client even when it is also targeted.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct PartyMember {
+    human: bool,
+    sign: Option<(super::nameplates::PartySign, bool)>,
+    alive: bool,
+    immortal: bool,
+    saved: u32,
+    job: Option<u32>,
+    has_icon: bool,
+}
+
+#[derive(Default, PartialEq, Eq)]
+struct PartyDisplay {
+    by_slot: [Option<PartyMember>; 8],
+    own: Option<Slot>,
+    target: Option<Slot>,
+    follow: Option<Slot>,
+}
+
+#[derive(Default)]
+pub(super) struct PartyCache {
+    display: Option<PartyDisplay>,
+    names: [Option<String>; 8],
+    lang: String,
+}
+
+impl PartyCache {
+    fn update(&mut self, display: PartyDisplay, names: &[Option<String>; 8], lang: &str) -> bool {
+        if self.display.as_ref() == Some(&display) && &self.names == names && self.lang == lang {
+            return false;
+        }
+        self.display = Some(display);
+        self.names.clone_from(names);
+        lang.clone_into(&mut self.lang);
+        true
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
-pub fn party(
+pub(super) fn party(
     st: Option<Res<Static>>,
     shown: Res<Shown>,
+    local: Option<Res<super::LocalPartySigns>>,
     mut kit: Kit,
     refs: Option<Res<HudRefs>>,
     mut icons: ResMut<Icons>,
     mut acts: MessageReader<Activate>,
     rows: Query<&PartyRowOf>,
+    grips: Query<&PartyGrip>,
+    pointer: Res<Pointer>,
     mut t: ResMut<Targeting>,
     mut rig: ResMut<crate::game::control::Rig>,
     s: Res<UiSettings>,
-    mut sig: Local<Vec<(Slot, bool, bool, bool, String)>>,
+    mut cache: Local<PartyCache>,
 ) {
     let _cost = super::super::kit::Cost::start();
     let (Some(st), Some(r)) = (st, refs) else { return };
     let Some(v) = &shown.view else { return };
-    for a in acts.read() {
-        if let Ok(row) = rows.get(a.0) {
-            t.target = Some(EntityRef::Player(row.0));
-            info!("XIVSIM_INPUT party click {}", row.0.key());
-            // the camera follows the clicked seat
-            rig.follow = Some(row.0);
-            rig.free = false;
-        }
-    }
-    let lang = kit.tr.lang.clone();
-    let want: Vec<(Slot, bool, bool, bool, String)> = party_slots(&s)
-        .iter()
-        .filter_map(|s| v.players.iter().find(|p| p.slot == *s))
-        .map(|p| {
-            let icon = seat_job(&st, p.slot).is_some_and(|j| icons.job(j).is_some());
-            // (the nickname of the player on the seat is part of the signature: it redraws when someone sits)
-            let nick = shown.seat_nicks[p.slot.index()].clone().unwrap_or_default();
-            (p.slot, p.alive, icon, shown.seat == Some(p.slot) || t.target == Some(EntityRef::Player(p.slot)), format!("{lang}|{nick}|{}|{}|{}", rig.follow == Some(p.slot), p.immortal, p.prevented_deaths))
-        })
-        .collect();
-    // the order of the rows is not part of the signature: a drag reorders the rows in place (`party_reorder`) and the
-    // grip being dragged must survive it
-    let mut key = want.clone();
-    key.sort_by_key(|w| w.0.index());
-    if *sig == key {
+    if r.game_panels {
+        cache.display = None;
+        acts.clear();
         return;
     }
-    *sig = key;
+    for a in acts.read() {
+        if let Ok(row) = rows.get(a.0) {
+            t.select_party_member(row.0, shown.seat, &mut rig);
+            info!("XIVSIM_INPUT party click {}", row.0.key());
+        }
+    }
+    if pointer.pressed.is_some_and(|entity| grips.contains(entity)) {
+        // Keep the dragged grip alive even if the combat snapshot changes.
+        return;
+    }
+    // Key by slot, not by row order. A drag reorders the rows in place,
+    // and despawning the current grip would interrupt it.
+    let mut display = PartyDisplay {
+        own: shown.seat,
+        follow: rig.follow,
+        target: match t.target { Some(EntityRef::Player(slot)) => Some(slot), _ => None },
+        ..default()
+    };
+    for p in &v.players {
+        let job = seat_job(&st, p.slot);
+        display.by_slot[p.slot.index()] = Some(PartyMember {
+            sign: super::nameplates::party_sign(p.slot, local.as_deref()).map(|s| (s, icons.ui_icon(s.icon).is_some())),
+            human: p.pilot != xivsim_sim_core::Pilot::Bot,
+            alive: p.alive,
+            immortal: p.immortal,
+            saved: p.prevented_deaths,
+            job,
+            has_icon: job.is_some_and(|j| icons.job(j).is_some()),
+        });
+    }
+    if !cache.update(display, &shown.seat_nicks, &kit.tr.lang) && !r.is_added() {
+        return;
+    }
+    let lang = kit.tr.lang.clone();
     let th = kit.theme.clone();
     kit.commands.entity(r.party_body).despawn_children();
-    for (slot, alive, _, _, _) in want {
-        let p = v.players.iter().find(|p| p.slot == slot).unwrap();
+    for slot in s.party_slots(shown.seat) {
+        let Some(p) = v.players.iter().find(|p| p.slot == slot) else { continue };
+        let alive = p.alive;
         let row = kit.row(r.party_body, 0);
         kit.commands.entity(row).insert((PartyRowOf(slot), Node { flex_direction: FlexDirection::Row, align_items: AlignItems::Center, column_gap: px(6), padding: UiRect::axes(px(4), px(2)), min_height: px(30), ..default() }));
         if shown.seat == Some(slot) {
@@ -594,10 +668,14 @@ pub fn party(
         }
         // grip: the only draggable part of the row (a Draggable node never counts as a click), drag to reorder
         let grip = kit.node(row, Node { flex_direction: FlexDirection::Column, justify_content: JustifyContent::Center, row_gap: px(2), width: px(10), height: px(26), padding: UiRect::axes(px(2), px(0)), ..default() });
-        kit.commands.entity(grip).insert((Hit, Draggable, PartyGrip(slot), Tooltip(kit.tr.t("ui-hud-party-drag-tip"))));
+        let grip_visibility = if s.party_self_first && shown.seat == Some(slot) { Visibility::Hidden } else { Visibility::Inherited };
+        kit.commands.entity(grip).insert((Hit, Draggable, PartyGrip(slot), grip_visibility, Tooltip(kit.tr.t("ui-hud-party-drag-tip"))));
         for _ in 0..3 {
             let bar = kit.node(grip, Node { height: px(2), ..default() });
             kit.commands.entity(bar).insert(BackgroundColor(th.ink_3));
+        }
+        if let Some((sign, _)) = cache.display.as_ref().and_then(|d| d.by_slot[slot.index()]?.sign) {
+            super::nameplates::draw_sign(&mut kit, &mut icons, row, sign, 24.);
         }
         job_badge(&mut kit, &mut icons, &st, &lang, row, slot, 22.0, true);
         let names = kit.node(row, Node { flex_direction: FlexDirection::Column, row_gap: px(2), min_width: px(118), ..default() });
@@ -626,7 +704,7 @@ pub fn party(
             kit.label(row, "ui-hud-dead", true, Style::Label, th.fail);
         }
         let strip = kit.node(row, Node { column_gap: px(2), flex_grow: 1.0, flex_wrap: FlexWrap::Wrap, ..default() });
-        kit.commands.entity(strip).insert(Strip { owner: StripOwner::Player(slot), sig: vec![(u32::MAX, 0, false)], big: false });
+        kit.commands.entity(strip).insert(Strip { owner: StripOwner::Player(slot), sig: vec![(u32::MAX, 0, 0)], big: false });
     }
 }
 
@@ -643,12 +721,20 @@ pub fn enmity(
     mut fills: Query<&mut BarFill>,
     mut nodes: Query<&mut Node>,
     mut memo: ResMut<Memo>,
-    mut sig: Local<Vec<(NpcId, Option<Slot>, bool, bool, String)>>,
+    mut sig: Local<Option<Vec<(NpcId, Option<Slot>, bool, bool, String)>>>,
     mut live: Local<Vec<(NpcId, Entity, Entity, Entity, Entity, Entity, Entity)>>,
 ) {
     let _cost = super::super::kit::Cost::start();
     let (Some(st), Some(r)) = (st, refs) else { return };
     let Some(v) = &shown.view else { return };
+    if r.game_panels {
+        if sig.is_some() {
+            *sig = None;
+            live.clear();
+        }
+        acts.clear();
+        return;
+    }
     for a in acts.read() {
         if let Ok(row) = rows.get(a.0) {
             // only what can be targeted: a chakram is listed for its cast, not selectable
@@ -661,8 +747,8 @@ pub fn enmity(
     // the shared model (`enmity_rows`): same entities, same order as every theme
     let list = super::enmity_rows(&st, &lang, v, &mut memo, t.target);
     let want: Vec<_> = list.iter().map(|n| (n.id, n.aggro, n.hp_pct.is_some(), n.targeted, format!("{lang}|{}|{}", n.targetable, n.name))).collect();
-    if *sig != want {
-        *sig = want;
+    if r.is_added() || sig.as_ref() != Some(&want) {
+        *sig = Some(want);
         live.clear();
         let th = kit.theme.clone();
         kit.commands.entity(r.enmity_body).despawn_children();
@@ -759,7 +845,14 @@ pub fn target_bars(
     let (Some(st), Some(r)) = (st, refs) else { return };
     let Some(v) = &shown.view else { return };
     let lang = kit.tr.lang.clone();
+    if r.is_added() {
+        *names = [None, None];
+        *sig = [None, None];
+    }
     for (i, (f, who)) in [(r.target, t.target), (r.focus, t.focus)].into_iter().enumerate() {
+        if i == 0 && r.game_panels {
+            continue;
+        }
         if let Ok(mut vv) = vis.get_mut(f.root) {
             let want = if who.is_some() { Visibility::Inherited } else { Visibility::Hidden };
             if *vv != want {
@@ -777,7 +870,12 @@ pub fn target_bars(
             EntityRef::Player(s) => seat_job(&st, s).is_some_and(|j| icons.job(j).is_some()),
             _ => false,
         };
-        let want = Some((e, aggro, icon_ok, lang.clone()));
+        // the job is part of the signature: a seat that changes its weapon changes its icon
+        let job = match e {
+            EntityRef::Player(s) => seat_job(&st, s),
+            _ => None,
+        };
+        let want = Some((e, aggro, icon_ok, format!("{lang}|{job:?}")));
         if sig[i] != want {
             sig[i] = want;
             kit.commands.entity(f.icon).despawn_children();
@@ -855,6 +953,7 @@ pub fn statuses(
     mut kit: Kit,
     t: Res<Targeting>,
     mut icons: ResMut<Icons>,
+    refs: Option<Res<HudRefs>>,
     mut strips: Query<(Entity, &mut Strip)>,
     timers: Query<(Entity, &StripTimer, &ChildOf)>,
     mut texts: Query<&mut Text>,
@@ -864,6 +963,10 @@ pub fn statuses(
     let Some(st) = st else { return };
     let Some(v) = &shown.view else { return };
     let lang = kit.tr.lang.clone();
+    let focus_only = refs.is_some_and(|r| r.game_panels);
+    if focus_only && t.focus.is_none() {
+        return;
+    }
     let list_of = |owner: StripOwner| -> Vec<xivsim_sim_core::Status> {
         let e = match owner {
             StripOwner::Player(s) => Some(EntityRef::Player(s)),
@@ -878,10 +981,16 @@ pub fn statuses(
     };
     let mut lists: Vec<(Entity, Vec<xivsim_sim_core::Status>)> = Vec::new();
     for (e, mut strip) in &mut strips {
+        if focus_only && !matches!(strip.owner, StripOwner::Focus) {
+            continue;
+        }
         // statuses the game's table gives no icon are invisible in the game: not listed (the sim keeps them)
         let mut l = list_of(strip.owner);
         l.retain(|s| s.sid == 0 || icons.lists_status(s.sid));
-        let want: Vec<(u32, u8, bool)> = l.iter().map(|s| (s.sid, s.variant, s.sid > 0 && icons.status(s.sid).is_some())).collect();
+        let want: Vec<_> = l.iter().map(|s| {
+            let level = if s.sid == 0 { 0 } else { icons.status(s.sid, s.stacks).map_or(0, |(level, _)| level) };
+            (s.sid, s.variant, level)
+        }).collect();
         if strip.sig != want {
             strip.sig = want;
             let big = strip.big;
@@ -892,8 +1001,8 @@ pub fn statuses(
                 let name = if s.sid > 0 { game_name(&st, &lang, GameSheet::Status, s.sid) } else { s.name.clone() };
                 kit.commands.entity(cell).insert((Tooltip(name.clone()), Hit, Interact::default()));
                 let (w, h) = if big { (24.0, 32.0) } else { (18.0, 24.0) };
-                match (s.sid > 0).then(|| icons.status(s.sid)).flatten() {
-                    Some(img) => {
+                match (s.sid > 0).then(|| icons.status(s.sid, s.stacks)).flatten() {
+                    Some((_, img)) => {
                         kit.commands.spawn((ImageNode::new(img), Node { width: px(w), height: px(h), ..default() }, ChildOf(cell)));
                     }
                     None => {
@@ -903,7 +1012,7 @@ pub fn statuses(
                     }
                 }
                 let tx = kit.text(cell, "", Style::Tiny, th.ink);
-                kit.commands.entity(tx).insert(StripTimer(i));
+                kit.commands.entity(tx).insert(StripTimer(i, strip.sig[i].2));
             }
         }
         lists.push((e, l));
@@ -915,7 +1024,12 @@ pub fn statuses(
         let Some(s) = l.get(timer.0) else { continue };
         let txt = if s.duration > 0.0 && s.duration < 3600.0 {
             let left = (s.duration - s.elapsed(v.run_tick) as f64 / 60.0).max(0.0);
-            format!("{}", left.ceil() as i64)
+            let seconds = left.ceil() as i64;
+            if s.stacks > 1 && timer.1 != s.stacks {
+                format!("{}× {seconds}", s.stacks)
+            } else {
+                seconds.to_string()
+            }
         } else if s.stacks > 1 {
             format!("x{}", s.stacks)
         } else {
@@ -937,72 +1051,32 @@ pub fn actions(
     keys: Res<ButtonInput<KeyCode>>,
     pads: Query<&Gamepad>,
     mut acts: MessageReader<Activate>,
-    mut slots: Query<(Entity, &mut ActionSlot)>,
+    mut slots: Query<(Entity, &mut ActionSlot, Has<Disabled>)>,
     mut sel: Query<&mut Selected>,
     mut texts: Query<&mut Text>,
     mut clocks: Query<&mut BackgroundGradient>,
     mut outbox: ResMut<Outbox>,
-    targeting: Res<Targeting>,
-    mut sig: Local<Option<(Option<Slot>, Vec<bool>, String)>>,
+    (targeting, mut ground): (Res<Targeting>, ResMut<super::ground::GroundPreview>),
+    mut sig: Local<Option<(Option<Slot>, Vec<(u32, bool)>, String)>>,
     binds: Res<Bindings>,
 ) {
     let _cost = super::super::kit::Cost::start();
     let (Some(st), Some(r)) = (st, refs) else { return };
     let Some(v) = &shown.view else { return };
     let seat = shown.seat;
-    let lang = kit.tr.lang.clone();
-    // the keys written on the slots follow the bindings (the bar is rebuilt when they change)
-    let slot_keys: Vec<String> = (0..6).map(|i| Act::slot(i).map(|a| binds.text(a, &kit.tr)).unwrap_or_default()).collect();
-    let list: Vec<&xivsim_sim_core::ActionDef> = seat
-        .and_then(|s| st.defs.role_actions.get(s.key()))
-        .map(|keys| keys.iter().filter_map(|k| st.defs.actions.iter().find(|a| &a.key == k)).collect())
-        .unwrap_or_default();
-    let want = Some((seat, list.iter().map(|a| icons.action(a.id).is_some()).collect::<Vec<_>>(), format!("{lang}|{}", slot_keys.join("|"))));
-    if *sig != want {
-        *sig = want;
-        kit.commands.entity(r.actions).despawn_children();
-        let th = kit.theme.clone();
-        for (i, a) in list.iter().enumerate() {
-            let b = kit.plate(Some(r.actions), Look::Action, 10.0, Node { width: px(58), height: px(58), align_items: AlignItems::Center, justify_content: JustifyContent::Center, ..default() });
-            let name = action_name(&kit, &st, &lang, &a.key, a.id);
-            match icons.action(a.id) {
-                Some(img) => {
-                    kit.commands.spawn((ImageNode::new(img), Node { width: px(44), height: px(44), ..default() }, ChildOf(b)));
-                }
-                None => {
-                    // no game icon in the pack: the short tag of the action in the kit's own type
-                    let k = format!("ui-action-short-{}", a.key.replace('_', "-"));
-                    let short = kit.tr.t(&k);
-                    let short = if short == k { name.chars().take(4).collect() } else { short };
-                    kit.commands.spawn((super::super::kit::text::para(short, Style::H2, th.ink_2), Node { max_width: px(50), ..default() }, TextLayout::justify(Justify::Center), ChildOf(b)));
-                }
-            }
-            let clock = kit.commands.spawn((Node { position_type: PositionType::Absolute, left: px(0), right: px(0), top: px(0), bottom: px(0), ..default() }, clock_gradient(th.scrim, 0.0), ChildOf(b))).id();
-            let recast = kit.text(b, "", Style::NumBig, th.ink);
-            kit.commands.entity(recast).insert(Node { position_type: PositionType::Absolute, ..default() });
-            let key = kit.node(b, Node { position_type: PositionType::Absolute, top: px(-8), left: px(-6), ..default() });
-            let key_text = slot_keys.get(i).cloned().unwrap_or_default();
-            kit.glyph(key, &key_text);
-            kit.commands.entity(b).insert((
-                Hit,
-                Focusable::default(),
-                Interact::default(),
-                Selected(false),
-                super::super::kit::widgets::LookSet { normal: Look::Action, hover: Look::ActionHover, down: Look::ActionHover, on: Look::ActionCooling },
-                Tooltip(format!("{name} [{key_text}]")),
-                ActionSlot { key: a.key.clone(), aid: a.id, recast, clock, total: a.recast, q: 0 },
-                UiBlock,
-            ));
-        }
-    }
+    let list: Vec<_> = super::hotbar(&st, seat).collect();
+    let me = seat.and_then(|s| v.players.iter().find(|p| p.slot == s));
     // use: click / Enter on the slot, number keys, pad X (first) / Y (second)
     let mut fire: Vec<u32> = Vec::new();
     for a in acts.read() {
-        if let Ok((_, s)) = slots.get(a.0) {
+        if let Ok((_, s, false)) = slots.get(a.0) {
             fire.push(s.aid);
         }
     }
     for (i, a) in list.iter().enumerate() {
+        if super::limit_break_blocked(a, v, me) {
+            continue;
+        }
         if Act::slot(i).is_some_and(|k| binds.just_pressed(k, &keys)) {
             fire.push(a.id);
         }
@@ -1016,16 +1090,78 @@ pub fn actions(
     if seat.is_some() {
         for id in fire {
             info!("XIVSIM_INPUT action {id}");
-            // R26: the current target goes with the action (Provoke reads it; the others ignore it)
-            outbox.cmds.push(xivsim_sim_core::CommandKind::UseAction { action: id, target: targeting.target });
+            ground.press(&st, &shown, id, targeting.target, &mut outbox);
+        }
+    }
+    // Key and gamepad bindings are shared. The game HUD draws its own slots and recasts.
+    if r.game_panels {
+        *sig = None;
+        return;
+    }
+    let lang = kit.tr.lang.clone();
+    // the keys written on the slots follow the bindings (the bar is rebuilt when they change)
+    let slot_keys: Vec<String> = (0..6).map(|i| Act::slot(i).map(|a| binds.text(a, &kit.tr)).unwrap_or_default()).collect();
+    let want = Some((seat, list.iter().map(|a| (a.id, icons.action(a.id).is_some())).collect(), format!("{lang}|{}", slot_keys.join("|"))));
+    if r.is_added() || *sig != want {
+        *sig = want;
+        kit.commands.entity(r.actions).despawn_children();
+        let th = kit.theme.clone();
+        for (i, a) in list.iter().enumerate() {
+            let b = kit.plate(Some(r.actions), Look::Action, 10.0, Node { width: px(58), height: px(58), align_items: AlignItems::Center, justify_content: JustifyContent::Center, ..default() });
+            let name = action_name(&kit, &st, &lang, &a.key, a.id);
+            let lb = lb_label(&kit.tr, a.effect);
+            match (lb.as_deref(), icons.action(a.id)) {
+                (Some(short), _) => {
+                    kit.text(b, short, Style::H2, th.ink);
+                }
+                (None, Some(img)) => {
+                    kit.commands.spawn((ImageNode::new(img), Node { width: px(44), height: px(44), ..default() }, ChildOf(b)));
+                }
+                (None, None) => {
+                    // no game icon in the pack: the short tag of the action in the kit's own type
+                    let k = format!("ui-action-short-{}", a.key.replace('_', "-"));
+                    let short = kit.tr.t(&k);
+                    let short = if short == k { name.chars().take(4).collect() } else { short };
+                    kit.commands.spawn((super::super::kit::text::para(short, Style::H2, th.ink_2), Node { max_width: px(50), ..default() }, TextLayout::justify(Justify::Center), ChildOf(b)));
+                }
+            }
+            let blocked = super::limit_break_blocked(a, v, me);
+            let sweep = if blocked { 1.0 } else { 0.0 };
+            let clock = kit.commands.spawn((Node { position_type: PositionType::Absolute, left: px(0), right: px(0), top: px(0), bottom: px(0), ..default() }, clock_gradient(th.scrim, sweep), ChildOf(b))).id();
+            let recast = kit.text(b, "", Style::NumBig, th.ink);
+            kit.commands.entity(recast).insert(Node { position_type: PositionType::Absolute, ..default() });
+            let key = kit.node(b, Node { position_type: PositionType::Absolute, top: px(-8), left: px(-6), ..default() });
+            let key_text = slot_keys.get(i).cloned().unwrap_or_default();
+            kit.glyph(key, &key_text);
+            let tooltip_name = if name.contains('#') { lb.as_deref().unwrap_or(&name) } else { &name };
+            kit.commands.entity(b).insert((
+                Hit,
+                Focusable::default(),
+                Interact::default(),
+                Selected(false),
+                super::super::kit::widgets::LookSet { normal: Look::Action, hover: Look::ActionHover, down: Look::ActionHover, on: Look::ActionCooling },
+                Tooltip(format!("{tooltip_name} [{key_text}]")),
+                ActionSlot { key: a.key.clone(), aid: a.id, recast, clock, total: a.recast, q: (sweep * CLOCK_STEPS) as i32 },
+                UiBlock,
+            ));
+            if blocked {
+                kit.commands.entity(b).insert(Disabled);
+            }
         }
     }
     // recasts
-    let me = seat.and_then(|s| v.players.iter().find(|p| p.slot == s));
     let alive = me.is_some_and(|p| p.alive);
     let scrim = kit.theme.scrim;
-    for (e, mut s) in &mut slots {
-        let left = me.and_then(|p| p.recasts.get(&s.key)).map(|t| (*t as f64 - v.run_tick as f64) / 60.0).filter(|l| *l > 0.0);
+    for (e, mut s, disabled) in &mut slots {
+        let blocked = list.iter().find(|a| a.id == s.aid).is_some_and(|a| super::limit_break_blocked(a, v, me));
+        if blocked != disabled {
+            if blocked {
+                kit.commands.entity(e).try_insert(Disabled);
+            } else {
+                kit.commands.entity(e).try_remove::<Disabled>();
+            }
+        }
+        let left = me.filter(|_| !blocked).and_then(|p| p.recasts.get(&s.key)).map(|t| (*t as f64 - v.run_tick as f64) / 60.0).filter(|l| *l > 0.0);
         let txt = left.map(|l| format!("{}", l.ceil() as i64)).unwrap_or_default();
         set_text(&mut texts, s.recast, &txt);
         if let Ok(mut q) = sel.get_mut(e) {
@@ -1035,7 +1171,7 @@ pub fn actions(
         }
         // clock sweep: the dark part is what is left of the recast; a dead player's actions are all dark
         let frac = match left {
-            _ if !alive => 1.0,
+            _ if !alive || blocked => 1.0,
             Some(l) => (l / s.total.max(0.1)).clamp(0.0, 1.0) as f32,
             None => 0.0,
         };
@@ -1053,6 +1189,40 @@ pub fn actions(
 mod tests {
     use super::*;
     use bevy::ecs::system::RunSystemOnce;
+
+    #[test]
+    fn party_follows_seat_changes_even_when_the_nickname_arrives_first() {
+        let mut cache = PartyCache::default();
+        let mut names = Default::default();
+        let slot = Slot::ALL[0];
+        let display = |human, own| {
+            let mut d = PartyDisplay { target: Some(slot), own, ..default() };
+            d.by_slot[slot.index()] = Some(PartyMember {
+                human, sign: None, alive: true, immortal: false, saved: 0, job: Some(21), has_icon: true,
+            });
+            d
+        };
+        assert!(cache.update(display(false, None), &names, "fr"));
+        names[0] = Some("Guest".into());
+        assert!(cache.update(display(false, None), &names, "fr"));
+        assert!(cache.update(display(true, None), &names, "fr"));
+        assert!(!cache.update(display(true, None), &names, "fr"));
+        assert!(cache.update(display(true, Some(slot)), &names, "fr"));
+        names[0] = None;
+        assert!(cache.update(display(true, None), &names, "fr"));
+        assert!(cache.update(display(false, None), &names, "fr"));
+        assert!(cache.update(display(false, None), &names, "de"));
+    }
+
+    #[test]
+    fn custom_party_order_keeps_each_seat_once() {
+        let mut s = UiSettings::default();
+        let a = Slot::ALL;
+        s.party_order = [a[2].key(), "absent", a[0].key(), a[2].key(), a[3].key()].map(str::to_string).to_vec();
+        assert_eq!(s.party_slots(None), [a[2], a[0], a[3], a[1], a[4], a[5], a[6], a[7]]);
+        s.party_self_first = true;
+        assert_eq!(s.party_slots(Some(a[3])), [a[3], a[2], a[0], a[1], a[4], a[5], a[6], a[7]]);
+    }
 
     /// The copy row's visibility must never touch another node: the layout mode's frame and overlays stay out of layout.
     #[test]

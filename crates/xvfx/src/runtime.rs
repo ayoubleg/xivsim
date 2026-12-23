@@ -1,9 +1,5 @@
-//! The runtime: owns the ONE global RNG stream and every playing effect, steps them in the Godot tree order and builds
-//! the frame's draw list.
-//!
-//! Order across effects: the sim parents each effect under some scene node; effects are processed here in creation
-//! order (effect, then its tree), which is the order of siblings under one holder. Hosts that need another order
-//! (several holders) must create effects in that order.
+//! The runtime steps effects in creation order on a single RNG stream. Each effect walks its
+//! live emitter tree as described by [`EffectInstance::process_tree`].
 
 use crate::def::EffectDef;
 use crate::draw::DrawList;
@@ -32,11 +28,15 @@ pub struct Runtime {
     pub rng: Rng,
     pub kinds: Kinds,
     pub effects: Vec<EffectInstance>,
-    /// Frames stepped so far (a node created during frame f is first processed at f + 1).
+    /// Current frame index, starting at 1.
     pub frame: u64,
     /// The view camera (engine space) the emitter billboards turn to during [`Runtime::step`]; `None` = identity frame.
     pub camera: Option<Camera>,
     next_id: u64,
+    /// Counts the changes of the effects seen by [`Runtime::revision`] (a spawn, a step, a change of what the host gave).
+    rev: u64,
+    /// What the host gave each effect at the last [`Runtime::revision`] (id, hand-started timelines, freed flag, placement).
+    seen: Vec<(u64, u64, bool, SpawnParams)>,
 }
 
 impl Default for Runtime {
@@ -50,12 +50,26 @@ impl Runtime {
     pub fn new() -> Runtime {
         let mut kinds = Kinds::default();
         crate::kinds::register_all(&mut kinds);
-        Runtime { rng: Rng::new(), kinds, effects: Vec::new(), frame: 1, camera: None, next_id: 1 }
+        Runtime { rng: Rng::new(), kinds, effects: Vec::new(), frame: 1, camera: None, next_id: 1, rev: 0, seen: Vec::new() }
+    }
+
+    /// Changes whenever the draw list of a given camera may change: a spawn, a step, a trigger fired by hand, a freed effect, or a
+    /// placement / actor given by the host that differs from the one of the last call (a host that writes the same values every
+    /// frame, as the fight does for the attached effects, changes nothing). A caller that built a draw list at one revision and one
+    /// camera can keep it while both stay.
+    pub fn revision(&mut self) -> u64 {
+        let same = self.seen.len() == self.effects.len()
+            && self.seen.iter().zip(&self.effects).all(|(s, e)| s.0 == e.id && s.1 == e.edits() && s.2 == e.queued && s.3 == e.params);
+        if !same {
+            self.seen = self.effects.iter().map(|e| (e.id, e.edits(), e.queued, e.params.clone())).collect();
+            self.rev += 1;
+        }
+        self.rev
     }
 
     /// A runtime with only [`BaseKind`] (the core alone: 17 base rolls for every type). For tests of the core.
     pub fn new_base_only() -> Runtime {
-        Runtime { rng: Rng::new(), kinds: Kinds::default(), effects: Vec::new(), frame: 1, camera: None, next_id: 1 }
+        Runtime { rng: Rng::new(), kinds: Kinds::default(), effects: Vec::new(), frame: 1, camera: None, next_id: 1, rev: 0, seen: Vec::new() }
     }
 
     /// Starts an effect (instance.gd:52 `spawn`). Returns its id. It is first processed by the next [`Runtime::step`]
@@ -63,6 +77,7 @@ impl Runtime {
     pub fn spawn(&mut self, def: Arc<EffectDef>, params: SpawnParams) -> u64 {
         let id = self.next_id;
         self.next_id += 1;
+        self.rev += 1;
         self.effects.push(EffectInstance::new(id, def, params, self.frame));
         id
     }
@@ -83,7 +98,7 @@ impl Runtime {
 
     /// One frame of ONE effect (`id`), the others untouched: a host that starts an effect late (a rewind rebuilding
     /// what plays at the new time, an effect whose files arrived after its event) advances it to its age with this.
-    /// The frame counter advances as in [`Runtime::step`], so nodes created here are processed by the next call.
+    /// The frame counter advances as in [`Runtime::step`].
     pub fn step_only(&mut self, id: u64, delta: f64) {
         self.step_filtered(delta, Some(id), &[]);
     }
@@ -96,7 +111,8 @@ impl Runtime {
 
     fn step_filtered(&mut self, delta: f64, only: Option<u64>, held: &[u64]) {
         let frame = self.frame;
-        let mut cx = Ctx { rng: &mut self.rng, kinds: &self.kinds, frame, delta, cam: self.camera };
+        self.rev += 1;
+        let mut cx = Ctx { rng: &mut self.rng, kinds: &self.kinds, delta, cam: self.camera };
         for e in self.effects.iter_mut() {
             if only.is_some_and(|o| o != e.id) || held.contains(&e.id) {
                 continue;
@@ -111,9 +127,7 @@ impl Runtime {
             // the top-level list is taken before the effect's own (timeline) step: the emitters the timeline creates this
             // frame are first advanced on the next one; below them, a node created during the pass is advanced in it
             // (EffectInstance::process_tree, the game's slot 13 order)
-            let roots = e.roots.clone();
-            e.process(&mut cx);
-            e.process_tree(&roots, &mut cx);
+            e.advance(&mut cx);
         }
         for e in self.effects.iter_mut() {
             if only.is_some_and(|o| o != e.id) || held.contains(&e.id) {
@@ -138,9 +152,31 @@ impl Runtime {
     /// The frame's draw list for a camera in engine world space (unsorted): billboards resolved, every geometry built.
     pub fn draw_list_cam(&self, cam: &Camera) -> DrawList {
         let mut out = DrawList::default();
-        for e in &self.effects {
-            e.draw(&mut out, Some(cam));
-        }
+        self.draw_into_cam(cam, &mut out);
         out
+    }
+
+    /// Replace the previous frame, reusing its list capacity.
+    pub fn draw_into_cam(&self, cam: &Camera, out: &mut DrawList) {
+        out.items.clear();
+        for e in &self.effects {
+            e.draw(out, Some(cam));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_revision_moves_with_a_step_and_stays_while_nothing_changes() {
+        let mut rt = Runtime::new_base_only();
+        let r0 = rt.revision();
+        assert_eq!(rt.revision(), r0, "no step, no change: the same revision");
+        rt.step(1.0 / 30.0);
+        let r1 = rt.revision();
+        assert_ne!(r1, r0, "a step changes it");
+        assert_eq!(rt.revision(), r1);
     }
 }

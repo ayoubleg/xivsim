@@ -1,4 +1,4 @@
-# Mortal Vow: the caster gets the first one, so the fourth pass goes to the physical ranged player instead of the caster (BM CanPassVowTo: Mortal Atonement); the third pass goes to M1.
+# R2 gets the first Vow. Mortal Atonement expires in time for R2 to take the fourth pass after M1.
 [run]
 phase = "p6"
 strat = "lpdu"

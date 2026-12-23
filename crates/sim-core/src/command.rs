@@ -33,6 +33,10 @@ pub enum CommandKind {
     Dash { bearing: f64 },
     /// Who drives the slot. Issued by the session (join, leave, bot fill), never by a client directly.
     SetPilot(Pilot),
+    /// Ground coordinates are committed by the click. No target is looked up at resolution.
+    UseGroundAction { action: u32, pos: Vec2 },
+    /// An equipped job, restricted to this seat's pack-defined kits. No appearance bytes.
+    SetJob(Option<u8>),
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -66,6 +70,7 @@ impl CommandKind {
                 }
                 Some(CommandKind::Dash { bearing: crate::geom::fposmod(*bearing, 360.0) })
             }
+            CommandKind::UseGroundAction { pos, .. } if !pos.is_finite() => None,
             other => Some(other.clone()),
         }
     }

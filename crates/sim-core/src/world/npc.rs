@@ -101,6 +101,26 @@ impl World {
         self.npc(id).and_then(|n| n.hp.as_ref()).map(|h| h.pct_at(now))
     }
 
+    /// Redirect an existing HP bar from its current value. Only a change of
+    /// damage rate needs a new segment, including for network spectators.
+    pub fn hp_to(&mut self, id: NpcId, pct: f64, seconds: f64) -> Result<(), SimError> {
+        let now = self.clock.phase_tick;
+        if !(0.0..=100.0).contains(&pct) || !seconds.is_finite() || seconds < 0.0 {
+            return Err(SimError::unknown("HP transition", &format!("{pct}% in {seconds}s")));
+        }
+        let end = now.saturating_add((seconds * crate::TICK_HZ as f64).round() as u64);
+        let h = self.npc_mut(id).and_then(|n| n.hp.as_mut())
+            .ok_or_else(|| SimError::unknown("HP bar for NPC", &format!("{id:?}")))?;
+        let from = h.pct_at(now);
+        h.points.clear();
+        if end > now {
+            h.points.push((now, from));
+        }
+        h.next = h.points.len();
+        h.points.push((end, pct));
+        Ok(())
+    }
+
     /// R8, step 5: each checkpoint reached is journaled (`HpCheckpoint`, journal `hp`).
     pub(crate) fn update_hp(&mut self) {
         let now = self.clock.phase_tick;
@@ -464,9 +484,9 @@ impl World {
     }
 
     /// Step 5.1b: every NPC with an aggro holder walks to it at `defs.aggro.speed` and stops at
-    /// `npc hitbox + player hitbox + melee_gap` (centre to centre, it never backs off). It stays put while casting,
-    /// while a scripted move (`npc_goto` / `npc_move`) runs, when `stationary`, or when its holder is dead; it turns to
-    /// its holder every tick unless its facing is locked (as `follow` did, SEQ:267-280).
+    /// `npc hitbox + player hitbox + melee_gap` (centre to centre, it never backs off). While casting it neither
+    /// walks nor turns automatically. Outside casts, a scripted move, `stationary` or a dead holder prevent walking.
+    /// It turns to its holder unless its facing is locked (as `follow` did, SEQ:267-280).
     /// Replaces `follow` for that NPC (an NPC with a holder ignores its `follow`).
     pub(crate) fn update_aggro_chase(&mut self, defs: &RunDefs) {
         let dt = crate::DT;
@@ -474,19 +494,20 @@ impl World {
         for i in 0..self.npcs.len() {
             let Some(npc) = self.npcs[i].npc.as_ref() else { continue };
             let Some(slot) = npc.aggro else { continue };
+            if npc.cast.as_ref().is_some_and(|c| {
+                now < c.start_tick + (c.cast_s * crate::TICK_HZ as f64).round() as u64
+            }) {
+                continue;
+            }
             let id = NpcId { index: i as u32, gen: self.npcs[i].gen };
             let target = self.players[slot.index()].pos;
             let holder_dead = self.players[slot.index()].dead;
-            let casting = npc.cast.as_ref().is_some_and(|c| {
-                now < c.start_tick + (c.cast_s * crate::TICK_HZ as f64).round() as u64
-            });
             let scripted = self.tweens.iter().any(|t| t.subject == EntityRef::Npc(id) && t.kind == TweenKind::NpcMove);
-            let walks = !(casting || scripted || npc.stationary || holder_dead);
+            let walks = !(scripted || npc.stationary || holder_dead);
             let stop = npc.hitbox + defs.player_hitbox + defs.aggro.melee_gap;
             let npc = self.npcs[i].npc.as_mut().expect("checked above");
             let here = npc.pos;
             let d = here.distance(target);
-            // it always turns to its holder (unless its facing is locked), like `follow` did (SEQ:267-280)
             if walks && d > stop {
                 let step = (d - stop).min(defs.aggro.speed * dt);
                 npc.pos = here + (target - here).normalized() * step;
@@ -520,7 +541,9 @@ impl World {
     pub fn helper_cast(&mut self, defs: &RunDefs, pos: Vec2, aid: u32, cast_s: f64) -> NpcId {
         let def = defs.npc_defs.get("helper").cloned().unwrap_or_else(NpcDef::builtin_helper);
         let id = self.spawn_npc_from(&def, "", "helper", pos, super::npc::NPC_DEFAULT_FACE, &SpawnOpts::default());
-        self.emit(SimEvent::CastStarted { src: EntityRef::Npc(id), aid, cast_s, tgt: None });
+        // A helper still owns an omen. Keep the cast in snapshots for FX,
+        // including clients joining mid-cast, without showing a cast bar.
+        self.cast(EntityRef::Npc(id), aid, cast_s, None, false);
         self.add_timer(cast_s, TimerAction::HelperCastEnd { npc: id, aid, pos });
         id
     }

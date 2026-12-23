@@ -4,7 +4,7 @@
 // (1.07 apart, 2.18 after the first); every kill and every series: G1 (h1 m1 r1) in the tower 29453 (left of the boss), G2 (h2 m2 r2) in 29452 (right), the two tanks in 29454 (behind): 3 / 3 / 2;
 // BM P7AkhMornsEdge (towers 4, min 1, max 6; "TODO: assignments?"), LAY (preset "Highlight DPS towers": 29453 left, 29452 right, 29454 the tanks'), AS (6 / 1 / 1 for the later series: an alternative, not played),
 // LPDU sheet ("Akh Morns: G1 left flank, G2 right flank (if doing 611, the group is on the left flank)") and video (3 towers, "lots of heals and mitigation").
-// Morn Afah's Edge: BM MornAfahsEdge cast 10.0 s, three towers of radius 4 (MornAfahsEdgeFirst1 / 2 / 3, 10.7 s); AS "they kill whoever soaks them"; LPDU video: "if you do not soak at least all three towers it is
+// Morn Afah's Edge: boss bar 9.7 s and helper bars 10.4 s in the second 12 December recording; BM impact at 10.7 s; AS "they kill whoever soaks them"; LPDU video: "if you do not soak at least all three towers it is
 // an enrage".
 
 fn akh_init() {
@@ -13,55 +13,98 @@ fn akh_init() {
     this.akh_at = [];
 }
 
-fn akh_towers() {
-    let out = [];
-    for s in 0..3 {
-        out.push(this.edge_spot(p::EXA_SPOT[s]));
-    }
-    out
+fn tower_helper(group, i) {
+    "p7_tower_" + group + "_" + i
 }
 
-// [FFL begincast 25.27 104.18 184.12; BM: the towers appear when the cast starts] drawn until the first hit (FFL 6.68 after the begincast)
+fn akh_first_aids() {
+    [ids::AID_AKH_MORNS_EDGE_AOE_FIRST_NORMAL2, ids::AID_AKH_MORNS_EDGE_AOE_FIRST_NORMAL1, ids::AID_AKH_MORNS_EDGE_AOE_FIRST_TANKS]
+}
+
+fn morn_first_aids() {
+    [ids::AID_MORN_AFAHS_EDGE_FIRST2, ids::AID_MORN_AFAHS_EDGE_FIRST1, ids::AID_MORN_AFAHS_EDGE_FIRST3]
+}
+
+fn tower_casts(aids, cast_s, tower_s) {
+    this.akh_at = [];
+    for i in 0..3 {
+        let q = this.edge_spot(p::EXA_SPOT[i]);
+        this.akh_at.push(q);
+        let h = this.tower_helper(0, i);
+        spawn_npc(h, "helper", q, p::HELPER_SOUTH);
+        cast(h, aids[i], cast_s, #{ target: h, bar: false });
+        show_circle(q, p::TOWER_R, tower_s);
+    }
+}
+
+// [FFL begincast 25.27 104.18 184.12; BM: the towers appear when the cast starts]
+// Keep the fallback footprint at each fixed position until the final hit.
 fn akh_cast(c) {
     this.akh_c = c;
     this.akh_j = 0;
-    this.akh_at = this.akh_towers();
-    for q in this.akh_at {
-        show_circle(q, p::TOWER_R, p::AKH_CAST_S + p::AKH_FIRST_S);
-    }
+    let tower_s = p::AKH_CAST_S + p::AKH_FIRST_S + p::TOWER_REST_FIRST + p::TOWER_REST_EVERY * (p::AKH_FOLLOW[c] - 1) + p::AKH_TOWER_TAIL_S;
+    this.tower_casts(this.akh_first_aids(), p::AKH_HELPER_CAST_S, tower_s);
 }
 
 // [FFL 28052 / 28053 / 28054 / 28055 / 29452 / 29453 / 29454: the first hit at 31.95 110.85 190.80, then every 1.07 s after 2.18] a hit of every tower
 fn akh_hit() {
     let c = this.akh_c;
     let j = this.akh_j;
+    let last = p::AKH_FOLLOW[c];
     this.akh_j += 1;
-    effect("thordan", if j == 0 { ids::AID_AKH_MORNS_EDGE_AOE_FIRST_NORMAL1 } else { ids::AID_AKH_MORNS_EDGE_AOE_REST_NORMAL });
-    this.tower_check(this.akh_at, "akh" + c + "_" + j, "dsr-p7-fail-tower-empty", "dsr-p7-fail-tower-full");
-    if j < p::AKH_FOLLOW[c] {
-        for q in this.akh_at {
-            show_circle(q, p::TOWER_R, if j == 0 { p::TOWER_REST_FIRST } else { p::TOWER_REST_EVERY });
+    if j == last {
+        after(p::FOLLOW_AFTER_TOWERS_S, "edge_follow", [this.edge]);
+    } else {
+        // The boss winds up the next blast ahead of the three simultaneous helper hits.
+        let next_hit_s = if j == 0 { p::TOWER_REST_FIRST } else { p::TOWER_REST_EVERY };
+        let next_is_last = j + 1 == last;
+        let lead_s = if next_is_last { p::AKH_VISUAL_LAST_LEAD_S } else { p::AKH_VISUAL_LEAD_S };
+        let aid = if next_is_last { ids::AID_AKH_MORNS_EDGE_VISUAL2 } else { ids::AID_AKH_MORNS_EDGE_VISUAL1 };
+        after(next_hit_s - lead_s, "edge_release", [aid]);
+    }
+    let first = this.akh_first_aids();
+    // The first follow-up uses the casters of the opening towers, then the two groups alternate.
+    let group = if j == 0 { 0 } else { (j - 1) % 2 };
+    for i in 0..3 {
+        let q = this.akh_at[i];
+        let h = this.tower_helper(group, i);
+        if j == 2 {
+            spawn_npc(h, "helper", q, p::HELPER_SOUTH);
+        }
+        let aid = if j == 0 {
+            first[i]
+        } else if i == 2 {
+            ids::AID_AKH_MORNS_EDGE_AOE_REST_TANKS
+        } else {
+            ids::AID_AKH_MORNS_EDGE_AOE_REST_NORMAL
+        };
+        let inside = this.tower_players(q);
+        effect(h, aid, inside, q);
+        this.tower_check(inside, i, "akh" + c + "_" + j, "dsr-p7-fail-tower-empty", "dsr-p7-fail-tower-full");
+        if j == last {
+            remove_npc(this.tower_helper(0, i));
+            remove_npc(this.tower_helper(1, i));
         }
     }
 }
 
-// the players in each tower: 1 to 6 [BM Towers.Add(pos, 4, 1, 6)]; an empty tower is the "tower fail" (FFL 28056 / 29455 fail raidwide, never seen in the 5 kills)
-fn tower_check(towers, key, k_empty, k_full) {
-    let i = 0;
-    for q in towers {
-        let inside = [];
-        for r in roles_where(|x| in_circle(x, q, p::TOWER_R)) {
-            if alive(r) {
-                inside.push(r);
-            }
+fn tower_players(q) {
+    let inside = [];
+    for r in roles_where(|x| in_circle(x, q, p::TOWER_R)) {
+        if alive(r) {
+            inside.push(r);
         }
-        if inside.len() < p::TOWER_MIN && this.once(key + "e" + i) {
-            fail(t(k_empty, #{ n: i + 1 }));
-        }
-        if inside.len() > p::TOWER_MAX && this.once(key + "f" + i) {
-            fail(t(k_full, #{ n: i + 1 }));
-        }
-        i += 1;
+    }
+    inside
+}
+
+// Each tower holds 1 to 6 players.
+fn tower_check(inside, i, key, k_empty, k_full) {
+    if inside.len() < p::TOWER_MIN && this.once(key + "e" + i) {
+        fail(t(k_empty, #{ n: i + 1 }));
+    }
+    if inside.len() > p::TOWER_MAX && this.once(key + "f" + i) {
+        fail(t(k_full, #{ n: i + 1 }));
     }
 }
 
@@ -78,10 +121,8 @@ fn morn_cast() {
     }
     lock_facing("thordan", true);
     cast("thordan", ids::AID_MORN_AFAHS_EDGE, p::MORN_CAST_S);
-    this.akh_at = this.akh_towers();
-    for q in this.akh_at {
-        show_circle(q, p::TOWER_R, p::MORN_FIRST_S);
-    }
+    after(p::MORN_RELEASE_S, "edge_release", [ids::AID_MORN_AFAHS_EDGE]);
+    this.tower_casts(this.morn_first_aids(), p::MORN_HELPER_CAST_S, p::MORN_FIRST_S);
 }
 
 // [BM MornAfahsEdgeFirst 10.7 s; AS: the towers kill whoever soaks them] the first towers: each needs somebody, whoever stands in one dies. The later hits (BM +3.2 s, +6.4 s) need the boss to be alive and are
@@ -90,13 +131,20 @@ fn morn_land() {
     if this.over {
         return;
     }
-    effect("thordan", ids::AID_MORN_AFAHS_EDGE_FIRST1);
-    this.tower_check(this.akh_at, "morn", "dsr-p7-fail-morn-empty", "dsr-p7-fail-tower-full");
-    for q in this.akh_at {
-        for r in roles_where(|x| in_circle(x, q, p::TOWER_R)) {
-            if alive(r) {
-                kill(r, t("dsr-p7-dead-morn", #{ who: role_ref(r) }));
-            }
+    let aids = this.morn_first_aids();
+    let soaked = [];
+    for i in 0..3 {
+        let q = this.akh_at[i];
+        let h = this.tower_helper(0, i);
+        let inside = this.tower_players(q);
+        effect(h, aids[i], inside, q);
+        remove_npc(h);
+        this.tower_check(inside, i, "morn", "dsr-p7-fail-morn-empty", "dsr-p7-fail-tower-full");
+        for r in inside {
+            soaked.push(r);
         }
+    }
+    for r in soaked {
+        kill(r, t("dsr-p7-dead-morn", #{ who: role_ref(r) }));
     }
 }

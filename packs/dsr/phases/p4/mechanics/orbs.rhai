@@ -11,17 +11,16 @@ fn bind(r, red) {
             remove_status(r, k);
         }
     }
-    if this.teth.contains(r) {
-        untether(this.teth[r], r);
-    }
+    // Remove the previous eye link before creating its replacement. Do not
+    // touch unrelated tethers and do not rely on a second copy of the colour.
+    untether(r, "eye_e");
+    untether(r, "eye_w");
     if red {
         add_status(r, "clawbound", 90.0);
-        tether("eye_e", r, ids::TETHER_CLAWBOUND);
-        this.teth[r] = "eye_e";
+        tether(r, "eye_e", ids::TETHER_CLAWBOUND);
     } else {
         add_status(r, "fangbound", 90.0);
-        tether("eye_w", r, ids::TETHER_FANGBOUND);
-        this.teth[r] = "eye_w";
+        tether(r, "eye_w", ids::TETHER_FANGBOUND);
     }
 }
 
@@ -35,7 +34,7 @@ fn colors() {
     }
 }
 
-// [AS Sc:PassTethers; LPDU video] a red and a blue holder within 1.5 of each other trade tethers; neither can trade again for 2 s (Bound and Determined)
+// Opposite colours within PASS_RANGE trade once. Status 2777 locks both players.
 fn pass_tick() {
     if !this.tethered {
         return;
@@ -157,7 +156,8 @@ fn orbs_tick() {
         let hit = alive_in_circle(o.at, p::ORB_BLAST_R);
         if debug_enabled("p4") { let rd = this.red; debug(`[P4 ${now()}] pop ${o.key} age=${age} touchers=${touchers} ` + roles().map(|r| r + ":" + pos(r) + (if rd[r] { "R" } else { "B" }))); }
         let aid = if o.gilded { ids::AID_FLARE_NOVA } else { ids::AID_FLARE_STAR };
-        effect(o.key, aid, hit);
+        // The orb can grow and vanish between render frames. Keep its origin on the impact.
+        effect(o.key, aid, hit, o.at);
         show_circle(o.at, p::ORB_BLAST_R, 0.6);
         let early = !orb_ripe(o.gilded, age);
         for r in hit {
@@ -181,7 +181,7 @@ fn orbs_burst(gilded) {
         let o = this.orbs[i];
         if o.gilded == gilded && !o.popped {
             this.orbs[i].popped = true;
-            effect(o.key, if gilded { ids::AID_FLARE_NOVA_FAIL } else { ids::AID_FLARE_STAR_FAIL }, roles());
+            effect(o.key, if gilded { ids::AID_FLARE_NOVA_FAIL } else { ids::AID_FLARE_STAR_FAIL }, roles(), o.at);
             fail(t("dsr-p4-fail-orb-burst", #{}));
             remove_npc(o.key, #{ fx: "explode" });
         }

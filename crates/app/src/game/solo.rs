@@ -35,6 +35,8 @@ pub struct Solo {
     pub stage: Stage,
     req: RunRequest,
     seat: Option<Slot>,
+    /// Selected class at connection, before a direct start runs its bot replay.
+    pub equipped: Option<u8>,
     speed: (u16, u16),
     /// session clock of the last poll, s
     pub now: f64,
@@ -49,6 +51,9 @@ pub struct Solo {
     pub change: Option<(GameArgs, Arc<Pack>)>,
     /// why the last change was refused (shown in the log; the fight goes on)
     pub change_error: Option<String>,
+    /// The run is paused in the same batch as its start, so no tick is played while the loading screen is up
+    /// (`ui/fight/loading.rs` resumes it, `LoadHold`)
+    pub hold_start: bool,
 }
 
 /// `xivsim-app <version>` as announced in `Hello` (04 §3.2).
@@ -76,7 +81,12 @@ impl Solo {
     ) -> Solo {
         let library = xivsim_session::pack_run::library_of(pack);
         let (ht, ct) = MemoryTransport::pair();
-        let mut host = Host::new(HostConfig { app_version: APP_VERSION.to_string(), nickname: nick, ..HostConfig::default() }, library.clone());
+        let mut host = Host::new(HostConfig {
+            app_version: APP_VERSION.to_string(),
+            nickname: nick,
+            practice_rewinds: true,
+            ..HostConfig::default()
+        }, library.clone());
         host.add_transport(Box::new(ht), TransportRole::Local).expect("a local transport needs no nickname");
         if let Some(t) = relay {
             host.add_transport(t, TransportRole::Remote).expect("the host nickname was validated by the relay");
@@ -89,7 +99,7 @@ impl Solo {
             admin_token: None,
         };
         let client = Client::new(Box::new(ct), hello, ClientConfig { interp_delay_s: Some(interp_delay_s) });
-        Solo { host: Some(host), client, stage: Stage::Connecting, req, seat, speed, now: 0.0, net: None, guest_hello: None, retry: Default::default(), change: None, change_error: None }
+        Solo { host: Some(host), client, stage: Stage::Connecting, req, seat, equipped: None, speed, now: 0.0, net: None, guest_hello: None, retry: Default::default(), change: None, change_error: None, hold_start: false }
     }
 
     /// Host: moves the whole session to another fight (pack, phase, start point, strat, mode). `pack` is mounted
@@ -125,7 +135,7 @@ impl Solo {
         let client = Client::new(relay, hello, ClientConfig { interp_delay_s });
         // `req` is never sent by a guest (the host starts the run)
         let req = RunRequest::new("", xivsim_sim_core::RunMode::FullPull, "");
-        Solo { host: None, client, stage: Stage::Connecting, req, seat, speed: (1, 1), now: 0.0, net: None, guest_hello, retry: Default::default(), change: None, change_error: None }
+        Solo { host: None, client, stage: Stage::Connecting, req, seat, equipped: None, speed: (1, 1), now: 0.0, net: None, guest_hello, retry: Default::default(), change: None, change_error: None, hold_start: false }
     }
 
     /// A guest whose link dropped without the host leaving: worth trying to come back (the relay closes the session
@@ -210,6 +220,11 @@ impl Solo {
             }
             _ => {}
         }
+        if self.stage == Stage::Connecting && *self.client.status() == ClientStatus::Welcomed {
+            if let Some(job) = self.equipped {
+                self.client.send_input(vec![xivsim_sim_core::CommandKind::SetJob(Some(job))]);
+            }
+        }
         match self.stage {
             // a guest: the host starts the run; it only sits where it asked and waits for the run
             Stage::Connecting if self.host.is_none() && *self.client.status() == ClientStatus::Welcomed => {
@@ -245,6 +260,9 @@ impl Solo {
             self.client.host_ctl(HostCtl::SetSpeed { num: self.speed.0, den: self.speed.1 });
         }
         self.client.host_ctl(HostCtl::StartRun(self.req.clone()));
+        if self.hold_start {
+            self.client.host_ctl(HostCtl::Pause);
+        }
         self.stage = Stage::Starting;
     }
 

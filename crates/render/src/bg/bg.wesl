@@ -20,19 +20,37 @@
 
 import bevy_pbr::render::forward_io::VertexOutput;
 import bevy_pbr::render::mesh_view_bindings::view;
+import bevy_pbr::render::mesh_view_bindings::lights as scene_lights;
+import bevy_pbr::render::mesh_view_types::DIRECTIONAL_LIGHT_FLAGS_SHADOWS_ENABLED_BIT;
+import bevy_pbr::render::shadows::fetch_directional_shadow;
 import bevy_pbr::render::mesh_view_bindings::clustered_lights;
 import bevy_pbr::render::mesh_view_types::POINT_LIGHT_FLAGS_SPOT_LIGHT_BIT;
 import bevy_pbr::render::mesh_view_types::POINT_LIGHT_FLAGS_SHADOWS_ENABLED_BIT;
 import bevy_pbr::render::shadows::fetch_spot_shadow;
 import bevy_pbr::render::shadows::fetch_point_shadow;
 
+@if(BG_WIND_VERTEX)
+import bevy_pbr::render::{mesh_functions, view_transformations::position_world_to_clip};
+@if(BG_WIND_VERTEX && PREPASS_PIPELINE)
+import bevy_pbr::prepass::io::VertexOutput as BgPrepassOutput;
+
 struct BgParams {
     diffuse_mul: vec4<f32>,
-    emissive: vec4<f32>,
+    emissive: vec4<f32>, // rgb emissive colour, w G-buffer emissive glare weight (0 on unverified packages)
     flags: vec4<f32>,
-    scroll: vec4<f32>,   // bguvscroll: xy speed (mtrl 0x9A696A17), w clock T (0 / 0 on bg.shpk)
+    scroll: vec4<f32>,   // bguvscroll: xy speed (mtrl 0x9A696A17), zw unused (zero velocity on bg.shpk)
     uv_dn: vec4<f32>,    // xy diffuse map UV factor, zw normal map's
     uv_s: vec4<f32>,     // xy specular map UV factor
+    layers: BgLayerParams,
+};
+
+struct BgLayerParams {
+    uv: vec4<f32>,
+    color_uv: vec4<f32>,
+    blend: vec4<f32>,
+    resample_depth: vec4<f32>,
+    tint1: vec4<f32>,
+    emissive1: vec4<f32>,
 };
 
 struct LevelLight {
@@ -69,6 +87,13 @@ struct LevelLights {
 };
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(0) var<uniform> params: BgParams;
+struct BgAnimation {
+    uv_clock: vec4<f32>,
+    wind: vec4<f32>, // xyz world direction, w m_WavingParam.x
+    up: vec4<f32>,   // xyz world up, w m_WavingParam.y
+    instances: array<vec4<f32>>, // x phase (radians), y sky visibility, z vertical noise
+};
+@group(constants::MATERIAL_BIND_GROUP) @binding(15) var<storage, read> bg_animation: BgAnimation;
 @group(constants::MATERIAL_BIND_GROUP) @binding(1) var diffuse_tex: texture_2d<f32>;
 @group(constants::MATERIAL_BIND_GROUP) @binding(2) var diffuse_smp: sampler;
 @group(constants::MATERIAL_BIND_GROUP) @binding(3) var normal_tex: texture_2d<f32>;
@@ -85,14 +110,111 @@ struct LevelLights {
 // fogDensity, expFogHeight), a[2] (fogHeightFallOff, fogDensity2, expFogHeight2, fogHeightFallOff2), a[3] (diStartDistance, -,
 // diExponent, useHeightFogUpdate), a[4] (diColor.rgb, diColorIntensity), a[5] (sunDir.xyz, game->Bevy height offset),
 // a[6] (angleAttenStart, invAngleAttenLength, angleAttenIntensity), a[7] (LUT.x, LUT.y).
-// a[8].xyz = unit vector toward the weather's directional light, a[9].xyz = its linear colour (bg/sun.rs; black = none).
+// a[8].xyz = unit vector toward the weather's directional light, a[8].w enables its shadow map,
+// a[9].xyz = its linear colour (bg/sun.rs; black = none).
 struct Fog {
-    a: array<vec4<f32>, 10>,
+    a: array<vec4<f32>, 13>, // a[12].zw = ENVB kind 8 glare gains
+    weights: array<vec4<f32>, 128>,
+    ambient: array<vec4<f32>, 3>, // track for the active weather at scene time
 };
 @group(constants::MATERIAL_BIND_GROUP) @binding(12) var<storage, read> fog: Fog;
 // planelighting PS 181 `g_SamplerLight` (t9 / s8): the mask of the plane lights that name this texture (lights.rs `PlaneHost`)
 @group(constants::MATERIAL_BIND_GROUP) @binding(13) var light_mask_tex: texture_2d<f32>;
 @group(constants::MATERIAL_BIND_GROUP) @binding(14) var light_mask_smp: sampler;
+@group(constants::MATERIAL_BIND_GROUP) @binding(16) var diffuse1_tex: texture_2d<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(17) var normal1_tex: texture_2d<f32>;
+
+@if(BG_WIND_VERTEX)
+struct BgWindVertex {
+    @builtin(instance_index) instance_index: u32,
+    @location(0) position: vec3<f32>,
+    @if(PREPASS_PIPELINE)
+    @location(1) uv: vec2<f32>,
+    @else
+    @location(2) uv: vec2<f32>,
+    @if(PREPASS_PIPELINE && VERTEX_UVS_B)
+    @location(2) uv_b: vec2<f32>,
+    @elif(!PREPASS_PIPELINE && VERTEX_UVS_B)
+    @location(3) uv_b: vec2<f32>,
+    @if(PREPASS_PIPELINE && NORMAL_PREPASS_OR_DEFERRED_PREPASS)
+    @location(3) normal: vec3<f32>,
+    @elif(!PREPASS_PIPELINE)
+    @location(1) normal: vec3<f32>,
+    @if(VERTEX_TANGENTS)
+    @location(4) tangent: vec4<f32>,
+    @if(PREPASS_PIPELINE && VERTEX_COLORS)
+    @location(7) color: vec4<f32>,
+    @elif(!PREPASS_PIPELINE && VERTEX_COLORS)
+    @location(5) color: vec4<f32>,
+    @location(8) mask: vec3<f32>,
+};
+
+@if(BG_WIND_VERTEX)
+fn wind_offset(in: BgWindVertex) -> vec4<f32> {
+    let tag = mesh_functions::get_tag(in.instance_index);
+    if tag == 0u || tag >= arrayLength(&bg_animation.instances) {
+        return vec4<f32>(0.0);
+    }
+    let wave = bg_animation.instances[tag];
+    // PASS_Z_OPAQUE VS47 and PASS_G_OPAQUE VS16/17 of bg.shpk. COLOR1 is linear data.
+    let visibility_mask = wave.y * in.mask.xz;
+    let bend = sin(6.283185307179586 * in.mask.y + wave.x) * (visibility_mask.x * bg_animation.wind.w);
+    let lift = ((visibility_mask.y * bg_animation.up.w) * 0.05) * wave.z;
+    return vec4<f32>(bg_animation.wind.xyz * bend + bg_animation.up.xyz * lift, 0.0);
+}
+
+@if(BG_WIND_VERTEX && !PREPASS_PIPELINE)
+@vertex
+fn vertex(in: BgWindVertex) -> VertexOutput {
+    let world_from_local = mesh_functions::get_world_from_local(in.instance_index);
+    var out: VertexOutput;
+    out.world_position = mesh_functions::mesh_position_local_to_world(world_from_local, vec4<f32>(in.position, 1.0)) + wind_offset(in);
+    out.position = position_world_to_clip(out.world_position.xyz);
+    out.world_normal = mesh_functions::mesh_normal_local_to_world(in.normal, in.instance_index);
+    out.uv = in.uv;
+@if(VERTEX_UVS_B)
+    out.uv_b = in.uv_b;
+@if(VERTEX_TANGENTS)
+    out.world_tangent = mesh_functions::mesh_tangent_local_to_world(world_from_local, in.tangent, in.instance_index);
+@if(VERTEX_COLORS)
+    out.color = in.color;
+@if(VERTEX_OUTPUT_INSTANCE_INDEX)
+    out.instance_index = in.instance_index;
+@if(VISIBILITY_RANGE_DITHER)
+    out.visibility_range_dither = mesh_functions::get_visibility_range_dither_level(in.instance_index, world_from_local[3]);
+    return out;
+}
+
+@if(BG_WIND_VERTEX && PREPASS_PIPELINE)
+@vertex
+fn vertex(in: BgWindVertex) -> BgPrepassOutput {
+    let world_from_local = mesh_functions::get_world_from_local(in.instance_index);
+    let displacement = wind_offset(in);
+    var out: BgPrepassOutput;
+    out.world_position = mesh_functions::mesh_position_local_to_world(world_from_local, vec4<f32>(in.position, 1.0)) + displacement;
+    out.position = position_world_to_clip(out.world_position.xyz);
+@if(UNCLIPPED_DEPTH_ORTHO_EMULATION) {
+    out.unclipped_depth = out.position.z;
+    out.position.z = min(out.position.z, 1.0);
+}
+    out.uv = in.uv;
+@if(VERTEX_UVS_B)
+    out.uv_b = in.uv_b;
+@if(NORMAL_PREPASS_OR_DEFERRED_PREPASS)
+    out.world_normal = mesh_functions::mesh_normal_local_to_world(in.normal, in.instance_index);
+@if(NORMAL_PREPASS_OR_DEFERRED_PREPASS && VERTEX_TANGENTS)
+    out.world_tangent = mesh_functions::mesh_tangent_local_to_world(world_from_local, in.tangent, in.instance_index);
+@if(MOTION_VECTOR_PREPASS)
+    out.previous_world_position = mesh_functions::mesh_position_local_to_world(
+        mesh_functions::get_previous_world_from_local(in.instance_index), vec4<f32>(in.position, 1.0)) + displacement;
+@if(VERTEX_COLORS)
+    out.color = in.color;
+@if(VERTEX_OUTPUT_INSTANCE_INDEX)
+    out.instance_index = in.instance_index;
+@if(VISIBILITY_RANGE_DITHER)
+    out.visibility_range_dither = mesh_functions::get_visibility_range_dither_level(in.instance_index, world_from_local[3]);
+    return out;
+}
 
 // Distance fog, term by term from ref/model_port/asm/ps_138.asm l.596-667 (HLSL `exp` is base 2 in the listing: exp2 here).
 // The game works on the stored value sqrt(linear): `lit` is linear here, so the blend is done on sqrt(lit) and squared back.
@@ -178,7 +300,21 @@ var<private> g_pos: vec4<f32>;
 var<private> g_nrm: vec3<f32>;
 var<private> g_frag: vec2<f32>;
 
+fn sun_shadow(index: u32, world_pos: vec4<f32>, n: vec3<f32>, frag_xy: vec2<f32>) -> f32 {
+    if (index >= scene_lights.n_directional_lights) { return 1.0; }
+    if ((scene_lights.directional_lights[index].flags & DIRECTIONAL_LIGHT_FLAGS_SHADOWS_ENABLED_BIT) == 0u) { return 1.0; }
+    let view_z = dot(vec4<f32>(
+        view.view_from_world[0].z,
+        view.view_from_world[1].z,
+        view.view_from_world[2].z,
+        view.view_from_world[3].z
+    ), world_pos);
+    return fetch_directional_shadow(index, world_pos, n, view_z, frag_xy);
+}
+
 fn fill_spot_shadows(world_pos: vec4<f32>, n: vec3<f32>, frag: vec4<f32>) {
+    // (the directional map, when it serves, is read only by `light_diffuse` for the light it stands for, and only where that
+    // light reaches the pixel: the result is the same, the map is no longer read at every pixel)
     g_pos = world_pos;
     g_nrm = n;
     g_frag = frag.xy;
@@ -203,10 +339,16 @@ fn slot_visibility(k: u32) -> f32 {
             if (c.flags & POINT_LIGHT_FLAGS_SHADOWS_ENABLED_BIT) == 0u {
                 return 1.0;
             }
+            // the strength of the slot's shadow, `1 - f` of the game's ramp (entry / exit of the slots, `shadow_lights.rs`): the
+            // game's `s' = sat(s + f (1 - s))` is `1 - strength x (1 - s)`
+            let strength = level.data[t + 1u + count + (k >> 2u)][k & 3u];
+            var vis: f32;
             if (c.flags & POINT_LIGHT_FLAGS_SPOT_LIGHT_BIT) != 0u {
-                return fetch_spot_shadow(j, g_pos, g_nrm, c.shadow_map_near_z, g_frag);
+                vis = fetch_spot_shadow(j, g_pos, g_nrm, c.shadow_map_near_z, g_frag);
+            } else {
+                vis = fetch_point_shadow(j, g_pos, g_nrm, g_frag);
             }
-            return fetch_point_shadow(j, g_pos, g_nrm, g_frag);
+            return 1.0 - strength * (1.0 - vis);
         }
     }
     return 1.0;
@@ -310,6 +452,19 @@ fn light_diffuse(i: u32, p: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
     // is multiplied by the visibility of its map
     let slot = u32(level.data[i * LIGHT_STRIDE + 4u].x + 0.5);
     let kind = level.data[i * LIGHT_STRIDE + 1u].w;
+    // the light the directional map stands for (lights.rs `mark_sun_light`): its share is shadowed
+    if level.data[i * LIGHT_STRIDE + 4u].y > 0.5 {
+        let raw = light_diffuse_raw(i, p, n);
+        // no share, nothing to shadow: the map is not read
+        if all(raw == vec3<f32>(0.0)) {
+            return raw;
+        }
+        // no slot table: the level lights hold no map, the directional map serves (1 otherwise)
+        if level.scene.grid_g.z < 0.5 && fog.a[8].w < 0.5 {
+            return raw * sun_shadow(0u, g_pos, g_nrm, g_frag);
+        }
+        return raw;
+    }
     if slot > 0u && (kind == 3.0 || kind == 2.0) {
         let raw = light_diffuse_raw(i, p, n);
         if raw.x + raw.y + raw.z <= 0.0 {
@@ -366,8 +521,20 @@ fn light_diffuse_raw(i: u32, p: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
 
 /// Directional light of the weather (bg/sun.rs), the diffuse term of directionallighting.shpk ps_1: `o0.xyz = fade x occlusion x
 /// sat(N . L) x m_DiffuseColor` (l.274, 565, 587, 592; fade = 1 without depth fade, occlusion = 1 as `GB_AO`).
-fn sun_diffuse(n: vec3<f32>) -> vec3<f32> {
-    return clamp(dot(n, fog.a[8].xyz), 0.0, 1.0) * fog.a[9].xyz;
+fn sun_diffuse(n: vec3<f32>, vertex_normal: vec3<f32>, is_front: bool) -> vec3<f32> {
+    let toward = fog.a[8].xyz;
+    let diffuse = clamp(dot(n, toward), 0.0, 1.0) * fog.a[9].xyz;
+    if fog.a[8].w > 0.5 && any(diffuse > vec3<f32>(0.0)) {
+        for (var i = 0u; i < scene_lights.n_directional_lights; i += 1u) {
+            let light = &scene_lights.directional_lights[i];
+            if ((*light).flags & DIRECTIONAL_LIGHT_FLAGS_SHADOWS_ENABLED_BIT) != 0u
+                && dot((*light).direction_to_light, toward) > 0.999 {
+                let surface_normal = normalize(vertex_normal) * select(-1.0, 1.0, is_front);
+                return diffuse * sun_shadow(i, g_pos, surface_normal, g_frag);
+            }
+        }
+    }
+    return diffuse;
 }
 
 fn sh_ambient(n: vec3<f32>) -> vec3<f32> {
@@ -400,12 +567,16 @@ fn sh_dp4_sat(n: vec3<f32>, a: ptr<function, array<vec4<f32>, 3>>) -> vec3<f32> 
     return sat3(vec3<f32>(dot(n4, (*a)[0]), dot(n4, (*a)[1]), dot(n4, (*a)[2])));
 }
 
-/// Final colour of PS#1 for one pixel, linear, before the exposure: l.463-473 + 508-509 (ambient diffuse), 510-551
-/// (reflection radiance), 609-626 (Fresnel, mix). `v` = unit vector to the camera, `d` = diffuse light, `e` = emissive.
-fn bg_composite_colour(n: vec3<f32>, v: vec3<f32>, albedo: vec3<f32>, d: vec3<f32>, e: vec3<f32>) -> vec3<f32> {
+fn max_channel(c: vec3<f32>) -> f32 {
+    return max(c.r, max(c.g, c.b));
+}
+
+/// PS #1, linear colour before exposure and inverted scene alpha. `v` = unit vector to the camera,
+/// `d` = diffuse light, `e` = emissive.
+fn bg_composite_colour(n: vec3<f32>, v: vec3<f32>, albedo: vec3<f32>, d: vec3<f32>, e: vec3<f32>) -> vec4<f32> {
     let sc = level.scene;
-    var vol = sc.vol;
-    var sky = sc.sky;
+    var vol = fog.ambient;
+    var sky = fog.ambient;
     let recip = sc.ctl.z;
     let sky_recip = sc.ctl.w;
     let smooth_ = 1.0 - GB_ROUGH;                      // r0.y (l.513)
@@ -445,7 +616,105 @@ fn bg_composite_colour(n: vec3<f32>, v: vec3<f32>, albedo: vec3<f32>, d: vec3<f3
     var refl = f * lum_r;
     refl = refl * (0.35 + 0.65 * clamp(d.x + d.y + d.z, 0.0, 1.0));    // l.617-621
     refl = vec3<f32>(GB_SPEC * 1.003937) * (refl * GB_AO);              // l.622-624 (t4 = 0)
-    return albedo * (1.0 - GB_METAL) * (amb * GB_AO + d) + refl + e;
+    let colour = albedo * (1.0 - GB_METAL) * (amb * GB_AO + d) + refl + e;
+    var scene_alpha = 1.0;
+    let gains = fog.a[12].zw;
+    if params.emissive.w > 0.0 && any(gains != vec2<f32>(0.0)) {
+        // bg.shpk PS 9 writes the glare weight only for a pixel with positive emissive luma.
+        let w_e = select(0.0, params.emissive.w, dot(e, LUMA) > 0.0);
+        let numerator = gains.x * refl + (gains.y * w_e) * e;
+        let glare = max_channel(numerator) / max(max_channel(colour), 0.001);
+        scene_alpha = 1.0 - clamp(glare, 0.0, 1.0); // HDR alpha is inverted until post.wgsl encode.
+    }
+    return vec4<f32>(colour, scene_alpha);
+}
+
+// cNoiseTables0.x/y as uploaded by ffxiv_dx11.exe (local initializer at 0x140343310).
+// The permutation is read as integer bits in DXBC; the scalar values are read as f32.
+const TERRAIN_PERMUTATION = array<u32, 256>(
+    225u, 155u, 210u, 108u, 175u, 199u, 221u, 144u, 203u, 116u, 70u, 213u, 69u, 158u, 33u, 252u,
+    5u, 82u, 173u, 133u, 222u, 139u, 174u, 27u, 9u, 71u, 90u, 246u, 75u, 130u, 91u, 191u,
+    169u, 138u, 2u, 151u, 194u, 235u, 81u, 7u, 25u, 113u, 228u, 159u, 205u, 253u, 134u, 142u,
+    248u, 65u, 224u, 217u, 22u, 121u, 229u, 63u, 89u, 103u, 96u, 104u, 156u, 17u, 201u, 129u,
+    36u, 8u, 165u, 110u, 237u, 117u, 231u, 56u, 132u, 211u, 152u, 20u, 181u, 111u, 239u, 218u,
+    170u, 163u, 51u, 172u, 157u, 47u, 80u, 212u, 176u, 250u, 87u, 49u, 99u, 242u, 136u, 189u,
+    162u, 115u, 44u, 43u, 124u, 94u, 150u, 16u, 141u, 247u, 32u, 10u, 198u, 223u, 255u, 72u,
+    53u, 131u, 84u, 57u, 220u, 197u, 58u, 50u, 208u, 11u, 241u, 28u, 3u, 192u, 62u, 202u,
+    18u, 215u, 153u, 24u, 76u, 41u, 15u, 179u, 39u, 46u, 55u, 6u, 128u, 167u, 23u, 188u,
+    106u, 34u, 187u, 140u, 164u, 73u, 112u, 182u, 244u, 195u, 227u, 13u, 35u, 77u, 196u, 185u,
+    26u, 200u, 226u, 119u, 31u, 123u, 168u, 125u, 249u, 68u, 183u, 230u, 177u, 135u, 160u, 180u,
+    12u, 1u, 243u, 148u, 102u, 166u, 38u, 238u, 251u, 37u, 240u, 126u, 64u, 74u, 161u, 40u,
+    184u, 149u, 171u, 178u, 101u, 66u, 29u, 59u, 146u, 61u, 254u, 107u, 42u, 86u, 154u, 4u,
+    236u, 232u, 120u, 21u, 233u, 209u, 45u, 98u, 193u, 114u, 78u, 19u, 206u, 14u, 118u, 127u,
+    48u, 79u, 147u, 85u, 30u, 207u, 219u, 54u, 88u, 234u, 190u, 122u, 95u, 67u, 143u, 109u,
+    137u, 214u, 145u, 93u, 92u, 100u, 245u, 0u, 216u, 186u, 60u, 83u, 105u, 97u, 204u, 52u,
+);
+const TERRAIN_VALUES = array<f32, 256>(
+    0.341318995, 0.3043001, 0.506607294, 0.308999896, 0.124668099, 0.156865105, 0.67873168, 0.58949548,
+    0.933591723, 0.656086922, 0.772667587, 0.425672203, 0.393444598, 0.404553413, 0.0434889011, 0.363200814,
+    0.434125811, 0.412030399, 0.564012587, 0.37769711, 0.047303699, 0.448164314, 0.291573793, 0.298593104,
+    0.139652699, 0.107760899, 0.996673524, 0.649189711, 0.137974203, 0.620929599, 0.958494782, 0.183782503,
+    0.502365172, 0.937650681, 0.835108519, 0.903531015, 0.804193199, 0.119937703, 0.61299479, 0.831843019,
+    0.524308026, 0.571245492, 0.0432751998, 0.331034303, 0.228675202, 0.135166496, 0.470503896, 0.241065696,
+    0.276955485, 0.5947752, 0.46015811, 0.621814609, 0.720419884, 0.603228927, 0.131321102, 0.380138606,
+    0.545854092, 0.577501774, 0.600695789, 0.563066483, 0.921353817, 0.586291075, 0.443983287, 0.598132312,
+    0.60005492, 0.763115287, 0.581438601, 0.262093008, 0.138676107, 0.276131511, 0.493301213, 0.659840703,
+    0.0865809992, 0.386089712, 0.171483502, 0.993743718, 0.801812828, 0.622943819, 0.714011014, 0.405835092,
+    0.0501723997, 0.613300025, 0.968138695, 0.67308569, 0.0442517996, 0.589220881, 0.128696606, 0.0376292989,
+    0.0775780976, 0.110110797, 0.69771421, 0.953154087, 0.410962194, 0.0286263991, 0.711417019, 0.0279549994,
+    0.567216992, 0.232062697, 0.641376972, 0.947538674, 0.690023482, 0.190130293, 0.875606596, 0.655751228,
+    0.123660997, 0.841120601, 0.185827196, 0.57805109, 0.869869113, 0.846614003, 0.0876796991, 0.166264802,
+    0.0773034021, 0.747123599, 0.49925229, 0.547379971, 0.221289694, 0.0489212014, 0.605212629, 0.556566119,
+    0.128604993, 0.774224102, 0.331858307, 0.936826706, 0.50453198, 0.504867673, 0.340098292, 0.985320628,
+    0.117954001, 0.452192813, 0.941892803, 0.428754508, 0.301126093, 0.582903504, 0.847010672, 0.808099627,
+    0.919949889, 0.333018005, 0.146183699, 0.154484704, 0.471175313, 0.941190779, 0.436567307, 0.237525597,
+    0.463026792, 0.932065785, 0.496200413, 0.166844696, 0.735129893, 0.781517982, 0.41364789, 0.628559172,
+    0.874050081, 0.294656187, 0.578661501, 0.537766695, 0.380993098, 0.728110611, 0.440687299, 0.388317496,
+    0.747672975, 0.187444702, 0.441236585, 0.0810265988, 0.0963468999, 0.331583589, 0.0259406995, 0.511642814,
+    0.541062713, 0.914792299, 0.143559098, 0.699941993, 0.925351679, 0.197912499, 0.136814505, 0.740958929,
+    0.0933256, 0.760155022, 0.432844013, 0.359843701, 0.350596607, 0.742210209, 0.938047409, 0.351451188,
+    0.270088792, 0.0525529012, 0.544694424, 0.685964525, 0.500564575, 0.567735791, 0.655018806, 0.561510086,
+    0.732932508, 0.8579669, 0.128910199, 0.185888201, 0.481185287, 0.46971041, 0.562120378, 0.567461193,
+    0.833979309, 0.295663297, 0.3002716, 0.0973846018, 0.833185792, 0.0643329993, 0.0959502012, 0.204046801,
+    0.635517418, 0.479689896, 0.814294875, 0.8609882, 0.113925599, 0.0426344015, 0.0936613008, 0.229468703,
+    0.0543840006, 0.0852686986, 0.367961705, 0.217505395, 0.604693711, 0.049348399, 0.156132698, 0.235541895,
+    0.131595805, 0.540177584, 0.0256965999, 0.931058705, 0.142368793, 0.1868954, 0.136356696, 0.182775393,
+    0.426831901, 0.841120601, 0.769921005, 0.136204094, 0.0767541006, 0.144169405, 0.752708495, 0.560747087,
+    0.538010776, 0.995239079, 0.176915795, 0.311136186, 0.352488786, 0.950621128, 0.327066898, 0.173009396,
+    0.745689273, 0.0863673985, 0.217657998, 0.874965727, 0.716086328, 0.354899704, 0.648457289, 0.547410488,
+);
+
+fn terrain_noise_corner(cell: vec2<i32>) -> f32 {
+    let py = TERRAIN_PERMUTATION[bitcast<u32>(cell.y) & 255u];
+    let hash = TERRAIN_PERMUTATION[(bitcast<u32>(cell.x) + py) & 255u];
+    return TERRAIN_VALUES[hash];
+}
+
+// bg.shpk PS 52/54 use value noise to choose two translated samples of the diffuse map.
+fn terrain_resample(
+    tex: texture_2d<f32>, uv: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>,
+    direct: vec3<f32>, depth: f32, fade_depths: vec2<f32>,
+) -> vec3<f32> {
+    var fade = select(0.0, 1.0, depth > fade_depths.x);
+    if fade_depths.x != fade_depths.y {
+        fade = smoothstep(0.0, 1.0, (depth - fade_depths.x) / (fade_depths.y - fade_depths.x));
+    }
+    if fade == 0.0 {
+        return direct;
+    }
+
+    let cell = vec2<i32>(floor(uv));
+    let f = smoothstep(vec2<f32>(0.0), vec2<f32>(1.0), fract(uv));
+    let row0 = mix(terrain_noise_corner(cell), terrain_noise_corner(cell + vec2<i32>(1, 0)), f.x);
+    let row1 = mix(terrain_noise_corner(cell + vec2<i32>(0, 1)), terrain_noise_corner(cell + vec2<i32>(1, 1)), f.x);
+    let index = 8.0 * mix(row0, row1, f.y);
+    let tile = floor(index);
+    let angles = vec2<f32>(3.0, 7.0);
+    let a = textureSampleGrad(tex, diffuse_smp, uv * 0.5 + cos(tile * angles), dx, dy).rgb;
+    let b = textureSampleGrad(tex, diffuse_smp, uv * 0.5 + cos((tile + 1.0) * angles), dx, dy).rgb;
+    let delta = a - b;
+    let weight = smoothstep(0.2, 0.8, fract(index) - 0.1 * (delta.r + delta.g + delta.b));
+    return mix(direct, mix(a, b, weight), fade);
 }
 
 @fragment
@@ -455,28 +724,76 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> @locatio
     uv = in.uv;
 }
     // bguvscroll PS blob 25 (decor-re/uvscroll.md): uv' = uv + T C, then each map's own factor (all neutral on bg.shpk)
-    let uvs = uv + params.scroll.w * params.scroll.xy;
-    let d = textureSample(diffuse_tex, diffuse_smp, uvs * params.uv_dn.xy);
-    let ns = textureSample(normal_tex, normal_smp, uvs * params.uv_dn.zw);
-    if params.flags.x > 0.0 && d.a < params.flags.x {
-        discard;
+    var uvs = uv;
+    if any(params.scroll.xy != vec2<f32>(0.0)) {
+        uvs = uv + bg_animation.uv_clock.x * params.scroll.xy;
     }
-    let n = shading_normal(in, is_front, ns);
-    let albedo = d.rgb * d.rgb * params.diffuse_mul.rgb;
-    // bg.shpk PS 9 (G-buffer): E' = tex^2 x cb0[13] x t2.w (the _s map alpha); instance power 1, blend 0 assumed (OPEN)
-    let mask = textureSample(spec_tex, spec_smp, uvs * params.uv_s.xy).a;
-    let e = d.rgb * d.rgb * params.emissive.rgb * mask;
+    var n: vec3<f32>;
+    var tinted: vec3<f32>;
+    var e: vec3<f32>;
+    var c = vec4<f32>(0.5, 0.5, 0.5, 1.0);
+@if(VERTEX_COLORS) {
+    c = in.color;
+}
+    if params.flags.w > 0.0 {
+        // bg.shpk PS 6/8 and 52/54. Only the diffuse samples receive the stochastic depth fade.
+        var uv1 = vec2<f32>(0.0);
+@if(VERTEX_UVS_B) {
+        uv1 = in.uv_b;
+}
+        var weight = clamp(c.a, 0.0, 1.0);
+        if params.flags.w > 1.5 {
+            let a0 = textureSample(normal_tex, normal_smp, uv * params.layers.uv.xy).a;
+            let a1 = textureSample(normal1_tex, normal_smp, uv1 * params.layers.uv.zw).a;
+            let half_alpha = c.a - 0.5;
+            let bias = clamp(abs(2.0 * half_alpha) - params.layers.blend.x, 0.0, 1.0) * params.layers.blend.w;
+            // PS 8/54: DXBC lt returns -1 for true. (a < 0) - (0 < a) therefore gives sign(a).
+            weight = clamp(mix(a0, a1, params.layers.blend.y) + sign(half_alpha) * bias, 0.0, 1.0);
+        }
+        var d0 = textureSample(diffuse_tex, diffuse_smp, uv * params.layers.color_uv.xy).rgb;
+        var d1 = textureSample(diffuse1_tex, diffuse_smp, uv1 * params.layers.color_uv.zw).rgb;
+        if params.layers.tint1.w > 0.0 {
+            let depth = -(view.view_from_world * in.world_position).z;
+            let noise_uv0 = uv * params.layers.uv.xy;
+            let noise_uv1 = uv1 * params.layers.uv.zw;
+            d0 = terrain_resample(diffuse_tex, noise_uv0, dpdxCoarse(noise_uv0), dpdyCoarse(noise_uv0),
+                d0, depth, params.layers.resample_depth.xy);
+            d1 = terrain_resample(diffuse1_tex, noise_uv1, dpdxCoarse(noise_uv1), dpdyCoarse(noise_uv1),
+                d1, depth, params.layers.resample_depth.zw);
+        }
+        tinted = mix(d0 * params.diffuse_mul.rgb, d1 * params.layers.tint1.rgb, weight);
+        e = mix(d0 * d0 * params.emissive.rgb, d1 * d1 * params.layers.emissive1.rgb, weight);
+        // In these permutations the normals only supply the blend mask. The G-buffer normal is the interpolated mesh normal.
+        n = normalize(in.world_normal) * select(-1.0, 1.0, is_front);
+    } else {
+        let d = textureSample(diffuse_tex, diffuse_smp, uvs * params.uv_dn.xy);
+        let ns = textureSample(normal_tex, normal_smp, uvs * params.uv_dn.zw);
+        if params.flags.x > 0.0 && d.a < params.flags.x {
+            discard;
+        }
+        n = shading_normal(in, is_front, ns);
+        tinted = d.rgb * params.diffuse_mul.rgb;
+        // bg.shpk PS 9 (G-buffer): the specular map's alpha gates emissive.
+        let mask = textureSample(spec_tex, spec_smp, uvs * params.uv_s.xy).a;
+        e = d.rgb * d.rgb * params.emissive.rgb * mask;
+    }
+    // PS 4/10 and 52/54 apply the same encoded-space tint on both sides of a single/dual-layer seam.
+    let encoded = max(tinted + (c.rgb - vec3<f32>(0.5)) * params.diffuse_mul.w, vec3<f32>(0.0));
+    let albedo = encoded * encoded;
     fill_spot_shadows(in.world_position, n, in.position);
-    let diff = level_diffuse(in.world_position.xyz, n) + sun_diffuse(n);
+    let diff = level_diffuse(in.world_position.xyz, n) + sun_diffuse(n, in.world_normal, is_front);
     var colour: vec3<f32>;
+    var scene_alpha = 1.0;
     if level.scene.ctl.x > 0.5 {
         let v = normalize(view.world_position - in.world_position.xyz);
+        let composite = bg_composite_colour(n, v, albedo, diff, e);
         // (sqrt(c) x exposure) is squared back by the post chain: c x exposure^2
-        colour = bg_composite_colour(n, v, albedo, diff, e) * level.scene.misc.w * level.scene.misc.w;
+        colour = composite.rgb * level.scene.misc.w * level.scene.misc.w;
+        scene_alpha = composite.a;
     } else {
         let amb = sh_ambient(n);
         let i_d = diff + level.scene.misc.z * amb * amb;
         colour = (i_d * albedo + e) * level.scene.misc.w;
     }
-    return vec4<f32>(fog_apply(max(colour, vec3<f32>(0.0)), in.world_position.xyz), 1.0);
+    return vec4<f32>(fog_apply(max(colour, vec3<f32>(0.0)), in.world_position.xyz), scene_alpha);
 }

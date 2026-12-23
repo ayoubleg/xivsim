@@ -30,6 +30,16 @@ pub fn is_skin_key(k: &ModelKey) -> bool {
     matches!(k, ModelKey::Player(n) if n.starts_with("skin-"))
 }
 
+/// `job` when it is a ClassJob abbreviation the program knows.
+pub fn known_class(job: Option<&str>) -> Option<String> {
+    job.filter(|j| crate::ui::icons::classjob_id(j).is_some()).map(String::from)
+}
+
+/// The class a skin is shown with: the player's choice, else the `job` of its (reduced) snippet table.
+pub fn class_of_table(table: &toml::Table, chosen: Option<&str>) -> Option<String> {
+    known_class(chosen).or_else(|| known_class(table.get("job").and_then(|v| v.as_str())))
+}
+
 /// The files of a skin, by path relative to its root.
 pub type SkinFiles = Arc<dyn FileSource + Send + Sync>;
 
@@ -45,6 +55,8 @@ pub struct SkinPending {
 pub struct LocalSkin {
     pub dir: std::path::PathBuf,
     pub key: String,
+    /// the class the seat is shown with (a ClassJob abbreviation): the player's own choice, else the `job` of the skin's snippet
+    pub job: Option<String>,
 }
 
 /// Reads a skin's own folder from its files and everything else from the pack.
@@ -94,9 +106,11 @@ impl Models {
     }
 
     /// The local player's own skin: registered under [`LOCAL_KEY`] and remembered with its folder (the sender announces it from there).
-    pub fn set_local_skin(&mut self, dir: std::path::PathBuf, files: SkinFiles, table: toml::Table) {
+    /// `class` = the class the player chose for it (`None`: the snippet's own); the combat and the creator's preview mount a skin here.
+    pub fn set_local_skin(&mut self, dir: std::path::PathBuf, files: SkinFiles, table: toml::Table, class: Option<String>) {
+        let job = class_of_table(&table, class.as_deref());
         self.set_skin(LOCAL_KEY, files, table);
-        self.local_skin = Some(LocalSkin { dir, key: LOCAL_KEY.to_string() });
+        self.local_skin = Some(LocalSkin { dir, key: LOCAL_KEY.to_string(), job });
     }
 
     /// A skin no seat shows any more: its model and files go.

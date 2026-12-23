@@ -6,6 +6,8 @@ mod bots;
 mod choice;
 mod draw;
 mod fails;
+mod map_order;
+mod model_state;
 mod npc;
 mod physics;
 mod status;
@@ -18,17 +20,19 @@ use serde::{Deserialize, Serialize};
 
 pub use bots::{detour, waypoint_ok};
 pub use fails::VulnSpec;
+pub use map_order::MapOrderRec;
+pub use model_state::ModelStateRec;
 pub use npc::SpawnOpts;
-pub use physics::{godot_arrived, SlideDone, BOT_GRAVITY, BOT_SPEED, FLOOR_Y, HUMAN_GRAVITY, JUMP_SPEED};
+pub use physics::{arrived_at_target, SlideDone, BOT_GRAVITY, BOT_SPEED, FLOOR_Y, HUMAN_GRAVITY, JUMP_SPEED};
 pub use time_stop::{held_clock, window_at, TimeStop, Weather};
 
-/// Constants of the generic behaviours, with their Godot sources.
+/// Constants of the generic behaviours.
 pub mod consts {
     pub use super::bots::{ARMS_LENGTH_S, KNOCKBACK_S, SPRINT_S, VIA_REACH};
     pub use super::draw::{BAIT_COLOR, DEFAULT_COLOR, DEFAULT_LIFE, SNAPSHOT_FLASH_MAX_S};
     pub use super::fails::{BOT_BODY_RADIUS, HUMAN_BODY_RADIUS};
     pub use super::npc::{FACE_POINT_EPS2, NPC_DEFAULT_FACE, NPC_SPEED};
-    pub use super::physics::{ARRIVE_DIST2, DASH_DIST, DASH_S, FACE_SLERP, HUMAN_ACCEL, SPRINT_MULT};
+    pub use super::physics::{ARRIVE_DIST2, DASH_DIST, DASH_S, FACE_SLERP, SPRINT_MULT};
 }
 
 use crate::command::InputState;
@@ -43,6 +47,39 @@ use crate::TICK_HZ;
 // ---------------------------------------------------------------------------------------------------------------------
 // World
 // ---------------------------------------------------------------------------------------------------------------------
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+pub(crate) struct GroundCast {
+    pub slot: Slot,
+    pub action: u32,
+    pub origin: Vec2,
+    pub at: Vec2,
+    pub radius: u16,
+    pub resolve_tick: u64,
+}
+
+/// One short-lived instruction per seat. The strategy issues it even when a
+/// bot owns the seat, so taking control, spectating and rewinding agree.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct TankCue {
+    pub slot: Slot,
+    pub order: TankOrder,
+    /// Absolute run ticks, independent of playback speed and phase offsets.
+    pub at: u64,
+    pub until: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum TankOrder {
+    Aggro(NpcId),
+    SwapIn(NpcId),
+    SwapOut(NpcId),
+    Provoke(NpcId),
+    Shirk(Slot),
+    Invuln(Text),
+    Tether(Text),
+    LimitBreak(Text),
+}
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct World {
@@ -73,6 +110,9 @@ pub struct World {
     pub avoid_zones: Vec<AvoidZone>,
     /// sorted by (fire_tick, seq)
     pub timers: Vec<Timer>,
+    /// The pending party charge belongs to the world, so restoring a seek restores its target.
+    #[serde(default)]
+    pub(crate) ground_cast: Option<GroundCast>,
     pub tweens: Vec<Tween>,
     /// (slot, vuln key) -> expiry phase_tick (SEQ:855)
     #[serde(with = "pairs")]
@@ -91,6 +131,9 @@ pub struct World {
     /// The weather the scripts set (`weather`), `None` until a script sets one
     #[serde(default)]
     pub weather: Option<Weather>,
+    /// Level orders the scripts sent (`map_order`), in call order (world/map_order.rs)
+    #[serde(default)]
+    pub map_orders: Vec<MapOrderRec>,
     pub choices: ChoiceState,
     /// R9: the pack options in effect (declared defaults, overridden by `RunConfig::options`)
     #[serde(default)]
@@ -106,10 +149,33 @@ pub struct World {
     /// traversal), so it fires one tick later than one created by a timeline entry (see `World::add_timer`).
     #[serde(default)]
     pub timer_late: bool,
+    /// Only set while executing a protected timeline step.
+    #[serde(skip)]
+    pub(crate) seek_protection: bool,
     /// drained by the caller after each step
     #[serde(skip)]
     pub pending_events: Vec<StampedEvent>,
+    /// Model states the scripts set on NPCs (`model_state`), in call order (world/model_state.rs)
+    #[serde(default)]
+    pub model_states: Vec<ModelStateRec>,
+    /// Action effects and hidden helper spawns of the last [`RECENT_ACTION_TICKS`] of the current phase,
+    /// plus every NPC death (`NpcFx` `die`) of it, for a display that is handed the state
+    /// at once (a jump in the timeline, a guest joining): it builds again what the actions' animations and hit effects still
+    /// show. Kept by [`World::emit`]; no rule reads it.
+    #[serde(default)]
+    pub recent_actions: Vec<StampedEvent>,
+    /// the phase `recent_actions` belong to
+    #[serde(default)]
+    pub recent_actions_phase: u8,
+    #[serde(default)]
+    pub tank_cues: Vec<TankCue>,
+    #[serde(default)]
+    pub personal_jobs: BTreeMap<Slot, u8>,
 }
+
+/// How far back (ticks of the phase) the actions' events stay in [`World::recent_actions`]: the longest hit effect a display
+/// still draws, 20 s.
+pub const RECENT_ACTION_TICKS: u64 = 1200;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Clock {
@@ -208,10 +274,12 @@ pub struct Player {
     pub on_floor: bool,
     /// compass deg; None = no model (REC:274-281 writes null)
     pub face: Option<f64>,
-    /// horizontal velocity (humans: smoothed input, bots: walk)
+    /// horizontal movement velocity this tick in yalms/s, zero while idle or locked
     pub vel: Vec2,
-    /// BASE speed, yalms/s, 14.3 / 2.3 (PCH:10)
+    /// Base movement in yalms/s and the pack's Sprint multiplier.
     pub move_speed: f64,
+    #[serde(default = "default_sprint_multiplier")]
+    pub sprint_multiplier: f64,
     /// keyed multipliers (P3 heavy slow zones, tea_p3_slow_zones.gd:78-83)
     pub speed_factors: Vec<(String, f64)>,
     /// death-wall edge state (§11.2)
@@ -261,14 +329,26 @@ pub struct Player {
     /// R10 / R12: deaths of this seat prevented so far (`die_or_prevent`)
     #[serde(default)]
     pub prevented_deaths: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) flee: Option<Flee>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub(crate) struct Flee {
+    pub heading_deg: f64,
+    pub until_tick: u64,
+}
+
+fn default_sprint_multiplier() -> f64 {
+    physics::SPRINT_MULT
 }
 
 impl Player {
-    /// Effective speed (journal "speed", script move_speed()) = move_speed * 1.25 if sprinting * product(factors).
+    /// Effective speed (journal "speed", script move_speed()) = move_speed * sprint_multiplier if sprinting * product(factors).
     pub fn speed(&self, run_tick: u64) -> f64 {
         let mut s = self.move_speed;
         if self.sprinting(run_tick) {
-            s *= crate::world::physics::SPRINT_MULT;
+            s *= self.sprint_multiplier;
         }
         for (_, f) in &self.speed_factors {
             s *= f;
@@ -278,6 +358,10 @@ impl Player {
 
     pub fn sprinting(&self, run_tick: u64) -> bool {
         self.sprint_until.is_some_and(|t| run_tick < t)
+    }
+
+    pub(crate) fn fleeing(&self, run_tick: u64) -> bool {
+        self.flee.is_some_and(|f| run_tick < f.until_tick)
     }
 }
 
@@ -466,7 +550,7 @@ pub enum Shape {
     Cone { r: f64, angle_deg: f64 },
     /// from origin along bearing, full width
     Rect { length: f64, width: f64 },
-    /// not generic in Godot (P4:2149)
+    /// Concentric radii, matching the mechanical test `geom::in_donut`.
     Donut { inner: f64, outer: f64 },
 }
 
@@ -633,6 +717,10 @@ pub struct ChoiceState {
     /// `ChoiceDecl::never_rolled` per key (only keys that have some): a draw skips these options.
     #[serde(default)]
     pub never_rolled: BTreeMap<String, Vec<u32>>,
+    /// Random outcomes selected on a practice rewind, replayed even if setup draws them early.
+    /// Separate from user settings so the next attempt can roll them again.
+    #[serde(default)]
+    pub practice_rolls: BTreeMap<String, u32>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -742,6 +830,7 @@ impl Player {
             face: Some(face),
             vel: Vec2::ZERO,
             move_speed: BOT_SPEED,
+            sprint_multiplier: default_sprint_multiplier(),
             speed_factors: Vec::new(),
             wall_out: false,
             wall_fail_at: None,
@@ -758,6 +847,7 @@ impl Player {
             input: InputState::default(),
             dead: false,
             prevented_deaths: 0,
+            flee: None,
         }
     }
 }
@@ -765,7 +855,12 @@ impl Player {
 impl World {
     /// An empty world for `config`, players at the party spawn points. `Sim::start` builds it; tests may too.
     pub fn new(config: RunConfig, party: &crate::defs::PartyDef) -> World {
-        let players = Slot::ALL.map(|s| Player::spawn(s, config.pilots[s.index()], party.spawn[s.index()], party.height));
+        let players = Slot::ALL.map(|s| {
+            let mut player = Player::spawn(s, config.pilots[s.index()], party.spawn[s.index()], party.height);
+            player.move_speed = party.movement.run_speed;
+            player.sprint_multiplier = party.movement.sprint_multiplier;
+            player
+        });
         let seed = config.seed;
         World {
             config,
@@ -793,6 +888,7 @@ impl World {
             baits: Vec::new(),
             avoid_zones: Vec::new(),
             timers: Vec::new(),
+            ground_cast: None,
             tweens: Vec::new(),
             vulns: BTreeMap::new(),
             fails: Vec::new(),
@@ -801,13 +897,20 @@ impl World {
             prevented_deaths_bots: 0,
             time_stops: Vec::new(),
             weather: None,
-            choices: ChoiceState { seed, settings: BTreeMap::new(), resolved: BTreeMap::new(), never_rolled: BTreeMap::new() },
+            map_orders: Vec::new(),
+            choices: ChoiceState { seed, ..Default::default() },
             options: BTreeMap::new(),
             script: ScriptState { mech: Value::empty_map(), strat: Value::empty_map() },
             next_seq: 0,
             pending_params: BTreeMap::new(),
             timer_late: false,
+            seek_protection: false,
             pending_events: Vec::new(),
+            model_states: Vec::new(),
+            recent_actions: Vec::new(),
+            recent_actions_phase: 0,
+            tank_cues: Vec::new(),
+            personal_jobs: BTreeMap::new(),
         }
     }
 
@@ -842,12 +945,26 @@ impl World {
 
     /// Pushes an event stamped with the current frame and clock.
     pub fn emit(&mut self, ev: SimEvent) {
-        self.pending_events.push(StampedEvent {
+        let ev = StampedEvent {
             frame: self.frame,
             phase_tick: self.clock.phase_tick,
             pull_offset: self.clock.pull_offset,
             ev,
-        });
+        };
+        // A hidden caster can disappear in the same tick as its hit. A client
+        // rebuilding that hit after a seek still needs its original heading.
+        if matches!(ev.ev, SimEvent::ActionEffect { .. } | SimEvent::NpcSpawned { visible: false, targetable: false, .. })
+            || ev.is_death() || ev.ev.npc_timeline().is_some() {
+            // (the log is a few records: the window is cut here, the view takes the ones in it)
+            if self.recent_actions_phase != self.clock.phase {
+                self.recent_actions.clear();
+                self.recent_actions_phase = self.clock.phase;
+            }
+            let now = self.clock.phase_tick;
+            self.recent_actions.retain(|e| e.is_death() || e.phase_tick + RECENT_ACTION_TICKS >= now);
+            self.recent_actions.push(ev.clone());
+        }
+        self.pending_events.push(ev);
     }
 
     pub fn player(&self, slot: Slot) -> &Player {

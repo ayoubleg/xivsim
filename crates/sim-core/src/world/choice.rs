@@ -53,21 +53,25 @@ impl ChoiceState {
     }
 
     fn preview_inner(&self, key: &str, count: u32) -> (u32, bool) {
-        match self.settings.get(key) {
-            Some(ChoiceSetting::Fixed(v)) if *v < count => (*v, false),
-            _ => match self.never_rolled.get(key) {
-                // a die only lands on the allowed options (choices.toml `never_rolled`); the k-th allowed option
-                Some(excluded) => {
-                    let allowed: Vec<u32> = (0..count).filter(|i| !excluded.contains(i)).collect();
-                    if allowed.is_empty() {
-                        (draw_index(self.seed, key, count), true)
-                    } else {
-                        (allowed[draw_index(self.seed, key, allowed.len() as u32) as usize], true)
-                    }
-                }
-                None => (draw_index(self.seed, key, count), true),
-            },
+        if let Some(&ChoiceSetting::Fixed(value)) = self.settings.get(key) {
+            if value < count {
+                return (value, false);
+            }
         }
+        let excluded = self.never_rolled.get(key);
+        if let Some(&value) = self.practice_rolls.get(key) {
+            if value < count && !excluded.is_some_and(|xs| xs.contains(&value)) {
+                return (value, true);
+            }
+        }
+        if let Some(excluded) = excluded {
+            // A die only lands on the allowed options (choices.toml `never_rolled`).
+            let allowed: Vec<u32> = (0..count).filter(|i| !excluded.contains(i)).collect();
+            if !allowed.is_empty() {
+                return (allowed[draw_index(self.seed, key, allowed.len() as u32) as usize], true);
+            }
+        }
+        (draw_index(self.seed, key, count), true)
     }
 
     /// Resolved values in draw order (journal header `rolled`, REC:320-323).

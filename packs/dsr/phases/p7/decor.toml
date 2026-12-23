@@ -1,8 +1,3 @@
-# Level orders of the phase (format: packs/tea/phases/p2/decor.toml; parsed by crates/app/src/game/arena/orders.rs). Every value below is tagged [AS, non verifie]:
-# AsuMech (ref/asumech_src/AsuMech/Scenarios/Dsr, DsrConstants.cs ArenaDirector / EyeEffect) marks these director orders UNVERIFIED itself ("replayed
-# from the log traffic at each phase change; whether they switch the arena scenery client-side was never observed"). No replay of this fight was read here.
-# MapChange 758 / 765 = rows r1fz/01 and r1fz/02 of the Map sheet, both territory 968 (read from the game): the 2D map shown, no 3D layer. The Layout values have no
-# table in the game files (docs/tech/dsr-decor.md): noted as comments, not executed (the engine has no key for them, only MapEffect `[[order]]`).
-
-# [AS, non verifie] P7 (DsrP7DragonKingScenario.cs): MapChange 765 at the phase start, 35.99 s Layout 0x50 (DragonKingLayout, first param 1). Weather 47 (entry 47
-# of genv_r1fz.envb; the pack scripts still play 3, phases/p7/params.toml). No MapEffect order in the source for this phase.
+# Four P7 transitions recorded on 12/12. Weather 47 and map 765 arrive together
+# after Alternative End. Layout (1,0x50) follows 8.18 s later, about 4.26 s before
+# the first Exaflare's Edge. No MapEffect 334 order was observed in those windows.

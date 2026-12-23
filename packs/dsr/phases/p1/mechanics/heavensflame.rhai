@@ -41,38 +41,65 @@ fn flame_tethers() {
     for pair in this.flame_pairs {
         tether(pair[0], pair[1], ids::TETHER_HEAVENSFLAME);
     }
+    this.flame_check();
 }
 
-fn heavensflame_cast() {
-    cast("charibert", ids::AID_HEAVENSFLAME, p::FLAME_CAST_S);
-}
-
-// BM1 HolyChain: "hit if player's tether is not broken by Heavensflame cast end". Break distance 32 [BM1 TODO verify].
-fn heavensflame_end() {
-    effect("charibert", ids::AID_HEAVENSFLAME, []);
+// Breaking a chain is permanent. Keep watching through the knockback and
+// the walk afterwards, even when both partners return inside the threshold.
+fn flame_check() {
+    let remaining = [];
     for pair in this.flame_pairs {
         let a = pair[0];
         let b = pair[1];
         if pos(a).distance(pos(b)) >= p::CHAIN_BREAK {
             untether(a);
         } else {
-            effect("charibert", ids::AID_HOLY_CHAIN, pair);
-            fail(t("dsr-p1-fail-chain", #{ a: role_ref(a), b: role_ref(b) }));
-            untether(a);
+            remaining.push(pair);
         }
     }
+    this.flame_pairs = remaining;
+    if remaining.len() > 0 {
+        after(1.0 / 60.0, "flame_check");
+    }
+}
+
+fn heavensflame_cast() {
+    cast("charibert", ids::AID_HEAVENSFLAME, p::FLAME_CAST_S);
+}
+
+// The last step onto the safe side can occur on the resolution tick itself.
+fn heavensflame_end() {
+    effect("charibert", ids::AID_HEAVENSFLAME, []);
+    for pair in this.flame_pairs {
+        let a = pair[0];
+        let b = pair[1];
+        untether(a);
+        if pos(a).distance(pos(b)) < p::CHAIN_BREAK {
+            effect("charibert", ids::AID_HOLY_CHAIN, pair);
+            let reason = t("dsr-p1-fail-chain", #{ a: role_ref(a), b: role_ref(b) });
+            for r in pair {
+                if alive(r) { kill(r, reason); }
+            }
+        }
+    }
+    this.flame_pairs = [];
 }
 
 // BM1 HeavensflameAOE: range 10 around everyone (spread)
 fn heavensflame_aoe() {
-    effect("charibert", ids::AID_HEAVENSFLAME_AOE, roles());
     let rs = roles();
     for i in 0..rs.len() {
         let a = rs[i];
         if !alive(a) {
             continue;
         }
-        show_circle(pos(a), p::FLAME_AOE_R, 0.5);
+        let at = pos(a);
+        let hits = [];
+        show_circle(at, p::FLAME_AOE_R, 0.5);
+        for r in roles_where(|q| in_circle(q, at, p::FLAME_AOE_R)) {
+            if alive(r) { hits.push(r); }
+        }
+        helper_aoe("heavensflame_" + a, ids::AID_HEAVENSFLAME_AOE, a, hits);
         for j in (i + 1)..rs.len() {
             let b = rs[j];
             if alive(b) && pos(a).distance(pos(b)) <= p::FLAME_AOE_R {

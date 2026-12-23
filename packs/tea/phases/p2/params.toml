@@ -32,7 +32,7 @@ MISSILE_R = 5.0                 # P2:79
 MINE_R = 5.0                    # P2:80
 MINE_SOAK_R = 8.0               # P2:81
 ICE_R = 6.0                     # P2:82
-GAOL_FREEZE_Y = 11.0            # P2:83 log: froze from 9.6-9.9 y; BM voidzone 10 "TODO"; toolbox: "the ice expands"
+GAOL_FREEZE_Y = 10.0            # user ruling 2026-12-12: AsuMech's value (TeaP2BjCcScenario.cs SmallIceReach = 10: the ice radius 6 + the tornado's 4 y hitbox; "the first ice froze from 9.45 y and not from 11.77 y"), same as BM's 10. Was 11.0, inherited from the old sim (P2:83). Replay: a tornado at 9.6-9.9 y froze, so the radius is >= 9.9 (tea_spec_p1_p2.md line 294; 11 does not contradict it, it is only a lower bound). BM: voidzone 10 for the small Ice (P2MissileCommand.cs, "TODO: verify larger radius", a large one exists); toolbox p2_split.md: "the ice expands". Candidates to ask the user: 10 (BM) or 11 [open]
 GAOL_FREEZE_DELAY = 2.0         # P2:1305 the tornado turns into the Gelid Gaol 2 s after the Ice
 ENUM_R = 5.0                    # P2:84
 ENUM_NEEDED = 3                 # P2:1292 exactly 3 players per Enumeration
@@ -60,13 +60,18 @@ GAOL_HIDE_R = 2.88              # P2:1597 Propeller Wind: the line to CC must pa
 RAGE_TOUCH_Y = 3.0              # P2:1741 walking into a Liquid Rage tornado [tester 22/11; radius Déduit]
 RAGE_ZONE_R = 6.0               # P2:998 avoid zone of a Liquid Rage
 RAGE_COUNT = 4                  # P2:1746 `for i in 4`
-CC_TELEPORT_TURN = -9.0         # P2:651 CC appears ~9° anticlockwise of the odd number [Log p30]
+GAOL_FREEZE_LARGE_Y = 13.0      # user ruling 2026-12-12: AsuMech LargeIceReach = 13 (the grown ice, radius 9 + the tornado's 4 y hitbox; "the grown ice froze from 12.38 y")
+ICE_GROW_S = 3.9                # AsuMech: the small ice at 69.65 s, the large one at 73.55 s
+CC_TELEPORT_TURN = -9.0        # P2:651 CC appears ~9° anticlockwise of the odd number [Log p30]
 OT_CLEAVE_DODGE_S = 1.0         # P2:1139 the OT starts its dodge 1 s into the Spin Crusher cast
 
-# P2:1406-1407: "Cone width NOT sourced: user says 45 or 90 (total angle) -> default 45 (half = 22.5)".
-SHIELD_CONE_DEG = 45.0          # P2:1406
-SHIELD_TOL_DEG = 22.5           # P2:1407 SHIELD_CONE_DEG / 2.0
-SHIELD_AIM_ERRORS = [0.0, 10.0, 35.0]   # P2:1371 aim error of the OT per p2_ot_shield option
+# User ruling 2026-12-12: AsuMech's value (TeaP2BjCcScenario.cs ShieldFrontHalfAngle = 40: "hits from further round than this off
+# its facing do nothing"). Same thing as the OT's aim: the shield must face the middle so that the whole group hits it from the front.
+# Was 45 / 22.5, inherited from the old sim.
+SHIELD_CONE_DEG = 80.0          # P2:1406
+SHIELD_TOL_DEG = 40.0           # P2:1407 SHIELD_CONE_DEG / 2.0
+# The third option is the wipe on purpose: it has to stay outside the tolerance (was 35 with the old 22.5; 50 is this program's choice, not a game value).
+SHIELD_AIM_ERRORS = [0.0, 10.0, 50.0]   # P2:1371 aim error of the OT per p2_ot_shield option
 
 # --- Role groups (global.gd:25-26) ---
 DPS = ["m1", "m2", "r1", "r2"]  # Global.DPS_ROLE_KEYS

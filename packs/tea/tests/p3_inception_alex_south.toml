@@ -2,6 +2,7 @@
 # spheres EF / WN / WF / EN, heart leaving ESE, RO on the OT + M2, SS on R1: spheres, Heavy zones, crystals, heart,
 # Flarethrowers, Inception debuffs, Sacrament, CC cleaves and the Super Jump.
 [run]
+seed = 1  # Reproduce the recorded crystal corner order.
 phase = "p3"
 mechanic = "inception"
 strat = "lpdu"

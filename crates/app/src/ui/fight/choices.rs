@@ -79,13 +79,22 @@ impl ChoiceUi {
     /// Setting of a choice for the next attempt: sent and not yet seen, else the lobby's, else the run's, else the
     /// pack's default.
     pub fn setting(&self, shown: &Shown, choices: &[ChoiceDecl], key: &str) -> ChoiceSetting {
+        self.override_for(shown, key)
+            .or_else(|| choices.iter().find(|c| c.key == key).map(|c| c.default))
+            .unwrap_or(ChoiceSetting::Random)
+    }
+
+    fn override_for(&self, shown: &Shown, key: &str) -> Option<ChoiceSetting> {
         self.pending
             .get(key)
             .or_else(|| shown.next.as_ref().and_then(|r| r.choices.get(key)))
             .or_else(|| shown.config.as_ref().and_then(|c| c.choices.get(key)))
             .copied()
-            .or_else(|| choices.iter().find(|c| c.key == key).map(|c| c.default))
-            .unwrap_or(ChoiceSetting::Random)
+    }
+
+    /// The strip displays only how many choices are fixed. Its caller already has each declaration.
+    pub(super) fn fixed(&self, shown: &Shown, choice: &ChoiceDecl) -> bool {
+        matches!(self.override_for(shown, &choice.key).unwrap_or(choice.default), ChoiceSetting::Fixed(_))
     }
 
     pub fn kept(&self, key: &str) -> bool {
@@ -120,6 +129,30 @@ impl ChoiceUi {
 pub fn retry(outbox: &mut Outbox, st: Option<&Static>, shown: &Shown) {
     let random = st.is_some_and(|st| any_random(shown, &st.defs.choices));
     outbox.ctl.push(HostCtl::Retry { new_seed: random, keep_log: false });
+}
+
+/// Setting the attempt IN PROGRESS runs with: the run's own configuration (every client has it, the host's lobby may
+/// already say something else for the next attempt), else the pack's default.
+pub fn running_setting(shown: &Shown, choices: &[ChoiceDecl], key: &str) -> ChoiceSetting {
+    shown.config.as_ref().and_then(|c| c.choices.get(key)).copied().or_else(|| choices.iter().find(|c| c.key == key).map(|c| c.default)).unwrap_or(ChoiceSetting::Random)
+}
+
+/// The value the attempt in progress has for a choice: what it drew, else the value it is fixed to (the draw takes it
+/// when the mechanic comes); None while the dice have not rolled.
+pub fn now_value(running: ChoiceSetting, resolved: Option<u32>) -> Option<u32> {
+    resolved.or(match running {
+        ChoiceSetting::Fixed(i) => Some(i),
+        ChoiceSetting::Random => None,
+    })
+}
+
+/// Does the attempt in progress go another way than what is set for the next one? (a fixed value the attempt does not
+/// have, or a die where the attempt is fixed): the choice then says both, and the window offers a retry.
+pub fn differs(next: ChoiceSetting, running: ChoiceSetting, resolved: Option<u32>) -> bool {
+    match next {
+        ChoiceSetting::Fixed(i) => now_value(running, resolved) != Some(i),
+        ChoiceSetting::Random => matches!(running, ChoiceSetting::Fixed(_)),
+    }
 }
 
 /// Is a choice the player sees left to chance for the next attempt (what the lobby says, else the run's, else the default)?
@@ -340,8 +373,21 @@ fn base_option(setting: ChoiceSetting, resolved: Option<u32>, default: ChoiceSet
 }
 
 /// The current value as the window says it.
-fn current_text(kit_tr: &super::super::kit::Tr, st: &Static, lang: &str, decl: &ChoiceDecl, setting: ChoiceSetting, kept: bool, resolved: Option<u32>, roles: Option<&[String]>) -> String {
+fn current_text(kit_tr: &super::super::kit::Tr, st: &Static, lang: &str, decl: &ChoiceDecl, setting: ChoiceSetting, kept: bool, running: ChoiceSetting, resolved: Option<u32>, roles: Option<&[String]>) -> String {
     let arg = |i: u32| vec![("v", TextArg::Raw(option_text(st, lang, decl, i, roles)))];
+    // the attempt in progress is not going where the next one will: both are said (never only the next one)
+    if differs(setting, running, resolved) {
+        let now = match now_value(running, resolved) {
+            Some(v) => option_text(st, lang, decl, v, roles),
+            None => kit_tr.t("ui-choice-now-undrawn"),
+        };
+        let next = match setting {
+            ChoiceSetting::Random => kit_tr.t("ui-choice-next-random"),
+            ChoiceSetting::Fixed(i) if kept => kit_tr.ta("ui-choice-next-kept", arg(i)),
+            ChoiceSetting::Fixed(i) => kit_tr.ta("ui-choice-next-fixed", arg(i)),
+        };
+        return kit_tr.ta("ui-choice-cur-differs", vec![("now", TextArg::Raw(now)), ("next", TextArg::Raw(next))]);
+    }
     match setting {
         ChoiceSetting::Random => match resolved {
             Some(r) => kit_tr.ta("ui-choice-cur-random-now", arg(r)),
@@ -381,6 +427,8 @@ pub enum Ctl {
     Num(String, usize, usize),
     AllRandom,
     AllDefault,
+    /// retry now, with what is set for the next attempt (shown only while the attempt in progress differs from it)
+    Retry,
     Close,
 }
 
@@ -413,7 +461,7 @@ pub fn update(
     roots: Query<Entity, With<ChoiceRoot>>,
     (mut acts, mut steps, mut picks, mut nav): (MessageReader<Activate>, MessageReader<StepMsg>, MessageReader<PickMsg>, MessageReader<NavMsg>),
     (ctls, openers): (Query<&Ctl>, Query<&OpensChoices>),
-    (mut sels, mut selected, mut lives, mut boxes, vals): (Query<(&Sel, &mut Choices)>, Query<(&Ctl, &mut Selected)>, Query<(&Live, &mut Text)>, Query<(&Ctl, &mut Checkbox)>, Query<(Entity, &Ctl, Has<Disabled>)>),
+    (mut sels, mut selected, mut lives, mut boxes, vals, mut retry_btns): (Query<(&Sel, &mut Choices)>, Query<(&Ctl, &mut Selected)>, Query<(&Live, &mut Text)>, Query<(&Ctl, &mut Checkbox)>, Query<(Entity, &Ctl, Has<Disabled>)>, Query<(&Ctl, &mut Node)>),
     mut outbox: ResMut<Outbox>,
     mut focus: ResMut<Focus>,
     mut gfx: ResMut<GameGfx>,
@@ -443,6 +491,11 @@ pub fn update(
             continue;
         }
         if !host {
+            continue;
+        }
+        if *c == Ctl::Retry {
+            // the window stays open: the fresh attempt shows the choices as they are now
+            retry(&mut outbox, Some(&*st), &shown);
             continue;
         }
         match c.clone() {
@@ -498,7 +551,7 @@ pub fn update(
                     ui.set(&mut outbox, k, default_of(k), false);
                 }
             }
-            Ctl::Close => {}
+            Ctl::Retry | Ctl::Close => {}
         }
     }
     // a list selector: an arrow steps, a pick in its list jumps
@@ -596,12 +649,20 @@ pub fn update(
         ChoiceSetting::Fixed(i) => Some(i as usize),
         ChoiceSetting::Random => resolved(k).map(|r| r as usize),
     };
+    // the "retry with this choice" button shows while a choice of the window goes another way in the attempt in progress
+    let gap = keys.iter().any(|k| differs(ui.setting(&shown, defs, k), running_setting(&shown, defs, k), resolved(k)));
+    let want_display = if gap && host { Display::Flex } else { Display::None };
+    for (c, mut n) in &mut retry_btns {
+        if *c == Ctl::Retry && n.display != want_display {
+            n.display = want_display;
+        }
+    }
     for (l, mut t) in &mut lives {
         let s = match l {
             Live::Cur(k) | Live::Sel(k) => {
                 let Some(decl) = defs.iter().find(|c| &c.key == k) else { continue };
                 let roles = rank_roles(&st.pack, k, &value);
-                current_text(&kit.tr, &st, &lang, decl, ui.setting(&shown, defs, k), ui.kept(k), resolved(k), roles.as_deref())
+                current_text(&kit.tr, &st, &lang, decl, ui.setting(&shown, defs, k), ui.kept(k), running_setting(&shown, defs, k), resolved(k), roles.as_deref())
             }
             Live::Head(k, slot, item, fallback) => {
                 let roles = xivsim_pack::axis_roles(&st.pack.choice_info, k, &value);
@@ -613,7 +674,21 @@ pub fn update(
                 let opts: Vec<usize> = g.iter().zip(&settings).map(|(x, s)| base_option(*s, resolved(x), default_of(x))).collect();
                 let v = numbers_of(&st.pack, k, &opts).map(|n| numbers_text(&st.loc, &lang, &n)).unwrap_or_default();
                 let arg = vec![("v", TextArg::Raw(v))];
-                if !settings.iter().any(|s| matches!(s, ChoiceSetting::Fixed(_))) {
+                let running: Vec<ChoiceSetting> = g.iter().map(|x| running_setting(&shown, defs, x)).collect();
+                if g.iter().zip(&settings).zip(&running).any(|((x, s), r)| differs(*s, *r, resolved(x))) {
+                    // what the attempt in progress has (its draws, else its fixed values), and the ranks of the next one
+                    let now: Option<Vec<usize>> = g.iter().zip(&running).map(|(x, r)| now_value(*r, resolved(x)).map(|v| v as usize)).collect();
+                    let now = match now.and_then(|o| numbers_of(&st.pack, k, &o)) {
+                        Some(n) => numbers_text(&st.loc, &lang, &n),
+                        None => kit.tr.t("ui-choice-now-undrawn"),
+                    };
+                    let next = match settings.iter().all(|s| matches!(s, ChoiceSetting::Fixed(_))) {
+                        false => kit.tr.t("ui-choice-next-random"),
+                        true if g.iter().all(|x| ui.kept(x)) => kit.tr.ta("ui-choice-next-kept", arg),
+                        true => kit.tr.ta("ui-choice-next-fixed", arg),
+                    };
+                    kit.tr.ta("ui-choice-cur-differs", vec![("now", TextArg::Raw(now)), ("next", TextArg::Raw(next))])
+                } else if !settings.iter().any(|s| matches!(s, ChoiceSetting::Fixed(_))) {
                     if g.iter().all(|x| resolved(x).is_some()) { kit.tr.ta("ui-choice-cur-random-now", arg) } else { kit.tr.t("ui-choice-cur-random") }
                 } else if g.iter().all(|x| ui.kept(x) && matches!(ui.setting(&shown, defs, x), ChoiceSetting::Fixed(_))) {
                     kit.tr.ta("ui-choice-cur-kept", arg)
@@ -807,14 +882,21 @@ fn build(kit: &mut Kit, focus: &mut Focus, gfx: &mut GameGfx, st: &Static, targe
             kit.commands.entity(b).insert(Disabled);
         }
     }
+    // retry with what is set now: only where the attempt in progress goes another way (the window shows it as it opens)
+    let retry_btn = kit.button_ex(foot, Some("ui-choice-retry"), None, false, LAYER);
+    let retry_tip = kit.tr.t("ui-choice-retry-tip");
+    kit.commands.entity(retry_btn).insert((Ctl::Retry, Tooltip(retry_tip))).entry::<Node>().and_modify(|mut n| n.display = Display::None);
+    if !host {
+        kit.commands.entity(retry_btn).insert(Disabled);
+    }
     kit.node(foot, Node { flex_grow: 1.0, ..default() });
-    let close = kit.button_ex(foot, Some("ui-choice-close"), None, true, LAYER);
+    let close =kit.button_ex(foot, Some("ui-choice-close"), None, true, LAYER);
     kit.commands.entity(close).insert(Ctl::Close);
     focus.request = if host { first.or(Some(close)) } else { Some(close) };
 }
 
 /// Capture aid: `--ui-choices <mechanic key>` opens the window on that mechanic's choices once the run shows.
-pub fn aid(st: Option<Res<Static>>, shown: Res<Shown>, mut ui: ResMut<ChoiceUi>, mut done: Local<bool>) {
+pub fn aid(st: Option<Res<Static>>, shown: Res<Shown>, mut ui: ResMut<ChoiceUi>, mut outbox: ResMut<Outbox>, mut done: Local<bool>) {
     if *done {
         return;
     }
@@ -827,6 +909,13 @@ pub fn aid(st: Option<Res<Static>>, shown: Res<Shown>, mut ui: ResMut<ChoiceUi>,
     *done = true;
     let mech = st.defs.phases.iter().flat_map(|p| p.mechanics.iter()).find(|m| &m.key == key);
     ui.open = mech.and_then(|m| target_of(&st.defs.choices, &[m]));
+    // `--ui-choice-next <choice>=<option>`: sets a choice for the NEXT attempt, locked, as a click on its button would (the
+    // attempt in progress keeps its own, `--choice`): the window then shows the two
+    if let Some((k, v)) = raw.iter().position(|a| a == "--ui-choice-next").and_then(|i| raw.get(i + 1)).and_then(|s| s.split_once('=')) {
+        if let Ok(v) = v.trim().parse::<u32>() {
+            ui.set(&mut outbox, k, ChoiceSetting::Fixed(v), true);
+        }
+    }
 }
 
 /// The wheel scrolls the window's body; the control the keyboard moves to stays in view.
@@ -998,6 +1087,46 @@ mod tests {
         assert!(matches!(k("p3_stasis_sup"), Kind::Grid { slots: 4, .. }));
         assert!(matches!(k("p3_inc_dps"), Kind::Grid { slots: 2, .. }));
         assert_eq!(k("p3_inc_tethers"), Kind::List);
+    }
+
+    #[test]
+    fn the_attempt_in_progress_is_compared_with_the_next_one() {
+        use ChoiceSetting::{Fixed, Random};
+        // drew Stack (1), the host locked Spread (0) for later: they differ
+        assert!(differs(Fixed(0), Random, Some(1)));
+        assert!(differs(Fixed(0), Fixed(1), Some(1)));
+        // same value, whatever the way it came
+        assert!(!differs(Fixed(1), Random, Some(1)));
+        assert!(!differs(Fixed(1), Fixed(1), None));
+        // not drawn yet: a fixed attempt has its value; a die has none, a next value is then another way
+        assert_eq!(now_value(Fixed(2), None), Some(2));
+        assert_eq!(now_value(Random, None), None);
+        assert!(differs(Fixed(0), Random, None));
+        assert!(!differs(Fixed(2), Fixed(2), None));
+        // a die for the next one where the attempt is fixed differs; die and die, never
+        assert!(differs(Random, Fixed(3), Some(3)));
+        assert!(!differs(Random, Random, Some(3)));
+        assert!(!differs(Random, Random, None));
+    }
+
+    #[test]
+    fn the_running_setting_is_the_runs_not_the_lobbys() {
+        let Some((_, defs)) = tea() else { return };
+        let key = "p4_beta_lb";
+        let mut shown = Shown::default();
+        let default = defs.choices.iter().find(|c| c.key == key).unwrap().default;
+        assert_eq!(running_setting(&shown, &defs.choices, key), default);
+        let mut cfg = xivsim_sim_core::RunConfig::new(xivsim_sim_core::RunMode::FullPull, "x");
+        cfg.choices.insert(key.to_string(), ChoiceSetting::Fixed(4));
+        shown.config = Some(cfg);
+        let mut next = xivsim_session::RunRequest::new("tea", xivsim_sim_core::RunMode::FullPull, "x");
+        next.choices.insert(key.to_string(), ChoiceSetting::Fixed(2));
+        shown.next = Some(next);
+        // the lobby says 2 for the next attempt, the attempt in progress has 4
+        assert_eq!(running_setting(&shown, &defs.choices, key), ChoiceSetting::Fixed(4));
+        let ui = ChoiceUi::default();
+        assert_eq!(ui.setting(&shown, &defs.choices, key), ChoiceSetting::Fixed(2));
+        assert!(differs(ui.setting(&shown, &defs.choices, key), running_setting(&shown, &defs.choices, key), Some(4)));
     }
 
     #[test]

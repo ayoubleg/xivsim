@@ -136,7 +136,7 @@ mod web {
     const KEEP_BYTES: usize = 24 << 20;
 
     pub struct Source {
-        /// `<archive url>#xpk/fight`
+        /// `<archive url>#xpk/fight` or the local installation marker.
         pub root: String,
         pub raw: Raw,
         kept: Rc<RefCell<(HashMap<String, Rc<Vec<u8>>>, usize)>>,
@@ -155,8 +155,8 @@ mod web {
             }
             let (raw, kept, path) = (self.raw.clone(), self.kept.clone(), format!("{}/game/{}", self.root, key.0));
             wasm_bindgen_futures::spawn_local(async move {
-                let r = match xivsim_pack::xpk_remote::read_virtual(&path).await {
-                    Some(Ok(Some(b))) => {
+                let r = match super::super::web::sound_file(&path).await {
+                    Ok(b) => {
                         let b = Rc::new(b);
                         let mut k = kept.borrow_mut();
                         if k.1 + b.len() > KEEP_BYTES {
@@ -167,9 +167,7 @@ mod web {
                         k.0.insert(key.0.clone(), b.clone());
                         Ok(b)
                     }
-                    Some(Ok(None)) => Err(Skip::Missing(format!("{path}: not in the archive"))),
-                    Some(Err(e)) => Err(Skip::Missing(e)),
-                    None => Err(Skip::Missing(format!("{path}: not a path inside an archive"))),
+                    Err(e) => Err(Skip::Missing(e)),
                 };
                 raw.borrow_mut().push_back((key, r));
             });
@@ -193,6 +191,16 @@ impl Cache {
                             Ok(b) => decode_sound(&b, key.1),
                             Err(e) => Err(Skip::Missing(e.to_string())),
                         };
+                        // the first few, for the journal: where the sounds come from (the installed game when the count rises)
+                        static LOGGED: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+                        if LOGGED.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 6 {
+                            bevy::log::info!(
+                                "XIVSIM_AUDIO sound {} {} (the installed game has served {} files so far)",
+                                key.0,
+                                if r.is_ok() { "decoded" } else { "not decoded" },
+                                xivsim_pack::fallback::stats().0
+                            );
+                        }
                         out.lock().unwrap().push((key, r));
                     }
                 })
@@ -263,38 +271,26 @@ impl Cache {
     }
 }
 
-/// What an action timeline says of the frames of its effects (the combat pack's `.tmb`): the frame of each VFX entry (`C012`, with a
-/// path) and of the first hit (`C011`).
+/// What an action's end timeline says of when its hit timeline starts (the combat pack's `.tmb`): the frame of its first `C011`.
+///
+/// The game's reverse (`ref/apricot_port/time/action_effect_apply_trigger_r31.md` §3): the end timeline plays its entries at their
+/// own frames (VFX `C012`, sounds `C063`), and the hit timeline of the action starts when the `C011` entry of the end timeline
+/// fires. The effect layer (`fx::action_hits`) and the sounds use this one rule, so an image and a sound written on the same
+/// frame of the same timeline start together.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct TmbFrames {
-    pub vfx: Vec<i32>,
     pub c011: Option<i32>,
 }
 
 impl TmbFrames {
     pub fn read(bytes: &[u8]) -> Option<TmbFrames> {
         let t = xivsim_xivformats::tmb::TmbFile::parse(bytes).ok()?;
-        let mut f = TmbFrames::default();
-        for it in &t.items {
-            match (&it.data, it.magic.as_str()) {
-                (xivsim_xivformats::tmb::TmbData::Vfx(e), _) if !e.path.is_empty() => f.vfx.push(i32::from(it.time)),
-                (_, "C011") if f.c011.is_none() => f.c011 = Some(i32::from(it.time)),
-                _ => {}
-            }
-        }
-        Some(f)
+        Some(TmbFrames { c011: t.items.iter().find(|it| it.magic == "C011").map(|it| i32::from(it.time)) })
     }
 
-    /// Frames to add to the frame of a sound (`C063`) of an END timeline so that it stays with its effect.
-    ///
-    /// The effect layer starts the VFX of an end timeline at its first `C011` frame, not at their own frame (the hit moment; PLAYER
-    /// rule H52 of `fx`). A sound stays with the effect it is written next to: the VFX entry at or before its frame (the latest one),
-    /// moved from its own frame `v` to `C011`, takes the sound with it, the distance between them unchanged: `c011 - v`. A sound
-    /// with no VFX entry at or before it, or a timeline with no `C011`, keeps its own frame (nothing invented). Temporal Prison
-    /// (m0598 `mon_sp013`): sound at frame 0, VFX at 0 / 0 / 3, `C011` at 30: the sound used to play a second before its effects.
-    pub fn end_shift(&self, c063: i32) -> i32 {
-        let Some(c) = self.c011 else { return 0 };
-        self.vfx.iter().copied().filter(|&v| v <= c063).max().map(|v| c - v).unwrap_or(0)
+    /// Frames the hit timeline starts after the end timeline's start (no `C011`: it starts with it).
+    pub fn hit_start(&self) -> i32 {
+        self.c011.unwrap_or(0)
     }
 }
 
@@ -335,8 +331,12 @@ impl Bank {
             paths.sort();
             wasm_bindgen_futures::spawn_local(async move {
                 for p in paths {
-                    let mut got = None;
+                    let mut got = crate::game::webio::preferred_file(&format!("game/{p}")).await
+                        .and_then(|bytes| TmbFrames::read(&bytes));
                     for r in &roots {
+                        if got.is_some() {
+                            break;
+                        }
                         if let Some(Ok(Some(bytes))) = xivsim_pack::xpk_remote::read_virtual(&format!("{r}/game/{p}")).await {
                             got = TmbFrames::read(&bytes);
                             break;
@@ -446,36 +446,15 @@ pub(in crate::game::audio) mod tests {
         d
     }
 
-    /// The sounds of an end timeline follow their effect to the first hit frame: the rule on made-up frames, then on Temporal Prison's
-    /// real timeline (`mon_sp013`, game files, skipped when absent) and the list of every end-timeline sound of TEA it moves.
+    /// The hit timeline starts at the end timeline's `C011` frame; the end timeline's own entries (sounds included) keep their frames.
+    /// On Temporal Prison's real timeline (`mon_sp013`, game files, skipped when absent): sound and effects at frames 0 / 0 / 3, `C011` 30.
     #[test]
-    fn end_timeline_sounds_follow_their_effects_to_the_hit_frame() {
-        let f = TmbFrames { vfx: vec![0, 0, 3], c011: Some(30) };
-        assert_eq!(f.end_shift(0), 30);
-        assert_eq!(f.end_shift(3), 27, "with the VFX of frame 3: 3 + 27 = 30");
-        assert_eq!(f.end_shift(5), 27, "the latest VFX entry at or before the sound");
-        let g = TmbFrames { vfx: vec![0, 10], c011: Some(20) };
-        assert_eq!((g.end_shift(10), g.end_shift(24)), (10, 10), "the distance between a sound and its effect is kept");
-        assert_eq!(TmbFrames { vfx: vec![5], c011: Some(30) }.end_shift(2), 0, "no effect before the sound: its own frame");
-        assert_eq!(TmbFrames { vfx: vec![0], c011: None }.end_shift(0), 0, "no hit frame: its own frame");
+    fn the_hit_timeline_starts_at_the_end_timelines_hit_frame() {
+        assert_eq!(TmbFrames { c011: Some(30) }.hit_start(), 30);
+        assert_eq!(TmbFrames { c011: None }.hit_start(), 0, "no hit frame: the hit timeline starts with the end timeline");
         let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../packs");
         if let Ok(b) = std::fs::read(root.join("tea/game/chara/action/mon_sp/m0598/mon_sp013.tmb")) {
-            let t = TmbFrames::read(&b).unwrap();
-            assert_eq!(t, TmbFrames { vfx: vec![0, 0, 3], c011: Some(30) });
-            assert_eq!(t.end_shift(0), 30, "Temporal Prison's sound plays with its effects, a second later than its own frame");
-        }
-        if let Ok(pack) = xivsim_pack::audio::load_dir(&root.join("tea-audio")) {
-            let mut moved = Vec::new();
-            for t in &pack.index.tmb {
-                let Ok(b) = std::fs::read(root.join("tea/game").join(&t.path)) else { continue };
-                let Some(f) = TmbFrames::read(&b) else { continue };
-                for c in &t.c063 {
-                    if f.end_shift(c.delay) != 0 {
-                        moved.push(format!("{} frame {} -> {}", t.path, c.delay, c.delay + f.end_shift(c.delay)));
-                    }
-                }
-            }
-            eprintln!("{} sounds of TEA timelines would move if the timeline is an end timeline:\n{}", moved.len(), moved.join("\n"));
+            assert_eq!(TmbFrames::read(&b).unwrap(), TmbFrames { c011: Some(30) });
         }
     }
 

@@ -1,11 +1,5 @@
-// P6: Wroth Flames (Nidhogg): the debuffs (4 Spreading Flames, 2 Entangled Flames), Hraesvelgr's Cauterize from a lane, Akh Morn (the whole party stacks on one player, four hits while the group walks along a row),
-// Hot Wing / Hot Tail and the resolution of the flames. NOT played: the three sets of orbs (Flame Blast crosses): their only source is AS (corner sets at 13, columns 6 apart) and the logs have nothing on them, and the
-// Akh Morn puddles (no duration, no tick in any source) [to confirm, docs/tech/dsr-p6.md].
-// Sources: FFL = tools/fflogs/p6_events.py casts / dmg / debuff (27973 Wroth Flames begincast 62.62 cast 65.12; statuses 2758 Spreading x4 / 2759 Entangled x2 at 66.62, 23 s; 27974 Akh Morn begincast 67.93, hits 27974 75.9
-// then 27975 77.55 / 79.11 / 80.67, 8 players each time; 27967 Hraesvelgr's Cauterize begincast 71.0, cast 75.99 from (111 ; 66), (111 ; 134), (100 ; 134), (111 ; 134), (100 ; 134); 27948 / 27950 Hot Wing / Tail AOE 88.83;
-// 29739 Spreading / 29740 Entangled at 89.68). BM P6WrothFlames.cs (rect 80 x 22 from Hraesvelgr, crosses 44 x 3, "Hraesvelgr disappears" 0.5 s after the cast, back 1.3 s later), P6AkhMorn (radius 6, 8 players),
-// P6SpreadingEntangledFlames (spread 5, stack 4 of 2), P6HotWingTail (wing rect 50 x 10.5 half-width, tail 50 x 8). AS: the same shapes, lethal fails. LPDU video: the group walks a J along the line of the third orb set
-// toward Nidhogg unless Hraesvelgr dives on that side; "spreads 1 to 4 from Nidhogg: melee, ranged, healer, tank"; "tail: the middle is not safe, wing: the sides are not".
+// Wroth Flames: Cauterize, three Scarlet Price waves, four Akh Morn stacks and their puddles, then Hot Wing / Tail and the debuffs.
+// Geometry and timings are sourced in docs/tech/dsr-p6-wroth.md.
 
 fn wroth_init() {
     let all = ["t1", "t2", "h1", "h2", "m1", "m2", "r1", "r2"];
@@ -20,10 +14,13 @@ fn wroth_init() {
     this.wr_spread = spread;
     this.wr_stack = [rest[parse_int(pick[0]) - 1], rest[parse_int(pick[1]) - 1]];
     this.wr_target = all[choice("p6_morn_target")];
-    this.wr_row = if choice("p6_wroth_row") == 0 { -1.0 } else { 1.0 };     // -1 = the party's path is on the north side, +1 = south
+    this.wr_row = if choice("p6_wroth_row") == 0 { -1.0 } else { 1.0 };
+    this.wr_orb_side = if roll("p6_wroth_orb_diagonal", 2) == 0 { -1.0 } else { 1.0 };
     let ln = choice("p6_hra_lane");
-    this.wr_lane_x = if ln < 2 { 111.0 } else { 100.0 };
-    this.wr_lane_south = ln % 2 == 1;                                       // starts from the south end (y 134) and runs north
+    this.wr_lane_x = [111.0, 100.0, 89.0][ln / 2];
+    this.wr_lane_south = ln % 2 == 1;
+    this.wr_morn_drops = [(), (), (), ()];
+    this.wr_morn_puddles = [(), (), (), ()];
     this.wr_fl = [];
 }
 
@@ -46,6 +43,68 @@ fn wroth_apply() {
         if alive(r) {
             add_status(r, "entangled_flames", p::WROTH_STATUS_S);
         }
+    }
+}
+
+fn wroth_orb_key(wave, i) {
+    "wroth_orb_" + wave + "_" + i
+}
+
+// Replay A pull 12 records the centre group and the two diagonally opposite corners, on a six-yalm grid.
+fn wroth_orbs_spawn(wave) {
+    let c = center();
+    let offsets = [v(0.0, -6.0), v(-6.0, 0.0), v(6.0, 6.0)];
+    if wave > 0 {
+        let sign = if wave == 2 { 1.0 } else { -1.0 };
+        c += v(13.0 * sign * this.wr_orb_side, 13.0 * sign * this.wr_row);
+        if wave == 2 {
+            offsets = [v(6.0, 6.0), v(0.0, 0.0), v(-6.0, -6.0)];
+        }
+        for i in 0..offsets.len() {
+            let d = offsets[i];
+            offsets[i] = v(d.x * this.wr_orb_side, -d.z * this.wr_row);
+        }
+    }
+    for i in 0..offsets.len() {
+        let key = wroth_orb_key(wave, i);
+        spawn_npc(key, "scarlet_price", c + offsets[i], 0.0);
+        set_stationary(key, true);
+    }
+}
+
+fn wroth_orbs_cast(wave) {
+    for i in 0..3 {
+        let orb = wroth_orb_key(wave, i);
+        cast(orb, ids::AID_FLAME_BLAST, 5.0, #{ target: orb, bar: false });
+    }
+}
+
+fn wroth_orbs_land(wave) {
+    for i in 0..3 {
+        let orb = wroth_orb_key(wave, i);
+        let at = pos(orb);
+        let hits = [];
+        for r in roles() {
+            let d = pos(r) - at;
+            if alive(r) && ((abs(d.x) <= 3.0 && abs(d.z) <= 44.0) || (abs(d.z) <= 3.0 && abs(d.x) <= 44.0)) {
+                hits.push(r);
+            }
+        }
+        effect(orb, ids::AID_FLAME_BLAST, hits, at);
+        show_rect(at + v(-44.0, 0.0), 90.0, 88.0, 6.0, 0.6);
+        show_rect(at + v(0.0, 44.0), 0.0, 88.0, 6.0, 0.6);
+        for r in hits {
+            if this.wr_once("cross" + r) {
+                fail(t("dsr-p6-fail-flame-blast", #{ who: role_ref(r) }));
+            }
+        }
+    }
+    after(2.0, "wroth_orbs_fade", [wave]);
+}
+
+fn wroth_orbs_fade(wave) {
+    for i in 0..3 {
+        remove_npc(wroth_orb_key(wave, i));
     }
 }
 
@@ -74,7 +133,7 @@ fn hra_arrive() {
 // [FFL 27967 begincast 71.0, 5.0 s; BM CauterizeH rect 80 x 22]
 fn hra_caut_cast() {
     cast("hraesvelgr", ids::AID_CAUTERIZE_H, p::CAUTERIZE_CAST_S);
-    show_rect(this.hra_lane_at(), this.hra_lane_bearing(), p::CAUT_LEN, 2.0 * p::WING_HALF, p::CAUTERIZE_CAST_S);
+    show_rect(this.hra_lane_at(), this.hra_lane_bearing(), p::CAUT_LEN, 22.0, p::CAUTERIZE_CAST_S);
 }
 
 // [FFL 27967 cast 75.99]
@@ -82,7 +141,7 @@ fn hra_caut_land() {
     let o = this.hra_lane_at();
     let b = this.hra_lane_bearing();
     effect("hraesvelgr", ids::AID_CAUTERIZE_H);
-    for r in roles_where(|q| in_rect(q, o, b, p::CAUT_LEN, 2.0 * p::WING_HALF)) {
+    for r in roles_where(|q| in_rect(q, o, b, p::CAUT_LEN, 22.0)) {
         if alive(r) && this.wr_once("hc" + r) {
             fail(t("dsr-p6-fail-cauterize", #{ who: role_ref(r) }));
         }
@@ -99,7 +158,7 @@ fn hra_home() {
 
 // [FFL 27974 begincast 67.93, 8.0 s, on a player; BM AkhMornFirst 8.0]
 fn morn_cast() {
-    cast("nidhogg", ids::AID_AKH_MORN_FIRST, p::AKH_MORN_CAST_S);
+    cast("nidhogg", ids::AID_AKH_MORN_FIRST, p::AKH_MORN_CAST_S, #{ target: this.wr_target });
 }
 
 // the k-th hit (0 .. 3) [FFL 27974 75.9, 27975 77.55 / 79.11 / 80.67; BM P6AkhMorn: radius 6, all 8 players]. The stack follows the target of the cast; the whole party must be inside.
@@ -109,11 +168,40 @@ fn morn_hit(k) {
         return;
     }
     let at = pos(tg);
-    effect("nidhogg", if k == 0 { ids::AID_AKH_MORN_FIRST } else { ids::AID_AKH_MORN_REST }, [tg]);
+    this.wr_morn_drops[k] = at;
+    let hits = alive_in_circle(at, p::MORN_R);
+    player_aoe("nidhogg", if k == 0 { ids::AID_AKH_MORN_FIRST } else { ids::AID_AKH_MORN_REST }, tg, hits);
     show_circle(at, p::MORN_R, 0.8);
     for r in roles() {
-        if alive(r) && !in_circle(pos(r), at, p::MORN_R) && this.wr_once("mo" + k + r) {
+        if alive(r) && !hits.contains(r) && this.wr_once("mo" + k + r) {
             fail(t("dsr-p6-fail-morn", #{ who: role_ref(r) }));
+        }
+    }
+}
+
+fn morn_puddle_spawn(k) {
+    let at = this.wr_morn_drops[k];
+    if at != () {
+        let life = 17.0;
+        this.wr_morn_puddles[k] = at;
+        show_circle(at, p::MORN_R, life);
+        ground_object("morn_pool_" + k, "voidzone_akh_morn", at, life);
+        after(life, "morn_puddle_fade", [k]);
+    }
+}
+
+fn morn_puddle_fade(k) {
+    this.wr_morn_puddles[k] = ();
+}
+
+fn morn_puddles_check() {
+    for at in this.wr_morn_puddles {
+        if at != () {
+            for r in roles() {
+                if alive(r) && dist(pos(r), at) <= p::MORN_R && this.wr_once("puddle" + r) {
+                    fail(t("dsr-p6-fail-morn-puddle", #{ who: role_ref(r) }));
+                }
+            }
         }
     }
 }
@@ -131,10 +219,12 @@ fn flames_land() {
             continue;
         }
         remove_status(h, "spreading_flames");
-        effect("nidhogg", ids::AID_SPREADING_FLAMES, [h]);
-        show_circle(pos(h), p::SPREAD_R, 0.8);
-        for q in alive_in_circle(pos(h), p::SPREAD_R) {
-            if q != h && this.wr_once("fs" + q) {
+        let at = pos(h);
+        let inside = alive_in_circle(at, p::SPREAD_R).filter(|q| q != h);
+        helper_impact("spreading_flames_" + h, ids::AID_SPREADING_FLAMES, at, face(h), inside);
+        show_circle(at, p::SPREAD_R, 0.8);
+        for q in inside {
+            if this.wr_once("fs" + q) {
                 fail(t("dsr-p6-fail-flames-spread", #{ who: role_ref(q) }));
             }
         }
@@ -144,9 +234,10 @@ fn flames_land() {
             continue;
         }
         remove_status(h, "entangled_flames");
-        effect("nidhogg", ids::AID_ENTANGLED_FLAMES, [h]);
-        show_circle(pos(h), p::STACK_R, 0.8);
-        let inside = alive_in_circle(pos(h), p::STACK_R);
+        let at = pos(h);
+        let inside = alive_in_circle(at, p::STACK_R);
+        helper_impact("entangled_flames_" + h, ids::AID_ENTANGLED_FLAMES, at, face(h), inside);
+        show_circle(at, p::STACK_R, 0.8);
         if inside.len() < 2 && this.wr_once("fa" + h) {
             fail(t("dsr-p6-fail-flames-alone", #{ who: role_ref(h) }));
         }

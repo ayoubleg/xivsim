@@ -4,6 +4,7 @@
 
 use bevy::tasks::BoxedFuture;
 
+use crate::progress::{LoadProgress, LoadStep};
 use super::cpu::CpuModel;
 pub use super::anim::AnimSpec;
 
@@ -70,6 +71,154 @@ impl Default for Slicer {
 /// the web (`BoxedFuture`).
 pub trait FileReader: Send + Sync + 'static {
     fn read(&self, path: &str) -> BoxedFuture<'static, Result<Vec<u8>, String>>;
+
+    /// The textures this reader's earlier models decoded and uploaded (the creator's preview builds the same character again and again
+    /// with one thing changed). `None` = every model decodes and uploads its own textures, as always.
+    fn memo(&self) -> Option<&TexMemo> {
+        None
+    }
+}
+
+/// A texture of the memo: the game path and whether it is read with point sampling (the index textures).
+pub type TexKey = (String, bool);
+
+#[derive(Default)]
+struct MemoInner {
+    decoded: std::collections::HashMap<TexKey, super::cpu::CpuTexture>,
+    arrays: std::collections::HashMap<String, super::cpu::CpuTexArray>,
+    images: std::collections::HashMap<TexKey, (bevy::asset::Handle<bevy::image::Image>, usize)>,
+    decoded_bytes: usize,
+    image_bytes: usize,
+    hits: usize,
+    misses: usize,
+}
+
+impl MemoInner {
+    /// Arrays and ordinary textures share one CPU budget.
+    fn reserve_decoded(&mut self, bytes: usize) {
+        if self.decoded_bytes + bytes > TexMemo::LIMIT {
+            self.decoded.clear();
+            self.arrays.clear();
+            self.decoded_bytes = 0;
+        }
+        self.decoded_bytes += bytes;
+    }
+}
+
+/// What the models of one reader keep from one build to the next: the decoded textures (no decoding again), and the images that were made
+/// of them (no upload again: the new model's materials point at the images already on the graphics card). Shared by clones.
+/// Each of the two parts is emptied when it holds more than [`TexMemo::LIMIT`] bytes (a model on the screen keeps its own images alive).
+#[derive(Clone, Default)]
+pub struct TexMemo(std::sync::Arc<std::sync::Mutex<MemoInner>>);
+
+impl TexMemo {
+    pub const LIMIT: usize = 320 << 20;
+
+    fn inner(&self) -> std::sync::MutexGuard<'_, MemoInner> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// (textures served from the memo, textures decoded) since it was made.
+    pub fn counts(&self) -> (usize, usize) {
+        let g = self.inner();
+        (g.hits, g.misses)
+    }
+
+    /// A texture decoded earlier (the chain is shared, not copied).
+    pub fn decoded(&self, path: &str, nearest: bool) -> Option<super::cpu::CpuTexture> {
+        let mut g = self.inner();
+        let r = g.decoded.get(&(path.to_string(), nearest)).cloned();
+        if r.is_some() {
+            g.hits += 1;
+        } else {
+            g.misses += 1;
+        }
+        r
+    }
+
+    pub fn keep(&self, t: &super::cpu::CpuTexture) {
+        let n: usize = t.mips.iter().map(|m| m.len()).sum();
+        if n > Self::LIMIT {
+            return;
+        }
+        let key = (t.path.clone(), t.nearest);
+        let mut g = self.inner();
+        if let Some(old) = g.decoded.remove(&key) {
+            g.decoded_bytes -= old.mips.iter().map(|m| m.len()).sum::<usize>();
+        }
+        g.reserve_decoded(n);
+        g.decoded.insert(key, t.clone());
+    }
+
+    /// An array texture (the detail tiles, the sphere maps) decoded earlier.
+    pub fn array(&self, path: &str) -> Option<super::cpu::CpuTexArray> {
+        self.inner().arrays.get(path).cloned()
+    }
+
+    pub fn keep_array(&self, path: &str, a: &super::cpu::CpuTexArray) {
+        let n: usize = a.mips.iter().map(|m| m.len()).sum();
+        if n > Self::LIMIT {
+            return;
+        }
+        let mut g = self.inner();
+        if let Some(old) = g.arrays.remove(path) {
+            g.decoded_bytes -= old.mips.iter().map(|m| m.len()).sum::<usize>();
+        }
+        g.reserve_decoded(n);
+        g.arrays.insert(path.to_string(), a.clone());
+    }
+
+    /// The image already made of a texture, when it is still on the graphics card.
+    pub fn image(&self, key: &TexKey) -> Option<bevy::asset::Handle<bevy::image::Image>> {
+        self.inner().images.get(key).map(|(h, _)| h.clone())
+    }
+
+    /// Remembers the image of a texture (`bytes` = what it weighs on the card).
+    pub fn keep_image(&self, key: TexKey, handle: bevy::asset::Handle<bevy::image::Image>, bytes: usize) {
+        if bytes > Self::LIMIT {
+            return;
+        }
+        let mut g = self.inner();
+        if let Some((_, old)) = g.images.remove(&key) {
+            g.image_bytes -= old;
+        }
+        if g.image_bytes + bytes > Self::LIMIT {
+            g.images.clear();
+            g.image_bytes = 0;
+        }
+        g.image_bytes += bytes;
+        g.images.insert(key, (handle, bytes));
+    }
+
+    /// Lets go of everything (the screen that used it is left).
+    pub fn clear(&self) {
+        *self.inner() = MemoInner::default();
+    }
+}
+
+#[test]
+fn scene_memory_counts_replaced_textures_once_and_limits_arrays() {
+    use super::cpu::{CpuTexArray, CpuTexture};
+    let m = TexMemo::default();
+    let t = CpuTexture::with_box_mips("body".into(), 1, 1, vec![0; 4], false);
+    let a = CpuTexArray { width: 1, height: 1, layers: 2, mips: vec![vec![0; 8]].into(), clamp: false };
+    for _ in 0..16 {
+        m.keep(&t);
+        m.keep_array("detail", &a);
+        m.keep_image(("body".into(), false), Default::default(), 4);
+    }
+    {
+        let mut g = m.inner();
+        assert_eq!((g.decoded_bytes, g.image_bytes), (12, 4));
+        g.decoded_bytes = TexMemo::LIMIT - 1;
+    }
+    m.keep_array("sphere", &a);
+    assert_eq!(m.inner().decoded_bytes, 8);
+    assert!(m.decoded("body", false).is_none());
+    assert!(m.array("detail").is_none());
+    assert!(m.array("sphere").is_some());
+    m.keep_image(("huge".into(), false), Default::default(), TexMemo::LIMIT + 1);
+    assert_eq!(m.inner().image_bytes, 4);
 }
 
 /// Files of one model read at once by [`read_many`]: on the web each read is an HTTP request that waits its turn behind
@@ -158,6 +307,9 @@ pub struct MonsterSpec {
     pub emissive_color: Option<f32>,
     /// dressed humans: bones tweaked after the pose (`Bust` on the chest bones, a lifted visor on the helmet bones)
     pub joint_tweaks: Vec<super::cpu::JointTweak>,
+    /// dressed humans: the face's shape keys the appearance turns on (`shp_brw_c`, `shp_eye_a`...: `xivsim_xivformats::face_shapes`),
+    /// applied to the parts of the `face` slot; empty = none (the face as modelled)
+    pub face_shapes: Vec<String>,
 }
 
 /// The equipment sets a dressed human wears (0 = nothing), with the file that says what each set covers.
@@ -186,6 +338,9 @@ pub struct HeldSpec {
     pub state: usize,
     /// (index in `MonsterSpec::mdl`, weapon model set, held in the off hand)
     pub parts: Vec<(usize, u32, bool)>,
+    /// Active weapon IMC material tracks: game path of material.pap and the
+    /// materials it controls. Paired weapons may share the same .mtrl files.
+    pub material_paps: Vec<(String, Vec<String>)>,
     /// weapons dressed by their own skeleton and posed by their rest clip (`cbbw_id0` frame 0) instead of drawn in the model's
     /// reference pose (floating weapons: wings, nouliths, blades); empty = rigid, as before
     pub rigs: Vec<super::anim::WeaponRigSpec>,
@@ -217,9 +372,18 @@ pub struct ColorSpec {
     pub paint_decal: String,
     /// `Race` (byte 0; 6 = Au Ra, the one race whose second skin colour differs)
     pub race: u8,
+    /// `Face` (byte 5): with the race, the clan and the sex, it picks the eyelash default the game gives an old-layout appearance
+    pub face: u8,
+    /// `FacialFeature` (byte 12): bit 0 enters the eyebrow colour of a Miqo'te female of the odd clan (`chara_ext::brow_factor_entry`)
+    pub facial_feature: u8,
+    /// `Mouth` (byte 19) when the figure gives one: its bit 7 is the lipstick flag, which the lips of an old-layout appearance follow
+    /// (`chara_face::legacy_lip`); `None` = the lip byte is taken as it is
+    pub mouth: Option<u8>,
     /// the 56 customise bytes when the figure takes the 8.0 extended branch (8.0 game files and byte 26 set, see
     /// `xivsim_xivformats::chara_ext`); `None` = every colour and setting is the one of the game before 8.0, unchanged
     pub ext: Option<[u8; 56]>,
+    /// byte 21 (`EarMuscleTailSize`) when the figure gives it: the muscle tone of races 1 and 5 (`HumanColors::muscle`)
+    pub muscle_size: Option<u8>,
     /// colours given directly (docs/tech/chara-import.md section 21): each one set replaces the colour of its palette index; `None` = none
     pub direct: Option<xivsim_xivformats::chara::DirectColors>,
 }
@@ -247,11 +411,80 @@ pub struct PlayerSpec {
 }
 
 pub async fn load_monster(reader: &dyn FileReader, spec: MonsterSpec) -> Result<CpuModel, String> {
-    checked(super::monster::load(reader, spec).await?)
+    load_monster_with_progress(reader, spec, None).await
 }
 
 pub async fn load_player(reader: &dyn FileReader, spec: PlayerSpec) -> Result<CpuModel, String> {
-    checked(super::meddle::load(reader, spec).await?)
+    load_player_with_progress(reader, spec, None).await
+}
+
+pub async fn load_monster_with_progress(
+    reader: &dyn FileReader,
+    spec: MonsterSpec,
+    progress: Option<&LoadProgress>,
+) -> Result<CpuModel, String> {
+    checked(super::monster::load(reader, spec, progress).await?)
+}
+
+pub async fn load_player_with_progress(
+    reader: &dyn FileReader,
+    spec: PlayerSpec,
+    progress: Option<&LoadProgress>,
+) -> Result<CpuModel, String> {
+    checked(super::meddle::load(reader, spec, progress).await?)
+}
+
+pub(super) fn begin_batch(progress: Option<&LoadProgress>, step: LoadStep, units: usize) {
+    if let Some(progress) = progress.filter(|_| units != 0) {
+        progress.begin(step, units);
+    }
+}
+
+/// Count an attempted unit after processing it, including a skip or a read/parse error.
+pub(super) struct LoadUnit<'a>(pub Option<&'a LoadProgress>);
+
+impl Drop for LoadUnit<'_> {
+    fn drop(&mut self) {
+        if let Some(progress) = self.0 {
+            progress.advance();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn missing_monster_files_finish_the_attempted_progress_units() {
+        #[derive(Default)]
+        struct MissingFiles(LoadProgress);
+
+        impl FileReader for MissingFiles {
+            fn read(&self, path: &str) -> BoxedFuture<'static, Result<Vec<u8>, String>> {
+                let expected = match path {
+                    "game/test.mtrl" => LoadStep::Materials,
+                    "game/test.mdl" => LoadStep::Geometry,
+                    _ => panic!("unexpected read of {path}"),
+                };
+                let state = self.0.snapshot();
+                assert_eq!((state.step, state.done, state.total), (expected, 0, 1));
+                let error = format!("missing {path}");
+                Box::pin(async move { Err(error) })
+            }
+        }
+
+        let files = MissingFiles::default();
+        let spec = MonsterSpec {
+            materials: vec!["test.mtrl".into()],
+            mdl: vec!["test.mdl".into()],
+            ..Default::default()
+        };
+        let result = bevy::tasks::block_on(load_monster_with_progress(&files, spec, Some(&files.0)));
+        assert_eq!(result.err().as_deref(), Some("missing game/test.mdl"));
+        let state = files.0.snapshot();
+        assert_eq!((state.step, state.done, state.total), (LoadStep::Geometry, 1, 1));
+    }
 }
 
 /// What the builders made of the files is checked before anything is made of it (`sanity`): a shared look's files are valid for their

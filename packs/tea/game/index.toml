@@ -5182,6 +5182,7 @@ tmb_action = [
 [npc."11337"]
 names = ["rage"]
 kind = "monster"
+omnidirectional = true
 model = "m0287"
 base = "b0001"
 variant = 1
@@ -5296,6 +5297,7 @@ tmb_action = [
 [npc."11339"]
 names = ["embolus"]
 kind = "monster"
+omnidirectional = true
 model = "m0271"
 base = "b0001"
 variant = 8
@@ -5436,6 +5438,7 @@ tmb_action = [
 [npc."11341"]
 names = ["chakram"]
 kind = "monster"
+omnidirectional = true
 model = "m0315"
 base = "b0001"
 variant = 1
@@ -5540,6 +5543,7 @@ note = "ModelChara 1661 has type 5 model 0: no collectable model"
 [npc."11344"]
 names = ["sphere"]
 kind = "monster"
+omnidirectional = true
 model = "m0156"
 base = "b0001"
 variant = 7
@@ -5632,6 +5636,7 @@ tmb_action = ["chara/action/mon_sp/m0331/mon_sp001.tmb"]
 [npc."11346"]
 names = ["heart"]
 kind = "monster"
+omnidirectional = true
 model = "m0321"
 base = "b0001"
 variant = 1
@@ -5740,6 +5745,7 @@ loop = ["vfx/monster/m0354/eff/m0354sp_d_2lp_0c.avfx"]
 [npc."11348"]
 names = ["crystal"]
 kind = "monster"
+omnidirectional = true
 model = "m0368"
 base = "b0001"
 variant = 1
@@ -6292,6 +6298,13 @@ hit = "vfx/common/eff/dk05th_stdn0t.avfx"
 names = ["fate_calibration_beta"]
 icon_id = 0
 max_stacks = 0
+param_effect = 28
+
+[status."2195".loop_by_param."132"]
+loop = ["vfx/common/eff/m0598_stlp1c0c.avfx"]
+
+[status."2195".loop_by_param."133"]
+loop = ["vfx/common/eff/m0598_stlp2c0c.avfx"]
 
 [status."2222"]
 names = ["nisi"]

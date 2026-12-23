@@ -3,7 +3,7 @@
 use crate::defs::RunDefs;
 use crate::event::SimEvent;
 use crate::sim::SimError;
-use crate::types::{EntityRef, Slot};
+use crate::types::{EntityRef, NpcId, Slot};
 use crate::world::{Status, World};
 
 /// Where `get_aura` found a player status (see `World::first_named`).
@@ -41,13 +41,8 @@ impl World {
         }
     }
 
-    /// `add_status` (SEQ:410-413, 01 §8.1): emits `StatusAdded { src: None }` FIRST, then adds the status.
-    /// Players: if `stacks > 1` and a status of the same name exists, stacks are added to it when it is stackable
-    /// (member_container.gd:46-57, debuff.gd:65-69), nothing otherwise; else a NEW status is added even when the name
-    /// exists (duplicate possible, SPEC §3.7). `stacks` is stored as 0 when not stackable (journal "stacks":0, measured).
-    /// NPCs: kept per SID like the recorder (REC:131-134): a second add of the same SID replaces the first in place.
-    pub fn add_status(&mut self, defs: &RunDefs, tgt: EntityRef, name: &str, duration: f64, stacks: u32, variant: u8)
-        -> Result<(), SimError> {
+    fn new_status(&mut self, defs: &RunDefs, tgt: EntityRef, name: &str, duration: f64, stacks: u32, variant: u8)
+        -> Result<Status, SimError> {
         let sid = Self::status_sid(defs, name, variant)?;
         // Target must exist before the event is emitted.
         self.statuses_mut(tgt)?;
@@ -56,19 +51,29 @@ impl World {
         let applied_tick = self.clock.phase_tick;
         let applied_run_tick = self.clock.run_tick;
         let order = self.next_seq();
-        let stackable = stacks > 1;
-        let status = Status {
+        Ok(Status {
             sid,
             name: name.to_string(),
             variant,
-            stacks: if stackable { stacks } else { 0 },
+            stacks,
             duration,
             applied_tick,
             applied_run_tick,
             param,
             source: None,
             order,
-        };
+        })
+    }
+
+    /// `add_status` (SEQ:410-413, 01 §8.1): emits `StatusAdded { src: None }` FIRST, then adds the status.
+    /// Players: if `stacks > 1` and a status of the same name exists, stacks are added to it when it is stackable
+    /// (member_container.gd:46-57, debuff.gd:65-69), nothing otherwise; else a NEW status is added even when the name
+    /// exists (duplicate possible, SPEC §3.7). `stacks` is stored as 0 when not stackable (journal "stacks":0, measured).
+    /// NPCs: kept per SID like the recorder (REC:131-134): a second add of the same SID replaces the first in place.
+    pub fn add_status(&mut self, defs: &RunDefs, tgt: EntityRef, name: &str, duration: f64, stacks: u32, variant: u8)
+        -> Result<(), SimError> {
+        let stackable = stacks > 1;
+        let status = self.new_status(defs, tgt, name, duration, if stackable { stacks } else { 0 }, variant)?;
         match tgt {
             EntityRef::Player(s) => {
                 if stackable {
@@ -89,7 +94,7 @@ impl World {
             }
             EntityRef::Npc(_) => {
                 let list = self.statuses_mut(tgt)?;
-                if let Some(existing) = list.iter_mut().find(|s| s.sid == sid) {
+                if let Some(existing) = list.iter_mut().find(|s| s.sid == status.sid) {
                     *existing = status;
                 } else {
                     list.push(status);
@@ -97,6 +102,28 @@ impl World {
             }
         }
         Ok(())
+    }
+
+    /// Add stacks to a single aura and restart its full duration, returning the new stack count.
+    pub fn stack_status(&mut self, defs: &RunDefs, tgt: EntityRef, name: &str, duration: f64, stacks: u32)
+        -> Result<u32, SimError> {
+        let tick = self.clock.run_tick;
+        let existing = self.statuses(tgt).iter().find(|s| s.name == name && !s.expired(tick));
+        let total = existing.map_or(0, |s| s.stacks.max(1)).saturating_add(stacks);
+        let previous_order = existing.map(|s| s.order);
+        let mut status = self.new_status(defs, tgt, name, duration, total, 0)?;
+        if let Some(order) = previous_order {
+            status.order = order;
+        }
+        let statuses = self.statuses_mut(tgt)?;
+        // The legacy API may have left duplicates of this status. Keep only the aura being refreshed.
+        statuses.retain(|s| s.name != name || Some(s.order) == previous_order);
+        if let Some(existing) = statuses.iter_mut().find(|s| s.name == name) {
+            *existing = status;
+        } else {
+            statuses.push(status);
+        }
+        Ok(total)
     }
 
     /// The status `get_aura(name)` returns (member_container.gd:124-130): the first child of the aura container with
@@ -239,9 +266,28 @@ impl World {
     }
 
     /// Step 6: player statuses whose icon timer ran out disappear WITHOUT `status_removed` (debuff.gd:85-92,
-    /// SPEC §12.7); `StatusExpired` is emitted instead. NPC statuses only end by `status_removed` (oracle README).
+    /// SPEC §12.7); `StatusExpired` is emitted instead. An NPC status ends the same way at its duration (replay: status
+    /// 2195 on the beta projections is applied for 4.000 s and gone 4.02 s later, `ref/p4_actlog/beta.md:22` and `:90`),
+    /// silently too: a script that removes it earlier still emits `status_removed`. A duration of 0 never expires.
     pub(crate) fn expire_statuses(&mut self) {
         let now = self.clock.run_tick;
+        let mut npc_expired: Vec<(NpcId, u32)> = Vec::new();
+        for (i, s) in self.npcs.iter_mut().enumerate() {
+            let gen = s.gen;
+            if let Some(n) = s.npc.as_mut() {
+                n.statuses.retain(|st| {
+                    if st.expired(now) {
+                        npc_expired.push((NpcId { index: i as u32, gen }, st.sid));
+                        false
+                    } else {
+                        true
+                    }
+                });
+            }
+        }
+        for (id, sid) in npc_expired {
+            self.emit(SimEvent::StatusExpired { tgt: EntityRef::Npc(id), sid });
+        }
         for slot in Slot::ALL {
             let mut expired = Vec::new();
             let p = self.player_mut(slot);

@@ -253,6 +253,9 @@ id = 3058
 id = 3057
 [status.fate_calibration_beta]     # SID_FCB on the projections (P4:81, P4:1744-1745: status_param 0x84 light / 0x85 dark)
 id = 2195
+# no Status.VFX row: the param is a StatusLoopVFX row (ParamEffect 28, like 2056 below): 0x84 = 132 light, 0x85 = 133 dark
+# (the sim Godot's PARAM_LOOP_VFX, H69: m0598_stlp1c0c / m0598_stlp2c0c), the marker the game puts on every projection
+params = [132, 133]
 [status.temporal_prison]           # P4:2301-2302
 id = 2165                          # SID_TEMPORAL_PRISON, P4:84
 # The cage of Temporal Prison (docs/tech/p4-enrage-stasis-re.md A.5, replay 22.46.25): status 2056, no name, ParamEffect 28 =

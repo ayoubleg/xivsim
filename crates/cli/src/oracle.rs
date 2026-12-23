@@ -1,14 +1,77 @@
 //! `journal oracle` / `journal parity` (05 §4.1): rebuild the run an oracle journal describes, run it, diff it.
 
+use std::collections::BTreeMap;
 use std::path::Path;
 
 use serde_json::Value;
 use xivsim_pack::i18n::Localizer;
 use xivsim_pack::Pack;
-use xivsim_sim_core::Text;
+use xivsim_sim_core::{SimEvent, Text};
 
 use crate::diff::{self, DiffOptions, IgnoreRule, Report};
-use crate::run::{run_direct, RunOutcome, RunSpec, Select};
+use crate::run::{run_for_recording, RunOutcome, RunSpec, Select};
+
+/// Only recordings from the former 4.x runtime have the double spawn impulse and
+/// early sprint expiry. Earlier native journals used the same field with value "xivsim".
+pub(crate) fn archived_physics(header: &Value) -> bool {
+    header["godot"].as_str().is_some_and(|v| v.starts_with("4."))
+}
+
+#[derive(Debug)]
+struct FrenchYell {
+    key: &'static str,
+    current: &'static str,
+    legacy: &'static str,
+}
+
+const LEGACY_FRENCH_YELLS: [FrenchYell; 2] = [
+    FrenchYell {
+        key: "tea-p2-yell-final-judgment",
+        current: "Unités de combat... Mode “Justice ultime” !",
+        legacy: "Mode Justice ultime",
+    },
+    FrenchYell {
+        key: "tea-p3-yell-creator",
+        current: "Je suis Alexander... Le Créateur mécanique... Que mon jugement vous conduise vers l'utopie !",
+        legacy: "Le Créateur mécanique",
+    },
+];
+
+#[derive(Debug, Default)]
+pub(crate) struct GodotYells {
+    // The exported JSON has no Fluent key. Keep it alongside the replay's line number.
+    lines: BTreeMap<usize, &'static FrenchYell>,
+}
+
+impl GodotYells {
+    pub(crate) fn record(&mut self, line: usize, event: &SimEvent) {
+        if let SimEvent::NpcYell { text, .. } = event {
+            if text.args.is_empty() {
+                if let Some(yell) = LEGACY_FRENCH_YELLS.iter().find(|yell| yell.key == text.key) {
+                    self.lines.insert(line, yell);
+                }
+            }
+        }
+    }
+
+    pub(crate) fn equivalent(&self, line: usize, actual: &Value, oracle: &Value) -> bool {
+        let Some(yell) = self.lines.get(&line) else { return false };
+        actual["ev"] == "npc_yell"
+            && oracle["ev"] == "npc_yell"
+            && actual["src"] == oracle["src"]
+            && actual["text_fr"] == yell.current
+            && oracle["text_fr"] == yell.legacy
+    }
+
+    fn notes(&self) -> impl Iterator<Item = String> + '_ {
+        LEGACY_FRENCH_YELLS.iter().filter_map(|yell| {
+            self.lines
+                .values()
+                .any(|recorded| recorded.key == yell.key)
+                .then(|| format!("Godot French wording compatibility for {} (exact historical and current text)", yell.key))
+        })
+    }
+}
 
 /// What the oracle header says about the run, translated to a [`RunSpec`].
 #[derive(Debug)]
@@ -120,8 +183,7 @@ pub fn spec_from_header(pack: &Pack, header: &Value, strat_override: Option<&str
             dropped.iter().map(|(k, _)| k.as_str()).collect::<Vec<_>>().join(", ")));
     }
     spec.choices = keep;
-    // Godot's `player_role` seat is the `Player` node, which keeps its own gravity even when a bot drives it in
-    // spectate (sim-core: focus seat), so the replay uses the same seat as "you" (REC header `player_role`).
+    // Keep the seat used for player-specific messages, including in spectator recordings.
     if let Some(r) = header["player_role"].as_str().and_then(xivsim_sim_core::Slot::from_key) {
         spec.focus = Some(r);
     }
@@ -248,7 +310,7 @@ pub fn input_commands(path: &Path) -> Result<Vec<(u64, xivsim_sim_core::PlayerCo
             if !idle {
                 target = twist + offset.to_radians(); // PMC:167-168
             }
-            rot = godot_lerp_angle(rot, target, 0.15); // PMC:169, rotation_speed 0.15
+            rot = replay_lerp_angle(rot, target, 0.15); // PMC:169, rotation_speed 0.15
             let bearing = xivsim_sim_core::geom::fposmod(-rot.to_degrees(), 360.0);
             out.push((f, PlayerCommand { slot, kind: CommandKind::Face { bearing } }));
         }
@@ -258,7 +320,7 @@ pub fn input_commands(path: &Path) -> Result<Vec<(u64, xivsim_sim_core::PlayerCo
 }
 
 /// GDScript `lerp_angle` (math_funcs.h): `d = fmod(to - from, TAU); from + (fmod(2d, TAU) - d) * weight`.
-fn godot_lerp_angle(from: f64, to: f64, weight: f64) -> f64 {
+fn replay_lerp_angle(from: f64, to: f64, weight: f64) -> f64 {
     let tau = std::f64::consts::TAU;
     let d = (to - from) % tau;
     from + ((2.0 * d) % tau - d) * weight
@@ -267,21 +329,122 @@ fn godot_lerp_angle(from: f64, to: f64, weight: f64) -> f64 {
 /// Runs our sim with the oracle's configuration and diffs the two journals.
 pub fn replay(pack: &Pack, oracle_path: &Path, opt: &DiffOptions, strat: Option<&str>, lang: &str) -> Result<OracleResult, String> {
     let mut reader = diff::Reader::open(oracle_path)?;
-    let header = reader.header.clone();
-    let or = spec_from_header(pack, &header, strat)?;
+    let or = spec_from_header(pack, &reader.header, strat)?;
     let mut spec = or.spec;
     spec.lang = lang.to_string();
     if spec.still_seat.is_some() {
         spec.inputs = input_commands(oracle_path)?;
     }
-    let outcome = run_direct(pack, &spec)?;
+    let (outcome, report, compatibility_notes) = compare_recording(pack, &spec, &mut reader, opt)?;
     if std::env::var("XIVSIM_DEBUG").is_ok() {
         for l in &outcome.script_log {
             println!("[SCRIPT] {l}");
         }
     }
-    let mut ours = diff::Reader::from_text(&outcome.journal, "ours")?;
-    let report = diff::diff(&mut ours, &mut reader, opt)?;
+    let mut notes = or.notes;
+    notes.extend(compatibility_notes);
     let unforced_hidden = if or.schema < 2 { outcome.hidden_drawn.iter().map(|(k, _)| k.clone()).collect() } else { Vec::new() };
-    Ok(OracleResult { outcome, report, notes: or.notes, unforced_hidden })
+    Ok(OracleResult { outcome, report, notes, unforced_hidden })
+}
+
+/// Compares a replay with a recording using the caller's run specification.
+pub(crate) fn compare_recording(
+    pack: &Pack,
+    spec: &RunSpec,
+    reader: &mut diff::Reader,
+    opt: &DiffOptions,
+) -> Result<(RunOutcome, Report, Vec<String>), String> {
+    let mut yells = GodotYells::default();
+    let legacy_yells = (pack.id() == "tea" && archived_physics(&reader.header)).then_some(&mut yells);
+    let outcome = run_for_recording(pack, spec, &reader.header, legacy_yells)?;
+    let mut ours = diff::Reader::from_text(&outcome.journal, "ours")?;
+    let report = diff::diff_with_godot_yells(&mut ours, reader, opt, &yells)?;
+    Ok((outcome, report, yells.notes().collect()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+    use xivsim_sim_core::{EntityRef, Slot};
+
+    fn yell_event(key: &str) -> SimEvent {
+        SimEvent::NpcYell { src: EntityRef::Player(Slot::T1), text: Text::key(key), ago: 0.0 }
+    }
+
+    fn comparison(actual: &Value, oracle: &Value, yells: Option<&GodotYells>) -> Report {
+        let reader = |event: &Value| {
+            let header = json!({"type": "header", "schema": 2});
+            let journal = if event.is_null() { format!("{header}\n") } else { format!("{header}\n{event}\n") };
+            diff::Reader::from_text(&journal, "test").unwrap()
+        };
+        let (mut actual, mut oracle) = (reader(actual), reader(oracle));
+        let opt = DiffOptions::default();
+        match yells {
+            Some(yells) => diff::diff_with_godot_yells(&mut actual, &mut oracle, &opt, yells),
+            None => diff::diff(&mut actual, &mut oracle, &opt),
+        }
+        .unwrap()
+    }
+
+    fn recorded_yell(french: &str) -> Value {
+        json!({
+            "type": "event", "ev": "npc_yell", "f": 42, "t": 0.7, "pt": 10.7,
+            "src": "2C53#0", "text_en": "English text", "text_fr": french, "ago": 0.0
+        })
+    }
+
+    #[test]
+    fn godot_replay_matches_both_exact_french_pairs() {
+        for yell in &LEGACY_FRENCH_YELLS {
+            let mut yells = GodotYells::default();
+            yells.record(2, &yell_event(yell.key));
+            let actual = recorded_yell(yell.current);
+            let oracle = recorded_yell(yell.legacy);
+            assert!(comparison(&actual, &oracle, Some(&yells)).is_identical());
+            assert!(!comparison(&actual, &oracle, None).is_identical());
+        }
+    }
+
+    #[test]
+    fn godot_yell_compatibility_requires_the_key_and_both_exact_texts() {
+        let [first, second] = &LEGACY_FRENCH_YELLS;
+        let actual = recorded_yell(first.current);
+        let oracle = recorded_yell(first.legacy);
+        let mut yells = GodotYells::default();
+        yells.record(2, &yell_event("unexpected-yell-key"));
+        assert!(!comparison(&actual, &oracle, Some(&yells)).is_identical());
+        yells.record(2, &yell_event(second.key));
+        assert!(!comparison(&actual, &oracle, Some(&yells)).is_identical());
+        yells.record(2, &yell_event(first.key));
+        assert!(!comparison(&actual, &recorded_yell(second.legacy), Some(&yells)).is_identical());
+        assert!(!comparison(&recorded_yell("New French"), &oracle, Some(&yells)).is_identical());
+        assert!(!comparison(&actual, &recorded_yell("Unexpected historical French"), Some(&yells)).is_identical());
+    }
+
+    #[test]
+    fn godot_yell_compatibility_keeps_other_differences_visible() {
+        let yell = &LEGACY_FRENCH_YELLS[1];
+        let mut yells = GodotYells::default();
+        yells.record(2, &yell_event(yell.key));
+        let actual = recorded_yell(yell.current);
+        let oracle = recorded_yell(yell.legacy);
+        for (field, changed) in [
+            ("t", json!(1.7)),
+            ("pt", json!(11.7)),
+            ("ago", json!(0.5)),
+            ("src", json!("2C53#1")),
+            ("text_en", json!("Different English text")),
+        ] {
+            let mut changed_oracle = oracle.clone();
+            changed_oracle[field] = changed;
+            let report = comparison(&actual, &changed_oracle, Some(&yells));
+            assert!(!report.is_identical(), "{field}");
+            assert!(report.divergences.iter().any(|d| d.diffs.iter().any(|diff| diff.field == field)), "{field}");
+        }
+        let mut shifted = oracle.clone();
+        shifted["f"] = json!(60);
+        assert!(!comparison(&actual, &shifted, Some(&yells)).is_identical());
+        assert!(!comparison(&actual, &Value::Null, Some(&yells)).is_identical());
+    }
 }

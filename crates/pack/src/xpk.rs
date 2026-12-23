@@ -15,6 +15,9 @@ use sha2::{Digest, Sha256};
 use crate::source::{PackPath, PackSource};
 use crate::PackError;
 
+#[cfg(not(target_arch = "wasm32"))]
+mod decoded_cache;
+
 /// Version of the `xpk.toml` format written by this code. 1 = no aliases (still read); 2 = identical files stored once,
 /// the paths that share bytes listed in the [`ALIAS`] entry.
 pub const FORMAT: u32 = 2;
@@ -227,11 +230,20 @@ impl Directory {
 
 /// Decompresses the data of an entry (`raw` = its stored bytes) and checks size and CRC-32.
 pub fn decode_entry(e: &Entry, raw: &[u8]) -> Result<Vec<u8>, String> {
+    decode(e, std::borrow::Cow::Borrowed(raw))
+}
+
+fn decode(e: &Entry, raw: std::borrow::Cow<'_, [u8]>) -> Result<Vec<u8>, String> {
     let out = match e.method {
-        METHOD_STORED => raw.to_vec(),
+        METHOD_STORED => raw.into_owned(),
+        // Each XPK entry is a complete frame with a known output bound. Native builds
+        // already link libzstd, so avoid a streaming decoder for every texture.
+        #[cfg(all(feature = "build", not(target_arch = "wasm32")))]
+        METHOD_ZSTD => zstd::bulk::decompress(&raw, e.size as usize).map_err(|x| format!("{}: zstd: {x}", e.name))?,
+        #[cfg(any(not(feature = "build"), target_arch = "wasm32"))]
         METHOD_ZSTD => {
             use std::io::Read;
-            let mut dec = ruzstd::decoding::StreamingDecoder::new(raw).map_err(|x| format!("{}: zstd: {x}", e.name))?;
+            let mut dec = ruzstd::decoding::StreamingDecoder::new(raw.as_ref()).map_err(|x| format!("{}: zstd: {x}", e.name))?;
             let mut v = Vec::with_capacity(e.size as usize);
             dec.read_to_end(&mut v).map_err(|x| format!("{}: zstd: {x}", e.name))?;
             v
@@ -240,6 +252,26 @@ pub fn decode_entry(e: &Entry, raw: &[u8]) -> Result<Vec<u8>, String> {
     };
     check_entry(e, &out)?;
     Ok(out)
+}
+
+#[cfg(all(test, feature = "build", not(target_arch = "wasm32")))]
+#[test]
+fn native_zstd_checks_the_output_bound_and_crc() {
+    let data = b"terrain".repeat(8192);
+    let compressed = zstd::bulk::compress(&data, 3).unwrap();
+    let mut entry = Entry {
+        name: "floor.tex".into(), method: METHOD_ZSTD, crc: crc32fast::hash(&data),
+        csize: compressed.len() as u64, size: data.len() as u64, offset: 0,
+    };
+    assert_eq!(decode_entry(&entry, &compressed).unwrap(), data);
+    assert!(decode_entry(&entry, &compressed[..compressed.len() - 1]).is_err());
+    entry.size -= 1;
+    assert!(decode_entry(&entry, &compressed).is_err());
+    entry.size += 2;
+    assert!(decode_entry(&entry, &compressed).is_err());
+    entry.size -= 1;
+    entry.crc ^= 1;
+    assert!(decode_entry(&entry, &compressed).unwrap_err().contains("CRC-32"));
 }
 
 /// Size and CRC-32 of the decompressed data against the directory.
@@ -365,6 +397,8 @@ pub fn parse_aliases(bytes: &[u8]) -> Result<BTreeMap<String, String>, String> {
 /// An open archive: its directory and where the bytes come from.
 pub struct Archive {
     reader: Box<dyn ReadAt>,
+    #[cfg(not(target_arch = "wasm32"))]
+    cache_id: u64,
     pub dir: Directory,
     pub meta: XpkMeta,
     /// size of the whole file
@@ -390,7 +424,14 @@ impl Archive {
             let raw = read_raw(&*reader, &e)?;
             dir.set_aliases(parse_aliases(&decode_entry(&e, &raw)?)?)?;
         }
-        Ok(Archive { reader, dir, meta, file_len: total })
+        Ok(Archive {
+            reader,
+            #[cfg(not(target_arch = "wasm32"))]
+            cache_id: decoded_cache::next_archive_id(),
+            dir,
+            meta,
+            file_len: total,
+        })
     }
 
     fn read_meta(reader: &dyn ReadAt, dir: &Directory) -> Result<XpkMeta, String> {
@@ -413,10 +454,55 @@ impl Archive {
     }
 
     /// Bytes of an entry, decompressed and checked.
+    ///
+    /// On native builds, `XIVSIM_IO_PROBE=1` traces successful reads to stderr. Group
+    /// by (archive, offset) to count rereads including aliases. The first capacity
+    /// per group estimates the cost of retaining every decoded Vec, not process RSS.
     pub fn read(&self, name: &str) -> Result<Vec<u8>, String> {
         let e = self.dir.get(name).ok_or_else(|| format!("{name}: not in the archive"))?;
+        #[cfg(not(target_arch = "wasm32"))]
+        let cache = decoded_cache::global().map(|cache| (cache, decoded_cache::Key::new(self.cache_id, e)));
+        #[cfg(not(target_arch = "wasm32"))]
+        let start = {
+            static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+            (*ENABLED.get_or_init(|| std::env::var("XIVSIM_IO_PROBE").as_deref() == Ok("1"))).then(std::time::Instant::now)
+        };
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(bytes) = cache.and_then(|(cache, key)| cache.get(key)) {
+            let out = bytes.as_ref().clone();
+            if let Some(start) = start {
+                self.trace_read(e, &out, "hit", 0, 0, start.elapsed().as_nanos());
+            }
+            return Ok(out);
+        }
         let raw = read_raw(&*self.reader, e)?;
-        decode_entry(e, &raw)
+        #[cfg(not(target_arch = "wasm32"))]
+        let io = start.map(|s| s.elapsed());
+        let out = decode(e, std::borrow::Cow::Owned(raw))?;
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let decode = start.zip(io).map(|(start, io)| start.elapsed().saturating_sub(io));
+            if let Some((cache, key)) = cache {
+                cache.insert(key, &out);
+            }
+            if let Some((io, decode)) = io.zip(decode) {
+                let state = if cache.is_some() { "miss" } else { "off" };
+                self.trace_read(e, &out, state, io.as_nanos(), decode.as_nanos(), 0);
+            }
+        }
+        Ok(out)
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn trace_read(&self, e: &Entry, out: &Vec<u8>, state: &str, io_ns: u128, decode_ns: u128, hit_ns: u128) {
+        use std::io::Write;
+        // No paths or arbitrary text from an archive in logs. A closed pipe must not break a read.
+        let archive = self.meta.content_hash.get(..16).filter(|s| s.bytes().all(|b| b.is_ascii_hexdigit())).unwrap_or("unknown");
+        let _ = writeln!(
+            std::io::stderr().lock(),
+            "XIVSIM_IO_XPK archive={archive} offset={} method={} stored={} bytes={} capacity={} io_ns={io_ns} decode_ns={decode_ns} cache={state} archive_id={} hit_ns={hit_ns}",
+            e.offset, e.method, if state == "hit" { 0 } else { e.csize }, out.len(), out.capacity(), self.cache_id
+        );
     }
 
     pub fn has(&self, name: &str) -> bool {
@@ -524,7 +610,11 @@ pub fn mount_xpk(path: impl AsRef<std::path::Path>) -> Result<crate::Pack, Vec<c
     // the audio pack of the fight (`<id>-audio.xpk` next to it or next to the program, or a folder `<id>-audio`); none = nothing to say
     mounted.map(|mut p| {
         let (audio, diags) = crate::audio::for_combat_loc(&loc, p.id());
-        p.audio = audio;
+        // none on disk: the sound index of a public archive, played from the installed game
+        p.audio = audio.or_else(|| {
+            let last = layer_roots(&loc, p.base_id.as_deref()).pop()?;
+            crate::audio::from_public_archive(&a, p.id(), &last)
+        });
         p.mount_warnings.extend(diags);
         p
     })
@@ -669,6 +759,32 @@ pub fn open_cached(path: &str) -> Result<Arc<Archive>, String> {
     let a = Arc::new(Archive::open_path(std::path::Path::new(path))?);
     r.insert(path.to_string(), a.clone());
     Ok(a)
+}
+
+/// Registers an archive held in memory (embedded in the program) under the pseudo-location `loc`: every reader that opens `loc`
+/// (`open_cached`, `mount_xpk`, virtual paths `<loc>#xpk/...`) is then served from these bytes, no file is involved. A location
+/// already registered is left as it is. Returns whether the archive could be read.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn register_bytes(loc: &str, bytes: &'static [u8]) -> Result<XpkMeta, String> {
+    struct Mem(&'static [u8]);
+    impl ReadAt for Mem {
+        fn len(&self) -> u64 {
+            self.0.len() as u64
+        }
+        fn read_exact_at(&self, off: u64, buf: &mut [u8]) -> Result<(), String> {
+            let end = off.checked_add(buf.len() as u64).filter(|e| *e <= self.0.len() as u64).ok_or("read past the end of the archive (truncated?)")?;
+            buf.copy_from_slice(&self.0[off as usize..end as usize]);
+            Ok(())
+        }
+    }
+    let mut r = registry().lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(a) = r.get(loc) {
+        return Ok(a.meta.clone());
+    }
+    let a = Arc::new(Archive::open(Box::new(Mem(bytes)))?);
+    let meta = a.meta.clone();
+    r.insert(loc.to_string(), a);
+    Ok(meta)
 }
 
 /// Drops the cached archive (hot reload after a rebuild).

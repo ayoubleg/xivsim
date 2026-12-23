@@ -1,0 +1,19 @@
+# 12 December movement packets. Most frequent 0.4-0.63 s running speeds
+# outside Planar Prison were 6.0 yalms/s and 7.8 with Sprint (status 50).
+[movement]
+run_speed = 6.0
+sprint_multiplier = 1.30
+
+# These are the jobs actually equipped in the DSR players/*.json files.
+# M2 carries a second caster and can share the meteor LB with R2.
+[role.t2]
+job = "PLD"
+
+[role.m1]
+job = "VPR"
+
+[role.m2]
+job = "PCT"
+
+[role.r2]
+job = "BLM"

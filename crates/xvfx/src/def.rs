@@ -7,6 +7,7 @@
 //! Only the first chunk of a repeated tag is dumped.
 
 use crate::curve::{ColorDef, Curve1Def, Curve3Def, KeyCurve};
+use crate::draw::{texture_slots, RenderState, TextureSlot};
 use std::sync::Arc;
 use xivsim_xivformats::avfx::chunk::{Chunk, ChunkList};
 use xivsim_xivformats::avfx::{AvfxFile, Curve, EmitItem, Emitter, Particle};
@@ -182,7 +183,9 @@ pub struct EmitterDef {
     pub color: ColorDef,
     /// Modes of the 5 colour ctor rolls, read from the raw `Col` dump ([`raw_color_modes`], engine.gd:4299-4301).
     pub color_modes: [i32; 5],
-    /// `raw.CrC` / `raw.CrI` with no random record (emitter.gd:858: `[raw.get("CrC"), null]`).
+    /// Gravity, air resistance, velocity rotation and injection angles, in ctor order.
+    pub motion_modes: [i32; 8],
+    /// CrC / CrCR and CrI / CrIR (ED+0x50 and ED+0x68).
     pub crc: Curve1Def,
     pub cri: Curve1Def,
     /// Particle items first, then child emitter items (the unit's item array, emitter.gd:841-852).
@@ -218,8 +221,10 @@ impl EmitterDef {
             pos: Curve3Def::new(e.position.as_ref()),
             color: ColorDef::new(e.color.as_ref()),
             color_modes: raw_color_modes(raw, "Col"),
-            crc: Curve1Def::new(raw_curve(raw, "CrC").as_ref(), None),
-            cri: Curve1Def::new(raw_curve(raw, "CrI").as_ref(), None),
+            motion_modes: ["GraR", "ARsR", "VRXR", "VRYR", "VRZR", "IAXR", "IAYR", "IAZR"]
+                .map(|tag| raw_curve(raw, tag).map_or(0, |c| c.random & 7)),
+            crc: Curve1Def::new(raw_curve(raw, "CrC").as_ref(), raw_curve(raw, "CrCR").as_ref()),
+            cri: Curve1Def::new(raw_curve(raw, "CrI").as_ref(), raw_curve(raw, "CrIR").as_ref()),
             items,
             n_pr,
             shape: ShapeDef {
@@ -242,7 +247,7 @@ impl EmitterDef {
     }
 }
 
-/// Particle draw flags read from the AVFX (see [`crate::draw::RenderState`]).
+/// Particle simulation and draw data prepared from the AVFX.
 #[derive(Clone, Debug)]
 pub struct ParticleDef {
     pub index: usize,
@@ -269,10 +274,16 @@ pub struct ParticleDef {
     /// `TD/DPow` of an enabled TD slot (`TD/bEna` != 0): the distortion strength curve (unit
     /// constbuf/td_distortion_and_default_textures section 1). `None` = no distortion.
     pub dpow: Option<KeyCurve>,
+    /// TP/POff and its random amplitude TP/POfR.
+    pub palette_offset: Curve1Def,
     /// `TD/bT1..bT4` as bits 0..3: the UV sets whose colour textures the distortion shifts (shader key
     /// TextureDistortion_UvSet0..3, unit constbuf/1403a96d0 row 40..43 and TD parse line 73; decalring
     /// apricot_decal_ring_ps_variants section 7.2 "the offset is added to the UV of every UV SET whose bit is enabled").
     pub td_uv_sets: u8,
+    pub textures: Arc<[TextureSlot]>,
+    /// AVFX Data.DDTT (terrain type) for Decal and DecalRing.
+    pub decal_terrain: i64,
+    pub render_state: RenderState,
     pub src: Particle,
 }
 
@@ -285,7 +296,7 @@ pub struct UvSetDef {
 }
 
 impl ParticleDef {
-    fn new(p: &Particle) -> ParticleDef {
+    fn new(file: &AvfxFile, p: &Particle, soft_range: f32) -> ParticleDef {
         let raw = &p.raw;
         let sub_mode = |slot: &str, tag: &str| -> i32 {
             raw.child(slot).and_then(|s| raw_curve(s, tag)).map(|c| c.random & 7).unwrap_or(0)
@@ -337,9 +348,16 @@ impl ParticleDef {
                 .filter(|td| raw_int(*td, "bEna").unwrap_or(0) != 0)
                 .and_then(|td| raw_curve(td, "DPow"))
                 .map(|c| KeyCurve::new(Some(&c))),
+            palette_offset: raw.child("TP").filter(|tp| raw_int(*tp, "bEna").unwrap_or(0) != 0).map_or_else(
+                Curve1Def::default,
+                |tp| Curve1Def::new(raw_curve(tp, "POff").as_ref(), raw_curve(tp, "POfR").as_ref()),
+            ),
             td_uv_sets: raw.child("TD").map_or(0, |td| {
                 (0..4).filter(|k| raw_int(td, &format!("bT{}", k + 1)).unwrap_or(0) != 0).fold(0u8, |m, k| m | (1 << k))
             }),
+            textures: texture_slots(file, p),
+            decal_terrain: raw.child("Data").and_then(|d| raw_int(d, "DDTT")).unwrap_or(0),
+            render_state: RenderState::of(file, p, soft_range),
             src: p.clone(),
         }
     }
@@ -446,7 +464,10 @@ pub struct EffectDef {
     pub file: AvfxFile,
     pub emitters: Vec<EmitterDef>,
     pub particles: Vec<ParticleDef>,
+    /// An ordinary decal may need to distinguish level pixels from models.
+    pub needs_level_depth: bool,
     pub binders: Vec<BinderDef>,
+    pub(crate) owner_lights: crate::owner_light::OwnerLights,
     /// Header root transform (`header_f` RvSx/y/z default 1, RvPx/y/z default 0: instance.gd:79, engine.gd:1130).
     pub rvs: [f64; 3],
     pub rvp: [f64; 3],
@@ -458,15 +479,22 @@ impl EffectDef {
         let root = file.root();
         let hf = |t: &str, d: f64| raw_f(root, t).unwrap_or(d);
         let emitters = file.emitters.iter().map(EmitterDef::new).collect();
-        let particles = file.particles.iter().map(ParticleDef::new).collect();
+        let soft_range = hf("SPFR", 0.0) as f32;
+        let particles: Vec<_> = file.particles.iter().map(|p| ParticleDef::new(&file, p, soft_range)).collect();
         let binders = file.binders.iter().map(BinderDef::new).collect();
+        let owner_lights = crate::owner_light::OwnerLights::new(&file);
         Arc::new(EffectDef {
             rvs: [hf("RvSx", 1.0), hf("RvSy", 1.0), hf("RvSz", 1.0)],
             rvp: [hf("RvPx", 0.0), hf("RvPy", 0.0), hf("RvPz", 0.0)],
             rvr: [hf("RvRx", 0.0), hf("RvRy", 0.0), hf("RvRz", 0.0)],
             emitters,
+            needs_level_depth: particles.iter().any(|p| {
+                use crate::kinds::prvt;
+                matches!(p.kind, prvt::DECAL | prvt::DECAL_RING) && matches!(p.decal_terrain, 0..=2)
+            }),
             particles,
             binders,
+            owner_lights,
             file,
         })
     }

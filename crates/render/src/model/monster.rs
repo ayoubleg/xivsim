@@ -21,6 +21,8 @@ use xivsim_xivformats::tex::TexFile;
 use super::cpu::{CpuJoint, CpuMaterial, CpuMesh, CpuModel, CpuTexture};
 use super::load::{FileReader, HeldSpec, MonsterSpec};
 use super::material::{AlphaKind, ShaderKind, XivMaterialUniform};
+use super::load::{begin_batch, LoadUnit};
+use crate::progress::{LoadProgress, LoadStep};
 
 /// Sampler ids (CRC of the names; 01 §0, Penumbra ids).
 pub const SAMPLER_DIFFUSE: u32 = 0x1153_06BE;
@@ -30,6 +32,9 @@ pub const SAMPLER_INDEX: u32 = 0x565F_8FD8;
 /// Material keys (01 §1).
 const KEY_DIFFUSE: u32 = 0xB616_DC5A;
 const KEY_DIFFUSE_ON: u32 = 0x600E_F9DF;
+// character.shpk PS117/122 use G and B as independent factors, including gear without a diffuse map.
+const KEY_VERTEX_COLOR: u32 = 0xF52C_CF05;
+const VERTEX_COLOR_FACTORS: u32 = 0xA7D2_FF60;
 const KEY_MASK_FULL: u32 = 0xC8BD_1DEF;
 const KEY_MASK_FULL_ON: u32 = 0xA02F_4828;
 /// Material constants (02 §0): g_AlphaThreshold cb0[0].w, cb0[15].x (vertex alpha mix), cb0[11].x (set C lobe switch).
@@ -110,21 +115,30 @@ pub fn decode_tex(path: &str, bytes: &[u8], nearest: bool) -> Result<CpuTexture,
             Err(_) => break,
         }
     }
-    Ok(CpuTexture { path: path.to_string(), width: t.width(), height: t.height(), mips, nearest })
+    Ok(CpuTexture { path: path.to_string(), width: t.width(), height: t.height(), mips: mips.into(), nearest })
 }
 
-pub async fn load(reader: &dyn FileReader, spec: MonsterSpec) -> Result<CpuModel, String> {
-    // the maps of the level lights hold the dressed humans (the party's figures) and no monster `[choisi]`: docs/tech/render-models.md 12 quater
-    let casts_light_shadow = !spec.part_slots.is_empty();
-    let mut model = CpuModel { name: spec.name.clone(), scale: spec.scale, hide_body: spec.hide_body, casts_light_shadow, ..Default::default() };
+pub(super) async fn load(
+    reader: &dyn FileReader,
+    spec: MonsterSpec,
+    progress: Option<&LoadProgress>,
+) -> Result<CpuModel, String> {
+    let mut model = CpuModel { name: spec.name.clone(), scale: spec.scale, hide_body: spec.hide_body, ..Default::default() };
     if spec.hide_body {
         model.notes.push("body mesh not drawn (models.toml draw = false: its look is its model effect); joints kept for bone-bound effects".into());
     }
 
     // materials of the variant, by file name
+    let dye_count = if spec.part_dyes.iter().any(|d| *d != [0, 0]) {
+        spec.dye_templates.len().min(2)
+    } else {
+        0
+    };
+    begin_batch(progress, LoadStep::Materials, spec.materials.len() + dye_count + usize::from(spec.colors.is_some()));
     let mut mtrls: BTreeMap<String, (String, MtrlFile)> = BTreeMap::new();
     let mtrl_bytes = super::load::read_many(reader, &game_paths(&spec.materials)).await;
     for (p, bytes) in spec.materials.iter().zip(mtrl_bytes) {
+        let _unit = LoadUnit(progress);
         match bytes.and_then(|b| MtrlFile::parse(&b).map_err(|e| format!("{p}: {e}"))) {
             Ok(m) => {
                 mtrls.insert(file_name(p).to_string(), (p.clone(), m));
@@ -133,34 +147,8 @@ pub async fn load(reader: &dyn FileReader, spec: MonsterSpec) -> Result<CpuModel
         }
     }
 
-    // textures used by those materials (each read once)
-    let mut tex_index: BTreeMap<String, Option<usize>> = BTreeMap::new();
-    let mut tex_need: Vec<(&str, bool)> = Vec::new();
-    for (_, m) in mtrls.values() {
-        for sampler in [SAMPLER_DIFFUSE, SAMPLER_NORMAL, SAMPLER_MASK, SAMPLER_INDEX] {
-            let Some(path) = m.sampler_texture(sampler) else { continue };
-            if !tex_need.iter().any(|(q, _)| *q == path) {
-                tex_need.push((path, sampler == SAMPLER_INDEX));
-            }
-        }
-    }
-    let tex_paths: Vec<String> = tex_need.iter().map(|(p, _)| p.to_string()).collect();
-    let tex_bytes = super::load::read_many(reader, &game_paths(&tex_paths)).await;
-    super::load::probe(&format!("monster {}: {} tex read ({:.1} MB raw)", model.name, tex_bytes.len(), tex_bytes.iter().map(|b| b.as_ref().map_or(0, |b| b.len())).sum::<usize>() as f64 / 1048576.0));
-    let mut slicer = super::load::Slicer::new();
-    for ((path, index), bytes) in tex_need.into_iter().zip(tex_bytes) {
-        slicer.tick().await;
-        let idx = match bytes.and_then(|b| decode_tex(path, &b, index)) {
-            Ok(t) => {
-                model.textures.push(t);
-                Some(model.textures.len() - 1)
-            }
-            Err(e) => {
-                model.notes.push(format!("texture {path} not loaded: {e}"));
-                None
-            }
-        };
-        tex_index.insert(path.to_string(), idx);
+    if let Some(held) = &spec.held {
+        model.emission = super::emission::load(reader, &held.material_paps, &mtrls, &mut model.notes).await;
     }
 
     // dye templates (only a figure with a dyed part reads them): `.stm` files, older then newer (docs/tech/chara-import.md section 9)
@@ -168,6 +156,7 @@ pub async fn load(reader: &dyn FileReader, spec: MonsterSpec) -> Result<CpuModel
     if spec.part_dyes.iter().any(|d| *d != [0, 0]) {
         let read = super::load::read_many(reader, &game_paths(&spec.dye_templates)).await;
         for (i, (p, bytes)) in spec.dye_templates.iter().zip(read).take(2).enumerate() {
+            let _unit = LoadUnit(progress);
             match bytes.and_then(|b| StmFile::parse(&b).map_err(|e| format!("{p}: {e}"))) {
                 Ok(f) => stm[i] = Some(f),
                 Err(e) => model.notes.push(format!("dye templates {p} not loaded ({e}): the pieces that use them stay undyed")),
@@ -181,6 +170,7 @@ pub async fn load(reader: &dyn FileReader, spec: MonsterSpec) -> Result<CpuModel
     // customise colours of a dressed human: `human.cmp` + the BNpcCustomize indices (docs/tech/render-models.md "Humains")
     let mut colors = None;
     if let Some(c) = &spec.colors {
+        let _unit = LoadUnit(progress);
         let read = super::load::read_many(reader, &game_paths(std::slice::from_ref(&c.cmp))).await.pop();
         match read.unwrap_or_else(|| Err("not read".into())).and_then(|b| CmpFile::parse(&b).map_err(|e| format!("{}: {e}", c.cmp))) {
             Ok(f) => {
@@ -192,6 +182,65 @@ pub async fn load(reader: &dyn FileReader, spec: MonsterSpec) -> Result<CpuModel
             Err(e) => model.notes.push(format!("customise colours not loaded ({e}): neutral white")),
         }
     }
+    // textures used by those materials (each read once)
+    let mut tex_index: BTreeMap<String, Option<usize>> = BTreeMap::new();
+    let mut tex_need: Vec<(&str, bool)> = Vec::new();
+    for (_, m) in mtrls.values() {
+        for sampler in [SAMPLER_DIFFUSE, SAMPLER_NORMAL, SAMPLER_MASK, SAMPLER_INDEX] {
+            let Some(path) = m.sampler_texture(sampler) else { continue };
+            if !tex_need.iter().any(|(q, _)| *q == path) {
+                tex_need.push((path, sampler == SAMPLER_INDEX));
+            }
+        }
+    }
+    let paint_count = spec.colors.as_ref().zip(colors.as_ref()).map_or(0, |(c, h)| {
+        if let Some(e) = &h.ext {
+            e.pattern.iter().take(3).filter(|&&pattern| pattern != 0).count()
+        } else {
+            usize::from(c.paint != 0 && !c.paint_decal.is_empty())
+        }
+    });
+    let lip_mask = spec.colors.as_ref().zip(colors.as_ref()).and_then(|(c, h)| {
+        let face_file = mtrls.values().find_map(|(p, _)| p.contains("/obj/face/").then_some(p.as_str()));
+        h.lip_outline.zip(face_file).and_then(|(o, f)| {
+            xivsim_xivformats::chara_face::lip_mask_file(f, c.race, c.tribe, c.gender, o)
+        })
+    });
+    begin_batch(progress, LoadStep::Textures, tex_need.len() + paint_count + usize::from(lip_mask.is_some()));
+    // a reader that keeps what its models decoded (the creator's preview) serves the textures it has; only the others are read and decoded
+    let memo = reader.memo();
+    let known: Vec<Option<CpuTexture>> = tex_need.iter().map(|(p, i)| memo.and_then(|m| m.decoded(p, *i))).collect();
+    let tex_paths: Vec<String> = tex_need.iter().zip(&known).filter(|(_, k)| k.is_none()).map(|((p, _), _)| p.to_string()).collect();
+    let tex_bytes = super::load::read_many(reader, &game_paths(&tex_paths)).await;
+    super::load::probe(&format!("monster {}: {} tex read ({:.1} MB raw)", model.name, tex_bytes.len(), tex_bytes.iter().map(|b| b.as_ref().map_or(0, |b| b.len())).sum::<usize>() as f64 / 1048576.0));
+    let mut slicer = super::load::Slicer::new();
+    let mut fresh = tex_bytes.into_iter();
+    for ((path, index), known) in tex_need.into_iter().zip(known) {
+        let _unit = LoadUnit(progress);
+        slicer.tick().await;
+        let decoded = match known {
+            Some(t) => Ok(t),
+            None => {
+                let r = fresh.next().unwrap_or_else(|| Err("not read".into())).and_then(|b| decode_tex(path, &b, index));
+                if let (Ok(t), Some(m)) = (&r, memo) {
+                    m.keep(t);
+                }
+                r
+            }
+        };
+        let idx = match decoded {
+            Ok(t) => {
+                model.textures.push(t);
+                Some(model.textures.len() - 1)
+            }
+            Err(e) => {
+                model.notes.push(format!("texture {path} not loaded: {e}"));
+                None
+            }
+        };
+        tex_index.insert(path.to_string(), idx);
+    }
+
     // face paint: the decal of the chosen paint, layered by the face skin material (`human::material`)
     if let (Some(c), Some(h)) = (&spec.colors, colors.as_mut()) {
         // 8.0 extended branch: the mirror bit is drawn (u = 1 - uv1.x, chara-8.0-shaders.md 2.3) and layers 2 and 3 are loaded
@@ -201,6 +250,7 @@ pub async fn load(reader: &dyn FileReader, spec: MonsterSpec) -> Result<CpuModel
                 if n == 0 {
                     continue;
                 }
+                let _unit = LoadUnit(progress);
                 let path = format!("chara/common/texture/decal_face/_decal_{n}.tex");
                 let read = super::load::read_many(reader, &game_paths(std::slice::from_ref(&path))).await.pop().unwrap_or_else(|| Err("not read".into()));
                 match read.and_then(|b| decode_tex(&path, &b, false)) {
@@ -213,6 +263,7 @@ pub async fn load(reader: &dyn FileReader, spec: MonsterSpec) -> Result<CpuModel
                 }
             }
         } else if c.paint != 0 && !c.paint_decal.is_empty() {
+            let _unit = LoadUnit(progress);
             let read = super::load::read_many(reader, &game_paths(std::slice::from_ref(&c.paint_decal))).await.pop().unwrap_or_else(|| Err("not read".into()));
             match read.and_then(|b| decode_tex(&c.paint_decal, &b, false)) {
                 Ok(t) => {
@@ -222,6 +273,21 @@ pub async fn load(reader: &dyn FileReader, spec: MonsterSpec) -> Result<CpuModel
                 }
                 Err(e) => model.notes.push(format!("face paint {} not drawn ({e})", c.paint)),
             }
+        }
+    }
+
+    // the lip mask of an 8.0 figure (`..._lip<byte 35 + 1>_mask.tex` of the face set of its model, `chara_face::lip_mask_file`): a pack
+    // without it (an older collection) draws the lips from the normal's alpha as before, with one note
+    if let (Some(path), Some(h)) = (lip_mask, colors.as_mut()) {
+        let _unit = LoadUnit(progress);
+        let read = super::load::read_many(reader, &game_paths(std::slice::from_ref(&path))).await.pop().unwrap_or_else(|| Err("not read".into()));
+        match read.and_then(|b| decode_tex(&path, &b, false)) {
+            Ok(t) => {
+                model.textures.push(t);
+                h.lip_mask_tex = Some(model.textures.len() - 1);
+                model.notes.push(format!("lip mask: {path}"));
+            }
+            Err(e) => model.notes.push(format!("lip mask {path} not drawn ({e}): the lips follow the normal's alpha")),
         }
     }
 
@@ -291,11 +357,17 @@ pub async fn load(reader: &dyn FileReader, spec: MonsterSpec) -> Result<CpuModel
                     hidden: false,
                     joint: held_joint(part),
                     states: std::sync::Arc::new(p.states.clone()),
+                    points: Default::default(),
+                    elements: Default::default(),
+                    play: None,
+                    bone_joints: Default::default(),
                 });
             }
         }
     }
     let mut held_meshes: Vec<(usize, usize)> = Vec::new();
+    // per weapon set: the element ids of its `.mdl`, the attach points its effect binds to
+    let mut elements: BTreeMap<u32, Vec<super::cpu::WeaponElement>> = BTreeMap::new();
     // weapons dressed by their own skeleton: the rest pose of each (floating weapons are not drawn in their reference pose)
     let mut rests: BTreeMap<u32, super::anim::WeaponRest> = BTreeMap::new();
     if let Some(h) = &spec.held {
@@ -304,11 +376,23 @@ pub async fn load(reader: &dyn FileReader, spec: MonsterSpec) -> Result<CpuModel
                 rests.insert(r.set, w);
             }
         }
+        // the weapons' bones at rest, in the space of the posed mesh (`skin_to_rest`: `ref_root x pose_root^-1 x pose_b`)
+        for f in model.held.iter_mut() {
+            if let Some(rest) = rests.get(&f.set) {
+                let m = |a: &[f32; 16]| Mat4::from_cols_array(a);
+                let root = m(&rest.reference[rest.root]) * m(&rest.pose[rest.root]).inverse();
+                f.points = std::sync::Arc::new(rest.names.iter().enumerate().map(|(b, n)| (n.clone(), root * m(&rest.pose[b]))).collect());
+                f.play = rest.play.clone();
+            }
+        }
     }
     let mut dyed: BTreeMap<(usize, [u8; 2]), usize> = BTreeMap::new();
     let mut deformed = 0usize;
+    let mut neck_ring: Vec<([f32; 3], [f32; 3])> = Vec::new();
+    begin_batch(progress, LoadStep::Geometry, spec.mdl.len());
     let mdl_bytes = super::load::read_many(reader, &game_paths(&spec.mdl)).await;
     for (part, (mdl_path, bytes)) in spec.mdl.iter().zip(mdl_bytes).enumerate() {
+        let _unit = LoadUnit(progress);
         slicer.tick().await;
         if hair_hidden && spec.part_slots.get(part).is_some_and(|s| s == "hair") {
             continue;
@@ -328,6 +412,9 @@ pub async fn load(reader: &dyn FileReader, spec: MonsterSpec) -> Result<CpuModel
                 continue;
             }
         };
+        if spec.part_slots.get(part).is_some_and(|s| s == "face") {
+            neck_ring = mdl.neck_ring();
+        }
         let attrs = mdl.attribute_names();
         let hidden: Vec<&str> = seams.iter().map(String::as_str).collect();
         let mask = spec.part_attribute_masks.get(part).copied().unwrap_or(spec.attribute_mask);
@@ -335,7 +422,7 @@ pub async fn load(reader: &dyn FileReader, spec: MonsterSpec) -> Result<CpuModel
         let head = spec.part_slots.get(part).is_some_and(|s| s == "head");
         let keep = match (mask, hidden.is_empty()) {
             (Some(m), _) => Some(submesh_filter_slot(&attrs, m, &hidden, head)),
-            (None, false) if spec.worn.is_some() => Some(submesh_filter_slot(&attrs, 0xFFFF, &hidden, head)),
+            (None, false) => Some(submesh_filter_slot(&attrs, 0xFFFF, &hidden, head)),
             _ => None,
         };
         let part_moved = match (&pbd, spec.deform.as_ref().and_then(|d| d.from.get(part).copied().flatten().map(|f| (f, d.to)))) {
@@ -353,8 +440,16 @@ pub async fn load(reader: &dyn FileReader, spec: MonsterSpec) -> Result<CpuModel
                     continue;
                 }
             };
-            let idx = match mdl.mesh_indices_filtered(0, mi, keep.as_ref().map(|k| k as &dyn Fn(u32) -> bool)) {
-                Ok(i) => i,
+            // the face takes the shape keys of its appearance (replaced indices of the mesh: `MdlFile::mesh_indices_shaped`)
+            let shapes_on = !spec.face_shapes.is_empty() && spec.part_slots.get(part).is_some_and(|s| s == "face");
+            let active = |n: &str| shapes_on && spec.face_shapes.iter().any(|s| s == n);
+            let idx = match mdl.mesh_indices_shaped(0, mi, keep.as_ref().map(|k| k as &dyn Fn(u32) -> bool), &active) {
+                Ok((i, replaced)) => {
+                    if replaced > 0 && std::env::var_os("XIVSIM_MESH_TRACE").is_some() {
+                        eprintln!("MESH_TRACE {} mesh {mi}: {replaced} indices replaced by {:?}", file_name(mdl_path), spec.face_shapes);
+                    }
+                    i
+                }
                 Err(e) => {
                     model.notes.push(format!("{mdl_path} mesh {mi}: {e}"));
                     continue;
@@ -473,22 +568,62 @@ pub async fn load(reader: &dyn FileReader, spec: MonsterSpec) -> Result<CpuModel
             let mut joints = Vec::new();
             if held.contains_key(&part) {
                 let set = spec.held.as_ref().and_then(|h| h.parts.iter().find(|p| p.0 == part)).map(|p| p.1);
-                if let (Some(rest), true) = (set.and_then(|s| rests.get(&s)), g.skinned) {
-                    let names = mdl.bone_names();
-                    skin_to_rest(rest, &names, &mut g.positions, &mut g.normals, &mut tangents, &g.joints, &g.weights);
+                if let Some(s) = set {
+                    elements.entry(s).or_insert_with(|| weapon_elements(&mdl));
                 }
-                // a held weapon rides rigidly on its attach bone: one influence of weight 1 (placed once the skeleton is read)
                 let jname = held_joint(part);
-                let slot = match model.joints.iter().position(|x| x.name == jname) {
+                let joint_slot = |model: &mut CpuModel, name: String| match model.joints.iter().position(|x| x.name == name) {
                     Some(s) => s,
                     None => {
-                        model.joints.push(CpuJoint { name: jname, rest: Mat4::IDENTITY, ancestors: Vec::new(), weapon: None });
+                        model.joints.push(CpuJoint { name, rest: Mat4::IDENTITY, ancestors: Vec::new(), weapon: None });
                         model.joints.len() - 1
                     }
                 };
-                skin.push((slot, Mat4::IDENTITY));
-                joints = vec![[0u16; 4]; n];
-                g.weights = vec![[1.0, 0.0, 0.0, 0.0]; n];
+                let rest_of = set.and_then(|s| rests.get(&s));
+                if let (Some((rest, play)), true) = (rest_of.and_then(|r| r.play.as_ref().map(|p| (r, p))), g.skinned) {
+                    // a weapon with clips of its own: the mesh keeps its reference pose and is skinned to one joint per weapon bone
+                    // (`held:<part>:<bone>`), which the animator places at `attach matrix x skin matrix of the bone` every frame;
+                    // a bone the rig lacks rides on the weapon's own joint (identity skin matrix)
+                    let _ = rest;
+                    let names = mdl.bone_names();
+                    let main = joint_slot(&mut model, jname.clone());
+                    let mut local: BTreeMap<u16, u16> = BTreeMap::new();
+                    let mut bones: Vec<(String, usize)> = Vec::new();
+                    for j in &g.joints {
+                        let mut out = [0u16; 4];
+                        for k in 0..4 {
+                            let b = j[k];
+                            out[k] = *local.entry(b).or_insert_with(|| {
+                                let slot = match names.get(b as usize).and_then(|n| play.0.rig.bone(n).map(|r| (n, r))) {
+                                    Some((n, r)) => {
+                                        let name = held_bone_joint(part, n);
+                                        if !bones.iter().any(|x| x.0 == name) {
+                                            bones.push((name.clone(), r));
+                                        }
+                                        joint_slot(&mut model, name)
+                                    }
+                                    None => main,
+                                };
+                                skin.push((slot, Mat4::IDENTITY));
+                                (skin.len() - 1) as u16
+                            });
+                        }
+                        joints.push(out);
+                    }
+                    if let Some(f) = model.held.iter_mut().find(|f| f.joint == jname) {
+                        f.bone_joints = std::sync::Arc::new(bones);
+                    }
+                } else {
+                    if let (Some(rest), true) = (rest_of, g.skinned) {
+                        let names = mdl.bone_names();
+                        skin_to_rest(rest, &names, &mut g.positions, &mut g.normals, &mut tangents, &g.joints, &g.weights);
+                    }
+                    // a held weapon rides rigidly on its attach bone: one influence of weight 1 (placed once the skeleton is read)
+                    let slot = joint_slot(&mut model, jname);
+                    skin.push((slot, Mat4::IDENTITY));
+                    joints = vec![[0u16; 4]; n];
+                    g.weights = vec![[1.0, 0.0, 0.0, 0.0]; n];
+                }
                 held_meshes.push((model.meshes.len(), part));
             } else if g.skinned {
                 let names = mdl.bone_names();
@@ -547,6 +682,29 @@ pub async fn load(reader: &dyn FileReader, spec: MonsterSpec) -> Result<CpuModel
             });
         }
     }
+    for f in model.held.iter_mut() {
+        if let Some(e) = elements.get(&f.set) {
+            f.elements = std::sync::Arc::new(e.clone());
+        }
+    }
+    let joined = join_neck(&mut model, &neck_ring);
+    if joined > 0 {
+        model.notes.push(format!("{joined} neck vertices of the body take the normal of the face's neck table"));
+    }
+    if deformed > 0 {
+        model.notes.push(format!("{deformed} meshes moved onto the wearer's body by human.pbd"));
+    }
+    if model.meshes.is_empty() {
+        return Err(format!("{}: no mesh left after the attribute filter", spec.name));
+    }
+    {
+        let rig_progress = progress.filter(|_| !model.joints.is_empty() && spec.anim.as_ref().is_some_and(|a| !a.skeletons.is_empty()));
+        begin_batch(rig_progress, LoadStep::Rig, 1);
+        let _unit = LoadUnit(rig_progress);
+        bind_to_skeleton(reader, &spec, &mut model, &held, &held_meshes).await;
+    }
+    // Duplicate only after binding, so held meshes keep the same attach transform in both passes.
+    split_character_passes(&mut model);
     // 8.0 hair shaders (chara-8.0-shaders.md 2.7): the game draws a hair mesh twice, the opaque pass keeps alpha >= g_AlphaThreshold and the
     // lit pass blends the rest with sat(alpha / threshold). The second draw is a copy of the mesh with a blended twin of its material.
     let mut twins: BTreeMap<usize, usize> = BTreeMap::new();
@@ -555,7 +713,9 @@ pub async fn load(reader: &dyn FileReader, spec: MonsterSpec) -> Result<CpuModel
         let mi = model.meshes[i].material;
         let mat = &model.materials[mi];
         let hair = matches!(mat.kind, ShaderKind::Hair | ShaderKind::HairFace | ShaderKind::HairLash);
-        if !hair || mat.params.ext.x < 0.5 || mat.alpha != AlphaKind::Test || mat.params.mode.z <= 0.0 {
+        let split_hair = hair && (mat.params.ext.x >= 0.5 || mat.params.hair2.w >= 0.5);
+        let split_gear = mat.kind == ShaderKind::Character && mat.params.extra.w > 0.5;
+        if !(split_hair || split_gear) || mat.alpha != AlphaKind::Test || mat.params.mode.z <= 0.0 {
             continue;
         }
         let twin = match twins.get(&mi) {
@@ -563,7 +723,12 @@ pub async fn load(reader: &dyn FileReader, spec: MonsterSpec) -> Result<CpuModel
             None => {
                 let mut t = model.materials[mi].clone();
                 t.alpha = AlphaKind::Blend;
-                t.params.has.w = 1.0;
+                // `mode.y` is the alpha kind the shader reads: left at Test (the clone of the opaque pass) it made the shader write 1 as the
+                // alpha of the blended pass, a solid root instead of the `sat(a / threshold)` ramp
+                t.params.mode.y = AlphaKind::Blend as u32 as f32;
+                if split_hair {
+                    t.params.has.w = 1.0;
+                }
                 t.name = format!("{} (translucent pass)", t.name);
                 model.materials.push(t);
                 twins.insert(mi, model.materials.len() - 1);
@@ -576,16 +741,9 @@ pub async fn load(reader: &dyn FileReader, spec: MonsterSpec) -> Result<CpuModel
         extra.push(c);
     }
     if !extra.is_empty() {
-        model.notes.push(format!("{} hair meshes drawn a second time for the translucent pass (8.0)", extra.len()));
+        model.notes.push(format!("{} meshes drawn a second time for the translucent pass (8.0)", extra.len()));
         model.meshes.extend(extra);
     }
-    if deformed > 0 {
-        model.notes.push(format!("{deformed} meshes moved onto the wearer's body by human.pbd"));
-    }
-    if model.meshes.is_empty() {
-        return Err(format!("{}: no mesh left after the attribute filter", spec.name));
-    }
-    bind_to_skeleton(reader, &spec, &mut model, &held, &held_meshes).await;
     resolve_tweaks(&spec, &mut model);
     model.note_joint_fidelity();
     load_tiles(reader, &mut model).await;
@@ -599,11 +757,20 @@ pub(super) async fn load_sphere(reader: &dyn FileReader, model: &mut CpuModel) {
     if !model.materials.iter().any(|m| m.params.tile.y > 0.5) {
         return;
     }
-    let read = super::load::read_many(reader, &game_paths(&[SPHERE_ARRAY.to_string()])).await.pop().unwrap_or_else(|| Err("not read".into()));
-    match read.and_then(|b| decode_array(SPHERE_ARRAY, &b)) {
-        Ok(mut a) => {
+    let memo = reader.memo();
+    let read = match memo.and_then(|m| m.array(SPHERE_ARRAY)) {
+        Some(a) => Ok(Some(a)),
+        None => super::load::read_many(reader, &game_paths(&[SPHERE_ARRAY.to_string()])).await.pop().unwrap_or_else(|| Err("not read".into())).and_then(|b| decode_array(SPHERE_ARRAY, &b)).map(|mut a| {
             a.clamp = true;
-            model.sphere = Some(a);
+            if let Some(m) = memo {
+                m.keep_array(SPHERE_ARRAY, &a);
+            }
+            Some(a)
+        }),
+    };
+    match read {
+        Ok(a) => {
+            model.sphere = a;
         }
         Err(e) => {
             model.notes.push(format!("sphere map not drawn ({e})"));
@@ -625,10 +792,20 @@ async fn load_tiles(reader: &dyn FileReader, model: &mut CpuModel) {
         return;
     }
     let mut arrays = Vec::new();
+    let memo = reader.memo();
     for name in TILE_ARRAYS {
+        if let Some(a) = memo.and_then(|m| m.array(name)) {
+            arrays.push(a);
+            continue;
+        }
         let read = super::load::read_many(reader, &game_paths(&[name.to_string()])).await.pop().unwrap_or_else(|| Err("not read".into()));
         match read.and_then(|b| decode_array(name, &b)) {
-            Ok(a) => arrays.push(a),
+            Ok(a) => {
+                if let Some(m) = memo {
+                    m.keep_array(name, &a);
+                }
+                arrays.push(a)
+            }
             Err(e) => {
                 model.notes.push(format!("detail tiles not drawn ({e})"));
                 for m in &mut model.materials {
@@ -669,21 +846,40 @@ pub fn decode_array(path: &str, bytes: &[u8]) -> Result<super::cpu::CpuTexArray,
     if mips.is_empty() || layers < 2 {
         return Err(format!("{path}: not an array texture"));
     }
-    Ok(super::cpu::CpuTexArray { width: t.width(), height: t.height(), layers, mips, clamp: false })
+    Ok(super::cpu::CpuTexArray { width: t.width(), height: t.height(), layers, mips: mips.into(), clamp: false })
 }
 
 /// Binds the figure's bone tweaks to the model's joints. A bone no mesh is skinned to has no joint: the tweak has nothing to move
 /// (the game moves the bone anyway, but no vertex follows it), and a note says so.
 fn resolve_tweaks(spec: &MonsterSpec, model: &mut CpuModel) {
-    for t in &spec.joint_tweaks {
-        let Some(joint) = model.joints.iter().position(|j| j.name == t.bone) else {
-            model.notes.push(format!("bone tweak {:?} on {}: no part is skinned to that bone, nothing moves", t.kind, t.bone));
-            continue;
-        };
-        let below = model.joints.iter().enumerate().filter(|(_, j)| j.ancestors.iter().any(|a| *a == t.bone)).map(|(i, _)| i).collect();
-        model.tweaks.push(super::cpu::ResolvedTweak { joint, kind: t.kind, below });
-        model.notes.push(format!("bone tweak {:?} on {}", t.kind, t.bone));
+    let (tweaks, notes) = super::cpu::resolve_tweaks(&model.joints, &spec.joint_tweaks);
+    model.tweaks.extend(tweaks);
+    model.notes.extend(notes);
+}
+
+/// The neck ring: the vertices of the body skin that sit on a point of the face's neck morph table (`MdlFile::neck_ring`; the positions
+/// are those of the body ring moved to the race, so the match is exact up to float noise) take the normal of that entry. The face already
+/// carries those normals; the body ring, moved by `human.pbd` with its own normal rule, ended up 1 to 5 degrees off them, which lit the
+/// face's last row and the body's first row differently (a step in the diffuse light, docs/tech/chara-import.md 21.22). Returns the number
+/// of vertices changed.
+fn join_neck(model: &mut CpuModel, ring: &[([f32; 3], [f32; 3])]) -> usize {
+    const SAME: f32 = 2e-4; // 0.2 mm; the table stores the f32 positions of the deformed ring (measured: 0 to 3e-5)
+    if ring.is_empty() {
+        return 0;
     }
+    let mut changed = 0;
+    for mesh in model.meshes.iter_mut() {
+        if model.materials.get(mesh.material).map(|m| m.kind) != Some(ShaderKind::SkinBody) {
+            continue;
+        }
+        for (p, n) in mesh.positions.iter().zip(mesh.normals.iter_mut()) {
+            if let Some((_, rn)) = ring.iter().find(|(rp, _)| (0..3).all(|k| (rp[k] - p[k]).abs() < SAME)) {
+                *n = *rn;
+                changed += 1;
+            }
+        }
+    }
+    changed
 }
 
 /// The skin slot of a body-skin material file name: `mt_c0101b0001_a.mtrl` -> `b0001_a.mtrl` (any race code).
@@ -710,6 +906,21 @@ fn bake_flow(normals: &[[f32; 3]], tangents: &mut [[f32; 4]], uv1: &mut [[f32; 2
         let fl = if f == Vec3::ZERO { Vec3::from([tangents[i][0], tangents[i][1], tangents[i][2]]) } else { f };
         tangents[i] = [fl.x, fl.y, fl.z, 1.0];
     }
+}
+
+/// The element ids of a weapon `.mdl` (`ElementIdStruct`), the table the client resolves a by-name bind id of the weapon's effect in
+/// (`FUN_140431290` of the current exe, docs/tech/npc-re/weapon-vfx-bind-re.md): the bone it is named on and the offset in that
+/// bone's frame, the file's rotation in degrees (the client multiplies them by a constant ratio on load), composed `Rz Ry Rx` like the
+/// client's record matrix (`FUN_14025c370`: `Rx`, then `Ry`, then `Rz` in row-vector order).
+fn weapon_elements(mdl: &MdlFile) -> Vec<super::cpu::WeaponElement> {
+    mdl.element_ids
+        .iter()
+        .map(|e| {
+            let [rx, ry, rz] = e.rotate.map(f32::to_radians);
+            let q = Quat::from_euler(bevy::math::EulerRot::ZYX, rz, ry, rx);
+            super::cpu::WeaponElement { id: e.element_id as i32, bone: mdl.string(e.parent_bone_name), local: Mat4::from_rotation_translation(q, Vec3::from(e.translate)) }
+        })
+        .collect()
 }
 
 /// Skins a weapon's vertices (its model's reference pose) to the rest pose of its own rig: `p' = sum w_b S_b p`,
@@ -803,6 +1014,11 @@ fn held_joint(part: usize) -> String {
     format!("held:{part}")
 }
 
+/// The model joint of one bone of a held weapon's own skeleton (the weapon's mesh is skinned to these when the weapon has clips).
+pub fn held_bone_joint(part: usize, bone: &str) -> String {
+    format!("{}:{bone}", held_joint(part))
+}
+
 /// Skinning convention (docs/tech/animation.md, [`super::anim::reference_rest`]): each joint rests at its bone's
 /// reference model-space matrix of the `.sklb` and its inverse bind is the inverse of that matrix, so rest x inverse
 /// bind = identity and the LOD 0 vertices (stored in the skeleton's reference pose) draw as they are. A joint whose bone
@@ -826,6 +1042,9 @@ async fn bind_to_skeleton(reader: &dyn FileReader, spec: &MonsterSpec, model: &m
     };
     model.notes.extend(notes);
     let reference = rig.reference_model_space();
+    // the iris parameter of the 8.0 shader: the local scale of the two iris bones of the pose (the reference pose here: no clip drives them)
+    let iris_scale = |bone: &str| rig.bone(bone).and_then(|i| rig.reference.get(i)).map(|t| t.scale);
+    super::human::set_iris_params(&mut model.materials, iris_scale("j_f_irisprm_l"), iris_scale("j_f_irisprm_r"));
     // held weapons: the weapon's own vertices (weapon frame) go to the attach bone's reference frame, then the offset of the state
     for &(mi, part) in held_meshes {
         let Some(Placed { bone, local, .. }) = held.get(&part) else { continue };
@@ -836,7 +1055,8 @@ async fn bind_to_skeleton(reader: &dyn FileReader, spec: &MonsterSpec, model: &m
         let m = Mat4::from_cols_array(&reference[b]) * *local;
         // the weapon's own joint rests where its mesh now is (bone x offset of the loaded state): the animation moves it from there
         let jname = held_joint(part);
-        if let Some(j) = model.joints.iter_mut().find(|j| j.name == jname) {
+        let bone_prefix = format!("{jname}:");
+        for j in model.joints.iter_mut().filter(|j| j.name == jname || j.name.starts_with(&bone_prefix)) {
             j.rest = m;
             j.ancestors = vec![bone.clone()];
         }
@@ -908,6 +1128,56 @@ fn normal_blue_min(t: &CpuTexture) -> f32 {
     t.mips.first().map_or(1.0, |l0| l0.chunks_exact(4).map(|p| p[2]).min().unwrap_or(255) as f32 / 255.0)
 }
 
+/// A positive threshold and holes in normal.b identify masked Dawntrail
+/// surfaces. Do not turn the entire accessory (including its opaque parts)
+/// into a sorted transparent draw. Stop at the first qualifying texel.
+fn character_mask(normal: Option<&CpuTexture>, threshold: f32) -> bool {
+    threshold > 0.0 && normal.and_then(|t| t.mips.first()).is_some_and(|px| {
+        px.chunks_exact(4).any(|p| (p[2] as f32) < threshold * 255.0)
+    })
+}
+
+/// The "enable transparency" bit makes a lit pass available in addition to
+/// character.shpk's depth-writing coverage pass. Routing the entire material
+/// to Blend lets background particles shine through fully covered boots.
+/// Return the main pass and whether it needs a translucent complement.
+fn coverage_passes(tex: &CpuTexture, threshold: f32, vertex_range: (f32, f32)) -> (AlphaKind, bool) {
+    let Some(pixels) = tex.mips.first().filter(|p| !p.is_empty()) else { return (AlphaKind::Blend, false) };
+    let (a, b) = vertex_range;
+    let (mut solid, mut partial) = (false, false);
+    for texel in pixels.chunks_exact(4) {
+        let n = f32::from(texel[2]) / 255.0;
+        solid |= n * b >= threshold;
+        partial |= n * a < threshold;
+        // A bilinear tap between even a fully white and a fully black texel can
+        // produce partial coverage. Keep the second pass at those boundaries.
+        if solid && partial {
+            return (AlphaKind::Test, true);
+        }
+    }
+    (if solid { AlphaKind::Opaque } else { AlphaKind::Blend }, false)
+}
+
+fn split_character_passes(model: &mut CpuModel) {
+    for (i, mat) in model.materials.iter_mut().enumerate() {
+        let u = &mut mat.params;
+        if mat.kind != ShaderKind::Character || mat.alpha != AlphaKind::Blend || u.extra.x > 0.5 || u.mode.z <= 0.0 {
+            continue;
+        }
+        let Some(tex) = mat.textures[1].and_then(|j| model.textures.get(j)) else { continue };
+        let mut range = (1.0_f32, 0.0_f32);
+        for vc in model.meshes.iter().filter(|m| m.material == i).flat_map(|m| &m.colors) {
+            let v = u.mode.w * (1.0 - vc[3]) + vc[3];
+            range = (range.0.min(v), range.1.max(v));
+        }
+        if range.0 > range.1 { range = (1.0, 1.0); }
+        let (alpha, dual) = coverage_passes(tex, u.mode.z, range);
+        mat.alpha = alpha;
+        u.mode.y = alpha as u32 as f32;
+        u.extra.w = f32::from(dual);
+    }
+}
+
 /// A characterlegacy material: key set, textures, constants, colour table (01, 02, 04).
 fn material(
     path: &str,
@@ -939,7 +1209,13 @@ fn material(
     let character = (glass || m.shader_package_name == "character.shpk") && m.color_table.as_ref().is_some_and(|t| t.is_dawntrail());
     if character {
         kind = ShaderKind::Character;
-        u.extra = Vec4::new(glass as u32 as f32, m.constant(C_MASK_FLOOR).and_then(|v| v.first().copied()).unwrap_or(0.0), 0.0, 0.0);
+        let factors = !glass && m.key(KEY_VERTEX_COLOR) == Some(VERTEX_COLOR_FACTORS);
+        u.extra = Vec4::new(
+            f32::from(glass),
+            m.constant(C_MASK_FLOOR).and_then(|v| v.first().copied()).unwrap_or(0.0),
+            f32::from(factors),
+            0.0,
+        );
     } else if m.shader_package_name == "charactertransparency.shpk" {
         // PS 25 (20 section 6): the set-A albedo with alpha = normal.b, blended (a sheer veil, not an opaque cloth)
         kind = ShaderKind::Transparency;
@@ -977,7 +1253,10 @@ fn material(
     if translucent && textures[1].and_then(|i| texs.get(i)).is_some_and(|t| normal_blue_min(t) < 0.999) {
         alpha = AlphaKind::Blend;
     }
-    if !character && alpha == AlphaKind::Opaque && cut_out(textures[1].and_then(|i| texs.get(i)), threshold) {
+    let normal = textures[1].and_then(|i| texs.get(i));
+    if character && alpha == AlphaKind::Opaque && character_mask(normal, threshold) {
+        alpha = AlphaKind::Test;
+    } else if !character && alpha == AlphaKind::Opaque && cut_out(normal, threshold) {
         alpha = AlphaKind::Test;
         notes.push(format!("{}: normal.b cut-out (coverage < 1/255 texels dropped, threshold {threshold})", file_name(path)));
     }
@@ -1006,7 +1285,7 @@ mod tests {
 
     fn normal(b: &[u8]) -> CpuTexture {
         let px: Vec<u8> = b.iter().flat_map(|&b| [128, 128, b, 255]).collect();
-        CpuTexture { path: "n".into(), width: b.len() as u32, height: 1, mips: vec![px], nearest: false }
+        CpuTexture { path: "n".into(), width: b.len() as u32, height: 1, mips: vec![px].into(), nearest: false }
     }
 
     /// A pack without the tile arrays (or with unreadable ones) leaves every material as before the tiles: no error, the flag back to 0, one
@@ -1082,6 +1361,7 @@ mod tests {
             pose: vec![id, moved, id],
             reference: vec![id, id, id],
             root: 0,
+            play: None,
         };
         let names = ["n_a".to_string(), "n_b".to_string(), "n_other".to_string()];
         let mut pos = vec![[1.0, 0.0, 0.0]; 3];
@@ -1096,6 +1376,97 @@ mod tests {
         assert_eq!(nrm[0], [0.0, 1.0, 0.0], "a translation does not turn the normals");
     }
 
+    /// The element ids of the sage's weapon, read from the installed model when the pack has it: the four tips the effect binds to
+    /// (ids 3, 108, 110, 112) are on the four object bones, 0.6 m on the -Y side of the bone's origin (the pointed end).
+    #[test]
+    fn the_sages_weapon_names_its_four_bind_ids_on_its_four_object_bones() {
+        let Some(root) = ["../../packs/common/game", "../../../packs/common/game"].iter().map(std::path::Path::new).find(|p| p.is_dir()) else {
+            eprintln!("SKIPPED: no packs/common/game");
+            return;
+        };
+        let Ok(bytes) = std::fs::read(root.join("chara/weapon/w2701/obj/body/b0036/model/w2701b0036.mdl")) else {
+            eprintln!("SKIPPED: no w2701b0036.mdl");
+            return;
+        };
+        let e = weapon_elements(&MdlFile::parse(&bytes).unwrap());
+        for (id, bone) in [(108, "n_hara"), (110, "n_haraB"), (112, "n_haraC"), (3, "n_haraD")] {
+            let p = e.iter().find(|x| x.id == id).unwrap_or_else(|| panic!("id {id}"));
+            assert_eq!(p.bone, bone, "id {id}");
+            let y = p.local.w_axis.y;
+            assert!((-0.7..-0.55).contains(&y), "id {id}: tip at y {y}");
+        }
+    }
+
+    /// The sage's weapon plays its own clips: in battle (`cbbw_id0`, 8 s loop) the four objects move between two instants of the loop and
+    /// the effect's attach point (element id 108 on `n_hara`) follows its bone; out of combat (`cbnw_id0`, one frame) nothing moves; a
+    /// weapon without a `weapon.pap` has no clips (reference pose). Reads the pack's files, skipped without them.
+    #[test]
+    fn a_weapon_with_clips_moves_its_bones_and_its_attach_points_over_the_loop() {
+        struct Disk(std::path::PathBuf);
+        impl FileReader for Disk {
+            fn read(&self, path: &str) -> bevy::tasks::BoxedFuture<'static, Result<Vec<u8>, String>> {
+                let r = std::fs::read(self.0.join(path.trim_start_matches("game/"))).map_err(|e| format!("{path}: {e}"));
+                Box::pin(async move { r })
+            }
+        }
+        let Some(root) = ["../../packs/common/game", "../../../packs/common/game"].iter().map(std::path::Path::new).find(|p| p.join("chara/weapon/w2701").is_dir()) else {
+            eprintln!("SKIPPED: no packs/common/game");
+            return;
+        };
+        let disk = Disk(root.to_path_buf());
+        let spec = |set: u32, pap: bool| super::super::anim::WeaponRigSpec {
+            set,
+            skeleton: format!("chara/weapon/w{set:04}/skeleton/base/b0001/skl_w{set:04}b0001.sklb"),
+            pap: pap.then(|| format!("chara/weapon/w{set:04}/animation/a0001/wp_common/resident/weapon.pap")),
+        };
+        let mut notes = Vec::new();
+        let rest = bevy::tasks::block_on(super::super::anim::load_weapon_rest(&disk, &spec(2701, true), &mut notes)).expect("the sage's rig");
+        let play = rest.play.expect("a weapon.pap with cbbw_id0 gives clips").0;
+        let bone = play.rig.bone("n_hara").expect("n_hara");
+        let (a, b) = (play.pose(true, 0.0).unwrap(), play.pose(true, 2.0).unwrap());
+        let moved = a[bone].w_axis.truncate().distance(b[bone].w_axis.truncate());
+        assert!(moved > 0.01, "n_hara moves over the loop: {moved} m");        // the attach point of the effect: element 108 (the tip of n_hara) = bone frame x offset, in both poses
+        let bytes = std::fs::read(root.join("chara/weapon/w2701/obj/body/b0036/model/w2701b0036.mdl")).unwrap();
+        let e = weapon_elements(&MdlFile::parse(&bytes).unwrap()).into_iter().find(|x| x.id == 108).unwrap();
+        assert_eq!(e.bone, "n_hara");
+        let tip = |pose: &[Mat4]| play.frames(pose)[bone] * e.local;
+        let d = tip(&a).w_axis.truncate().distance(tip(&b).w_axis.truncate());
+        assert!(d > 0.01, "the attach point follows the bone: {d} m");
+        // the skin matrix of a bone is its frame over its reference: a vertex on the bone goes where the frame goes
+        let skin = play.skin(&b)[bone];
+        let at_ref = rest.reference.iter().map(Mat4::from_cols_array).collect::<Vec<_>>()[bone].w_axis.truncate();
+        let moved_vertex = skin.transform_point3(at_ref);
+        assert!(moved_vertex.distance(play.frames(&b)[bone].w_axis.truncate()) < 1e-4);
+        // out of combat: the one-frame clip does not move
+        let (n0, n1) = (play.pose(false, 0.0).unwrap(), play.pose(false, 5.0).unwrap());
+        assert!(n0[bone].w_axis.truncate().distance(n1[bone].w_axis.truncate()) < 1e-4);
+        // no weapon.pap: no clips, the reference pose
+        let rest = bevy::tasks::block_on(super::super::anim::load_weapon_rest(&disk, &spec(2199, false), &mut notes));
+        if let Some(r) = rest {
+            assert!(r.play.is_none());
+        }
+    }
+
+    /// The file's rotation is degrees, composed `Rz Ry Rx`: -90 about Z turns +X to -Y.
+    #[test]
+    fn an_element_offset_turns_by_degrees_about_z() {
+        let m = Mat4::from_rotation_translation(Quat::from_euler(bevy::math::EulerRot::ZYX, (-90.0f32).to_radians(), 0.0, 0.0), Vec3::new(0.386, 0.0, 0.0));
+        assert!((m.transform_vector3(Vec3::X) - Vec3::new(0.0, -1.0, 0.0)).length() < 1e-5);
+    }
+
+    #[test]
+    fn coverage_routes_solid_boots_to_depth_and_keeps_only_partial_texels_in_the_blend_pass() {
+        for (nb, vc, expected) in [
+            (&[128, 255][..], (1., 1.), (AlphaKind::Opaque, false)),
+            (&[0, 127][..], (1., 1.), (AlphaKind::Blend, false)),
+            (&[0, 255][..], (1., 1.), (AlphaKind::Test, true)),
+            (&[255][..], (0.25, 1.), (AlphaKind::Test, true)),
+            (&[255][..], (0.25, 0.3), (AlphaKind::Blend, false)),
+        ] {
+            assert_eq!(coverage_passes(&normal(nb), 0.5, vc), expected);
+        }
+    }
+
     #[test]
     fn cut_out_only_when_normal_b_reaches_zero() {
         assert!(cut_out(Some(&normal(&[255, 0, 255])), 0.5));
@@ -1105,10 +1476,37 @@ mod tests {
     }
 
     #[test]
+    fn character_accessory_uses_blue_coverage_even_with_opaque_diffuse_alpha() {
+        assert!(character_mask(Some(&normal(&[255, 0, 255])), 0.5));
+        assert!(character_mask(Some(&normal(&[127, 255])), 0.5));
+        assert!(!character_mask(Some(&normal(&[128, 255])), 0.5));
+        assert!(!character_mask(Some(&normal(&[0, 255])), 0.0));
+        assert!(!character_mask(None, 0.5));
+    }
+
+    #[test]
     fn transparency_material_is_blended_only_with_translucent_texels() {
         // charactertransparency (a sheer veil): alpha = normal.b, so a map that is not all 1 makes the material translucent
         assert!(normal_blue_min(&normal(&[255, 30, 255])) < 0.999);
         assert!((normal_blue_min(&normal(&[255, 255])) - 1.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn the_body_ring_takes_the_normal_of_the_neck_table_and_nothing_else_moves() {
+        let mat = |kind| CpuMaterial { name: "m".into(), kind, params: XivMaterialUniform::default(), textures: [None; 7], cull_back: true, alpha: AlphaKind::Opaque, hidden: false };
+        let mesh = |material| CpuMesh {
+            positions: vec![[0.0, 1.3665, 0.0382], [0.0, 1.30, 0.0382], [0.0, 1.3665, 0.0383]],
+            normals: vec![[0.0, 0.0, 1.0]; 3],
+            material,
+            ..Default::default()
+        };
+        let mut model = CpuModel { materials: vec![mat(ShaderKind::SkinBody), mat(ShaderKind::SkinFace)], meshes: vec![mesh(0), mesh(1)], ..Default::default() };
+        let ring = [([0.0, 1.3665, 0.0382], [0.0, -0.247, 0.969])];
+        assert_eq!(join_neck(&mut model, &ring), 2, "the body vertex on the ring and the one 0.1 mm off it");
+        assert_eq!(model.meshes[0].normals[0], [0.0, -0.247, 0.969]);
+        assert_eq!(model.meshes[0].normals[1], [0.0, 0.0, 1.0], "a vertex away from the ring keeps its normal");
+        assert_eq!(model.meshes[1].normals[0], [0.0, 0.0, 1.0], "the face is not a body skin: untouched");
+        assert_eq!(join_neck(&mut model, &[]), 0);
     }
 
     #[test]

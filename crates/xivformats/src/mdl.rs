@@ -698,6 +698,13 @@ impl MdlFile {
     pub fn bone_names(&self) -> Vec<String> {
         self.bone_name_offsets.iter().map(|&o| self.string(o)).collect()
     }
+    /// The neck morph table of a face model as (position, normal) pairs, model space: the `neck_morph_table_size` ring vertices where the
+    /// face meets the neck of the body of its race (entry = position `f32` x 3, `u32`, unit normal `f32` x 3, `u32`). The positions are
+    /// those of the body's neck ring once `human.pbd` has moved it to the race; empty for every model that is not a face.
+    pub fn neck_ring(&self) -> Vec<([f32; 3], [f32; 3])> {
+        let f = |e: &[u8; 32], o: usize| f32::from_le_bytes([e[o], e[o + 1], e[o + 2], e[o + 3]]);
+        self.neck_morph.iter().map(|e| ([f(e, 0), f(e, 4), f(e, 8)], [f(e, 16), f(e, 20), f(e, 24)])).collect()
+    }
     /// Attribute names (`atr_a`…), by bit of the submesh attribute masks (`MdlReader.cs:24-25`).
     pub fn attribute_names(&self) -> Vec<String> {
         self.attribute_name_offsets.iter().map(|&o| self.string(o)).collect()
@@ -801,6 +808,58 @@ impl MdlFile {
             }
         }
         Ok(out)
+    }
+
+    /// Applies the shapes (morph targets) `active` names to the index list of a mesh, as the game does for its shape mask: each value of
+    /// each active shape of the LOD replaces the index at `base_indices_index` (a position in the mesh's own index list) by
+    /// `replacing_vertex_index` (a vertex of the same mesh: the model stores the moved vertices after the ones the base list uses, so the
+    /// whole vertex, normal and weights included, is swapped). `full` is the mesh's complete list ([`Self::mesh_indices`]). The shapes
+    /// are applied in table order (the later one wins where two touch the same index); a value that points outside the mesh is skipped
+    /// (the list stays valid). Returns the number of indices replaced.
+    pub fn apply_shapes(&self, lod: usize, mesh: usize, full: &mut [u16], active: &dyn Fn(&str) -> bool) -> usize {
+        let Some(m) = self.meshes.get(mesh) else { return 0 };
+        let mut replaced = 0;
+        for s in self.shapes.iter().filter(|s| active(&s.name)) {
+            let (Some(&start), Some(&count)) = (s.shape_mesh_start_index.get(lod), s.shape_mesh_count.get(lod)) else { continue };
+            for sm in self.shape_meshes.iter().skip(start as usize).take(count as usize) {
+                if sm.mesh_index_offset != m.start_index || m.index_count == 0 {
+                    continue;
+                }
+                let from = sm.shape_value_offset as usize;
+                let Some(values) = self.shape_values.get(from..from.saturating_add(sm.shape_value_count as usize)) else { continue };
+                for v in values {
+                    if v.replacing_vertex_index < m.vertex_count && (v.base_indices_index as usize) < full.len() {
+                        full[v.base_indices_index as usize] = v.replacing_vertex_index;
+                        replaced += 1;
+                    }
+                }
+            }
+        }
+        replaced
+    }
+
+    /// [`Self::mesh_indices_filtered`] with the shapes `active` names applied first (the replacements address the mesh's whole index
+    /// list, so they are made before the submeshes `keep` refuses are cut out). Without an active shape of this mesh it is exactly the
+    /// unshaped list. The second value is the number of indices replaced.
+    pub fn mesh_indices_shaped(&self, lod: usize, mesh: usize, keep: Option<&dyn Fn(u32) -> bool>, active: &dyn Fn(&str) -> bool) -> Result<(Vec<u16>, usize)> {
+        if !self.shapes.iter().any(|s| active(&s.name)) {
+            return Ok((self.mesh_indices_filtered(lod, mesh, keep)?, 0));
+        }
+        let m = self.meshes.get(mesh).ok_or_else(|| FormatError::invalid(F, format!("mesh {mesh} out of range")))?;
+        let mut full = self.mesh_indices(lod, mesh)?;
+        let replaced = self.apply_shapes(lod, mesh, &mut full, active);
+        let Some(keep) = keep.filter(|_| m.submesh_count > 0) else { return Ok((full, replaced)) };
+        let mut out = Vec::new();
+        for s in m.submesh_index as usize..m.submesh_index as usize + m.submesh_count as usize {
+            let sub = self.submeshes.get(s).ok_or_else(|| FormatError::invalid(F, format!("submesh {s} out of range")))?;
+            if !keep(sub.attribute_index_mask) {
+                continue;
+            }
+            let from = (sub.index_offset as usize).checked_sub(m.start_index as usize);
+            let run = from.and_then(|f| full.get(f..f.checked_add(sub.index_count as usize)?));
+            out.extend_from_slice(run.ok_or_else(|| FormatError::invalid(F, format!("submesh {s} lies outside mesh {mesh}'s index list")))?);
+        }
+        Ok((out, replaced))
     }
 
     /// Geometry of one mesh in the shape the exporters use (`SkinnedMdlReader.Read`): positions, normals, the UV element
@@ -1111,6 +1170,18 @@ mod tests {
             assert!(g.colors.iter().all(|c| *c == [1.0; 4]), "the vertex colour is the first colour element, not the last");
             assert_eq!(g.indices, vec![0, 1, 2]);
             assert_eq!(f.mesh_indices_filtered(0, 0, Some(&|m| m & 1 == 0)).unwrap(), Vec::<u16>::new());
+            // the shape swaps the index at position 2 for vertex 0; an inactive shape, an unknown name or a refused submesh change nothing
+            let on = |n: &str| n == "shp_x";
+            let mut idx = f.mesh_indices(0, 0).unwrap();
+            assert_eq!(f.apply_shapes(0, 0, &mut idx, &on), 1);
+            assert_eq!(idx, vec![0, 1, 0]);
+            assert_eq!(f.mesh_indices_shaped(0, 0, None, &on).unwrap(), (vec![0, 1, 0], 1));
+            assert_eq!(f.mesh_indices_shaped(0, 0, Some(&|m| m & 1 != 0), &on).unwrap(), (vec![0, 1, 0], 1));
+            assert_eq!(f.mesh_indices_shaped(0, 0, Some(&|m| m & 1 == 0), &on).unwrap(), (Vec::new(), 1));
+            assert_eq!(f.mesh_indices_shaped(0, 0, None, &|n| n == "shp_none").unwrap(), (vec![0, 1, 2], 0));
+            let mut bad = f.clone();
+            bad.shape_values[0].replacing_vertex_index = 3;
+            assert_eq!(bad.mesh_indices_shaped(0, 0, None, &on).unwrap(), (vec![0, 1, 2], 0), "a vertex outside the mesh is not used");
             if v6 {
                 assert_eq!(f.bone_table_arrays, vec![1, 0]);
                 assert_eq!(f.bone_tables[0].storage, BoneTableStorage::V6 { offset: 1, size: 2 });

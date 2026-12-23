@@ -2,6 +2,7 @@
 //! controls time and broadcasts state. Driven by `poll(now_s)`; no thread, no clock of its own.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::ops::Range;
 
 use xivsim_sim_core::view::WorldView;
 use xivsim_sim_core::{CommandKind, Pilot, PhaseDef, PlayerCommand, RunConfig, RunMode, Scripts, Sim, Slot, StampedEvent, Vec2, World};
@@ -9,13 +10,15 @@ use xivsim_sim_core::{CommandKind, Pilot, PhaseDef, PlayerCommand, RunConfig, Ru
 use crate::delta::{Baseline, Projection, Versioner};
 use crate::library::{PackLibrary, COMMON_PACK};
 use crate::msg::{
-    decode, encode, ClientId, ClientInfo, ClientMsg, FightChange, HostCtl, HostMsg, LobbyState, PackVersion,
-    ProtocolError, RejectReason, RunRequest, Seat, SeatPolicy, SessionPhase, TimeState, FIGHT_LOAD_TIMEOUT_S,
+    decode, encode, peek_hello_protocol, ClientId, ClientInfo, ClientMsg, FightChange, HostCtl, HostMsg, LobbyState,
+    PackVersion, ProtocolError, RejectReason, RunRequest, Seat, SeatPolicy, SessionPhase, TimeState, FIGHT_LOAD_TIMEOUT_S,
     PROTOCOL_VERSION,
 };
 use crate::nick::{dedupe_nickname, validate_nickname};
 use crate::record::{JournalRecorder, JournalSpec};
 use crate::transport::{Channel, PeerId, Transport, TransportEvent, TransportRole};
+
+mod practice;
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Constants (04 §4.1, §6; values chosen without measurement, 04 §10)
@@ -53,6 +56,9 @@ pub struct HostConfig {
     /// Option of 04 §6: keep humans still (`Move { dir: 0 }`) instead of handing them to the bots during a
     /// fast-forward beyond the kept branch.
     pub ff_keep_humans_still: bool,
+    /// Interactive training: draw again on crossing a mechanic's start backwards.
+    /// Exact replay tools and headless journal comparisons keep this off.
+    pub practice_rewinds: bool,
     /// World snapshot period in ticks: 60 (04 §6, §10.4).
     pub snapshot_every: u64,
     /// Most snapshots kept besides the pinned snapshot 0: 1800 = 30 min (04 §6, §10.4).
@@ -71,6 +77,7 @@ impl Default for HostConfig {
             send_every_ticks_local: 1,
             admin_token: None,
             ff_keep_humans_still: false,
+            practice_rewinds: false,
             snapshot_every: 60,
             snapshot_ring: 1800,
             skin_share: true,
@@ -116,6 +123,8 @@ struct ClientRec {
     rejoin_token: u64,
     last_heard: f64,
     last_seq: Option<u32>,
+    /// Remember the player's class between attempts and during the lobby.
+    equipped: Option<u8>,
     rate_window: f64,
     rate_count: u32,
     /// rejected messages (non-finite values, forbidden commands, flooding)
@@ -165,11 +174,15 @@ struct RunCtx {
     frontier: u64,
     /// (step, command): applied by the step that goes from `step` to `step + 1`. Sorted by step.
     log: Vec<(u64, PlayerCommand)>,
+    /// Contiguous ranges originally run as timeline jumps, so rebuilding them produces the same state.
+    skipped_steps: Vec<Range<u64>>,
     /// step -> snapshot of the world after that many steps. 0 is pinned.
     snapshots: BTreeMap<u64, Snapshot>,
     ended: bool,
     script_error: bool,
     recorder: Option<JournalRecorder>,
+    /// A rewind applied new user settings to some dice. Refresh the clients' active config on arrival.
+    choices_changed: bool,
 }
 
 impl RunCtx {
@@ -179,11 +192,31 @@ impl RunCtx {
         self.log[lo..hi].iter().map(|(_, c)| c.clone()).collect()
     }
 
+    fn head_was_skipped(&self) -> bool {
+        let next = self.skipped_steps.partition_point(|range| range.end <= self.head);
+        self.skipped_steps.get(next).is_some_and(|range| range.contains(&self.head))
+    }
+
+    fn record_skipped_step(&mut self) {
+        if let Some(last) = self.skipped_steps.last_mut().filter(|range| range.end == self.head) {
+            last.end += 1;
+        } else {
+            self.skipped_steps.push(self.head..self.head + 1);
+        }
+    }
+
     /// A divergence at the head: the kept future branch is cut (04 §6).
     fn cut_branch(&mut self) {
-        if self.frontier > self.head {
-            let h = self.head;
+        self.cut_branch_at(self.head);
+    }
+
+    fn cut_branch_at(&mut self, h: u64) {
+        if self.frontier > h {
             self.log.retain(|(s, _)| *s < h);
+            self.skipped_steps.retain(|range| range.start < h);
+            if let Some(last) = self.skipped_steps.last_mut() {
+                last.end = last.end.min(h);
+            }
             self.snapshots.retain(|s, _| *s <= h);
             self.frontier = h;
         }
@@ -203,22 +236,50 @@ struct FightWait {
     ready: BTreeSet<ClientId>,
 }
 
-/// (seed, command log, frontier) carried over by `Retry { keep_log: true }`.
-type KeptLog = (u64, Vec<(u64, PlayerCommand)>, u64);
+/// Branch history carried over by `Retry { keep_log: true }`.
+struct KeptLog {
+    seed: u64,
+    practice_rolls: BTreeMap<String, u32>,
+    commands: Vec<(u64, PlayerCommand)>,
+    skipped_steps: Vec<Range<u64>>,
+    frontier: u64,
+}
+
+#[derive(Clone, Copy)]
+enum StepKind {
+    Live,
+    Replay,
+    Seek,
+}
 
 struct SeekState {
     target: u64,
+    /// Release any movement present in the historical snapshot before the next live step.
+    release_movement: bool,
     /// phase to go back to when the seek is done
     resume: SessionPhase,
     /// first live step of a fast-forward beyond the kept branch already done
     ff_started: bool,
 }
 
-/// Pause buffer of one seat: only the last `Move` / `Face` (04 §6).
+/// Keep the latest continuous inputs and equipped class. Never replay a
+/// one-shot action that was pressed while paused.
 #[derive(Default, Clone)]
 struct HeldInput {
     mv: Option<CommandKind>,
     face: Option<CommandKind>,
+    job: Option<CommandKind>,
+}
+
+impl HeldInput {
+    fn remember(&mut self, kind: CommandKind) {
+        match kind {
+            CommandKind::Move { .. } => self.mv = Some(kind),
+            CommandKind::Face { .. } => self.face = Some(kind),
+            CommandKind::SetJob(_) => self.job = Some(kind),
+            _ => {}
+        }
+    }
 }
 
 pub struct Host {
@@ -578,10 +639,15 @@ impl Host {
                         match decode::<ClientMsg>(&bytes) {
                             Some(m) => self.on_message(cid, m),
                             None => {
-                                if let Some(c) = self.client_mut(cid) {
-                                    c.abuse += 1;
+                                // a Hello of another protocol may have another layout: say why instead of "bad message"
+                                if peek_hello_protocol(&bytes).is_some_and(|p| p != PROTOCOL_VERSION) {
+                                    self.reject(cid, RejectReason::ProtocolMismatch { host: PROTOCOL_VERSION });
+                                } else {
+                                    if let Some(c) = self.client_mut(cid) {
+                                        c.abuse += 1;
+                                    }
+                                    self.send_to(cid, &HostMsg::Error(ProtocolError::BadMessage));
                                 }
-                                self.send_to(cid, &HostMsg::Error(ProtocolError::BadMessage));
                             }
                         }
                     }
@@ -610,6 +676,7 @@ impl Host {
             rejoin_token: 0,
             last_heard: self.now,
             last_seq: None,
+            equipped: None,
             rate_window: self.now,
             rate_count: 0,
             abuse: 0,
@@ -939,13 +1006,26 @@ impl Host {
     fn seat_client(&mut self, cid: ClientId, slot: Option<Slot>) {
         for s in Slot::ALL {
             if self.lobby.seats[s.index()] == Seat::Human(cid) && Some(s) != slot {
+                self.clear_seat_inputs(s);
                 self.lobby.seats[s.index()] = Seat::Bot;
             }
         }
         if let Some(s) = slot {
+            if self.lobby.seats[s.index()] != Seat::Human(cid) {
+                self.clear_seat_inputs(s);
+            }
             self.lobby.seats[s.index()] = Seat::Human(cid);
         }
         self.refresh_lobby_clients();
+    }
+
+    fn clear_seat_inputs(&mut self, slot: Slot) {
+        self.held[slot.index()] = HeldInput::default();
+        self.pending.retain(|c| c.slot != slot);
+        // A direct hand-off can occur without a tick as a bot in between.
+        if self.run.as_ref().is_some_and(|r| r.sim.world.personal_jobs.contains_key(&slot)) {
+            self.queue_command(PlayerCommand { slot, kind: CommandKind::SetJob(None) });
+        }
     }
 
     /// Who should pilot each seat now: the lobby is the authority (04 §6). A human whose pack does not match is a
@@ -975,6 +1055,7 @@ impl Host {
         self.peer_map.remove(&(ti, peer));
         self.clients.retain(|c| c.id != cid);
         if let Some(s) = seat {
+            self.clear_seat_inputs(s);
             self.lobby.seats[s.index()] = Seat::Bot;
         }
         let outs = self.skin.leave(cid);
@@ -1196,6 +1277,11 @@ impl Host {
             cmds.truncate(room);
         }
         c.rate_count += cmds.len() as u32;
+        for kind in &cmds {
+            if let CommandKind::SetJob(job) = kind {
+                c.equipped = *job;
+            }
+        }
         let pack_ok = c.pack_ok;
         let Some(slot) = seat else { return };
         if !pack_ok || self.run.as_ref().is_none_or(|r| r.ended) {
@@ -1208,16 +1294,10 @@ impl Host {
         }
     }
 
-    /// A command for the next live step; while paused or seeking only the last `Move` / `Face` of each seat is
-    /// kept, one-shot actions are dropped (04 §6).
+    /// Keep persistent inputs when paused or seeking (04 §6).
     fn queue_command(&mut self, cmd: PlayerCommand) {
         if self.paused || self.seeking.is_some() || self.lobby.phase != SessionPhase::Running {
-            let h = &mut self.held[cmd.slot.index()];
-            match cmd.kind {
-                CommandKind::Move { .. } => h.mv = Some(cmd.kind),
-                CommandKind::Face { .. } => h.face = Some(cmd.kind),
-                _ => {}
-            }
+            self.held[cmd.slot.index()].remember(cmd.kind);
         } else {
             self.pending.push(cmd);
         }
@@ -1227,7 +1307,7 @@ impl Host {
     fn release_held(&mut self) {
         for s in Slot::ALL {
             let h = std::mem::take(&mut self.held[s.index()]);
-            for k in [h.mv, h.face].into_iter().flatten() {
+            for k in [h.job, h.mv, h.face].into_iter().flatten() {
                 self.pending.push(PlayerCommand { slot: s, kind: k });
             }
         }
@@ -1365,7 +1445,15 @@ impl Host {
                 self.speed = (num, den);
                 self.time_dirty = true;
             }
-            HostCtl::SeekTo { tick } => self.start_seek(tick),
+            HostCtl::SeekTo { tick } => {
+                if self.config.practice_rewinds && self.run.as_ref().is_some_and(|r| tick < r.head) {
+                    let seed = self.fresh_seed();
+                    let run = self.run.as_mut().expect("checked");
+                    run.prepare_practice_rewind(tick, seed, self.lobby.run.as_ref(), self.journal.as_ref())
+                        .map_err(|detail| ProtocolError::RunFailed { detail })?;
+                }
+                self.start_seek(tick);
+            }
             HostCtl::SetChoice { key, setting } => {
                 let r = self.lobby.run.as_mut().ok_or(ProtocolError::NoRun)?;
                 r.choices.insert(key, setting);
@@ -1420,18 +1508,15 @@ impl Host {
     }
 
     fn pause(&mut self) {
-        if self.lobby.phase == SessionPhase::Running {
+        if let Some(seek) = self.seeking.as_mut() {
+            seek.resume = SessionPhase::Paused;
+        } else if self.lobby.phase == SessionPhase::Running {
             self.lobby.phase = SessionPhase::Paused;
         }
         if !self.paused {
-            // Commands not applied yet keep the pause rule (last Move / Face only).
+            // Commands not applied yet follow the same pause rule.
             for c in std::mem::take(&mut self.pending) {
-                let h = &mut self.held[c.slot.index()];
-                match c.kind {
-                    CommandKind::Move { .. } => h.mv = Some(c.kind),
-                    CommandKind::Face { .. } => h.face = Some(c.kind),
-                    _ => {}
-                }
+                self.held[c.slot.index()].remember(c.kind);
             }
         }
         self.paused = true;
@@ -1442,10 +1527,14 @@ impl Host {
     fn resume(&mut self) {
         self.paused = false;
         self.acc = 0.0;
-        if self.lobby.phase == SessionPhase::Paused {
-            self.lobby.phase = SessionPhase::Running;
+        if let Some(seek) = self.seeking.as_mut() {
+            seek.resume = SessionPhase::Running;
+        } else {
+            if self.lobby.phase == SessionPhase::Paused {
+                self.lobby.phase = SessionPhase::Running;
+            }
+            self.release_held();
         }
-        self.release_held();
         self.lobby_dirty = true;
         self.time_dirty = true;
     }
@@ -1458,20 +1547,20 @@ impl Host {
         splitmix(self.now.to_bits() ^ self.seed_counter.rotate_left(32))
     }
 
-    /// Starts a run. `keep`: (seed, command log, frontier) of a `Retry { keep_log: true }`.
-    fn start_run(&mut self, req: RunRequest, keep: Option<KeptLog>) -> Result<(), String> {
+    /// Starts a run, optionally keeping the branch history of a `Retry { keep_log: true }`.
+    fn start_run(&mut self, req: RunRequest, mut keep: Option<KeptLog>) -> Result<(), String> {
         let Some(pack) = self.packs.version(&req.pack).cloned() else {
             return Err(format!("unknown pack {}", req.pack));
         };
         let built = self.packs.factory.build(&req)?;
         self.refresh_pack_ok_for_pack(&req.pack);
         let seed = match (&keep, req.seed) {
-            (Some((s, _, _)), _) => *s,
+            (Some(history), _) => history.seed,
             (None, Some(s)) => s,
             (None, None) => self.fresh_seed(),
         };
         let host_seat = self.clients.iter().find(|c| c.is_host).and_then(|c| self.lobby.seat_of(c.id));
-        let config = RunConfig {
+        let mut config = RunConfig {
             mode: req.mode.clone(),
             strat: req.strat.clone(),
             seed,
@@ -1485,8 +1574,26 @@ impl Host {
             immortal_players: req.immortal_players,
             immortal_bots: req.immortal_bots,
         };
+        // Only the owner of a seat can supply its equipped job. Keep these
+        // rows in the config so a practice rewind rebuilds the same opening.
+        let key = xivsim_sim_core::defs::EQUIPPED_JOBS;
+        config.options.remove(key);
+        let mut equipped = [0; 8];
+        for s in Slot::ALL {
+            let Seat::Human(cid) = self.lobby.seats[s.index()] else { continue };
+            if config.pilots[s.index()] != Pilot::Human { continue; }
+            if let Some(job) = self.client(cid).and_then(|c| c.equipped)
+                .filter(|j| built.defs.jobs.actions.get(&s).is_some_and(|variants| variants.contains_key(j))) {
+                equipped[s.index()] = job;
+            }
+        }
+        if equipped != [0; 8] {
+            config.options.insert(key.into(), xivsim_sim_core::OptionValue::Jobs(equipped));
+        }
         let mut scripts = built.scripts;
-        let mut sim = Sim::start(built.defs, config.clone(), &mut *scripts).map_err(|e| e.to_string())?;
+        let rolls = keep.as_mut().map(|k| std::mem::take(&mut k.practice_rolls)).unwrap_or_default();
+        let mut sim = Sim::start_with_practice_rolls(built.defs, config.clone(), &mut *scripts, rolls)
+            .map_err(|e| e.to_string())?;
         let start_events = sim.drain_events();
         let mut recorder = self.journal.as_ref().map(|j| JournalRecorder::new(j, &config.mode, &config.strat, seed));
         if let Some(r) = recorder.as_mut() {
@@ -1498,9 +1605,9 @@ impl Host {
             0,
             Snapshot { world: sim.snapshot(), logic_hash, journal: recorder.as_ref().map(|r| r.mark()) },
         );
-        let (log, frontier) = match keep {
-            Some((_, log, f)) => (log, f),
-            None => (Vec::new(), 0),
+        let (log, skipped_steps, frontier) = match keep {
+            Some(history) => (history.commands, history.skipped_steps, history.frontier),
+            None => (Vec::new(), Vec::new(), 0),
         };
         let run_id = self.next_run_id;
         self.next_run_id += 1;
@@ -1514,10 +1621,12 @@ impl Host {
             head: 0,
             frontier,
             log,
+            skipped_steps,
             snapshots,
             ended: false,
             script_error: false,
             recorder,
+            choices_changed: false,
         });
         self.seek_epoch += 1;
         self.seeking = None;
@@ -1607,7 +1716,8 @@ impl Host {
         req.seed = Some(seed);
         let keep = if keep_log {
             let frontier = r.frontier.max(r.log.last().map(|(s, _)| s + 1).unwrap_or(0));
-            Some((seed, r.log.clone(), frontier))
+            let practice_rolls = if new_seed { BTreeMap::new() } else { r.sim.world.choices.practice_rolls.clone() };
+            Some(KeptLog { seed, practice_rolls, commands: r.log.clone(), skipped_steps: r.skipped_steps.clone(), frontier })
         } else {
             None
         };
@@ -1633,26 +1743,38 @@ impl Host {
             .collect();
         cmds.append(&mut self.pending);
         if r.head < r.frontier {
-            if cmds.is_empty() {
+            // A previously skipped step has to be played under normal rules when reached in live play.
+            if cmds.is_empty() && !r.head_was_skipped() {
                 let replay = r.logged_at(r.head);
-                return self.do_step(replay, false);
+                return self.do_step(replay, StepKind::Replay);
             }
             r.cut_branch();
         }
-        self.do_step(cmds, true)
+        self.do_step(cmds, StepKind::Live)
     }
 
-    /// Runs one step with `cmds`; `log` = append them to the command log at the current head.
-    fn do_step(&mut self, cmds: Vec<PlayerCommand>, log: bool) -> bool {
+    fn do_step(&mut self, cmds: Vec<PlayerCommand>, kind: StepKind) -> bool {
         let seeking = self.seeking.is_some();
         let every = self.config.snapshot_every.max(1);
         let ring = self.config.snapshot_ring;
         let Some(r) = self.run.as_mut() else { return false };
-        if log {
+        if !matches!(kind, StepKind::Replay) {
             let h = r.head;
             r.log.extend(cmds.iter().map(|c| (h, c.clone())));
         }
-        let report = r.sim.step(&cmds, &mut *r.scripts);
+        let protected = match kind {
+            StepKind::Live => false,
+            StepKind::Replay => r.head_was_skipped(),
+            StepKind::Seek => {
+                r.record_skipped_step();
+                true
+            }
+        };
+        let report = if protected {
+            r.sim.step_for_seek(&cmds, &mut *r.scripts)
+        } else {
+            r.sim.step(&cmds, &mut *r.scripts)
+        };
         let events = r.sim.drain_events();
         if let Some(rec) = r.recorder.as_mut() {
             rec.step(&r.sim.world, &events, report.ended);
@@ -1706,7 +1828,17 @@ impl Host {
             SessionPhase::Lobby => SessionPhase::Paused,
             p => p,
         };
+        let seated = self.desired_pilots(false).contains(&Pilot::Human);
         let Some(r) = self.run.as_mut() else { return };
+        // Restore the exact past up to the requested point. Never run old player commands
+        // beyond it, even when another seek arrives before this one finishes.
+        let rewinding = target < r.head || self.seeking.as_ref().is_some_and(|s| s.release_movement && target <= r.frontier);
+        let release_movement = rewinding && (seated
+            || r.sim.world.players.iter().any(|p| p.pilot == Pilot::Human)
+            || r.log.iter().rev().take_while(|(tick, _)| *tick >= target).any(|(_, cmd)| !matches!(cmd.kind, CommandKind::SetPilot(Pilot::Bot))));
+        if release_movement {
+            r.cut_branch_at(target);
+        }
         // Restore when going back, or when a kept snapshot is closer to the target than the head.
         let best = r
             .snapshots
@@ -1723,7 +1855,15 @@ impl Host {
         if restore {
             let k = best.expect("checked");
             let snap = &r.snapshots[&k];
-            r.sim.restore(snap.world.clone());
+            let mut world = snap.world.clone();
+            // A snapshot before the changed phase predates its new dice. Keep the current
+            // branch's rolls and settings, leaving the snapshot's already resolved values alone.
+            if self.config.practice_rewinds {
+                world.choices.practice_rolls.clone_from(&r.sim.world.choices.practice_rolls);
+                world.choices.settings.clone_from(&r.sim.world.choices.settings);
+                world.config.choices.clone_from(&r.config.choices);
+            }
+            r.sim.restore(world);
             if let (Some(rec), Some(m)) = (r.recorder.as_mut(), snap.journal.as_ref()) {
                 rec.rewind_to(m);
             }
@@ -1733,7 +1873,8 @@ impl Host {
         }
         // Inputs of the old head do not carry over.
         self.pending.clear();
-        self.seeking = Some(SeekState { target, resume, ff_started: false });
+        self.held = Default::default();
+        self.seeking = Some(SeekState { target, resume, release_movement, ff_started: false });
         self.lobby.phase = SessionPhase::Seeking;
         self.lobby_dirty = true;
         self.time_dirty = true;
@@ -1757,7 +1898,7 @@ impl Host {
             n += 1;
             if r.head < r.frontier {
                 let replay = r.logged_at(r.head);
-                self.do_step(replay, false);
+                self.do_step(replay, StepKind::Replay);
             } else {
                 // Fast-forward beyond the kept branch: humans on bots by default (04 §6, §10.10).
                 let still = self.config.ff_keep_humans_still;
@@ -1779,17 +1920,29 @@ impl Host {
                         }
                     }
                 }
-                self.do_step(cmds, true);
+                self.do_step(cmds, StepKind::Seek);
             }
         }
     }
 
     fn finish_seek(&mut self) {
         let Some(s) = self.seeking.take() else { return };
+        if let Some(r) = self.run.as_ref().filter(|_| s.release_movement) {
+            // Log the release like a normal input so subsequent seeks reproduce this branch.
+            // A fresh direction received during the seek takes precedence on resume.
+            for slot in Slot::ALL {
+                let player = r.sim.world.player(slot);
+                if player.pilot == Pilot::Human && player.input.dir != Vec2::ZERO {
+                    self.pending.push(PlayerCommand { slot, kind: CommandKind::Move { dir: Vec2::ZERO } });
+                }
+            }
+        }
         let ended = self.run.as_ref().is_some_and(|r| r.ended);
         self.lobby.phase = if ended && s.resume == SessionPhase::Running { SessionPhase::Lobby } else { s.resume };
         if self.lobby.phase == SessionPhase::Paused {
             self.paused = true;
+        } else if self.lobby.phase == SessionPhase::Running {
+            self.release_held();
         }
         self.acc = 0.0;
         self.seek_epoch += 1;
@@ -1797,11 +1950,15 @@ impl Host {
         self.lobby_dirty = true;
         self.send_all(&HostMsg::Time(self.time_state()));
         self.time_dirty = false;
+        let refresh_choices = self.run.as_mut().is_some_and(|r| std::mem::take(&mut r.choices_changed));
         let ids: Vec<ClientId> = self.clients.iter().filter(|c| c.welcomed).map(|c| c.id).collect();
         for id in ids {
             if let Some(c) = self.client_mut(id) {
                 c.events.clear();
                 c.ticks_since_send = 0;
+            }
+            if refresh_choices {
+                self.send_run_started(id);
             }
             self.send_full_state(id);
         }

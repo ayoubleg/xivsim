@@ -30,26 +30,29 @@ use xivsim_render::model::anim::player::{
     Transform as Qs,
 };
 use xivsim_render::model::anim::{self as manim, AnimSet, AnimSpec, WeaponTables};
+use xivsim_render::model::EmissionPlayer;
 use xivsim_render::model::cpu::CpuJoint;
 use xivsim_render::model::load::FileReader;
 use xivsim_render::model::{JointPose, ModelAssets, ModelJoints};
 use xivsim_xivformats::weapon::AttachState;
 use xivsim_sim_core::geom::bearing_of;
-use xivsim_sim_core::{EntityRef, SimEvent, Vec2 as GVec2};
+use xivsim_sim_core::{EntityRef, ModelStateRec, SimEvent, Vec2 as GVec2};
 use xivsim_xivformats::eid::EidFile;
 use xivsim_xivformats::tmb::TmbFile;
 
 use super::ghost::{DeathWatch, Ghost};
-use super::index::{ActionTimelines, ModelKey};
+use super::index::{ActionTimelines, ModelKey, ModelStateEntry};
 use super::pose::{ActorPose, ActorPoses, AttachPoint, BoneNames, GearFx};
 use super::Models;
 use crate::game::Shown;
 
-/// Cross-fade between two clips, seconds. OPEN: the game's blend times (TMB / pap blend fields) are not read; 0.25 s
-/// is the value of the Godot sim's AnimationPlayer default blend for these models (tea_npc.gd), not a game value.
+/// Cross-fade between two clips, seconds. INHERITED, NOT A GAME VALUE, NOT VERIFIED: the blend time of the game is not
+/// read. Checked: `xivformats` parses no blend field of a TMB (`tmb.rs`) and the havok `blendHint` (`havok/mod.rs`) is
+/// only the normal / additive flag, so the duration is not in any file read so far. To read it: the animation-control
+/// entries of the TMB (tracks of the actor timeline) and the game's animation blend code, by reverse of the executable.
 pub const FADE_S: f64 = 0.25;
-/// Moving / idle hysteresis, fractions of the full speed: the Godot sim's rule (ANIM.md "Playback": `idle <-> move`
-/// from ground speed, 0.3 / 0.1 of full speed). Not a game value.
+/// Moving / idle hysteresis, fractions of the full speed (`idle <-> move` from ground speed, 0.3 / 0.1 of full speed).
+/// INHERITED, NOT A GAME VALUE, NOT VERIFIED: the game's locomotion state switch is not read.
 const MOVE_ON: f64 = 0.3;
 const MOVE_OFF: f64 = 0.1;
 /// Full speed of an NPC for that rule (the view gives no NPC speed): the player run speed, 6 y/s. OPEN.
@@ -115,6 +118,8 @@ pub struct AnimModel {
     held: Arc<Vec<xivsim_render::model::HeldFrame>>,
     /// the model joint of each held weapon (`HeldFrame::joint`), `None` when the model has no such joint
     held_joint: Vec<Option<usize>>,
+    /// per held weapon with clips of its own: (model joint, bone of the weapon's rig) of each joint its mesh is skinned to
+    held_bones: Vec<Vec<(usize, usize)>>,
 }
 
 /// `XIVSIM_HELD_STATE=drawn|sheathed`: forces the weapons' attach states `(main, off)` of every player model (checks of the placement;
@@ -131,30 +136,49 @@ fn held_override() -> Option<(usize, usize)> {
 /// (docs/tech/chara-import.md section 33): each held weapon's joint takes `animated bone x offset` of the state, a state the race's
 /// table does not have leaves the weapon where the model was loaded. Returns the frames of this moment (bone, offset, hidden) for
 /// the effects.
-fn place_held(m: &AnimModel, ms: &[[f32; 16]], states: (usize, usize), jp: &mut [Mat4]) -> Vec<xivsim_render::model::HeldFrame> {
-    place_held_with(&m.held, &m.held_joint, &|n| m.rig.bone(n), ms, states, jp)
+fn place_held(m: &AnimModel, ms: &[[f32; 16]], states: (usize, usize), drawn: bool, now: f64, jp: &mut [Mat4]) -> Vec<xivsim_render::model::HeldFrame> {
+    place_held_with(&m.held, &m.held_joint, &m.held_bones, &|n| m.rig.bone(n), ms, states, (drawn, now), jp)
 }
 
+/// `stance`: whether the owner is in combat (the weapon plays its battle clip, else its normal one) and the sim clock the weapon's
+/// clip loops on. A weapon with clips of its own (`HeldFrame::play`) has one joint per bone of its skeleton: `attach matrix x skin
+/// matrix of the bone` (the mesh is skinned to them), and the frames of its bones in `HeldFrame::points` are those of this moment, which
+/// the effect's attach points are read from.
+#[allow(clippy::too_many_arguments)]
 fn place_held_with(
     held: &[xivsim_render::model::HeldFrame],
     held_joint: &[Option<usize>],
+    held_bones: &[Vec<(usize, usize)>],
     bone: &dyn Fn(&str) -> Option<usize>,
     ms: &[[f32; 16]],
     states: (usize, usize),
+    stance: (bool, f64),
     jp: &mut [Mat4],
 ) -> Vec<xivsim_render::model::HeldFrame> {
     held.iter()
         .zip(held_joint)
-        .map(|(h, joint)| {
+        .enumerate()
+        .map(|(i, (h, joint))| {
             let mut f = h.clone();
             let want = if h.off_hand { states.1 } else { states.0 };
             if let Some(p) = h.states.get(want).and_then(|s| s.as_ref()) {
                 f.bone = p.bone.clone();
                 f.local = p.local;
                 f.hidden = p.hidden;
-                if let (Some(j), Some(b)) = (joint, bone(&p.bone)) {
-                    if let Some(slot) = jp.get_mut(*j) {
-                        *slot = Mat4::from_cols_array(&ms[b]) * p.local;
+                if let Some(b) = bone(&p.bone) {
+                    let attach = Mat4::from_cols_array(&ms[b]) * p.local;
+                    if let Some(slot) = joint.and_then(|j| jp.get_mut(j)) {
+                        *slot = attach;
+                    }
+                    let pose = h.play.as_ref().and_then(|pl| pl.0.pose(stance.0, stance.1).map(|pose| (pl, pose)));
+                    let skin = pose.as_ref().map(|(pl, pose)| pl.0.skin(pose));
+                    for &(j, rb) in held_bones.get(i).map(Vec::as_slice).unwrap_or(&[]) {
+                        if let Some(slot) = jp.get_mut(j) {
+                            *slot = attach * skin.as_ref().and_then(|s| s.get(rb)).copied().unwrap_or(Mat4::IDENTITY);
+                        }
+                    }
+                    if let Some((pl, pose)) = &pose {
+                        f.points = Arc::new(pl.0.rig.names.iter().cloned().zip(pl.0.frames(pose)).collect());
                     }
                 }
             }
@@ -331,6 +355,7 @@ pub struct AnimStore {
     reader: Option<Arc<dyn FileReader>>,
     /// actions of the index by id
     actions: HashMap<u32, ActionTimelines>,
+    npc_timelines: BTreeMap<(u32, u32), String>,
     /// `[motion.battle]` of the index: locomotion / death state -> game path of the timeline the game plays for it
     motion_battle: BTreeMap<String, String>,
     /// `[motion_attach.battle]` / `[motion_attach.normal]` of the index: the idle row's attach byte (the `ActionTimeline` byte at
@@ -342,6 +367,9 @@ pub struct AnimStore {
     said: HashSet<String>,
     /// the effects of the worn pieces of each model (`GameIndex::gear_fx`), set when the model is requested
     gear: BTreeMap<ModelKey, Arc<Vec<GearFx>>>,
+    /// `[model_state]` of the index (`GameIndex::model_states`): state number -> (type, timeline key)
+    model_states: BTreeMap<u16, (u8, String)>,
+    model_state_entries: BTreeMap<(u32, u16), ModelStateEntry>,
 }
 
 fn say(said: &mut HashSet<String>, msg: String) {
@@ -401,6 +429,11 @@ pub(super) async fn read_set(reader: &dyn FileReader, anim: AnimSpec, eid: Optio
 }
 
 impl AnimStore {
+    /// Only actual reads hold up a pull. Raw data can wait indefinitely for a missing model.
+    pub fn reading(&self) -> bool {
+        self.tl_asked.len() > self.timelines.len() || self.sets.values().any(|s| matches!(s, AnimLoad::Loading))
+    }
+
     /// Some animation file or timeline is still being read (or waits for its model): the web load pacing (`game/pace.rs`).
     #[cfg(target_arch = "wasm32")]
     pub fn pending(&self) -> bool {
@@ -425,18 +458,25 @@ impl AnimStore {
             return;
         };
         self.sets.insert(key.clone(), AnimLoad::Loading);
-        let inbox = self.inbox.clone();
+        let reader = super::reader::SceneReader::new(reader, &self.inbox);
         let key = key.clone();
         let task = async move {
-            let (set, attach) = read_set(reader.as_ref(), anim, eid).await;
-            inbox.lock().unwrap_or_else(|e| e.into_inner()).push((key, set, attach));
+            if reader.cancelled() {
+                return;
+            }
+            let (set, attach) = read_set(&reader, anim, eid).await;
+            if let Some(inbox) = reader.inbox.upgrade() {
+                inbox.lock().unwrap_or_else(|e| e.into_inner()).push((key, set, attach));
+            }
         };
         super::spawn_load("anim-load", task);
     }
 
     /// Reads every action timeline the index lists once (their animation entries).
-    pub fn start_timelines(&mut self, reader: Arc<dyn FileReader>, actions: Vec<ActionTimelines>, motion_battle: BTreeMap<String, String>) {
+    pub fn start_timelines(&mut self, reader: Arc<dyn FileReader>, actions: Vec<ActionTimelines>, npc_timelines: BTreeMap<(u32, u32), String>, motion_battle: BTreeMap<String, String>) {
         let mut paths: Vec<String> = actions.iter().flat_map(|a| [a.start.clone(), a.end.clone()]).flatten().collect();
+        paths.extend(npc_timelines.values().cloned());
+        self.npc_timelines = npc_timelines;
         paths.extend(motion_battle.values().cloned());
         paths.sort();
         paths.dedup();
@@ -444,6 +484,15 @@ impl AnimStore {
         self.actions = actions.into_iter().map(|a| (a.aid, a)).collect();
         self.reader = Some(reader);
         self.read_timelines(paths);
+    }
+
+    /// Keeps the game's `ModelState` table (`GameIndex::model_states`).
+    pub fn set_model_states(&mut self, table: BTreeMap<u16, (u8, String)>) {
+        self.model_states = table;
+    }
+
+    pub(super) fn set_model_state_entries(&mut self, entries: BTreeMap<(u32, u16), ModelStateEntry>) {
+        self.model_state_entries = entries;
     }
 
     /// Keeps the attach bytes of the battle and normal locomotion rows (`GameIndex::motion_attach`): what the weapons do at rest.
@@ -488,10 +537,15 @@ impl AnimStore {
         // wait behind the page's other requests per file, docs/tech/perf.md); the results are independent of the order
         for p in paths {
             let reader = reader.clone();
-            let inbox = self.tl_inbox.clone();
+            let inbox = Arc::downgrade(&self.tl_inbox);
             let task = async move {
+                if inbox.strong_count() == 0 {
+                    return;
+                }
                 let r = reader.read(&format!("game/{p}")).await.and_then(|b| TmbFile::parse(&b).map(|t| timeline_animations(&t)).map_err(|e| e.to_string()));
-                inbox.lock().unwrap_or_else(|e| e.into_inner()).push((p, r));
+                if let Some(inbox) = inbox.upgrade() {
+                    inbox.lock().unwrap_or_else(|e| e.into_inner()).push((p, r));
+                }
             };
             bevy::tasks::AsyncComputeTaskPool::get().spawn(task).detach();
         }
@@ -518,7 +572,7 @@ impl AnimStore {
     }
 
     /// Receives finished loads; builds the shared model once its joints are known too.
-    fn receive(&mut self, models: &BTreeMap<ModelKey, &ModelAssets>) {
+    fn receive(&mut self, models: &BTreeMap<ModelKey, super::ModelState>) {
         for (key, set, attach) in std::mem::take(&mut *self.inbox.lock().unwrap_or_else(|e| e.into_inner())) {
             match set {
                 Ok(s) => {
@@ -550,7 +604,7 @@ impl AnimStore {
         }
         let keys: Vec<ModelKey> = self.sets.iter().filter(|(_, s)| matches!(s, AnimLoad::Raw(..))).map(|(k, _)| k.clone()).collect();
         for key in keys {
-            let Some(assets) = models.get(&key) else { continue };
+            let Some(super::ModelState::Ready(assets)) = models.get(&key) else { continue };
             let Some(AnimLoad::Raw(set, attach)) = self.sets.remove(&key) else { continue };
             let mut m = build(*set, attach, assets);
             m.gear = self.gear.get(&key).cloned().unwrap_or_default();
@@ -650,6 +704,31 @@ struct Locomotion {
     dead_pose: Option<usize>,
 }
 
+/// The state record in force supplies both the loop ID and the original start of its optional entry clip.
+fn model_state_record(v: &xivsim_sim_core::view::WorldView, who: &EntityRef) -> Option<ModelStateRec> {
+    let EntityRef::Npc(id) = who else { return None };
+    v.model_states.iter()
+        .filter(|r| r.npc == *id && (r.phase, r.tick) <= (v.phase, v.phase_tick))
+        .max_by_key(|r| (r.phase, r.tick))
+        .copied()
+}
+
+/// The state's ActionTimeline key names the model's PAP at `bt_common/<key>.pap`.
+fn clip_of_state(table: &BTreeMap<u16, (u8, String)>, lib: &ClipLib, state: u16) -> Option<usize> {
+    let (_, key) = table.get(&state)?;
+    let suffix = format!("/bt_common/{key}.pap");
+    lib.clips.iter().position(|c| c.pap.ends_with(&suffix))
+}
+
+/// This action track drives the body. Facial entries may share its first frame but need their own layer.
+fn action_body_animation(entries: &[TimelineAnim], mut resolve: impl FnMut(&TimelineAnim) -> Option<usize>) -> Option<(&TimelineAnim, usize)> {
+    entries
+        .iter()
+        .filter(|a| !a.name.starts_with("cfxf_"))
+        .filter_map(|a| resolve(a).map(|clip| (a, clip)))
+        .min_by_key(|(a, _)| a.frame)
+}
+
 fn dur_of(lib: &ClipLib, c: usize) -> f32 {
     lib.get(c).map(|c| c.duration).unwrap_or(0.0)
 }
@@ -708,6 +787,7 @@ fn build(mut set: AnimSet, attach: Vec<AttachPoint>, assets: &ModelAssets) -> An
         gear: Arc::default(),
         held: assets.held.clone(),
         held_joint: assets.held.iter().map(|h| assets.joints.iter().position(|j| j.name == h.joint)).collect(),
+        held_bones: assets.held.iter().map(|h| h.bone_joints.iter().filter_map(|(n, rb)| assets.joints.iter().position(|j| j.name == *n).map(|j| (j, *rb))).collect()).collect(),
     }
 }
 
@@ -726,6 +806,7 @@ pub struct AnimRun {
     vel: (f64, f64),
     moving: bool,
     action: Option<Track>,
+    jump: Option<Jump>,
     cast_seen: Option<(u32, u64)>,
     /// phase time the death was seen (-inf: already dead when first seen)
     dead_since: Option<f64>,
@@ -748,6 +829,24 @@ pub struct AnimRun {
     single: Option<(usize, f32)>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Jump {
+    Flight(f64),
+    Landing(f64),
+}
+
+impl Jump {
+    fn advance(previous: Option<Self>, airborne: bool, now: f64, landing_duration: f64) -> Option<Self> {
+        match (previous, airborne) {
+            (Some(Self::Flight(_)), true) => previous,
+            (_, true) => Some(Self::Flight(now)),
+            (Some(Self::Flight(_)), false) => Some(Self::Landing(now)),
+            (Some(Self::Landing(start)), false) if now < start + landing_duration => previous,
+            _ => None,
+        }
+    }
+}
+
 impl AnimRun {
     pub fn new(who: EntityRef, key: ModelKey, model_id: Option<String>) -> AnimRun {
         // the local player's own look (an appearance of the library) fights like a player model
@@ -766,6 +865,7 @@ impl AnimRun {
             vel: (0.0, 0.0),
             moving: false,
             action: None,
+            jump: None,
             cast_seen: None,
             dead_since: None,
             drawn,
@@ -781,6 +881,19 @@ impl AnimRun {
     }
 }
 
+impl AnimRun {
+    /// What this instance plays at phase time `now`, as a line of text (the check `XIVSIM_FX_DUMP`, `fx/seektest.rs`): the
+    /// current clip with its local time, the one it blends from.
+    pub fn dump(&self, now: f64) -> Option<String> {
+        let m = self.model.as_ref()?;
+        let cur = self.mixer.current?;
+        let name = |c: usize| m.lib.get(c).map(|c| c.name.clone()).unwrap_or_default();
+        let dur = m.lib.get(cur.clip).map_or(0.0, |c| c.duration);
+        let from = self.mixer.previous.map_or(String::new(), |(t, at)| format!(" from {:?} (blend began {:.2})", name(t.clip), at));
+        Some(format!("actor {:?} clip {:?} start {:.2} looping {} local {:.2}{from}", self.who, name(cur.clip), cur.start, cur.looping, cur.local_time(now, dur)))
+    }
+}
+
 /// Facts of the view about one entity this frame.
 struct Seen {
     pos: GVec2,
@@ -790,6 +903,7 @@ struct Seen {
     slide_walk: bool,
     /// carries the Sprint status (game status 50): the run is the sprint row's clip
     sprint: bool,
+    airborne: bool,
     cast: Option<(u32, u64)>,
 }
 
@@ -799,7 +913,7 @@ const SPRINT_STATUS: u32 = 50;
 fn seen(v: &xivsim_sim_core::view::WorldView, who: &EntityRef, ghost: Option<&Ghost>, watch: &DeathWatch) -> Option<Seen> {
     if let Some(g) = ghost {
         // gone from the view: dead, standing where it was last shown
-        return Some(Seen { pos: g.pos, face: Some(g.face), alive: false, full_speed: NPC_FULL_SPEED, slide_walk: false, sprint: false, cast: None });
+        return Some(Seen { pos: g.pos, face: Some(g.face), alive: false, full_speed: NPC_FULL_SPEED, slide_walk: false, airborne: false, sprint: false, cast: None });
     }
     match who {
         EntityRef::Player(s) => v.players.iter().find(|p| p.slot == *s).map(|p| Seen {
@@ -808,6 +922,11 @@ fn seen(v: &xivsim_sim_core::view::WorldView, who: &EntityRef, ghost: Option<&Gh
             alive: p.alive,
             full_speed: if p.speed > 0.1 { p.speed } else { NPC_FULL_SPEED },
             slide_walk: p.slide_walk,
+            // Compare the same quantized heights on local and network views.
+            airborne: p.pilot == xivsim_sim_core::Pilot::Human && {
+                let scale = xivsim_session::delta::POS_SCALE;
+                (p.y * scale).round() > (xivsim_sim_core::world::FLOOR_Y * scale).round()
+            },
             sprint: p.statuses.iter().any(|s| s.sid == SPRINT_STATUS),
             cast: None,
         }),
@@ -818,10 +937,67 @@ fn seen(v: &xivsim_sim_core::view::WorldView, who: &EntityRef, ghost: Option<&Gh
             alive: watch.died(*id).is_none(),
             full_speed: NPC_FULL_SPEED,
             slide_walk: false,
+            airborne: false,
             sprint: false,
             cast: n.cast.as_ref().map(|c| (c.aid, c.start_tick)),
         }),
     }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Cue {
+    Action(u32),
+    Timeline(u32),
+}
+
+impl std::fmt::Display for Cue {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Action(id) => write!(f, "action {id}"),
+            Self::Timeline(id) => write!(f, "timeline {id}"),
+        }
+    }
+}
+
+/// A live action may arrive before the interpolated view reveals its caster, or while
+/// the model is loading. Keep its original phase tick for the first pose of that NPC.
+/// This is animation-only. Never re-send an action to the sim, VFX or sound systems.
+#[derive(Default)]
+struct NpcActionHistory {
+    epoch: Option<(Option<u32>, u32, u8)>,
+    actions: Vec<(u64, EntityRef, Cue)>,
+}
+
+impl NpcActionHistory {
+    fn begin_frame(&mut self, epoch: (Option<u32>, u32, u8), tick: u64) {
+        if self.epoch != Some(epoch) {
+            self.actions.clear();
+            self.epoch = Some(epoch);
+        }
+        let oldest = tick.saturating_sub(xivsim_sim_core::world::RECENT_ACTION_TICKS);
+        self.actions.retain(|(at, _, _)| *at >= oldest);
+    }
+
+    fn remember(&mut self, events: &[xivsim_sim_core::StampedEvent]) {
+        self.actions.extend(action_clips(events).filter(|(_, src, _)| matches!(src, EntityRef::Npc(_))));
+    }
+}
+
+fn action_clips(events: &[xivsim_sim_core::StampedEvent]) -> impl Iterator<Item = (u64, EntityRef, Cue)> + '_ {
+    events.iter().filter_map(|ev| match &ev.ev {
+        SimEvent::ActionEffect { src, aid, .. } => Some((ev.phase_tick, *src, Cue::Action(*aid))),
+        _ => ev.ev.npc_timeline().map(|(id, row)| (ev.phase_tick, EntityRef::Npc(id), Cue::Timeline(row))),
+    })
+}
+
+/// Reusable pose storage. A seek or a disappearing actor cannot leave a pose in the published map.
+#[derive(Default)]
+pub struct PoseBuffers {
+    history: NpcActionHistory,
+    bones: Vec<Vec<Mat4>>,
+    joints: Vec<Mat4>,
+    local: Vec<Qs>,
+    world: Vec<[f32; 16]>,
 }
 
 /// Chooses, samples and writes this frame's pose of every animated instance; publishes [`ActorPoses`].
@@ -832,25 +1008,23 @@ pub fn animate(
     watch: Res<DeathWatch>,
     mut models: ResMut<Models>,
     mut poses: ResMut<ActorPoses>,
-    mut runs: Query<(Entity, &mut AnimRun, &mut JointPose, &ChildOf)>,
+    mut buffers: Local<PoseBuffers>,
+    mut runs: Query<(Entity, &mut AnimRun, &mut JointPose, &ChildOf, Option<&mut EmissionPlayer>)>,
     tfs: Query<&Transform>,
+    vis: Query<&Visibility>,
 ) {
     let models = &mut *models;
-    let ready: BTreeMap<ModelKey, &ModelAssets> = models
-        .states
-        .iter()
-        .filter_map(|(k, s)| match s {
-            super::ModelState::Ready(a) => Some((k.clone(), a)),
-            _ => None,
-        })
-        .collect();
     let store = &mut models.anims;
-    store.receive(&ready);
-    poses.0.clear();
+    store.receive(&models.states);
+    let buffers = &mut *buffers;
+    buffers.bones.extend(poses.0.drain().map(|(_, p)| p.bones));
     let Some(v) = &shown.view else { return };
+    let forced = held_override();
+    let check_pose = std::env::var_os("XIVSIM_POSE_CHECK").is_some();
     let now = (v.phase_tick as f64 + shown.tick.fract()) / 60.0;
     let epoch = (shown.seek_epoch, v.phase);
-    for (e, mut run, mut jp, child_of) in runs.iter_mut() {
+    buffers.history.begin_frame((shown.run_id, shown.seek_epoch, v.phase), v.phase_tick);
+    for (e, mut run, mut jp, child_of, emission) in runs.iter_mut() {
         let run = &mut *run;
         if run.model.is_none() {
             run.model = store.ready(&run.key);
@@ -897,10 +1071,14 @@ pub fn animate(
             }
         }
         let fresh = run.epoch != Some(epoch);
+        // after a jump the state handed over carries the actions of its last seconds (`WorldView::recent_actions`): the one whose
+        // animation is still going is played from where it stands. (Not at a plain phase change: the list is the jump's.)
+        let jumped = fresh && run.epoch.is_none_or(|e| e.0 != epoch.0);
         if fresh {
             // seek or phase change: one-shot state dropped, everything rebuilt from this view
             run.epoch = Some(epoch);
             run.dead_since = None;
+            run.jump = None;
             run.mixer.reset();
             run.action = None;
             run.last = None;
@@ -934,45 +1112,58 @@ pub fn animate(
         }
         run.moving = if run.moving { run.speed > MOVE_OFF * s.full_speed } else { run.speed > MOVE_ON * s.full_speed };
         // actions of this frame
-        for ev in &shown.events {
-            let SimEvent::ActionEffect { src, aid, .. } = &ev.ev else { continue };
-            if *src != run.who {
+        let replay: &[xivsim_sim_core::StampedEvent] = if jumped { &v.recent_actions } else { &[] };
+        // Full views contain the actions up to the last seek. Frame deltas do not refresh that
+        // list, so a newly attached NPC also needs the live actions of the intervening frames.
+        let missed = if fresh && matches!(run.who, EntityRef::Npc(_)) { buffers.history.actions.as_slice() } else { &[] };
+        for (tick, src, cue) in action_clips(replay).chain(missed.iter().copied()).chain(action_clips(&shown.events)) {
+            if src != run.who {
                 continue;
             }
             // the weapons' attach state of the action's timelines, whether or not a clip plays (the rule is the client's at the start of a timeline)
-            if let (true, Some(states)) = (run.drawn, store.action_states(*aid)) {
-                if run.held_states != Some(states) {
-                    info!("XIVSIM_ANIM_ATTACH t={now:.2} {:?} action {aid}: weapons -> states {states:?}", run.who);
+            let tmb = match cue {
+                Cue::Action(aid) => {
+                    if let (true, Some(states)) = (run.drawn, store.action_states(aid)) {
+                        if run.held_states != Some(states) {
+                            info!("XIVSIM_ANIM_ATTACH t={now:.2} {:?} {cue}: weapons -> states {states:?}", run.who);
+                        }
+                        run.held_states = Some(states);
+                    }
+                    store.timeline(aid, Which::End, run.model_id.as_deref())
                 }
-                run.held_states = Some(states);
-            }
-            let Some(tmb) = store.timeline(*aid, Which::End, run.model_id.as_deref()) else {
-                say(&mut store.said, format!("{}: action {aid}: no tmb_end in the index: no action clip", run.key));
+                Cue::Timeline(row) => run.key.npc_oid().and_then(|oid| store.npc_timelines.get(&(oid, row))).cloned(),
+            };
+            let Some(tmb) = tmb else {
+                say(&mut store.said, format!("{}: {cue}: no timeline in the index", run.key));
                 continue;
             };
-            let Some(a) = store.first_anim(&tmb).cloned() else {
-                say(&mut store.said, format!("{}: action {aid}: {tmb} has no animation entry (or is not read yet)", run.key));
+            // Direct timelines may carry only sound, VFX and visibility.
+            if matches!(cue, Cue::Timeline(_)) && store.timelines.get(&tmb).is_some_and(Vec::is_empty) {
+                continue;
+            }
+            let Some(entries) = store.timelines.get(&tmb).filter(|entries| !entries.is_empty()) else {
+                say(&mut store.said, format!("{}: {cue}: {tmb} has no animation entry (or is not read yet)", run.key));
                 continue;
             };
-            match resolve_timeline_clip(&m.lib, timeline_key(&tmb), &a.name) {
-                Some(c) => {
-                    let start = ev.phase_tick as f64 / 60.0 + a.frame as f64 / TMB_FPS;
-                    run.action = Some(Track { clip: c, start, looping: false });
-                    info!("XIVSIM_ANIM_PLAY t={now:.2} {:?} action {aid} clip {} from t={start:.2} ({:.2} s)", run.who, a.name, dur_of(&m.lib, c));
-                    say(&mut store.said, format!("{}: action {aid} -> {} ({}) at +{} frames", run.key, a.name, m.lib.clips[c].pap, a.frame));
-                }
-                None => say(&mut store.said, format!("{}: action {aid}: clip {} of {tmb} not in the model's paps", run.key, a.name)),
-            }
+            let key = timeline_key(&tmb);
+            let Some((a, c)) = action_body_animation(entries, |entry| resolve_timeline_clip(&m.lib, key, &entry.name)) else {
+                say(&mut store.said, format!("{}: {cue}: no body clip of {tmb} in the model's paps", run.key));
+                continue;
+            };
+            let start = tick as f64 / 60.0 + a.frame as f64 / TMB_FPS;
+            run.action = Some(Track { clip: c, start, looping: false });
+            info!("XIVSIM_ANIM_PLAY t={now:.2} {:?} {cue} clip {} from t={start:.2} ({:.2} s)", run.who, a.name, dur_of(&m.lib, c));
+            say(&mut store.said, format!("{}: {cue} -> {} ({}) at +{} frames", run.key, a.name, m.lib.clips[c].pap, a.frame));
         }
         // what plays now
         let lib = &m.lib;
         let dur = |c: usize| lib.get(c).map(|c| c.duration as f64).unwrap_or(0.0);
         let mut want: Option<Track> = None;
         if let Some(a) = run.action {
-            if now < a.start + dur(a.clip) {
-                want = Some(a);
-            } else {
+            if now >= a.start + dur(a.clip) {
                 run.action = None;
+            } else if now >= a.start {
+                want = Some(a);
             }
         }
         // death: seen happening -> the collapse from that moment; already dead when first seen (seek, spawn) -> its end
@@ -984,15 +1175,24 @@ pub fn animate(
         }
         if want.is_none() && !s.alive {
             let since = run.dead_since.unwrap_or(now);
-            // the battle rows' dead / dead pose clips (`cbbm_ded` of monsters) when the model has them, else the pattern
-            // roles (players: `cbbm_pc_ded` of the contents-action pap, the row's clip name is not in any pap we have)
-            let death = run.loco.as_ref().and_then(|l| l.dead).or(m.roles.death);
-            let dead_pose = run.loco.as_ref().and_then(|l| l.dead_pose).or(m.roles.dead_pose);
+            // NPCs without a locomotion table can still have the battle death clips in their resident PAP.
+            // Prefer those exact names before the generic contents-action fallback.
+            let npc_battle = matches!(&run.who, EntityRef::Npc(_));
+            let npc_death = npc_battle.then(|| lib.by_name("cbbm_ded")).flatten();
+            let npc_dead_pose = npc_battle.then(|| lib.by_name("cbbm_dedpose")).flatten();
+            let death = run.loco.as_ref().and_then(|l| l.dead).or(npc_death).or(m.roles.death);
+            let dead_pose = run.loco.as_ref().and_then(|l| l.dead_pose).or(npc_dead_pose).or(m.roles.dead_pose);
             want = match (death, dead_pose) {
                 (Some(d), _) if now < since + dur(d) || dead_pose.is_none() => {
                     Some(Track { clip: d, start: if since.is_finite() { since } else { -1.0e6 }, looping: false })
                 }
-                (_, Some(p)) => Some(Track { clip: p, start: 0.0, looping: true }),
+                (_, Some(p)) => {
+                    let start = match npc_death {
+                        Some(d) if death == Some(d) && npc_dead_pose == Some(p) && since.is_finite() => since + dur(d),
+                        _ => 0.0,
+                    };
+                    Some(Track { clip: p, start, looping: true })
+                }
                 _ => {
                     say(&mut store.said, format!("{}: no death clip in the model's paps: a dead actor keeps its idle", run.key));
                     None
@@ -1011,6 +1211,42 @@ pub fn animate(
             }
         }
         run.cast_seen = s.cast;
+        // A pack can play one visual clip at the start of a model state. The record's tick keeps playback
+        // reproducible after a seek or a late model load. A state carried over from a previous phase only loops.
+        let state = model_state_record(v, &run.who);
+        let state_entry = state.filter(|r| r.phase == v.phase).and_then(|r| {
+            let entry = store.model_state_entries.get(&(run.key.npc_oid()?, r.state))?;
+            let clip = lib.clips.iter().position(|c| c.pap == entry.pap && c.name == entry.clip)?;
+            Some(Track { clip, start: r.tick as f64 / 60.0, looping: false })
+        });
+        if want.is_none() && s.alive {
+            want = state_entry.filter(|t| t.start <= now && now < t.start + dur(t.clip));
+        }
+        // The weapon-specific move_a PAP contains the three battle jump clips.
+        // Advance even while an action owns the pose so it cannot delay landing.
+        if s.alive && (s.airborne || run.jump.is_some()) {
+            let clips = |names: [&str; 3]| {
+                let [up, air, down] = names.map(|name| lib.by_name(name));
+                Some((up?, air?, down?))
+            };
+            let battle = ["cbbm_jump_1", "cbbm_jump_2", "cbbm_jump_3"];
+            let normal = ["cbnm_jump_1", "cbnm_jump_2", "cbnm_jump_3"];
+            if let Some((up, air, down)) = clips(battle).or_else(|| clips(normal)) {
+                run.jump = Jump::advance(run.jump, s.airborne, now, dur(down));
+                if want.is_none() {
+                    want = run.jump.map(|jump| match jump {
+                        Jump::Flight(start) if now < start + dur(up) => Track { clip: up, start, looping: false },
+                        Jump::Flight(start) => Track { clip: air, start: start + dur(up), looping: false },
+                        Jump::Landing(start) => Track { clip: down, start, looping: false },
+                    });
+                }
+            }
+        } else {
+            run.jump = None;
+        }
+        // The three PAP sections are consecutive. Do not cross-fade through
+        // the short takeoff or delay the impact by a locomotion blend.
+        run.mixer.fade = if run.jump.is_some() && run.action.is_none() { 0.0 } else { FADE_S };
         // playback rate of a locomotion clip (reverse-31 §1, §5): R = clamp(S / (a x scale), lo, hi), S the actual ground
         // speed, a the authored speed of the mode (player rows 20101..21801: run 6.0, walk 2.4 y/s), lo 0.66, hi 2.0
         let mut rate = None;
@@ -1046,6 +1282,11 @@ pub fn animate(
             want = clip.map(|c| Track { clip: c, start: 0.0, looping: true });
         }
         if want.is_none() {
+            // the model state the scripts set (`model_state`, the game's `SetModelState`): its clip replaces the rest
+            let clip = state.and_then(|r| clip_of_state(&store.model_states, lib, r.state));
+            want = clip.map(|c| Track { clip: c, start: state_entry.map_or(0.0, |t| t.start + dur(t.clip)), looping: true });
+        }
+        if want.is_none() {
             want = run.loco.as_ref().and_then(|l| l.idle).or(m.roles.idle).map(|c| Track { clip: c, start: 0.0, looping: true });
         }
         if let Some(t) = want {
@@ -1062,8 +1303,8 @@ pub fn animate(
             }
         }
         if let Some(cur) = run.mixer.current {
-            // trace of the clip changes of the players (what the battle rows made them play), `XIVSIM_ANIM_CLIP`
-            if run.drawn && run.logged_clip != Some(cur.clip) {
+            // Trace the players' battle clips and the death clips chosen for NPCs.
+            if (run.drawn || !s.alive) && run.logged_clip != Some(cur.clip) {
                 run.logged_clip = Some(cur.clip);
                 let n = lib.get(cur.clip).map(|c| c.name.as_str()).unwrap_or("?");
                 debug!("XIVSIM_ANIM_CLIP t={now:.2} {:?} {n}{}", run.who, rate.map(|r| format!(" rate {r:.2}")).unwrap_or_default());
@@ -1075,7 +1316,10 @@ pub fn animate(
                 cur.start -= frame_dt * (r - 1.0);
             }
         }
-        let rest_attach = held_override().unwrap_or_else(|| run.held_states.unwrap_or_else(|| store.rest_states(true)));
+        let rest_attach = forced.unwrap_or_else(|| run.held_states.unwrap_or_else(|| store.rest_states(true)));
+        if let Some(mut player) = emission {
+            player.set_time(forced.map_or(run.drawn, |s| s.0 == 0), now);
+        }
         let held_now;
         {
             let AnimRun { mixer, pose, scratch, ms, single, key, drawn, .. } = &mut *run;
@@ -1085,7 +1329,7 @@ pub fn animate(
             let local = |c: Track| c.local_time(now, lib.get(c.clip).map(|x| x.duration).unwrap_or(0.0));
             *single = match (mixer.current, mixer.previous) {
                 (Some(c), None) => Some((c.clip, local(c))),
-                (Some(c), Some((_, from))) if now - from >= FADE_S => Some((c.clip, local(c))),
+                (Some(c), Some((_, from))) if now - from >= mixer.fade => Some((c.clip, local(c))),
                 _ => None,
             };
             // parts overlay: each clip writes only the bones it drives, over whatever the state clips left there
@@ -1101,8 +1345,11 @@ pub fn animate(
             let rest = |i: usize| m.rest.get(i).copied().unwrap_or(Mat4::IDENTITY);
             // weapons in the hands while the weapon is drawn (the plain drive keeps the sheathed capture)
             let drive = if *drawn { m.drawn_drive.as_ref().unwrap_or(&m.drive) } else { &m.drive };
-            jp.0.clear();
-            jp.0.extend(drive.iter().enumerate().map(|(i, d)| match d {
+            // built aside and written only when it differs: a standing actor (a paused fight) keeps the pose component unchanged,
+            // so the joint writer and the skinning that read its change flag have nothing to redo
+            let mut pose_now = std::mem::take(&mut buffers.joints);
+            pose_now.clear();
+            pose_now.extend(drive.iter().enumerate().map(|(i, d)| match d {
                 Drive::Bone(b) => Mat4::from_cols_array(&ms[*b]),
                 Drive::Via(b, off) => Mat4::from_cols_array(&ms[*b]) * *off,
                 Drive::Rest => rest(i),
@@ -1110,24 +1357,28 @@ pub fn animate(
             // held weapons (assembled humans): the attach state of the stance the locomotion rows belong to; a monster-like NPC
             // human keeps the hands (it has no player battle rows)
             let states = if *drawn { rest_attach } else { (0, 0) };
-            held_now = place_held(&m, ms, states, &mut jp.0);
+            held_now = place_held(&m, ms, states, *drawn, now, &mut pose_now);
             if *drawn {
                 for w in &m.weapon_anims {
-                    let mut local = w.rig.reference.clone();
+                    buffers.local.clone_from(&w.rig.reference);
                     let t = Track { clip: 0, start: 0.0, looping: true }.local_time(now, w.clip.duration);
-                    if w.clip.sample_into(t, &w.rig, Root::Keep, &mut local).is_err() {
+                    if w.clip.sample_into(t, &w.rig, Root::Keep, &mut buffers.local).is_err() {
                         continue;
                     }
-                    let mut wms = Vec::new();
-                    w.rig.model_space(&local, &mut wms);
-                    let root_world = jp.0[w.root.0] * Mat4::from_cols_array(&wms[w.root.1]).inverse();
+                    let wms = &mut buffers.world;
+                    w.rig.model_space(&buffers.local, wms);
+                    let root_world = pose_now[w.root.0] * Mat4::from_cols_array(&wms[w.root.1]).inverse();
                     for (j, b) in &w.joints {
-                        jp.0[*j] = root_world * Mat4::from_cols_array(&wms[*b]);
+                        pose_now[*j] = root_world * Mat4::from_cols_array(&wms[*b]);
                     }
                 }
             }
+            if jp.0 != pose_now {
+                std::mem::swap(&mut jp.0, &mut pose_now);
+            }
+            buffers.joints = pose_now;
             // `XIVSIM_POSE_CHECK=1`: height of the joints' bounding box (model space, before the draw scale) in the pose vs at rest
-            if std::env::var_os("XIVSIM_POSE_CHECK").is_some() {
+            if check_pose {
                 // stretch: length of the leg chain (hip, knee, ankle) and of the spine chain (pelvis .. head) in the pose
                 // over the same at rest; bending changes the height but never these lengths (1.000 = not stretched)
                 let rrest = m.rig.reference_model_space();
@@ -1150,20 +1401,26 @@ pub fn animate(
         let root = tfs.get(child_of.parent()).map(|t| t.to_matrix()).unwrap_or(Mat4::IDENTITY);
         let inst = tfs.get(e).map(|t| t.to_matrix()).unwrap_or(Mat4::IDENTITY);
         let clip_name = |t: Option<Track>| t.and_then(|t| lib.get(t.clip)).map(|c| c.name.clone());
+        let mut bones = buffers.bones.pop().unwrap_or_default();
+        bones.clear();
+        bones.extend(run.ms.iter().map(Mat4::from_cols_array));
         poses.0.insert(
             run.who,
             ActorPose {
                 model_to_world: root * inst,
                 scale: tfs.get(e).map(|t| t.scale.x).unwrap_or(1.0),
                 names: m.names.clone(),
-                bones: run.ms.iter().map(Mat4::from_cols_array).collect(),
+                bones,
                 attach: m.attach.clone(),
                 gear: m.gear.clone(),
                 held: Arc::new(held_now),
+                drawn: !vis.get(e).is_ok_and(|v| *v == Visibility::Hidden),
                 clips: (clip_name(run.mixer.current), clip_name(run.mixer.previous.map(|p| p.0))),
             },
         );
     }
+    // Record after the loop so an actor attached in this frame sees its action exactly once.
+    buffers.history.remember(&shown.events);
 }
 
 /// Model viewer: an instance of `key` that plays one clip.
@@ -1178,24 +1435,34 @@ pub struct ViewerClip {
     pub at: Option<f64>,
 }
 
-pub fn viewer_animate(mut models: ResMut<Models>, vc: Res<ViewerClip>, real: Res<Time<Real>>, mut q: Query<(&ViewerAnim, &mut JointPose)>) {
+pub fn viewer_animate(
+    mut models: ResMut<Models>, vc: Res<ViewerClip>, real: Res<Time<Real>>,
+    mut studio: Option<ResMut<crate::game::studio::motion::Motion>>,
+    mut q: Query<(&ViewerAnim, &mut JointPose, Option<&mut EmissionPlayer>)>,
+) {
     let models = &mut *models;
-    let ready: BTreeMap<ModelKey, &ModelAssets> = models
-        .states
-        .iter()
-        .filter_map(|(k, s)| match s {
-            super::ModelState::Ready(a) => Some((k.clone(), a)),
-            _ => None,
-        })
-        .collect();
     let store = &mut models.anims;
-    store.receive(&ready);
+    store.receive(&models.states);
     let (mut pose, mut ms) = (Vec::new(), Vec::new());
-    for (va, mut jp) in &mut q {
+    for (va, mut jp, emission) in &mut q {
         let Some(m) = store.ready(&va.0) else { continue };
-        let clip = vc.clip.as_deref().and_then(|n| m.lib.by_name(n)).or(m.roles.idle);
+        let gesture = studio.as_deref_mut().and_then(|motion| {
+            // The lobby targets the root-relative EID markers, independent of
+            // bounding boxes that would include a long staff, hair or a hat.
+            motion.camera_targets = match models.states.get(&va.0) {
+                Some(super::ModelState::Ready(a)) => {
+                    let height = |id| m.attach.iter().find(|p| p.id == id && p.bone == "n_root")
+                        .map(|p| a.scale * p.local.w_axis.y).filter(|y| y.is_finite() && *y > 0.0);
+                    height(48).zip(height(51)).map(|(body, face)| [body, face])
+                }
+                _ => None,
+            };
+            motion.sample(real.delta_secs_f64(), |n| m.lib.get(m.lib.by_name(n)?).map(|c| c.duration))
+        });
+        let name = gesture.map(|(name, _)| name).or(vc.clip.as_deref());
+        let clip = name.and_then(|n| m.lib.by_name(n)).or(m.roles.idle);
         let Some(c) = clip.and_then(|c| m.lib.get(c)) else { continue };
-        let t = match vc.at {
+        let t = match vc.at.or_else(|| gesture.map(|(_, at)| f64::from(at))) {
             Some(t) => t as f32,
             None => Track { clip: 0, start: 0.0, looping: true }.local_time(real.elapsed_secs_f64(), c.duration),
         };
@@ -1216,8 +1483,12 @@ pub fn viewer_animate(mut models: ResMut<Models>, vc: Res<ViewerClip>, real: Res
             .collect();
         // the viewer shows a character out of combat (the `normal` rows' attach byte: sheathed); `XIVSIM_HELD_STATE=drawn|sheathed`
         // forces a state (checks of the weapons' placement)
-        let states = held_override().unwrap_or_else(|| store.rest_states(false));
-        place_held(&m, &ms, states, &mut jp.0);
+        let forced = held_override();
+        let states = forced.unwrap_or_else(|| store.rest_states(false));
+        let time = vc.at.map_or_else(|| real.elapsed_secs_f64(), |v| v as f64);
+        let drawn = forced.is_some_and(|s| s.0 == 0);
+        if let Some(mut player) = emission { player.set_time(drawn, time); }
+        place_held(&m, &ms, states, drawn, time, &mut jp.0);
     }
 }
 
@@ -1302,6 +1573,55 @@ pub fn check_pose(
 mod tests {
     use super::*;
 
+    #[test]
+    fn jump_uses_sim_time_and_can_restart_during_landing() {
+        let flight = Jump::advance(None, true, 1.0, 0.3);
+        assert_eq!(Jump::advance(flight, true, 1.4, 0.3), Some(Jump::Flight(1.0)));
+        let landing = Jump::advance(flight, false, 1.7, 0.3);
+        assert_eq!(Jump::advance(landing, false, 1.7, 0.3), Some(Jump::Landing(1.7)));
+        assert_eq!(Jump::advance(landing, true, 1.8, 0.3), Some(Jump::Flight(1.8)));
+        assert_eq!(Jump::advance(landing, false, 2.1, 0.3), None);
+    }
+
+    #[test]
+    fn action_uses_the_earliest_resolvable_body_entry() {
+        let entry = |name: &str, frame| TimelineAnim { magic: "C010".into(), frame, duration: 60, name: name.into() };
+        let entries = [
+            entry("cfxf_scowl", 0),
+            entry("cbbm_missing", 0),
+            entry("cbbm_later", 12),
+            entry("cbbm_sp02", 0),
+        ];
+        let resolve = |a: &TimelineAnim| match a.name.as_str() {
+            "cfxf_scowl" => Some(1),
+            "cbbm_later" => Some(2),
+            "cbbm_sp02" => Some(3),
+            _ => None,
+        };
+        let (anim, clip) = action_body_animation(&entries, resolve).unwrap();
+        assert_eq!((anim.name.as_str(), anim.frame, clip), ("cbbm_sp02", 0, 3));
+        assert!(action_body_animation(&entries[..2], resolve).is_none());
+    }
+
+    /// The index's `[model_state]` table gives the rows of the game's `ModelState` sheet (type 1 replaces the rest, type 2 loops, row 0
+    /// and a row the table does not hold play the normal rest); a model without the state's pap shows the normal rest too.
+    #[test]
+    fn model_state_rows_come_from_the_index_and_state_zero_is_the_normal_rest() {
+        let root: toml::Table = toml::from_str(
+            "[model_state.\"4\"]\ntype = 1\ntimeline = \"idle_sp/idle_sp_1\"\n[model_state.\"28\"]\ntype = 2\ntimeline = \"idle_sp/idle_sp_2\"\n[model_state.\"x\"]\ntype = 1\ntimeline = \"a\"\n",
+        )
+        .unwrap();
+        let table = super::super::index::GameIndex::from_root(root).model_states();
+        assert_eq!(table.len(), 2, "a key that is not a number is skipped");
+        assert_eq!(table.get(&4), Some(&(1, "idle_sp/idle_sp_1".to_string())));
+        assert_eq!(table.get(&28), Some(&(2, "idle_sp/idle_sp_2".to_string())));
+        let lib = ClipLib::default();
+        for state in [0u16, 4, 28, 99] {
+            assert_eq!(clip_of_state(&table, &lib, state), None, "state {state}: no clip in an empty library");
+        }
+        assert!(super::super::index::GameIndex::from_root(toml::Table::new()).model_states().is_empty(), "an index without the table");
+    }
+
     fn state(bone: &str, scale: f32, position: [f32; 3], euler: [f32; 3]) -> AttachState {
         AttachState { bone: bone.into(), scale, position, euler }
     }
@@ -1359,6 +1679,10 @@ mod tests {
             hidden: false,
             joint: "held:1".into(),
             states: Arc::new(vec![pose("n_buki_r", 1.0, false), pose("j_buki_sebo_r", 2.0, false), None, None, None, pose("n_buki_l", 0.0, true)]),
+            points: Default::default(),
+            elements: Default::default(),
+            play: None,
+            bone_joints: Default::default(),
         };
         let names = ["n_buki_r", "j_buki_sebo_r", "n_buki_l"];
         let bone = |n: &str| names.iter().position(|x| *x == n);
@@ -1366,17 +1690,18 @@ mod tests {
         let held = [h];
         let mut jp = vec![Mat4::IDENTITY];
         // drawn: bone 0 (y 10) x offset x 1
-        let f = place_held_with(&held, &[Some(0)], &bone, &ms, (0, 0), &mut jp);
+        let place = |states: (usize, usize), jp: &mut Vec<Mat4>| place_held_with(&held, &[Some(0)], &[], &bone, &ms, states, (true, 0.0), jp);
+        let f = place((0, 0), &mut jp);
         assert_eq!((jp[0].w_axis.x, jp[0].w_axis.y, f[0].bone.as_str(), f[0].hidden), (1.0, 10.0, "n_buki_r", false));
         // sheathed: the back bone (y 20), offset 2
-        let f = place_held_with(&held, &[Some(0)], &bone, &ms, (1, 1), &mut jp);
+        let f = place((1, 1), &mut jp);
         assert_eq!((jp[0].w_axis.x, jp[0].w_axis.y, f[0].bone.as_str()), (2.0, 20.0, "j_buki_sebo_r"));
         // a state the table lacks leaves the joint and the frame as they were
         let before = jp[0];
-        let f = place_held_with(&held, &[Some(0)], &bone, &ms, (2, 2), &mut jp);
+        let f = place((2, 2), &mut jp);
         assert_eq!((jp[0], f[0].bone.as_str()), (before, "n_buki_r"));
         // state 5: a hidden pose
-        assert!(place_held_with(&held, &[Some(0)], &bone, &ms, (5, 5), &mut jp)[0].hidden);
+        assert!(place((5, 5), &mut jp)[0].hidden);
     }
 
     #[test]

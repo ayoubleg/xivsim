@@ -7,8 +7,8 @@
 //!
 //! * only the LAST layer root of a pack (the base layer, or its `extracted/` folder) falls back, so a file the base layer
 //!   holds always wins over the installation, and a layer that merely does not have a file lets the next layer answer;
-//! * only game files are served ([`serves`]): sounds are left to the audio packs, and the pack's own index, script and text
-//!   files (`.toml`, `.json`) stay in the pack;
+//! * only game files are served ([`serves`]): sounds included (the public archive holds the sound index only), and the pack's
+//!   own index, script and text files (`.toml`, `.json`) stay in the pack;
 //! * with no fallback installed nothing here changes any answer.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -206,21 +206,7 @@ fn slashes(p: &str) -> String {
     p.replace('\\', "/").trim_end_matches('/').to_string()
 }
 
-/// Top-level game folders the fallback serves. `sound` is not one of them (audio packs); `exd` (data sheets) and `shader`
-/// are raw files of the archives like the others.
-const SERVED: [&str; 8] = ["bg", "bgcommon", "vfx", "chara", "ui", "common", "shader", "exd"];
-
-/// Whether a game path is served from the installation: a file of a served folder that is not a pack text (`.toml`,
-/// `.json`). Pure.
-pub fn serves(game_path: &str) -> bool {
-    let p = game_path.trim_start_matches('/');
-    let Some((top, rest)) = p.split_once('/') else { return false };
-    if !SERVED.contains(&top) || rest.split('/').any(|c| c == ".." || c.is_empty()) {
-        return false;
-    }
-    let ext = p.rsplit('.').next().unwrap_or("");
-    !(ext.eq_ignore_ascii_case("toml") || ext.eq_ignore_ascii_case("json"))
-}
+pub use crate::source::installation_serves as serves;
 
 /// The game path of `path` when `path` is `<last root>/game/<game path>` of a pack that falls back and the file is served.
 fn game_path_of(path: &str) -> Option<&str> {
@@ -267,8 +253,10 @@ mod tests {
         assert!(serves("vfx/common/eff/x.avfx"));
         assert!(serves("chara/monster/m0001/obj/body/b0001/model/m0001b0001.mdl"));
         assert!(serves("ui/uld/x.tex"));
-        // sounds stay with the audio packs; pack texts stay in the pack; unknown folders and escapes are refused
-        assert!(!serves("sound/zingle/a.scd"));
+        assert!(serves("sound/zingle/a.scd"));
+        assert!(serves("music/ex3/bgm_ex3_boss_battle02.scd"));
+        // pack texts stay in the pack; unknown folders and escapes are refused
+        assert!(!serves("sound/index.toml"));
         assert!(!serves("index.toml"));
         assert!(!serves("chara/x/assembled.toml"));
         assert!(!serves("ui_index.toml"));

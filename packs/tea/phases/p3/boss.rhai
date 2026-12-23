@@ -95,6 +95,7 @@ fn setup() {
     // has no holder while it is untargetable (Inception, Summon Alexander).
     set_aggro("alex", "t1");
     set_stationary("alex", true);   // Temporal Stasis: it stays on its cast spot until the MT pulls it (alex_to_tank_spot)
+    lock_facing("alex", true);      // Retain the Stasis bearing until Alexander begins following the MT.
     set_targetable("alex", false);  // R22: untargetable until 26.72 (timeline `alex_targetable`), replay 23.12.50 op 373 0x36
     this.spawn_stasis_robots();                                               // P3:537
 }
@@ -179,7 +180,10 @@ fn start_index(start) {
 fn skip_to(start) {
     let index = this.start_index(start);
     this.robots_leave();                                                      // P3:553
-    if index > 0 { set_stationary("alex", false); }                           // R6: the stasis hold is over
+    if index > 0 {                                                           // R6: the stasis hold is over
+        set_stationary("alex", false);
+        lock_facing("alex", false);
+    }
     // R22: targetable from 26.72, not during Inception (56.57 - 116.18) nor from the Wormhole to 189.79 (timeline).
     if index > 0 { set_targetable("alex", !(index == 3 || index == 4 || index == 7)); }
     if index == 1 || index == 5 {                                             // P3:556-559

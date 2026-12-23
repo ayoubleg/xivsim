@@ -19,10 +19,13 @@ use xivsim_sim_core::TextArg;
 
 use crate::game::arena::Decor;
 
-use super::kit::text::{text, Style, Tr};
+use super::kit::text::Tr;
 use super::kit::theme::THEMES;
 use super::kit::Theme;
 use super::settings::UiSettings;
+
+pub(super) mod fps;
+pub mod sections;
 
 /// One video setting, as a selector of a settings page.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -30,23 +33,35 @@ pub enum Vid {
     /// interface theme (`kit::theme::THEMES`)
     Theme,
     ShowFps,
+    FpsPosition,
+    FpsSize,
+    FpsColor,
     FpsLimit,
     VSync,
     WindowMode,
     WindowSize,
     Quality,
+    Reflections,
+    CharacterLight,
+    Detail,
     /// shadow maps of the placeholder lighting: off | low | high
     Shadows,
+    /// EXPERIMENTAL: shadow maps of the level's own lights (the steps of `Shadows` apply to them only when on): off | on
+    LevelShadows,
     /// level fog: full | simple (no depth passes) | off
     Fog,
     Sky,
     Clouds,
+    /// the client's glare pass: on | off
+    Glare,
     Shafts,
     /// the water surface of the level (copies the opaque scene twice per frame): on | off
     Water,
     /// level lights: all | the larger half
     Lights,
     Decor,
+    Overview,
+    ZoomLimits,
     /// the level's animations (moving platform parts, gears)
     DecorAnim,
     /// the level's own effects (the effects its layers place)
@@ -65,25 +80,33 @@ pub enum Vid {
     Upscale,
     /// label above the players: job icon | role sigil
     PlateLabel,
+    TargetRing,
 }
 
 impl Vid {
     /// The settings of this build, in the order of the pages (a browser owns its frame loop, window and size).
     pub fn all() -> Vec<Vid> {
-        let mut v = vec![Vid::Theme, Vid::ShowFps];
+        let mut v = vec![Vid::Theme, Vid::ShowFps, Vid::FpsPosition, Vid::FpsSize, Vid::FpsColor];
         if cfg!(not(target_arch = "wasm32")) {
             v.extend([Vid::FpsLimit, Vid::VSync, Vid::WindowMode, Vid::WindowSize]);
         }
         v.extend([
             Vid::Quality,
+            Vid::Decor,
+            Vid::Overview,
+            Vid::ZoomLimits,
+            Vid::Reflections,
+            Vid::CharacterLight,
+            Vid::Detail,
             Vid::Shadows,
+            Vid::LevelShadows,
             Vid::Fog,
             Vid::Sky,
             Vid::Clouds,
+            Vid::Glare,
             Vid::Shafts,
             Vid::Water,
             Vid::Lights,
-            Vid::Decor,
             Vid::DecorAnim,
             Vid::LevelFx,
             Vid::VfxDensity,
@@ -95,19 +118,19 @@ impl Vid {
             v.push(Vid::Latency);
         }
         v.extend([Vid::Scale, Vid::Upscale]);
-        v.push(Vid::PlateLabel);
+        v.extend([Vid::PlateLabel, Vid::TargetRing]);
         v
     }
 
     /// The settings of the "Graphical settings" page (screen, quality, scenery); the rest is the "Settings" page's.
     /// (The audio settings have their own page: `ui::audiomenu`.)
     pub fn graphics() -> Vec<Vid> {
-        Vid::all().into_iter().filter(|v| !matches!(v, Vid::Theme | Vid::PlateLabel)).collect()
+        Vid::all().into_iter().filter(|v| !matches!(v, Vid::Theme | Vid::PlateLabel | Vid::TargetRing)).collect()
     }
 
     /// The interface settings that live with the game's ones on the "Settings" page.
     pub fn interface() -> Vec<Vid> {
-        vec![Vid::Theme, Vid::PlateLabel]
+        vec![Vid::Theme, Vid::PlateLabel, Vid::TargetRing]
     }
 
     /// Interface key of the setting's name.
@@ -115,16 +138,26 @@ impl Vid {
         match self {
             Vid::Theme => "ui-vid-theme",
             Vid::ShowFps => "ui-vid-fps-counter",
+            Vid::FpsColor => "ui-vid-fps-color",
+            Vid::FpsPosition => "ui-vid-fps-position",
+            Vid::FpsSize => "ui-vid-fps-size",
             Vid::FpsLimit => "ui-vid-fps-limit",
             Vid::VSync => "ui-vid-vsync",
             Vid::WindowMode => "ui-vid-mode",
             Vid::WindowSize => "ui-vid-size",
             Vid::Quality => "ui-vid-quality",
+            Vid::Reflections => "ui-vid-reflections",
+            Vid::CharacterLight => "ui-vid-character-light",
+            Vid::Detail => "ui-vid-detail",
             Vid::Decor => "ui-vid-decor",
+            Vid::Overview => "ui-vid-overview",
+            Vid::ZoomLimits => "ui-vid-zoom-limits",
             Vid::Shadows => "ui-vid-shadows",
+            Vid::LevelShadows => "ui-vid-level-shadows",
             Vid::Fog => "ui-vid-fog",
             Vid::Sky => "ui-vid-sky",
             Vid::Clouds => "ui-vid-clouds",
+            Vid::Glare => "ui-vid-glare",
             Vid::Shafts => "ui-vid-shafts",
             Vid::Water => "ui-vid-water",
             Vid::Lights => "ui-vid-lights",
@@ -137,6 +170,7 @@ impl Vid {
             Vid::Scale => "ui-vid-scale",
             Vid::Upscale => "ui-vid-upscale",
             Vid::PlateLabel => "ui-vid-plate",
+            Vid::TargetRing => "ui-vid-target-ring",
         }
     }
 
@@ -144,14 +178,21 @@ impl Vid {
     pub fn help(self) -> Option<&'static str> {
         Some(match self {
             Vid::Quality => "ui-vid-quality-help",
+            Vid::Reflections => "ui-vid-reflections-help",
+            Vid::CharacterLight => "ui-vid-character-light-help",
+            Vid::Detail => "ui-vid-detail-help",
             Vid::Shadows => "ui-vid-shadows-help",
+            Vid::LevelShadows => "ui-vid-level-shadows-help",
             Vid::Fog => "ui-vid-fog-help",
             Vid::Sky => "ui-vid-sky-help",
             Vid::Clouds => "ui-vid-clouds-help",
+            Vid::Glare => "ui-vid-glare-help",
             Vid::Shafts => "ui-vid-shafts-help",
             Vid::Water => "ui-vid-water-help",
             Vid::Lights => "ui-vid-lights-help",
             Vid::Decor => "ui-vid-decor-help",
+            Vid::Overview => "ui-vid-overview-help",
+            Vid::ZoomLimits => "ui-vid-zoom-limits-help",
             Vid::DecorAnim => "ui-vid-decor-anim-help",
             Vid::LevelFx => "ui-vid-level-fx-help",
             Vid::VfxDensity => "ui-vid-density-help",
@@ -167,18 +208,23 @@ impl Vid {
 
 /// Whether a setting is an on / off one (a check box, not a selector).
 pub fn is_toggle(vid: Vid) -> bool {
-    matches!(vid, Vid::ShowFps | Vid::VSync | Vid::Sky | Vid::Clouds | Vid::Shafts | Vid::Water | Vid::DecorAnim | Vid::LevelFx)
+    matches!(vid, Vid::ShowFps | Vid::TargetRing | Vid::Reflections | Vid::Detail | Vid::VSync | Vid::Sky | Vid::Clouds | Vid::Glare | Vid::Shafts | Vid::Water | Vid::DecorAnim | Vid::LevelFx | Vid::LevelShadows)
 }
 
 /// The on / off settings (shown as check boxes) and their value; None for a selector.
 pub fn toggled(vid: Vid, s: &UiSettings) -> Option<bool> {
     match vid {
         Vid::ShowFps => Some(s.show_fps),
+        Vid::TargetRing => Some(s.target_ring),
+        Vid::Reflections => Some(s.gfx_reflections),
+        Vid::Detail => Some(s.gfx_detail),
         Vid::VSync => Some(s.vsync),
         Vid::Sky => Some(s.gfx_sky),
         Vid::Clouds => Some(s.gfx_clouds),
+        Vid::Glare => Some(s.gfx_glare),
         Vid::Shafts => Some(s.gfx_shafts),
         Vid::Water => Some(s.gfx_water),
+        Vid::LevelShadows => Some(s.gfx_level_shadows),
         Vid::DecorAnim => Some(s.gfx_anim),
         Vid::LevelFx => Some(s.gfx_level_fx),
         _ => None,
@@ -209,46 +255,52 @@ pub fn shadow_step(v: u8) -> usize {
     SHADOW_STEPS.iter().position(|&x| x == v).unwrap_or(SHADOW_STEPS.len() - 1)
 }
 
-/// The fine graphics settings a preset stands for (the order of the tuple is the order of the fields of `UiSettings`).
-/// (the scenery and effects, then the image filters, the frame latency and the render scale: a tuple compares up to 12 members only)
-type Fine = ((u8, u8, bool, bool, bool, bool, bool, bool, bool, u8), (u8, u8, u8, u8, u8));
+/// One table drives the selector, manual edits and detection on load. Camera,
+/// character lighting and experimental level shadows are independent choices.
+macro_rules! quality_profiles {
+    ($( $option:ident => $field:ident: [$low:expr, $medium:expr, $high:expr] ),+ $(,)?) => {
+        pub fn apply_preset(s: &mut UiSettings, level: u8) {
+            let custom = QUALITIES as u8 - 1;
+            s.quality = level.min(custom);
+            if level < custom {
+                $( s.$field = [$low, $medium, $high][level as usize]; )+
+            }
+        }
 
-fn fine_of(s: &UiSettings) -> Fine {
-    (
-        (s.gfx_shadows, s.gfx_fog, s.gfx_sky, s.gfx_clouds, s.gfx_shafts, s.gfx_water, s.gfx_lights_reduced, s.gfx_anim, s.gfx_level_fx, s.gfx_density),
-        (s.gfx_aa, s.gfx_sharpen, s.gfx_latency, s.gfx_scale, s.gfx_upscale),
-    )
+        pub fn detect_preset(s: &UiSettings) -> u8 {
+            let custom = QUALITIES as u8 - 1;
+            (0..custom).find(|&level| {
+                $( s.$field == [$low, $medium, $high][level as usize] )&&+
+            }).unwrap_or(custom)
+        }
+
+        fn affects_preset(vid: Vid) -> bool {
+            matches!(vid, $( Vid::$option )|+)
+        }
+    };
 }
 
-/// What a preset (0 low, 1 medium, 2 high) sets. High is the game's full look and the default; low and medium are what these
-/// presets did before the fine settings (shadows, depth fog passes, share of effects), nothing more, plus the water: off at
-/// low (it copies the opaque scene twice per frame, docs/tech/perf-decor.md), on above. The image filters (anti-aliasing,
-/// sharpening) are off in all three and the swap chain queues 2 frames: they change the image or the latency, a preset must
-/// not (they are the player's own choice, a preset puts them back to these values).
-fn preset_fine(level: u8) -> Fine {
-    match level {
-        0 => ((0, 1, true, true, true, false, false, true, true, 2), (0, 0, 2, 0, 0)),
-        1 => ((1, 0, true, true, true, true, false, true, true, 1), (0, 0, 2, 0, 0)),
-        _ => ((2, 0, true, true, true, true, false, true, true, 0), (0, 0, 2, 0, 0)),
-    }
-}
-
-/// Sets the fine settings and the preset number to preset `level` (0 low, 1 medium, 2 high; 3 = custom changes nothing).
-pub fn apply_preset(s: &mut UiSettings, level: u8) {
-    if level >= QUALITIES as u8 - 1 {
-        s.quality = QUALITIES as u8 - 1;
-        return;
-    }
-    (
-        (s.gfx_shadows, s.gfx_fog, s.gfx_sky, s.gfx_clouds, s.gfx_shafts, s.gfx_water, s.gfx_lights_reduced, s.gfx_anim, s.gfx_level_fx, s.gfx_density),
-        (s.gfx_aa, s.gfx_sharpen, s.gfx_latency, s.gfx_scale, s.gfx_upscale),
-    ) = preset_fine(level);
-    s.quality = level;
-}
-
-/// The preset the fine settings amount to: 0 / 1 / 2, or 3 (custom) when none matches.
-pub fn detect_preset(s: &UiSettings) -> u8 {
-    (0..3u8).find(|&l| preset_fine(l) == fine_of(s)).unwrap_or(QUALITIES as u8 - 1)
+quality_profiles! {
+    //                                    Low    Medium         High
+    Decor      => decor_arena:           [true,  false,         false],
+    Fog        => gfx_fog:               [1,     0,             0],
+    Sky        => gfx_sky:               [false, true,          true],
+    Clouds     => gfx_clouds:            [false, false,         true],
+    Shafts     => gfx_shafts:            [false, false,         true],
+    Water      => gfx_water:             [false, true,          true],
+    Lights     => gfx_lights_reduced:    [true,  true,          false],
+    DecorAnim  => gfx_anim:              [false, true,          true],
+    LevelFx    => gfx_level_fx:          [false, true,          true],
+    Shadows    => gfx_shadows:           [0,     SHADOW_MEDIUM, 2],
+    VfxDensity => gfx_density:           [2,     1,             0],
+    Glare      => gfx_glare:             [false, true,          true],
+    Reflections => gfx_reflections:      [false, true,          true],
+    Detail     => gfx_detail:            [false, true,          true],
+    Aa         => gfx_aa:                [0,     0,             0],
+    Sharpen    => gfx_sharpen:           [0,     0,             0],
+    Latency    => gfx_latency:           [2,     2,             2],
+    Scale      => gfx_scale:             [0,     0,             0],
+    Upscale    => gfx_upscale:           [0,     0,             0],
 }
 
 /// Measurement switch, `XIVSIM_GFX=shadows=0,fog=2,sky=0,clouds=0,shafts=0,water=0,lights=1,anim=0,levelfx=0,density=3,aa=2,sharpen=2,latency=1`: sets the
@@ -266,8 +318,11 @@ pub fn env_override(s: &mut UiSettings) {
             "fog" => s.gfx_fog = n.min(2),
             "sky" => s.gfx_sky = n != 0,
             "clouds" => s.gfx_clouds = n != 0,
+            "glare" => s.gfx_glare = n != 0,
             "shafts" => s.gfx_shafts = n != 0,
             "water" => s.gfx_water = n != 0,
+            "reflections" => s.gfx_reflections = n != 0,
+            "detail" => s.gfx_detail = n != 0,
             "lights" => s.gfx_lights_reduced = n != 0,
             "anim" => s.gfx_anim = n != 0,
             "levelfx" => s.gfx_level_fx = n != 0,
@@ -344,9 +399,14 @@ pub fn choices(vid: Vid, tr: &Tr, s: &UiSettings) -> (Vec<String>, usize) {
     match vid {
         Vid::Theme => {
             let offered = super::kit::theme::offered();
-            (offered.iter().map(|t| tr.t(&Theme::name_key(t))).collect(), offered.iter().position(|t| *t == s.theme).unwrap_or(0))
+            let current = super::kit::theme::selected(&s.theme, offered.contains(&"ffxiv"));
+            (offered.iter().map(|t| tr.t(&Theme::name_key(t))).collect(), offered.iter().position(|t| *t == current).unwrap_or(0))
         }
         Vid::ShowFps => on_off(s.show_fps),
+        Vid::FpsColor | Vid::FpsPosition | Vid::FpsSize => fps::choices(vid, tr, s),
+        Vid::Reflections => on_off(s.gfx_reflections),
+        Vid::CharacterLight => ((0..=100).map(|value| value.to_string()).collect(), usize::from(s.gfx_character_light.min(100))),
+        Vid::Detail => on_off(s.gfx_detail),
         Vid::VSync => on_off(s.vsync),
         Vid::FpsLimit => {
             let items = LIMITS.iter().map(|&l| if l == 0 { tr.t("ui-vid-unlimited") } else { tr.ta("ui-vid-fps", vec![("n", TextArg::Int(l as i64))]) }).collect();
@@ -361,12 +421,16 @@ pub fn choices(vid: Vid, tr: &Tr, s: &UiSettings) -> (Vec<String>, usize) {
         }
         Vid::Quality => ((0..QUALITIES).map(|i| tr.t(&format!("ui-vid-q-{i}"))).collect(), (s.quality as usize).min(QUALITIES - 1)),
         Vid::Decor => (vec![tr.t("ui-vid-decor-full"), tr.t("ui-vid-decor-arena")], s.decor_arena as usize),
+        Vid::Overview => (vec![tr.t("ui-vid-overview-orbit"), tr.t("ui-vid-overview-top")], s.arena_overview as usize),
+        Vid::ZoomLimits => (vec![tr.t("ui-vid-zoom-limits-extended"), "FFXIV".into()], s.ffxiv_zoom_limits as usize),
         Vid::Shadows => (SHADOW_STEPS.iter().map(|v| tr.t(&format!("ui-vid-shadows-{v}"))).collect(), shadow_step(s.gfx_shadows)),
         Vid::Fog => ((0..3).map(|i| tr.t(&format!("ui-vid-fog-{i}"))).collect(), (s.gfx_fog as usize).min(2)),
         Vid::Sky => on_off(s.gfx_sky),
         Vid::Clouds => on_off(s.gfx_clouds),
+        Vid::Glare => on_off(s.gfx_glare),
         Vid::Shafts => on_off(s.gfx_shafts),
         Vid::Water => on_off(s.gfx_water),
+        Vid::LevelShadows => on_off(s.gfx_level_shadows),
         Vid::Lights => (vec![tr.t("ui-vid-lights-all"), tr.t("ui-vid-lights-half")], s.gfx_lights_reduced as usize),
         Vid::DecorAnim => on_off(s.gfx_anim),
         Vid::LevelFx => on_off(s.gfx_level_fx),
@@ -379,6 +443,7 @@ pub fn choices(vid: Vid, tr: &Tr, s: &UiSettings) -> (Vec<String>, usize) {
         Vid::Latency => (vec![tr.t("ui-vid-latency-2"), tr.t("ui-vid-latency-1")], (s.gfx_latency == 1) as usize),
         Vid::Scale => (SCALES.iter().map(|&p| tr.ta("ui-vid-pct", vec![("n", TextArg::Int(p as i64))])).collect(), (s.gfx_scale as usize).min(SCALES.len() - 1)),
         Vid::Upscale => (vec![tr.t("ui-vid-upscale-0"), tr.t("ui-vid-upscale-1")], (s.gfx_upscale == 1) as usize),
+        Vid::TargetRing => on_off(s.target_ring),
         Vid::PlateLabel => (vec![tr.t("ui-vid-plate-icon"), tr.t("ui-vid-plate-role")], s.plate_role as usize),
     }
 }
@@ -388,6 +453,10 @@ pub fn pick(vid: Vid, i: usize, s: &mut UiSettings) {
     match vid {
         Vid::Theme => s.theme = super::kit::theme::offered().get(i).unwrap_or(&THEMES[0]).to_string(),
         Vid::ShowFps => s.show_fps = i == 1,
+        Vid::FpsColor | Vid::FpsPosition | Vid::FpsSize => fps::pick(vid, i, s),
+        Vid::Reflections => s.gfx_reflections = i == 1,
+        Vid::CharacterLight => s.gfx_character_light = i.min(100) as u8,
+        Vid::Detail => s.gfx_detail = i == 1,
         Vid::VSync => s.vsync = i == 1,
         Vid::FpsLimit => s.fps_limit = LIMITS.get(i).copied().unwrap_or(0),
         Vid::WindowMode => s.fullscreen = i == 1,
@@ -398,13 +467,18 @@ pub fn pick(vid: Vid, i: usize, s: &mut UiSettings) {
         }
         Vid::Quality => apply_preset(s, i.min(QUALITIES - 1) as u8),
         Vid::Decor => s.decor_arena = i == 1,
+        Vid::Overview => s.arena_overview = i == 1,
+        Vid::ZoomLimits => s.ffxiv_zoom_limits = i == 1,
+        Vid::TargetRing => s.target_ring = i == 1,
         Vid::PlateLabel => s.plate_role = i == 1,
         Vid::Shadows => s.gfx_shadows = SHADOW_STEPS[i.min(SHADOW_STEPS.len() - 1)],
         Vid::Fog => s.gfx_fog = i.min(2) as u8,
         Vid::Sky => s.gfx_sky = i == 1,
         Vid::Clouds => s.gfx_clouds = i == 1,
+        Vid::Glare => s.gfx_glare = i == 1,
         Vid::Shafts => s.gfx_shafts = i == 1,
         Vid::Water => s.gfx_water = i == 1,
+        Vid::LevelShadows => s.gfx_level_shadows = i == 1,
         Vid::Lights => s.gfx_lights_reduced = i == 1,
         Vid::DecorAnim => s.gfx_anim = i == 1,
         Vid::LevelFx => s.gfx_level_fx = i == 1,
@@ -416,10 +490,7 @@ pub fn pick(vid: Vid, i: usize, s: &mut UiSettings) {
         Vid::Upscale => s.gfx_upscale = (i == 1) as u8,
     }
     // a fine setting changed: the preset is the one they amount to, or custom
-    if matches!(
-        vid,
-        Vid::Shadows | Vid::Fog | Vid::Sky | Vid::Clouds | Vid::Shafts | Vid::Water | Vid::Lights | Vid::DecorAnim | Vid::LevelFx | Vid::VfxDensity | Vid::Aa | Vid::Sharpen | Vid::Latency | Vid::Scale | Vid::Upscale
-    ) {
+    if affects_preset(vid) {
         s.quality = detect_preset(s);
     }
 }
@@ -470,6 +541,7 @@ pub fn keeps_nth(density: f32, n: u64) -> bool {
 /// the fog (the depth copy and what reads it run only with the full fog).
 fn apply_gfx(
     s: Res<UiSettings>,
+    decor: Option<Res<Decor>>,
     gfx: Option<ResMut<xivsim_render::bg::gfx::DecorGfx>>,
     depth: Option<ResMut<xivsim_render::bg::depth::DepthFogQuality>>,
 ) {
@@ -483,9 +555,10 @@ fn apply_gfx(
         },
         sky: s.gfx_sky,
         clouds: s.gfx_clouds,
+        glare: s.gfx_glare,
         shafts: s.gfx_shafts,
         // the water is the room's: gone under "ground platform only" (`Decor::ArenaOnly`), which also stops its scene copies
-        water: s.gfx_water && !s.decor_arena,
+        water: s.gfx_water && !decor.as_deref().map_or(s.decor_arena, |d| *d == Decor::ArenaOnly),
         lights: if s.gfx_lights_reduced { LightDetail::Reduced } else { LightDetail::All },
     };
     if *gfx != want {
@@ -572,8 +645,6 @@ pub fn rcas_stops(s: &UiSettings) -> Option<f32> {
 struct ScaleState {
     image: Option<Handle<Image>>,
     size: UVec2,
-    /// (size of the image, scale factor bits) the game cameras were last pointed with
-    pointed: Option<(UVec2, u32)>,
     upscale_cam: Option<Entity>,
 }
 
@@ -584,27 +655,26 @@ struct ScaleState {
 fn apply_scale(
     s: Res<UiSettings>,
     windows: Query<&Window, With<bevy::window::PrimaryWindow>>,
-    mut game: Query<&mut RenderTarget, With<xivsim_render::GamePostCamera>>,
+    mut game: Query<&mut RenderTarget, (With<xivsim_render::GamePostCamera>, With<crate::game::control::GameCamera>)>,
     mut upscalers: Query<&mut xivsim_render::upscale::UpscaleCamera>,
     mut images: ResMut<Assets<Image>>,
     mut st: Local<ScaleState>,
     mut commands: Commands,
 ) {
     let window = windows.single().ok().filter(|w| w.physical_width() > 0 && w.physical_height() > 0);
-    let want = s.gfx_scale > 0 && window.is_some() && !game.is_empty();
-    if !want {
-        if st.pointed.take().is_some() {
+    let Some(window) = window.filter(|_| s.gfx_scale > 0 && !game.is_empty()) else {
+        if let Some(image) = st.image.take() {
             for mut t in &mut game {
-                *t = RenderTarget::default();
+                if t.as_image() == Some(&image) {
+                    *t = RenderTarget::default();
+                }
             }
         }
         if let Some(e) = st.upscale_cam.take() {
-            commands.entity(e).despawn();
+            commands.entity(e).try_despawn();
         }
-        st.image = None;
         return;
-    }
-    let Some(window) = window else { return };
+    };
     let size = scaled_size(UVec2::new(window.physical_width(), window.physical_height()), s.gfx_scale);
     if st.image.is_none() || st.size != size {
         st.image = Some(images.add(Image::new_target_texture(size.x, size.y, bevy::render::render_resource::TextureFormat::Rgba8UnormSrgb, None)));
@@ -612,12 +682,12 @@ fn apply_scale(
     }
     let Some(handle) = st.image.clone() else { return };
     // logical size of the image = logical size of the window
-    let scale_factor = size.x as f32 / window.width();
-    if st.pointed != Some((size, scale_factor.to_bits())) {
-        for mut t in &mut game {
-            *t = RenderTarget::Image(ImageRenderTarget { handle: handle.clone(), scale_factor });
+    let target = ImageRenderTarget { handle: handle.clone(), scale_factor: size.x as f32 / window.width() };
+    // A replacement game camera needs the image even when the window size has not changed.
+    for mut t in &mut game {
+        if !matches!(&*t, RenderTarget::Image(current) if current == &target) {
+            *t = RenderTarget::Image(target.clone());
         }
-        st.pointed = Some((size, scale_factor.to_bits()));
     }
     let want_cam = xivsim_render::upscale::UpscaleCamera { source: handle, fsr: s.gfx_upscale == 1, rcas_stops: if s.gfx_upscale == 1 { rcas_stops(&s) } else { None } };
     match st.upscale_cam.and_then(|e| upscalers.get_mut(e).ok()) {
@@ -626,14 +696,16 @@ fn apply_scale(
                 *c = want_cam;
             }
         }
-        None if st.upscale_cam.is_none() => {
+        None => {
+            // Screen teardown can remove the camera while the render scale remains enabled.
+            if let Some(e) = st.upscale_cam {
+                commands.entity(e).try_despawn();
+            }
             let e = commands
                 .spawn((Camera2d, Camera { order: 1, ..default() }, Msaa::Off, bevy::ui::IsDefaultUiCamera, want_cam))
                 .id();
             st.upscale_cam = Some(e);
         }
-        // spawned this frame or last: the query does not see it yet
-        None => {}
     }
 }
 
@@ -641,16 +713,16 @@ fn apply_scale(
 #[derive(Component)]
 pub struct Sun;
 
-#[derive(Component)]
-struct FpsText;
-
 pub struct VideoPlugin;
 
 impl Plugin for VideoPlugin {
     fn build(&self, app: &mut App) {
         app.insert_resource(GraphicsQuality::full())
-            .add_systems(Startup, spawn_fps)
-            .add_systems(Update, (apply_quality, apply_gfx, apply_filters, apply_scale, fps_counter, apply_decor));
+            .init_resource::<sections::Current>()
+            .add_systems(Startup, fps::spawn)
+            .add_systems(Update, (apply_quality, (apply_decor, apply_gfx).chain(), apply_filters, apply_scale, fps::update, sections::select))
+            .add_systems(Update, sections::character_light.after(super::kit::slider::slider_input))
+            .add_systems(PostUpdate, fps::style.after(super::kit::skin::retheme).before(super::kit::gameskin::fonts).before(bevy::ui::UiSystems::Prepare));
         #[cfg(not(target_arch = "wasm32"))]
         app.add_systems(Update, (read_monitor, apply_window).chain()).add_systems(Last, frame_limit);
     }
@@ -715,39 +787,39 @@ fn apply_quality(
     mut q: ResMut<GraphicsQuality>,
     mut map: ResMut<DirectionalLightShadowMap>,
     mut suns: Query<(Entity, &mut DirectionalLight, &mut Transform), With<Sun>>,
-    fresh: Query<(), Added<Sun>>,
-    cameras: Query<Entity, With<Camera3d>>,
+    cameras: Query<(Entity, Ref<Camera3d>)>,
+    mut last_shadows: Local<Option<u8>>,
     model_lighting: Option<ResMut<xivsim_render::model::ModelLighting>>,
 ) {
     let want = GraphicsQuality::from_settings(&s);
     // the characters' environment reflection (one cube read per metal / eye pixel) is off at the lowest preset
     let mut sun_dir = None;
-    let mut lit_changed = false;
     if let Some(mut ml) = model_lighting {
-        let on = want.level != 0;
-        if ml.env_on != on {
-            ml.env_on = on;
+        if ml.env_on != s.gfx_reflections {
+            ml.env_on = s.gfx_reflections;
         }
-        // the detail tiles (two array reads and a normal blend per pixel of an equipment piece) follow the same level
-        if ml.tiles_on != on {
-            ml.tiles_on = on;
+        if ml.tiles_on != s.gfx_detail {
+            ml.tiles_on = s.gfx_detail;
         }
-        lit_changed = ml.is_changed();
         sun_dir = Some(ml.sun_dir);
     }
     if *q != want {
         *q = want;
-    } else if fresh.is_empty() && !s.is_changed() && !lit_changed {
-        return;
     }
+    // Lighting probes (and unrelated settings such as the FPS counter) can
+    // change every frame. Replacing the cascade and filter components would
+    // invalidate their render state even if the shadow preset never changed.
+    let shadows_changed = last_shadows.replace(want.shadows) != Some(want.shadows);
     let (size, cascades, reach, first) = shadow_config(want.shadows);
     if map.size != size {
         map.size = size;
     }
     let on = want.shadows > 0;
     if on {
-        for c in &cameras {
-            commands.entity(c).insert(shadow_filter(want.shadows));
+        for (c, camera) in &cameras {
+            if shadows_changed || camera.is_added() {
+                commands.entity(c).insert(shadow_filter(want.shadows));
+            }
         }
     }
     for (e, mut l, mut t) in &mut suns {
@@ -755,11 +827,16 @@ fn apply_quality(
             l.shadow_maps_enabled = on;
         }
         if on {
-            commands.entity(e).insert(CascadeShadowConfigBuilder { num_cascades: cascades, maximum_distance: reach, first_cascade_far_bound: first, ..default() }.build());
+            if shadows_changed || l.is_added() {
+                commands.entity(e).insert(CascadeShadowConfigBuilder { num_cascades: cascades, maximum_distance: reach, first_cascade_far_bound: first, ..default() }.build());
+            }
             // the shadow falls the way the characters are lit: away from the light of this phase (`ModelLighting::sun_dir`, towards
             // it). With the shadows off the placeholder light keeps its own direction (the image does not change).
             if let Some(d) = sun_dir {
-                *t = sun_transform(d);
+                let transform = sun_transform(d);
+                if *t != transform {
+                    *t = transform;
+                }
             }
         }
     }
@@ -812,47 +889,49 @@ fn apply_decor(s: Res<UiSettings>, decor: Option<ResMut<Decor>>, mut seen: Local
     }
 }
 
-fn spawn_fps(mut commands: Commands, theme: Res<Theme>) {
-    commands.spawn((
-        Node { position_type: PositionType::Absolute, top: px(6), right: px(10), ..default() },
-        GlobalZIndex(950),
-        Visibility::Hidden,
-        text("", Style::Num, theme.ink_2),
-        FpsText,
-    ));
-}
-
-/// The counter: frames over the last half second, shown when the setting is on.
-fn fps_counter(
-    s: Res<UiSettings>,
-    tr: Res<Tr>,
-    time: Res<Time<Real>>,
-    mut q: Query<(&mut Text, &mut Visibility), With<FpsText>>,
-    mut acc: Local<(f32, u32, u32)>,
-) {
-    let Ok((mut t, mut v)) = q.single_mut() else { return };
-    let want = if s.show_fps { Visibility::Inherited } else { Visibility::Hidden };
-    if *v != want {
-        *v = want;
-    }
-    if !s.show_fps {
-        return;
-    }
-    acc.0 += time.delta_secs();
-    acc.1 += 1;
-    if acc.0 >= 0.5 || t.0.is_empty() {
-        acc.2 = (acc.1 as f32 / acc.0.max(1e-3)).round() as u32;
-        *acc = (0.0, 0, acc.2);
-        let line = tr.ta("ui-vid-fps", vec![("n", TextArg::Int(acc.2 as i64))]);
-        if t.0 != line {
-            t.0 = line;
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn render_scale_recovers_when_both_cameras_are_replaced_without_resizing() {
+        use crate::game::control::GameCamera;
+        use xivsim_render::{GamePostCamera, upscale::UpscaleCamera};
+
+        let mut app = App::new();
+        app.insert_resource(UiSettings { gfx_scale: 2, ..default() })
+            .init_resource::<Assets<Image>>()
+            .add_systems(Update, apply_scale);
+        app.world_mut().spawn((Window::default(), bevy::window::PrimaryWindow));
+        let old_game = app.world_mut().spawn((RenderTarget::default(), GameCamera, GamePostCamera)).id();
+        app.update();
+
+        let world = app.world_mut();
+        let (old_upscaler, old_source) = {
+            let (entity, camera) = world.query::<(Entity, &UpscaleCamera)>().single(world).unwrap();
+            (entity, camera.source.clone())
+        };
+        assert_eq!(world.get::<RenderTarget>(old_game).unwrap().as_image(), Some(&old_source));
+        world.despawn(old_game);
+        world.despawn(old_upscaler);
+        let game = world.spawn((RenderTarget::default(), GameCamera, GamePostCamera)).id();
+        app.update();
+
+        let world = app.world_mut();
+        let (upscaler, camera, target) = world
+            .query_filtered::<(Entity, &UpscaleCamera, &RenderTarget), With<bevy::ui::IsDefaultUiCamera>>()
+            .single(world)
+            .unwrap();
+        assert_ne!(upscaler, old_upscaler);
+        assert_eq!(camera.source, old_source);
+        assert!(matches!(target, RenderTarget::Window(_)));
+        assert_eq!(world.get::<RenderTarget>(game).unwrap().as_image(), Some(&camera.source));
+
+        world.resource_mut::<UiSettings>().gfx_scale = 0;
+        app.update();
+        assert!(app.world().get::<UpscaleCamera>(upscaler).is_none());
+        assert!(matches!(app.world().get::<RenderTarget>(game), Some(RenderTarget::Window(_))));
+    }
 
     /// The shadow light looks along the way the characters are lit from (away from `sun_dir`), whatever that direction is, a
     /// vertical one included (no degenerate frame), and the settings give a larger, cascaded map at high.
@@ -889,9 +968,9 @@ mod tests {
         let mut s = UiSettings::default();
         pick(Vid::Quality, 0, &mut s);
         assert_eq!((s.quality, s.gfx_shadows, s.gfx_fog, s.gfx_density), (0, 0, 1, 2));
-        pick(Vid::Sky, 0, &mut s);
-        assert_eq!(s.quality, 3);
         pick(Vid::Sky, 1, &mut s);
+        assert_eq!(s.quality, 3);
+        pick(Vid::Sky, 0, &mut s);
         assert_eq!(s.quality, 0);
         // picking "custom" changes nothing else
         pick(Vid::Quality, 3, &mut s);
@@ -916,6 +995,58 @@ mod tests {
         let back: UiSettings = serde_json::from_str(&serde_json::to_string(&c).unwrap()).unwrap();
         let back = back.migrated();
         assert!(!back.gfx_sky && back.quality == 3);
+    }
+
+    #[test]
+    fn quality_changes_the_scene_but_leaves_the_camera_alone() {
+        let mut s = UiSettings { arena_overview: true, ffxiv_zoom_limits: true, ..Default::default() };
+        for level in [0, 1, 2, 1, 0] {
+            pick(Vid::Quality, level, &mut s);
+            assert_eq!(detect_preset(&s), level as u8);
+            assert_eq!(s.decor_arena, level == 0);
+            assert_eq!((s.gfx_sky, s.gfx_water, s.gfx_anim, s.gfx_level_fx), (level > 0, level > 0, level > 0, level > 0));
+            assert_eq!((s.gfx_clouds, s.gfx_shafts, s.gfx_lights_reduced), (level == 2, level == 2, level < 2));
+            assert_eq!(s.gfx_shadows, [0, SHADOW_MEDIUM, 2][level]);
+            assert!(s.arena_overview && s.ffxiv_zoom_limits);
+            let room = usize::from(s.decor_arena);
+            pick(Vid::Decor, 1 - room, &mut s);
+            assert_eq!(s.quality, 3);
+            pick(Vid::Decor, room, &mut s);
+            assert_eq!(s.quality, level as u8);
+        }
+    }
+
+    #[test]
+    fn changing_one_setting_preserves_the_model_detail_switches_and_room_choice() {
+        let mut s: UiSettings = serde_json::from_str(r#"{"gfx_v":5,"quality":0,"decor_arena":true}"#).unwrap();
+        s = s.migrated();
+        assert!(!s.gfx_detail && !s.gfx_reflections);
+        pick(Vid::Reflections, 1, &mut s);
+        assert!(s.gfx_reflections && !s.gfx_detail && s.decor_arena);
+        pick(Vid::Quality, 2, &mut s);
+        assert!(s.gfx_detail && s.gfx_reflections && !s.decor_arena);
+        pick(Vid::Detail, 0, &mut s);
+        assert!(s.gfx_reflections && !s.gfx_detail && s.quality == 3);
+        pick(Vid::Decor, 1, &mut s);
+        assert!(s.decor_arena && !s.gfx_detail);
+    }
+
+    #[test]
+    fn glare_follows_the_presets_and_old_files() {
+        assert!(UiSettings::default().gfx_glare);
+        for (level, want) in [(0u8, false), (1, true), (2, true)] {
+            let mut s = UiSettings::default();
+            apply_preset(&mut s, level);
+            assert_eq!(s.gfx_glare, want, "preset {level}");
+            assert_eq!(detect_preset(&s), level);
+        }
+        let low: UiSettings = serde_json::from_str(r#"{"gfx_v":4,"quality":0}"#).unwrap();
+        assert!(!low.migrated().gfx_glare);
+        let high: UiSettings = serde_json::from_str(r#"{"gfx_v":4,"quality":2}"#).unwrap();
+        assert!(high.migrated().gfx_glare);
+        let mut s = UiSettings::default();
+        pick(Vid::Glare, 0, &mut s);
+        assert_eq!((s.gfx_glare, s.quality), (false, 3));
     }
 
     /// The render scale is 100 % (no scaling pass) in every preset and by default, an older file loads with it, a picked scale
@@ -987,8 +1118,21 @@ mod tests {
         }
     }
 
+    #[test]
+    fn character_light_survives_presets_and_saved_settings() {
+        let mut settings = serde_json::from_str::<UiSettings>("{}").unwrap().migrated();
+        assert_eq!(settings.gfx_character_light, 40);
+        pick(Vid::CharacterLight, 0, &mut settings);
+        apply_preset(&mut settings, 2);
+        assert_eq!(settings.gfx_character_light, 0);
+        pick(Vid::CharacterLight, 101, &mut settings);
+        let json = serde_json::to_string(&settings).unwrap();
+        let saved = serde_json::from_str::<UiSettings>(&json).unwrap().migrated();
+        assert_eq!(saved.gfx_character_light, 100);
+    }
+
     /// The image filters are off in every preset (the default image does not change), a file written before them loads with
-    /// them off and keeps its preset, and a hand-picked filter makes the preset custom.
+    /// them off and keeps its fine settings, and a hand-picked filter makes the preset custom.
     #[test]
     fn image_filters_are_off_by_default_and_migrate() {
         for level in 0..3 {
@@ -999,8 +1143,9 @@ mod tests {
         }
         let s: UiSettings = serde_json::from_str(r#"{"gfx_v":2,"quality":1,"gfx_shadows":1,"gfx_fog":0,"gfx_density":1}"#).unwrap();
         let s = s.migrated();
-        assert_eq!((s.gfx_aa, s.gfx_sharpen, s.gfx_latency, s.quality, s.gfx_v), (0, 0, 2, 1, crate::ui::settings::GFX_VERSION));
-        assert_eq!(detect_preset(&s), 1);
+        assert_eq!((s.gfx_aa, s.gfx_sharpen, s.gfx_latency, s.quality, s.gfx_v), (0, 0, 2, 3, crate::ui::settings::GFX_VERSION));
+        assert_eq!(detect_preset(&s), 3);
+        assert!(s.gfx_clouds && s.gfx_shafts && !s.gfx_lights_reduced);
         // the medium step (14 level lights) sits between low and high in the list; the stored values of a file written before keep
         // their meaning (1 = 8 lights, 2 = 20 lights)
         let mut s = UiSettings::default();
@@ -1011,6 +1156,16 @@ mod tests {
             assert_eq!(xivsim_render::bg::shadow_lights::ceiling_of(stored), if cfg!(target_arch = "wasm32") { lights.min(4) } else { lights });
         }
         assert_eq!(GraphicsQuality::from_settings(&UiSettings { gfx_shadows: SHADOW_MEDIUM, ..UiSettings::default() }).shadows, 1);
+        // the level light shadows: a toggle, off by default (also for a file written before it), outside the presets
+        assert!(is_toggle(Vid::LevelShadows) && Vid::all().contains(&Vid::LevelShadows));
+        let old: UiSettings = serde_json::from_str(r#"{"gfx_v":4,"quality":2,"gfx_shadows":2}"#).unwrap();
+        assert_eq!((old.gfx_level_shadows, old.gfx_shadows), (false, 2));
+        let mut s = UiSettings::default();
+        assert_eq!(toggled(Vid::LevelShadows, &s), Some(false));
+        let q = s.quality;
+        pick(Vid::LevelShadows, 1, &mut s);
+        assert!(s.gfx_level_shadows);
+        assert_eq!(s.quality, q, "the experimental setting does not touch the preset");
         let mut s = UiSettings::default();
         pick(Vid::Aa, 2, &mut s);
         assert_eq!((s.gfx_aa, s.quality), (2, 3));

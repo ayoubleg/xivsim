@@ -248,6 +248,7 @@ AID_MORN_AFAHS_EDGE_FAIL = 28209
 
 # ------------------------------------------------------------------------------------------------------------------
 [tether]
+TETHER_PLANAR_PRISON = 53           # player -> Grinnaux, until the prison releases
 TETHER_HOLY_SHIELD_BASH = 84         # BM1 SerAdelphel->player (BM2: same id for Janlenoux / Nidhogg drakes / BossP3)
 TETHER_HEAVENSFLAME = 9              # BM1 player->player
 TETHER_LEFT_EYE = 178                # BM2 LeftEye->Estinien
@@ -341,7 +342,11 @@ OID_VOIDZONE_AKH_MORN = 0x1EB683
 OID_DRAGON_KING_THORDAN = 0x3148
 
 # ------------------------------------------------------------------------------------------------------------------
-# Statuses (BM1 SID / BM2 SID). Only SKYBLIND is used by the P1 scripts.
+# Statuses (BM1 SID / BM2 SID). Planar Prison applies both statuses below to each player.
+[status.stun]
+id = 149
+[status.planar_imprisonment]
+id = 2662
 [status.skyblind]
 id = 2661                            # BM1: Helper->player, after baiting a Brightwing cone; the puddle follows 2.5 s cast later
 
@@ -371,6 +376,8 @@ id = 2777                            # BM2
 id = 3131                            # BM2
 [status.doom]
 id = 2976                            # BM2
+[status.hysteria]
+id = 296                             # Dragon's Gaze (P2/P5), game replays and FFLogs
 [status.burning_chains]
 id = 769                             # BM2
 [status.mortal_vow]
@@ -391,6 +398,15 @@ id = 2899                            # BM2
 id = 960                             # BM2
 [status.generic_mechanic]
 id = 2056                            # BM2 on Adelphel / Haurchefant / Dragon-king Thordan (fire / ice sword in P7)
+params = [295, 298, 299, 438]        # 12 December and BMR, ParamEffect 28 (StatusLoopVFX)
+[status.spear_guard]
+id = 2193
+params = [294]                       # Haurchefant, +10.21 s from Pure of Heart
+# Haurchefant at the spear impact. Same icon, different recovery penalty.
+[status.recovery_blocked]
+id = 2978                            # 100% in P1, both replay files
+[status.recovery_down]
+id = 2977                            # 20% in Rewind, both replay files and BMR
 # P7 Trinity: FFL status ids 1003135 / 1003136 / 1002940 (FFL id = 1000000 + status id), BM2 SID.TrinityLightResistanceDown 0xC3F = 3135, DarkResistanceDown 0xC40 = 3136
 [status.trinity_light]
 id = 3135                            # FFL on the second tank (Trinity AOE2) and on the closest player (AOE3), 37.0 s (AS TrinityResistanceSeconds 37); stacks (FFL applydebuffstack)
@@ -408,6 +424,71 @@ name = "dsr-npc-adelphel"
 hitbox = 4.002                       # BM1 R4.002
 height = 6.0                         # [inferred] display only
 color = "boss_adelphel"
+
+# Ground effects are event objects with a lifetime independent from the damage check.
+[npc.voidzone_fire]
+name = "dsr-npc-ground-voidzone-fire"
+oid = 0x1EB686
+hitbox = 0.0
+height = 0.0
+targetable = false
+enemy_list = false
+
+[npc.voidzone_ice]
+name = "dsr-npc-ground-voidzone-ice"
+oid = 0x1EB682
+hitbox = 0.0
+height = 0.0
+targetable = false
+enemy_list = false
+
+[npc.voidzone_akh_morn]
+name = "dsr-npc-ground-voidzone-akh-morn"
+oid = 0x1EB683
+hitbox = 0.0
+height = 0.0
+targetable = false
+enemy_list = false
+
+[npc.voidzone_liquid_heaven]
+name = "dsr-npc-ground-voidzone-liquid-heaven"
+oid = 0x1EB684
+hitbox = 0.0
+height = 0.0
+targetable = false
+enemy_list = false
+
+[npc.voidzone_cleanse]
+name = "dsr-npc-ground-voidzone-cleanse"
+oid = 0x1EB685
+hitbox = 0.0
+height = 0.0
+targetable = false
+enemy_list = false
+
+[npc.meteor_visual]
+name = "dsr-npc-ground-meteor-visual"
+oid = 0x1EB687
+hitbox = 0.0
+height = 0.0
+targetable = false
+enemy_list = false
+
+[npc.twister]
+name = "dsr-npc-ground-twister"
+oid = 0x1E8910
+hitbox = 0.0
+height = 0.0
+targetable = false
+enemy_list = false
+
+[npc.planar_prison]
+name = "dsr-npc-planar-prison"
+oid = 0x1EB681                       # EObj at (89, 100), P1 and Rewind
+hitbox = 0.0
+height = 0.0
+targetable = false
+enemy_list = false
 
 [npc.grinnaux]
 oid = 0x313A                         # [AS :58 BNpcBase 12602]
@@ -470,6 +551,15 @@ name = "dsr-npc-thordan"
 hitbox = 5.001                       # BM2 R5.001 (AS ThordanHitboxRadius 5)
 height = 6.0
 color = "boss_thordan"
+
+# [Replay] Separate, nameless object at (100, 81). Timeline 7750 releases
+# it from the hidden state when Thordan plants his weapon.
+[npc.ascalon]
+oid = 0x3316
+name_id = 108
+name = "dsr-npc-ascalon"
+hitbox = 3.8
+targetable = false
 
 [npc.janlenoux]
 oid = 0x3158                         # BM2 R4.002; [AS :55 BNpcBase 12632]
@@ -694,6 +784,7 @@ targetable = false
 oid = 0x333D                         # BM2 OID_HAURCHEFANT (13117 = AS DsrConstants.cs:71 BNpcBase)
 name_id = 1455                       # [AS DsrConstants.cs:114 BNpcName]
 name = "dsr-npc-haurchefant"
+enemy_list = false                    # selectable for support during the spear sequence, never a hostile Tab target
 hitbox = 0.5                         # [inferred] display only
 height = 1.8
 color = "boss_nidhogg"
@@ -770,6 +861,14 @@ name = "dsr-npc-hraesvelgr"
 hitbox = 19.0                        # BM2 R19.000
 height = 12.0                        # [inferred] display only
 color = "boss_nidhogg"
+
+[npc.scarlet_price]
+oid = 0x33B6
+name_id = 3459
+hitbox = 1.0
+height = 2.0
+color = "sphere"
+targetable = false
 
 [status.thunderstruck]
 id = 2833                           # cactbot DSR Wrath Thunderstruck "This is effectId B11" (Chain Lightning debuff; BM has no id) [cactbot is the last source: to confirm]

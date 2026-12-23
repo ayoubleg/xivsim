@@ -1,6 +1,7 @@
 # P3 #3 "Inception" (P3:321) with Brute Justice east (p3_inc_bj = 1, a choice_or forced: frame flipped W <-> E,
 # P3:595-607), tethers MT+OT+R1+R2, the 1st tethered player of each side moving down.
 [run]
+seed = 1  # Reproduce the recorded crystal corner order.
 phase = "p3"
 mechanic = "inception"
 strat = "lpdu"

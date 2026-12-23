@@ -11,9 +11,11 @@ use bevy::prelude::*;
 use bevy::ui::RelativeCursorPosition;
 use xivsim_sim_core::TextArg;
 use xivsim_xivformats::creator::{Catalog, Choice, Control, ControlKind, Field};
+use xivsim_xivformats::wardrobe::presets::{Outfit, JOBS};
 use xivsim_xivformats::wardrobe::GearSlot;
 
-use super::preview::{Area, Pv};
+use super::preview::Pv;
+use super::selectors::{self, StudioChoice, StudioDisplay};
 use super::{Act, Cr, Modal, Show, Stage, Tab, GEAR, PAGE, VIERA};
 use crate::shell::{Goto, Next, Screen};
 use crate::ui::kit::dropdown::SelectorParts;
@@ -22,14 +24,25 @@ use crate::ui::kit::input::{Device, KeyboardOwner};
 use crate::ui::kit::plate::Look;
 use crate::ui::kit::slider::{Checkbox, Slider};
 use crate::ui::kit::text::{Style, Tr};
-use crate::ui::kit::widgets::{ControlLabel, Selected, Title};
+use crate::ui::kit::widgets::{Selected, Title};
+use crate::ui::picker::Kind;
 use crate::ui::kit::{self, Activate, CheckMsg, Choices, Focus, Focusable, Hint, Hints, Hit, Interact, Kit, NavMsg, PickMsg, SliderMsg, StepMsg};
 use crate::ui::settings::{Dirty, UiSettings};
 
 /// Focus layer of the page and of the windows above it.
-const LAYER: u8 = 0;
+pub(super) const LAYER: u8 = 0;
 const MODAL: u8 = 30;
 const SEL_W: f32 = 230.0;
+const PORTRAIT_SIZE: f32 = 32.0;
+const PREVIEW_PAD: f32 = 3.0;
+pub(super) const SCENES: [(u8, &str); 5] = [
+    (1, "ui-creator-studio-ether"),
+    (5, "ui-creator-studio-coast"),
+    (2, "ui-creator-studio-forest"),
+    (3, "ui-creator-studio-desert"),
+    (4, "ui-creator-studio-house"),
+];
+pub(super) const OUTFITS: [&str; 4] = ["ui-creator-studio-custom", "ui-creator-studio-racial", "ui-creator-studio-job-outfit", "ui-creator-studio-underwear"];
 
 /// What a control of the screen stands for.
 #[derive(Component, Clone, Debug, PartialEq)]
@@ -46,6 +59,13 @@ pub enum Ctl {
     UseNone,
     Pick(String),
     Tab(Tab),
+    TogglePanels,
+    Scene,
+    Lighting,
+    StaticPose,
+    Outfit,
+    PreviewJob,
+    StudioChoice(StudioChoice),
     Race,
     Clan,
     Gender,
@@ -54,14 +74,18 @@ pub enum Ctl {
     Slide(Field),
     /// one channel (0 red, 1 green, 2 blue) of the free colour of a field (8.0 source)
     Chan(Field, u8),
-    Flag(u8),
+    /// option `n` (0 first) of a flag menu: the field (its bits of the face-option byte) and the option's place in it
+    Flag(Field, u8),
     Switch(Field),
     /// a display switch of the character (hat, weapon, visor, Viera ears)
     Display(Show),
+    PreviewWeapon,
     /// "both eyes the same"
     EyesSame,
     /// the glasses selector
     Glasses,
+    /// the class selector of a converted skin
+    Class,
     Swatch(Field),
     /// the thumbnail button of a picture menu (opens the grid)
     Pictures(Field),
@@ -172,6 +196,8 @@ struct Left;
 #[derive(Component)]
 struct Right;
 #[derive(Component)]
+struct ControlStrip;
+#[derive(Component)]
 struct Results;
 #[derive(Component)]
 struct Pager;
@@ -204,9 +230,10 @@ pub fn install_systems(app: &mut App) {
     let on = |s: Res<Screen>| *s == Screen::Creator;
     app.add_systems(
         Update,
-        (pump, react, script_step, build_page, build_left, build_right, build_modal, build_results, search_text, hex_text, sync, texts, wheel, follow_focus, log_focus).chain().run_if(on),
+        (pump, react, script_step, build_page, build_left, build_right, build_modal, build_results, search_text, hex_text, sync, selectors::sync, texts, wheel, follow_focus, log_focus).chain().run_if(on),
     );
     app.add_systems(Update, (bind_icons, pictures, crate::ui::icons::drain_game).chain().run_if(on));
+    app.add_systems(Update, super::loading::sync.after(texts).run_if(on));
 }
 
 // ---- small builders ----
@@ -317,6 +344,17 @@ fn choose(cr: &Cr, ctl: &Ctl, i: usize) -> Option<Act> {
         Ctl::Race => races(cr).get(i).map(|r| Act::Race(*r)),
         Ctl::Clan => tribes(cr).get(i).map(|t| Act::Clan(*t)),
         Ctl::Gender => Some(Act::Gender(i.min(1) as u8)),
+        Ctl::Scene => SCENES.get(i).map(|&(id, _)| Act::Scene(id)),
+        Ctl::Lighting => Some(Act::Night(i == 1)),
+        Ctl::StaticPose => Some(Act::StaticPose(u8::try_from(i).ok()?)),
+        Ctl::Outfit => Some(Act::Outfit(match i {
+            0 => None,
+            1 => Some(Outfit::Racial),
+            2 => Some(Outfit::Job(cr.job)),
+            3 => Some(Outfit::Underwear),
+            _ => return None,
+        })),
+        Ctl::PreviewJob => JOBS.get(i).map(|&(job, _)| Act::PreviewJob(job)),
         Ctl::Field(f) => {
             let cat = cr.catalog.as_ref()?;
             if let Some(c) = cat.control(*f) {
@@ -335,7 +373,30 @@ fn choose(cr: &Cr, ctl: &Ctl, i: usize) -> Option<Act> {
             let d = cr.data.as_ref()?;
             Some(Act::Glasses(if i == 0 { None } else { Some(d.glasses.get(i - 1)?.0) }))
         }
+        Ctl::Class => {
+            // entry 0 = no class; the skin's own class is stored as "none" (the snippet speaks again)
+            let job = i.checked_sub(1).and_then(|k| crate::ui::icons::CLASSJOBS.get(k)).copied();
+            let own = cr.skin_class().1;
+            Some(Act::Class(job.filter(|j| own.as_deref() != Some(*j)).map(String::from)))
+        }
         _ => None,
+    }
+}
+
+/// Whether the pointer is on an arrow of a selector (the click steps; it does not open the value's window).
+#[derive(bevy::ecs::system::SystemParam)]
+struct ArrowHit<'w, 's> {
+    parts: Query<'w, 's, &'static SelectorParts>,
+    nodes: Query<'w, 's, (&'static ComputedNode, &'static UiGlobalTransform)>,
+    pointer: Res<'w, kit::input::Pointer>,
+    focus: Res<'w, Focus>,
+}
+
+impl ArrowHit<'_, '_> {
+    fn on_arrow(&self, sel: Entity) -> bool {
+        let Ok(p) = self.parts.get(sel) else { return false };
+        let Some(pt) = self.pointer.phys.filter(|_| self.focus.device == Device::Mouse) else { return false };
+        [p.left, p.right].iter().any(|e| self.nodes.get(*e).is_ok_and(|(n, t)| n.contains_point(*t, pt)))
     }
 }
 
@@ -350,6 +411,7 @@ fn react(
     mut nav: MessageReader<NavMsg>,
     ctls: Query<&Ctl>,
     sels: Query<(&Ctl, &Choices)>,
+    arrows: ArrowHit,
     fields: Query<(&Fld, &TextField)>,
     tr: Res<Tr>,
     mut s: ResMut<UiSettings>,
@@ -378,13 +440,25 @@ fn react(
             Ctl::UseNone => todo.push(Act::UseNone),
             Ctl::Pick(id) => todo.push(Act::Select(id.clone())),
             Ctl::Tab(t) => todo.push(Act::Tab(*t)),
+            Ctl::TogglePanels => todo.push(Act::TogglePanels),
+            Ctl::StudioChoice(choice) => match choice {
+                StudioChoice::Scene(id) => todo.push(Act::Scene(*id)),
+                StudioChoice::Lighting => todo.push(Act::Night(!cr.studio.night)),
+                StudioChoice::Pose(dynamic) => todo.push(Act::Dynamic(*dynamic)),
+                StudioChoice::Outfit(i) => todo.extend(choose(&cr, &Ctl::Outfit, *i)),
+            },
             Ctl::Swatch(f) => todo.push(Act::Open(Modal::Swatches(*f))),
             Ctl::Pictures(f) => todo.push(Act::Open(Modal::Pictures(*f))),
             Ctl::PicPick(f, v) => {
                 todo.push(Act::Field(*f, *v));
                 todo.push(Act::Close);
             }
-            Ctl::Slot(slot) => todo.push(Act::Open(Modal::Chooser(*slot))),
+            // (an arrow of the selector steps instead: the value, or Enter, opens the search window)
+            Ctl::Slot(slot) => {
+                if !arrows.on_arrow(a.0) {
+                    todo.push(Act::Open(Modal::Chooser(*slot)));
+                }
+            }
             Ctl::SlotNone(slot) => todo.push(Act::Item(*slot, None)),
             Ctl::Close => todo.push(Act::Close),
             Ctl::RenameOk => todo.push(Act::Rename(field_text(&fields, Fld::Name))),
@@ -427,6 +501,10 @@ fn react(
         }
     }
     for m in steps.read() {
+        if let Ok(Ctl::Slot(slot)) = ctls.get(m.entity) {
+            todo.extend(cr.step_item(*slot, m.dir));
+            continue;
+        }
         if let Ok((ctl, ch)) = sels.get(m.entity) {
             let n = ch.items.len() as i32;
             if n > 0 {
@@ -461,11 +539,12 @@ fn react(
         match ctls.get(m.entity) {
             Ok(Ctl::Switch(f)) => todo.push(Act::Field(*f, m.on as u8)),
             Ok(Ctl::Display(w)) => todo.push(Act::Show(*w, m.on)),
+            Ok(Ctl::PreviewWeapon) => todo.push(Act::PreviewWeapon(m.on)),
             Ok(Ctl::EyesSame) => todo.push(Act::EyesSame(m.on)),
-            Ok(Ctl::Flag(bit)) => {
-                let cur = Field::FacialFeatures.read(&cr.work.customize);
-                let v = if m.on { cur | (1 << bit) } else { cur & !(1 << bit) };
-                todo.push(Act::Field(Field::FacialFeatures, v));
+            Ok(Ctl::Flag(f, n)) => {
+                let cur = f.read(&cr.work.customize);
+                let v = if m.on { cur | (1 << n) } else { cur & !(1 << n) };
+                todo.push(Act::Field(*f, v));
             }
             _ => {}
         }
@@ -495,12 +574,13 @@ fn script_step(
     mut cr: ResMut<Cr>,
     mut sc: ResMut<super::script::Script>,
     mut pv: ResMut<Pv>,
+    backdrop: ResMut<crate::game::studio::Backdrop>,
     tr: Res<Tr>,
     mut s: ResMut<UiSettings>,
     mut dirty: ResMut<Dirty>,
     time: Res<Time<Real>>,
 ) {
-    sc.step(&mut commands, &mut cr, &mut pv, &tr, &mut s, &mut dirty, time.elapsed_secs_f64());
+    sc.step(&mut commands, &mut cr, &mut pv, backdrop, &tr, &mut s, &mut dirty, time.elapsed_secs_f64());
 }
 
 // ---- building ----
@@ -518,51 +598,83 @@ fn build_page(mut kit: Kit, mut cr: ResMut<Cr>, page: Query<Entity, With<Page>>,
         .commands
         .spawn((
             Page,
-            Node { width: percent(100), height: percent(100), flex_direction: FlexDirection::Column, padding: UiRect::new(px(28), px(28), px(20), px(14.0 + th.hint_height)), row_gap: px(14), ..default() },
-            BackgroundGradient(vec![Gradient::Radial(RadialGradient::new(UiPosition::TOP, RadialGradientShape::FarthestCorner, vec![ColorStop::percent(th.bg_glow, 0.0), ColorStop::percent(Color::NONE, 60.0)]))]),
+            Node { width: percent(100), height: percent(100), flex_direction: FlexDirection::Column,
+                padding: UiRect::new(px(20), px(20), px(12), px(12.0 + th.hint_height)), row_gap: px(10), ..default() },
         ))
         .id();
-    // the top bar
-    let bar = kit.node(root, Node { align_items: AlignItems::Center, column_gap: px(14), flex_shrink: 0.0, ..default() });
-    let head = kit.node(bar, Node { flex_direction: FlexDirection::Column, flex_grow: 1.0, flex_basis: px(0), ..default() });
-    kit.label(head, "ui-home-kicker", true, Style::Label, th.accent);
-    kit.label(head, "ui-creator-title", true, Style::H1, th.ink);
-    let notice = kit.text(bar, "", Style::Body, th.accent);
-    kit.commands.entity(notice).insert((NoticeText, Node { max_width: px(620), ..default() }, TextLayout::default()));
-    let mut first = None;
-    if cr.stage == Stage::Ready {
-        let b = button(&mut kit, bar, "ui-creator-folder-change", Ctl::ChangeDir, false, LAYER);
-        first.get_or_insert(b);
+    // The preview owns the entire window, including the space behind the HUD.
+    let ready = cr.stage == Stage::Ready;
+    if !ready {
+        let tint = if cr.stage == Stage::Loading { th.bg.with_alpha(0.35) } else { th.bg };
+        kit.commands.entity(root).insert(BackgroundColor(tint));
     }
-    let back = button(&mut kit, bar, "ui-creator-back", Ctl::Leave, false, LAYER);
+    let bar = kit.node(root, Node { align_items: AlignItems::Center, column_gap: px(10), flex_shrink: 0.0, ..default() });
+    let head = kit.node(bar, Node { flex_direction: FlexDirection::Column, flex_grow: 1.0, flex_basis: px(0), min_width: px(0), ..default() });
+    if ready {
+        let name = kit.text(head, "", Style::H2, th.head_ink);
+        kit.commands.entity(name).insert((ActiveText, Node { max_width: percent(100), ..default() }));
+        let time = kit.text(head, "", Style::Small, th.ink);
+        kit.commands.entity(time).insert(TimeText);
+        if th.game.is_some() {
+            for id in [name, time] {
+                kit.commands.entity(id).insert((kit::gameskin::LobbyGlow, TextColor(Color::WHITE)));
+            }
+        }
+        let title = kit.label(bar, "ui-creator-title", false, Style::H2, th.ink);
+        if th.game.is_some() {
+            kit.commands.entity(title).insert((kit::gameskin::LobbyGlow, TextColor(Color::WHITE)));
+        }
+    } else {
+        kit.label(head, "ui-home-kicker", true, Style::Label, th.accent);
+        kit.label(head, "ui-creator-title", true, Style::H1, th.ink);
+    }
+    let actions = kit.node(bar, Node { flex_grow: if ready { 1. } else { 0. }, flex_basis: if ready { px(0) } else { Val::Auto },
+        min_width: px(0), flex_wrap: FlexWrap::Wrap, justify_content: JustifyContent::End, column_gap: px(8), row_gap: px(4), ..default() });
+    // the notice is a row of its own under the bar, as wide as the page: it wraps inside that width, never past the window
+    let notice = kit.text(root, "", Style::Body, th.ink_2);
+    kit.commands.entity(notice).insert((NoticeText, Node { max_width: vw(92), min_width: px(0), flex_shrink: 0.0, display: Display::None, ..default() }, TextLayout::default()));
+    let mut first = None;
+    if ready {
+        let key = if cr.panels_hidden { "ui-creator-show-panels" } else { "ui-creator-hide-panels" };
+        first.get_or_insert(button(&mut kit, actions, key, Ctl::TogglePanels, false, LAYER));
+        button(&mut kit, actions, "ui-creator-folder-change", Ctl::ChangeDir, false, LAYER);
+    }
+    let back = button(&mut kit, actions, "ui-creator-back", Ctl::Leave, false, LAYER);
     first.get_or_insert(back);
     match cr.stage {
         Stage::Ready => {
-            // (basis 0: the height is what the page leaves, whatever the columns hold; the columns scroll inside)
-            let main = kit.node(root, Node { column_gap: px(16), flex_grow: 1.0, flex_basis: px(0), min_height: px(0), ..default() });
-            // left: the appearances
-            let (_, left_body) = kit.panel(Some(main), Some("ui-creator-list"), Look::Panel, Node { width: px(350), flex_shrink: 0.0, min_height: px(0), ..default() });
-            kit.commands.entity(left_body).insert((Left, Node { flex_direction: FlexDirection::Column, padding: UiRect::all(px(10)), row_gap: px(8), min_height: px(0), flex_grow: 1.0, flex_basis: px(0), ..default() }));
-            // middle: the preview's rectangle
-            let mid = kit.node(main, Node { flex_grow: 1.0, flex_basis: px(0), min_width: px(240), ..default() });
-            kit.commands.entity(mid).insert(Area);
-            let hint = kit.label(mid, "ui-creator-pv-hint", false, Style::Small, th.ink_3);
-            kit.commands.entity(hint).insert(Node { position_type: PositionType::Absolute, left: px(8), bottom: px(6), ..default() });
-            let time = kit.text(mid, "", Style::Small, th.ink_3);
-            kit.commands.entity(time).insert((TimeText, Node { position_type: PositionType::Absolute, right: px(8), bottom: px(6), ..default() }));
-            let name = kit.text(mid, "", Style::H2, th.head_ink);
-            kit.commands.entity(name).insert((ActiveText, Node { position_type: PositionType::Absolute, left: px(8), top: px(4), max_width: percent(95), ..default() }));
-            // right: the settings
-            let (_, right_body) = kit.panel(Some(main), Some("ui-creator-settings"), Look::Panel, Node { width: px(500), flex_shrink: 0.0, min_height: px(0), ..default() });
-            kit.commands.entity(right_body).insert((Right, Node { flex_direction: FlexDirection::Column, padding: UiRect::all(px(10)), row_gap: px(8), min_height: px(0), flex_grow: 1.0, flex_basis: px(0), ..default() }));
+            // The side windows size to their contents. Only long lists scroll.
+            // Anchor the panels to a definite rectangle. A long equipment list
+            // must never contribute its intrinsic height to the page or move the HUD.
+            let room = kit.node(root, Node { flex_grow: 1., flex_basis: px(0), min_height: px(0), ..default() });
+            let main = kit.node(room, Node { position_type: PositionType::Absolute, left: px(0), top: px(0),
+                width: percent(100), height: percent(100), column_gap: px(12),
+                align_items: AlignItems::Start, justify_content: JustifyContent::SpaceBetween, ..default() });
+            let window = |width: f32, cap: f32| Node {
+                width: px(width), max_width: percent(cap), min_height: px(0), max_height: percent(100),
+                display: if cr.panels_hidden { Display::None } else { Display::Flex }, ..default()
+            };
+            let content = || Node { flex_direction: FlexDirection::Column, padding: UiRect::all(px(10)),
+                row_gap: px(8), min_height: px(0), flex_shrink: 1.0, ..default() };
+            let (_, left) = kit.panel(Some(main), Some("ui-creator-list"), Look::Panel, window(312., 26.));
+            kit.commands.entity(left).insert((Left, content()));
+            super::loading::preview(&mut kit, main);
+            let (_, right) = kit.panel(Some(main), Some("ui-creator-settings"), Look::Panel, window(440., 36.));
+            kit.commands.entity(right).insert((Right, content()));
+            let foot = kit.node(root, Node { align_items: AlignItems::End, flex_shrink: 0., column_gap: px(16), ..default() });
+            let help = kit.node(foot, Node { flex_grow: 1., flex_basis: px(0), min_width: px(0), padding: UiRect::bottom(px(9)), ..default() });
+            let hint = kit.label(help, "ui-creator-pv-hint", false, Style::Small, th.ink);
+            kit.commands.entity(hint).insert((Node { width: px(405), max_width: percent(100), ..default() }, TextLayout::default()));
+            if th.game.is_some() {
+                kit.commands.entity(hint).insert((kit::gameskin::LobbyGlow, TextColor(Color::WHITE)));
+            }
+            let strip = kit.node(foot, Node { max_width: percent(100), flex_shrink: 0., align_items: AlignItems::End, ..default() });
+            kit.commands.entity(strip).insert((ControlStrip, kit::UiBlock));
             cr.rebuild_left = true;
             cr.rebuild_right = true;
         }
         Stage::Loading => {
-            let (_, body) = kit.panel(Some(root), Some("ui-creator-folder-title"), Look::Panel, Node { width: px(640), max_width: percent(96), align_self: AlignSelf::Center, ..default() });
-            kit.commands.entity(body).insert(Node { flex_direction: FlexDirection::Column, padding: UiRect::all(px(16)), row_gap: px(10), ..default() });
-            let l = kit.label(body, "ui-creator-loading", false, Style::Body, th.ink_2);
-            kit.commands.entity(l).insert(LoadingText);
+            super::loading::indexing(&mut kit, root);
         }
         Stage::Folder => {
             let (_, body) = kit.panel(Some(root), Some("ui-creator-folder-title"), Look::Panel, Node { width: px(640), max_width: percent(96), align_self: AlignSelf::Center, ..default() });
@@ -570,17 +682,22 @@ fn build_page(mut kit: Kit, mut cr: ResMut<Cr>, page: Query<Entity, With<Page>>,
             let t = kit.label(body, "ui-creator-folder-text", false, Style::Body, th.ink_2);
             kit.commands.entity(t).insert(TextLayout::default());
             let value = cr.dir_text.clone();
-            let f = field(&mut kit, body, Fld::Dir, "ui-creator-folder-hint", &value, 560.0, LAYER);
+            let r = kit.node(body, Node { column_gap: px(8), align_items: AlignItems::Center, ..default() });
+            let f = field(&mut kit, r, Fld::Dir, "ui-creator-folder-hint", &value, 440.0, LAYER);
+            kit.browse_button(r, f, Kind::Folder, "ui-pick-title-game", LAYER);
             // the benchmark folder: optional, empty by default
             let t = kit.label(body, "ui-creator-overlay-text", false, Style::Body, th.ink_2);
             kit.commands.entity(t).insert(TextLayout::default());
             let value = cr.overlay_text.clone();
-            field(&mut kit, body, Fld::Overlay, "ui-creator-overlay-hint", &value, 560.0, LAYER);
+            let r = kit.node(body, Node { column_gap: px(8), align_items: AlignItems::Center, ..default() });
+            let o = field(&mut kit, r, Fld::Overlay, "ui-creator-overlay-hint", &value, 440.0, LAYER);
+            kit.browse_button(r, o, Kind::Folder, "ui-pick-title-overlay", LAYER);
             let go = button(&mut kit, body, "ui-creator-folder-ok", Ctl::DirGo, true, LAYER);
             let e = kit.text(body, "", Style::Body, th.fail);
             kit.commands.entity(e).insert((ErrorText, TextLayout::default()));
             let l = kit.label(body, "ui-creator-loading", false, Style::Body, th.ink_2);
             kit.commands.entity(l).insert((LoadingText, Node { display: Display::None, ..default() }));
+            super::loading::directory(&mut kit, body);
             first = Some(f);
             let _ = go;
         }
@@ -600,7 +717,7 @@ fn build_left(mut kit: Kit, mut cr: ResMut<Cr>, left: Query<Entity, With<Left>>,
     kit.commands.entity(body).despawn_children();
     let th = kit.theme.clone();
     let active = cr.lib.as_ref().and_then(|l| l.active_id()).map(str::to_string);
-    let list = scroller(&mut kit, body, true, false);
+    let list = scroller(&mut kit, body, false, false);
     let items = cr.lib.as_ref().map(|l| l.list()).unwrap_or_default();
     if items.is_empty() {
         let t = kit.label(list, "ui-creator-list-empty", false, Style::Small, th.ink_3);
@@ -613,7 +730,19 @@ fn build_left(mut kit: Kit, mut cr: ResMut<Cr>, left: Query<Entity, With<Left>>,
         let b = kit.button_ex(list, None, Some(&format!("{mark}{}", it.name)), false, LAYER);
         kit.commands.entity(b).insert((Ctl::Pick(it.id.clone()), Selected(cr.sel.as_deref() == Some(it.id.as_str()))));
         // (under the button, not inside it: the game theme draws the button's own text over its whole face)
-        let sub = kit.text(list, format!("{race} \u{00B7} {tribe} \u{00B7} {}", tr.t(gender_key(it.gender))), Style::Small, th.ink_3);
+        // a converted skin has no race, clan or gender to show (its entry's are the default's): its tag and its class
+        let skin = cr.lib.as_ref().and_then(|l| l.get(&it.id)).filter(|a| crate::game::skinshare::folder::is_locked(a));
+        let sub_text = match skin {
+            Some(a) => {
+                let own = crate::game::skinshare::folder::skin_dir_of(a).and_then(|d| crate::game::skinshare::folder::snippet_class(&d));
+                match crate::game::skinshare::folder::class_of(a, own.as_deref()) {
+                    Some(c) => format!("{} \u{00B7} {c}", tr.t("ui-creator-skin-tag")),
+                    None => tr.t("ui-creator-skin-tag"),
+                }
+            }
+            None => format!("{race} \u{00B7} {tribe} \u{00B7} {}", tr.t(gender_key(it.gender))),
+        };
+        let sub = kit.text(list, sub_text, Style::Small, th.ink_3);
         kit.commands.entity(sub).insert((TextLayout::default(), Node { margin: UiRect::new(px(6), px(0), px(-4), px(4)), ..default() }));
     }
     // the actions
@@ -636,11 +765,16 @@ fn build_left(mut kit: Kit, mut cr: ResMut<Cr>, left: Query<Entity, With<Left>>,
     cr.resync = true;
 }
 
-fn build_right(mut kit: Kit, mut cr: ResMut<Cr>, right: Query<Entity, With<Right>>, tr: Res<Tr>) {
+fn build_right(
+    mut kit: Kit, mut cr: ResMut<Cr>, right: Query<Entity, With<Right>>, strips: Query<Entity, With<ControlStrip>>,
+    tr: Res<Tr>, mut images: ResMut<Assets<Image>>,
+) {
     if !cr.rebuild_right {
         return;
     }
     let Ok(body) = right.single() else { return };
+    let Ok(strip) = strips.single() else { return };
+    kit.commands.entity(strip).despawn_children();
     cr.rebuild_right = false;
     kit.commands.entity(body).despawn_children();
     let th = kit.theme.clone();
@@ -649,28 +783,94 @@ fn build_right(mut kit: Kit, mut cr: ResMut<Cr>, right: Query<Entity, With<Right
         kit.commands.entity(t).insert(TextLayout::default());
         return;
     }
-    let tabs = kit.node(body, Node { column_gap: px(4), flex_shrink: 0.0, ..default() });
-    for (t, key) in [(Tab::Body, "ui-creator-tab-body"), (Tab::Gear, "ui-creator-tab-gear"), (Tab::Weapons, "ui-creator-tab-weapons")] {
-        let b = kit.tab(tabs, key, cr.tab == t);
-        kit.commands.entity(b).insert(Ctl::Tab(t));
+    let skin = cr.is_skin();
+    control_strip(&mut kit, strip, &mut cr, &mut images, &tr, skin);
+    let tabs = kit.node(body, Node { column_gap: px(4), row_gap: px(4), flex_wrap: FlexWrap::Wrap, flex_shrink: 0.0, ..default() });
+    let available: &[_] = if skin {
+        &[(Tab::Body, "ui-creator-class"), (Tab::Studio, "ui-creator-tab-studio")]
+    } else {
+        &[(Tab::Body, "ui-creator-tab-body"), (Tab::Gear, "ui-creator-tab-gear"), (Tab::Weapons, "ui-creator-tab-weapons"), (Tab::Studio, "ui-creator-tab-studio")]
+    };
+    for &(tab, key) in available {
+        let b = kit.tab(tabs, key, cr.tab == tab);
+        kit.commands.entity(b).insert(Ctl::Tab(tab));
     }
-    let list = scroller(&mut kit, body, true, false);
+    let list = scroller(&mut kit, body, false, false);
+    if skin && cr.tab != Tab::Studio {
+        let note = kit.label(list, "ui-creator-skin-locked", false, Style::Body, th.ink_2);
+        kit.commands.entity(note).insert(TextLayout::default());
+        let r = row_with(&mut kit, list, &tr.t("ui-creator-class"));
+        selector(&mut kit, r, Ctl::Class);
+        let hint = kit.label(list, "ui-creator-class-note", false, Style::Small, th.ink_3);
+        kit.commands.entity(hint).insert(TextLayout::default());
+        cr.resync = true;
+        return;
+    }
     match cr.tab {
         Tab::Body => build_body(&mut kit, list, &cr, &tr),
         Tab::Gear => {
+            build_headwear(&mut kit, list, &cr, &tr);
             for s in GEAR {
                 slot_block(&mut kit, list, GearSlot::Piece(s), &tr);
             }
         }
         Tab::Weapons => {
+            let r = row_with(&mut kit, list, &tr.t("ui-creator-show-weapon"));
+            check_cell(&mut kit, r, Show::Weapon.read(&cr.work), Ctl::Display(Show::Weapon));
             for s in [GearSlot::MainHand, GearSlot::OffHand] {
                 slot_block(&mut kit, list, s, &tr);
             }
             let note = kit.label(list, "ui-creator-weapons-note", false, Style::Small, th.ink_3);
             kit.commands.entity(note).insert(TextLayout::default());
         }
+        Tab::Studio => {
+            if !skin {
+                let row = row_with(&mut kit, list, &tr.t("ui-creator-studio-job"));
+                selector(&mut kit, row, Ctl::PreviewJob);
+                let r = row_with(&mut kit, list, &tr.t("ui-creator-show-weapon"));
+                check_cell(&mut kit, r, cr.show_job_weapon, Ctl::PreviewWeapon);
+            }
+            let row = row_with(&mut kit, list, &tr.t("ui-creator-studio-static-pose"));
+            selector(&mut kit, row, Ctl::StaticPose);
+            if !skin {
+                let note = kit.label(list, "ui-creator-studio-outfit-note", false, Style::Small, th.ink_2);
+                kit.commands.entity(note).insert(TextLayout::default());
+            }
+        }
     }
     cr.resync = true;
+}
+
+/// Pose, outfit and background stay available regardless of the open editor tab.
+fn control_strip(kit: &mut Kit, parent: Entity, cr: &mut Cr, images: &mut Assets<Image>, tr: &Tr, skin: bool) {
+    let game = kit.theme.game.is_some();
+    let node = Node {
+        align_items: AlignItems::Start, column_gap: px(14), flex_shrink: 0.0, max_width: percent(100),
+        padding: UiRect::axes(px(if game { 4. } else { 14. }), px(if game { 2. } else { 9. })), ..default()
+    };
+    let strip = if game {
+        kit.node(parent, node)
+    } else {
+        kit.plate(Some(parent), Look::Hud, kit::widgets::cut::HUD, node)
+    };
+    let column = |kit: &mut Kit, width: f32| kit.node(strip, Node {
+        width: px(width), flex_direction: FlexDirection::Column, row_gap: px(2), min_width: px(0), ..default()
+    });
+    let poses = column(kit, 120.);
+    selectors::pose_radios(kit, poses, tr);
+    if !skin {
+        let gear = column(kit, 137.);
+        selectors::outfit_radios(kit, gear, tr);
+    }
+    let scenes = column(kit, 342.);
+    selectors::heading(kit, scenes, tr, "ui-creator-studio-scene", true);
+    if !selectors::scenes(kit, scenes, cr, images, tr) {
+        let row = kit.node(scenes, Node { justify_content: JustifyContent::Center, ..default() });
+        selector(kit, row, Ctl::Scene);
+        let row = kit.node(scenes, Node { justify_content: JustifyContent::Center, ..default() });
+        kit.commands.entity(row).insert(StudioDisplay::Lighting);
+        selector(kit, row, Ctl::Lighting);
+    }
 }
 
 fn build_body(kit: &mut Kit, list: Entity, cr: &Cr, tr: &Tr) {
@@ -685,10 +885,9 @@ fn build_body(kit: &mut Kit, list: Entity, cr: &Cr, tr: &Tr) {
         kit.commands.entity(t).insert(TextLayout::default());
         return;
     };
-    let mut flags_done = false;
     let mut last_group = String::new();
     let mut any_unproven = false;
-    for c in &cat.controls {
+    for (index, c) in cat.controls.iter().enumerate() {
         if matches!(c.field, Field::Other(_)) {
             continue;
         }
@@ -711,20 +910,36 @@ fn build_body(kit: &mut Kit, list: Entity, cr: &Cr, tr: &Tr) {
             name.push_str(" \u{2020}");
             any_unproven = true;
         }
+        // a setting the game keeps but this program does not draw yet: the control is greyed out and says so (it would change nothing)
+        let drawn = c.field.drawn(cr.work.customize.race);
+        if !drawn {
+            // the ears of race 8: their bones are in no skeleton file of the pack (a reason of its own)
+            let why = if c.field == Field::MuscleOrTail && cr.work.customize.race == 8 { "ui-creator-not-drawn-bones" } else { "ui-creator-not-drawn" };
+            name = format!("{name} ({})", tr.t(why));
+        }
         match c.kind {
             ControlKind::List | ControlKind::Pictures => {
                 let r = row_with(kit, list, &name);
                 if has_icons(&cat, c) {
                     // the thumbnail of the current choice opens the grid; the selector (numbers, arrows) stays beside it
-                    let cell = kit.node(r, Node { width: px(SEL_W), column_gap: px(6), align_items: AlignItems::Center, ..default() });
-                    let b = kit.button_ex(cell, None, Some(""), false, LAYER);
+                    let gap = 6.0;
+                    let cell = kit.node(r, Node { width: px(SEL_W), column_gap: px(gap), align_items: AlignItems::Center, ..default() });
+                    let b = preview_button(kit, cell);
                     kit.commands.entity(b).insert(Ctl::Pictures(c.field));
-                    let area = kit.node(b, Node { width: px(32), height: px(32), ..default() });
+                    let area = kit.node(b, Node { width: px(PORTRAIT_SIZE), height: px(PORTRAIT_SIZE), ..default() });
                     kit.commands.entity(area).insert(Pic { src: PicSrc::Current(c.field), drawn: 0, child: None });
-                    let (s, _) = kit.selector(cell, "", LAYER, SEL_W - 84.0);
+                    let reserved = if kit.theme.game.is_some() { PORTRAIT_SIZE + 2.0 * PREVIEW_PAD + gap } else { 84.0 };
+                    let (s, _) = kit.selector(cell, "", LAYER, SEL_W - reserved);
                     kit.commands.entity(s).insert(Ctl::Field(c.field));
+                    if !drawn {
+                        kit.commands.entity(s).insert(kit::input::Disabled);
+                        kit.commands.entity(b).insert(kit::input::Disabled);
+                    }
                 } else {
-                    selector(kit, r, Ctl::Field(c.field));
+                    let s = selector(kit, r, Ctl::Field(c.field));
+                    if !drawn {
+                        kit.commands.entity(s).insert(kit::input::Disabled);
+                    }
                 }
             }
             ControlKind::Palette => {
@@ -743,24 +958,41 @@ fn build_body(kit: &mut Kit, list: Entity, cr: &Cr, tr: &Tr) {
             ControlKind::Slider => {
                 let r = row_with(kit, list, &name);
                 let (lo, hi) = c.bounds();
-                let s = kit.slider(r, lo as i32, hi as i32, c.current(&cr.work.customize) as i32, LAYER, SEL_W);
+                let s = kit.slider(r, lo as i32, hi as i32, cat.shown(&cr.work.customize, c.field).clamp(lo, hi) as i32, LAYER, SEL_W);
                 kit.commands.entity(s).insert(Ctl::Slide(c.field));
+                if !drawn {
+                    kit.commands.entity(s).insert(kit::input::Disabled);
+                }
             }
             ControlKind::Flags => {
-                if flags_done {
-                    continue;
-                }
-                flags_done = true;
+                // each flag menu of the game is its own row, named like it (earrings, distinguishing marks...), with one numbered box per
+                // option; the bits each menu owns are `assign_face_bits`
                 let r = row_with(kit, list, &name);
                 let boxes = kit.node(r, Node { column_gap: px(8), flex_wrap: FlexWrap::Wrap, ..default() });
-                // one box per bit, numbered (how the seven bits split between the game's two menus is not established)
-                for bit in 0..7u8 {
-                    let on = Field::FacialFeatures.read(&cr.work.customize) & (1 << bit) != 0;
+                for n in 0..(c.count.min(8) as u8) {
+                    let on = c.field.read(&cr.work.customize) & (1 << n) != 0;
                     let cell = kit.node(boxes, Node { column_gap: px(3), align_items: AlignItems::Center, flex_direction: FlexDirection::Column, ..default() });
                     let b = kit.checkbox(cell, on, LAYER);
-                    kit.commands.entity(b).insert(Ctl::Flag(bit));
-                    kit.text(cell, (bit + 1).to_string(), Style::Small, th.ink_3);
+                    kit.commands.entity(b).insert(Ctl::Flag(c.field, n));
+                    kit.text(cell, (n + 1).to_string(), Style::Small, th.ink_3);
                 }
+            }
+        }
+        for e in cat.extras_after(index) {
+            let key = match e.field {
+                Field::Highlights => "ui-creator-extra-highlights",
+                Field::HighlightsColor => "ui-creator-extra-highlights-color",
+                Field::Lipstick => "ui-creator-extra-lipstick",
+                Field::FacePaintReversed => "ui-creator-extra-paint-reversed",
+                Field::LegacyTattoo => "ui-creator-extra-tattoo",
+                _ => continue,
+            };
+            let r = row_with(kit, list, &tr.t(key));
+            if e.palette.is_some() {
+                colour_cell(kit, r, cr, e.field);
+            } else {
+                let on = e.field.read(&cr.work.customize) != 0;
+                check_cell(kit, r, on, Ctl::Switch(e.field));
             }
         }
     }
@@ -768,10 +1000,13 @@ fn build_body(kit: &mut Kit, list: Entity, cr: &Cr, tr: &Tr) {
         let t = kit.label(list, "ui-creator-unproven-note", false, Style::Small, th.ink_3);
         kit.commands.entity(t).insert(TextLayout::default());
     }
-    // what the character shows: the hat, the weapon, the visor, the Viera ears, the glasses
+}
+
+fn build_headwear(kit: &mut Kit, list: Entity, cr: &Cr, tr: &Tr) {
+    let th = kit.theme.clone();
     let h = kit.label(list, "ui-creator-display", true, Style::Label, th.accent);
     kit.commands.entity(h).insert(Node { margin: UiRect::top(px(8)), ..default() });
-    for (w, key) in [(Show::Hat, "ui-creator-show-hat"), (Show::Weapon, "ui-creator-show-weapon"), (Show::Visor, "ui-creator-show-visor"), (Show::VieraEars, "ui-creator-show-ears")] {
+    for (w, key) in [(Show::Hat, "ui-creator-show-hat"), (Show::Visor, "ui-creator-show-visor"), (Show::VieraEars, "ui-creator-show-ears")] {
         if w == Show::VieraEars && cr.work.customize.race != VIERA {
             continue;
         }
@@ -781,26 +1016,6 @@ fn build_body(kit: &mut Kit, list: Entity, cr: &Cr, tr: &Tr) {
     if cr.data.as_ref().is_some_and(|d| !d.glasses.is_empty()) {
         let r = row_with(kit, list, &tr.t("ui-creator-glasses"));
         selector(kit, r, Ctl::Glasses);
-    }
-    // what the sheet has no menu for: the highlights, the lipstick, the reversed paint, the old tattoo
-    let h = kit.label(list, "ui-creator-extras", true, Style::Label, th.accent);
-    kit.commands.entity(h).insert(Node { margin: UiRect::top(px(8)), ..default() });
-    for e in &cat.extras {
-        let key = match e.field {
-            Field::Highlights => "ui-creator-extra-highlights",
-            Field::HighlightsColor => "ui-creator-extra-highlights-color",
-            Field::Lipstick => "ui-creator-extra-lipstick",
-            Field::FacePaintReversed => "ui-creator-extra-paint-reversed",
-            Field::LegacyTattoo => "ui-creator-extra-tattoo",
-            _ => continue,
-        };
-        let r = row_with(kit, list, &tr.t(key));
-        if e.palette.is_some() {
-            colour_cell(kit, r, cr, e.field);
-        } else {
-            let on = e.field.read(&cr.work.customize) != 0;
-            check_cell(kit, r, on, Ctl::Switch(e.field));
-        }
     }
 }
 
@@ -826,6 +1041,22 @@ fn rgb_swatch(cr: &Cr, f: Field, index: u8) -> Option<[u8; 3]> {
     palette_of(cr, f).iter().find(|s| s.index == index).map(|s| s.rgb)
 }
 
+/// A portrait or swatch is the face of the control in the game theme.
+fn preview_button(kit: &mut Kit, parent: Entity) -> Entity {
+    if kit.theme.game.is_none() {
+        return kit.button_ex(parent, None, Some(""), false, LAYER);
+    }
+    let b = kit.node(parent, Node {
+        padding: UiRect::all(px(PREVIEW_PAD)),
+        align_items: AlignItems::Center,
+        justify_content: JustifyContent::Center,
+        flex_shrink: 0.0,
+        ..default()
+    });
+    kit.commands.entity(b).insert((Hit, Focusable { layer: LAYER }, Interact::default(), BackgroundColor(Color::NONE), kit::widgets::RowBg));
+    b
+}
+
 /// A colour menu of the 8.0 source: the chip and its `#RRGGBB` (the button opens the colour window); else [`palette_cell`].
 fn colour_cell(kit: &mut Kit, parent: Entity, cr: &Cr, f: Field) {
     if !is_rgb(cr, f) {
@@ -833,30 +1064,43 @@ fn colour_cell(kit: &mut Kit, parent: Entity, cr: &Cr, f: Field) {
     }
     let ink = kit.theme.ink_2;
     let cell = kit.node(parent, Node { width: px(SEL_W), column_gap: px(8), align_items: AlignItems::Center, ..default() });
-    let b = kit.button_ex(cell, None, Some(""), false, LAYER);
+    let b = preview_button(kit, cell);
     kit.commands.entity(b).insert(Ctl::Swatch(f));
     chip(kit, b, Chip::Field(f));
     let t = kit.text(cell, "", Style::Label, ink);
     kit.commands.entity(t).insert(HexText(f));
 }
 
-/// A colour menu: the chip (opens the swatches) and the selector of the numbers.
+/// A colour menu: the chip, which opens the swatches (the palette is the choice; the game's own menu has no palette number either).
 fn palette_cell(kit: &mut Kit, parent: Entity, f: Field) {
-    let cell = kit.node(parent, Node { column_gap: px(8), align_items: AlignItems::Center, ..default() });
-    let b = kit.button_ex(cell, None, Some(""), false, LAYER);
+    let cell = kit.node(parent, Node { width: px(SEL_W), column_gap: px(8), align_items: AlignItems::Center, ..default() });
+    let b = preview_button(kit, cell);
     kit.commands.entity(b).insert(Ctl::Swatch(f));
     chip(kit, b, Chip::Field(f));
-    selector(kit, cell, Ctl::Field(f));
 }
 
 fn slot_block(kit: &mut Kit, list: Entity, slot: GearSlot, tr: &Tr) {
     let th = kit.theme.clone();
-    let (_, body) = kit.panel(Some(list), None, Look::Cell, Node { flex_shrink: 0.0, ..default() });
-    kit.commands.entity(body).insert(Node { flex_direction: FlexDirection::Column, padding: UiRect::all(px(8)), row_gap: px(6), ..default() });
-    let top = kit.node(body, Node { align_items: AlignItems::Center, column_gap: px(8), ..default() });
-    kit.text(top, tr.t(super::slot_key(slot)), Style::Label, th.ink_2);
-    let b = kit.button_ex(top, None, Some(""), false, LAYER);
-    kit.commands.entity(b).insert((Ctl::Slot(slot), Node { flex_grow: 1.0, flex_basis: px(0), min_width: px(0), justify_content: JustifyContent::FlexStart, ..default() }));
+    // the game's themes dress the block with a section frame (the list frame of its atlas, a nine-grid); a button face stretched over a
+    // block was a pill with distorted corners
+    let game = th.game.is_some();
+    let (_, body) = kit.panel(Some(list), None, if game { Look::List } else { Look::Cell }, Node { flex_shrink: 0.0, ..default() });
+    let inset = if game { th.geo.list_inset } else { [0.0; 4] };
+    let pad = UiRect { left: px(8.0 + inset[0]), top: px(8.0 + inset[1]), right: px(8.0 + inset[2]), bottom: px(8.0 + inset[3]) };
+    kit.commands.entity(body).insert(Node { flex_direction: FlexDirection::Column, padding: pad, row_gap: px(6), ..default() });
+    // the piece selector and the "None" button are as tall as each other
+    let top = kit.node(body, Node { align_items: AlignItems::Stretch, column_gap: px(8), ..default() });
+    let name = kit.node(top, Node { align_items: AlignItems::Center, ..default() });
+    kit.text(name, tr.t(super::slot_key(slot)), Style::Label, th.ink_2);
+    // arrows step to the previous / next piece of the slot; the value opens the search window (its choices stay empty: no list)
+    let (b, _) = kit.selector(top, "", LAYER, 0.0);
+    kit.commands.entity(b).insert(Ctl::Slot(slot)).queue(|mut e: EntityWorldMut| {
+        if let Some(mut n) = e.get_mut::<Node>() {
+            n.flex_grow = 1.0;
+            n.flex_basis = px(0);
+            n.min_width = px(0);
+        }
+    });
     let none = kit.button_ex(top, Some("ui-creator-none-btn"), None, false, LAYER);
     kit.commands.entity(none).insert(Ctl::SlotNone(slot));
     let dyes = kit.node(body, Node { column_gap: px(10), flex_wrap: FlexWrap::Wrap, align_items: AlignItems::Center, ..default() });
@@ -906,17 +1150,20 @@ fn build_modal(mut kit: Kit, mut cr: ResMut<Cr>, old: Query<Entity, With<ModalMa
             }
             kit.label(body, "ui-creator-import-chara", true, Style::Label, th.accent);
             let r = kit.node(body, Node { column_gap: px(8), align_items: AlignItems::Center, ..default() });
-            let f = field(&mut kit, r, Fld::Chara, "ui-creator-import-chara-hint", "", 380.0, MODAL);
+            let f = field(&mut kit, r, Fld::Chara, "ui-creator-import-chara-hint", "", 300.0, MODAL);
             first.get_or_insert(f);
+            kit.browse_button(r, f, Kind::File { filter_key: "ui-pick-filter-chara", ext: &["chara"] }, "ui-pick-title-chara", MODAL);
             button(&mut kit, r, "ui-creator-import-go", Ctl::ImportChara, false, MODAL);
             kit.label(body, "ui-creator-import-design", true, Style::Label, th.accent);
             button(&mut kit, body, "ui-creator-import-clip", Ctl::ImportClip, false, MODAL);
             let r = kit.node(body, Node { column_gap: px(8), align_items: AlignItems::Center, ..default() });
-            field(&mut kit, r, Fld::Design, "ui-creator-import-design-hint", "", 380.0, MODAL);
+            let d = field(&mut kit, r, Fld::Design, "ui-creator-import-design-hint", "", 300.0, MODAL);
+            kit.browse_button(r, d, Kind::File { filter_key: "ui-pick-filter-design", ext: &["json", "txt"] }, "ui-pick-title-design", MODAL);
             button(&mut kit, r, "ui-creator-import-go", Ctl::ImportFile, false, MODAL);
             kit.label(body, "ui-creator-import-skin", true, Style::Label, th.accent);
             let r = kit.node(body, Node { column_gap: px(8), align_items: AlignItems::Center, ..default() });
-            field(&mut kit, r, Fld::SkinDir, "ui-creator-import-skin-hint", "", 380.0, MODAL);
+            let s = field(&mut kit, r, Fld::SkinDir, "ui-creator-import-skin-hint", "", 300.0, MODAL);
+            kit.browse_button(r, s, Kind::Folder, "ui-pick-title-skin", MODAL);
             button(&mut kit, r, "ui-creator-import-go", Ctl::ImportSkin, false, MODAL);
             button(&mut kit, body, "ui-creator-close", Ctl::Close, false, MODAL);
         }
@@ -1139,7 +1386,7 @@ fn pictures(mut commands: Commands, cr: Res<Cr>, mut icons: ResMut<crate::ui::ic
             if let Some(h) = icons.get(want) {
                 let side = match p.src {
                     PicSrc::Icon(_) => TILE,
-                    PicSrc::Current(_) => 32.0,
+                    PicSrc::Current(_) => PORTRAIT_SIZE,
                 };
                 let c = commands.spawn((ImageNode::new(h), Node { width: px(side), height: px(side), ..default() }, ChildOf(e))).id();
                 p.child = Some(c);
@@ -1179,10 +1426,11 @@ fn search_text(mut cr: ResMut<Cr>, fields: Query<(&Fld, &TextField)>) {
 fn sync(
     mut cr: ResMut<Cr>,
     tr: Res<Tr>,
-    mut sels: Query<(&Ctl, &mut Choices, &SelectorParts)>,
+    mut commands: Commands,
+    pv: Res<Pv>,
+    mut sels: Query<(Entity, &Ctl, &mut Choices, &SelectorParts)>,
     mut slides: Query<(&Ctl, &mut Slider)>,
     mut boxes: Query<(&Ctl, &mut Checkbox)>,
-    labels: Query<(&Ctl, &ControlLabel)>,
     mut text: Query<&mut Text>,
     mut chips: Query<(&Chip, &mut BackgroundColor)>,
     hexes: Query<(Entity, &HexText)>,
@@ -1201,7 +1449,7 @@ fn sync(
             }
         }
     };
-    for (ctl, mut ch, parts) in &mut sels {
+    for (sel, ctl, mut ch, parts) in &mut sels {
         let (items, cur): (Vec<String>, usize) = match ctl {
             Ctl::Race => {
                 let rs = races(&cr);
@@ -1212,6 +1460,19 @@ fn sync(
                 (ts.iter().map(|t| d.creator.tribe_name(*t, c.gender).unwrap_or_else(|| n_text(&tr, t))).collect(), ts.iter().position(|t| *t == c.tribe).unwrap_or(0))
             }
             Ctl::Gender => (vec![tr.t("ui-creator-gender-0"), tr.t("ui-creator-gender-1")], c.gender.min(1) as usize),
+            Ctl::Scene => (
+                SCENES.iter().map(|&(_, key)| tr.t(key)).collect(),
+                SCENES.iter().position(|&(id, _)| id == cr.studio.scene).unwrap_or(0),
+            ),
+            Ctl::Lighting => (selectors::lighting_keys(cr.studio.scene).map(|key| tr.t(key)).to_vec(), usize::from(cr.studio.night)),
+            Ctl::StaticPose => {
+                let mut poses = vec![tr.t("ui-creator-studio-default")];
+                poses.extend((1..=crate::game::studio::motion::STATIC_POSES.len())
+                    .map(|i| format!("{} {i}", tr.t("ui-creator-studio-pose"))));
+                (poses, usize::from(cr.studio.static_pose))
+            }
+            Ctl::Outfit => (OUTFITS.iter().map(|key| tr.t(key)).collect(), selectors::outfit_index(cr.outfit)),
+            Ctl::PreviewJob => (JOBS.iter().map(|(_, name)| name.to_string()).collect(), JOBS.iter().position(|&(id, _)| id == cr.job).unwrap_or(0)),
             Ctl::Field(f) => {
                 let Some(cat) = cr.catalog.as_ref() else { continue };
                 let cur = f.read(&c);
@@ -1233,8 +1494,24 @@ fn sync(
                 }
             }
             Ctl::Dye(slot, which) => {
+                // a piece whose materials have no dye table takes no dye (the preview reads them: `chara::dyeable_slots`): the control
+                // is greyed out and says so, instead of a choice that changes nothing
+                let takes = match slot {
+                    GearSlot::Piece(s) => pv.dyeable.get(crate::game::actors::chara::slot_code(*s)) != Some(&false),
+                    _ => true,
+                };
+                if takes {
+                    commands.entity(sel).remove::<kit::input::Disabled>();
+                } else {
+                    commands.entity(sel).insert(kit::input::Disabled);
+                }
                 let (d1, d2) = cr.dyes_of(*slot);
                 let id = if *which == 0 { d1 } else { d2 };
+                if !takes {
+                    Choices::set(&mut ch, vec![tr.t("ui-creator-not-dyeable")], 0);
+                    set_text(&mut text, parts.value_text, tr.t("ui-creator-not-dyeable"));
+                    continue;
+                }
                 let mut items = vec![tr.t("ui-creator-none")];
                 items.extend(d.wardrobe.dyes().iter().map(|x| x.name(d.language).to_string()));
                 (items, if id == 0 { 0 } else { d.wardrobe.dyes().iter().position(|x| x.id == id).map(|i| i + 1).unwrap_or(0) })
@@ -1256,6 +1533,18 @@ fn sync(
                 };
                 (items, at)
             }
+            // the piece worn: its name in the value, no list (the search window is the list)
+            Ctl::Slot(slot) => {
+                set_text(&mut text, parts.value_text, cr.item_name(*slot, &tr));
+                continue;
+            }
+            Ctl::Class => {
+                let mut items = vec![tr.t("ui-creator-none")];
+                items.extend(crate::ui::icons::CLASSJOBS.iter().map(|j| j.to_string()));
+                let now = cr.skin_class().0;
+                let at = now.and_then(|n| crate::ui::icons::CLASSJOBS.iter().position(|j| *j == n)).map_or(0, |i| i + 1);
+                (items, at)
+            }
             _ => continue,
         };
         let shown = items.get(cur).cloned().unwrap_or_default();
@@ -1266,7 +1555,7 @@ fn sync(
     let free = |f: Field| cat.as_ref().filter(|k| k.is_extended()).and_then(|k| k.rgb_read(&c, f));
     for (ctl, mut s) in &mut slides {
         let v = match ctl {
-            Ctl::Slide(f) => f.read(&c) as i32,
+            Ctl::Slide(f) => cat.as_ref().map_or_else(|| f.read(&c), |k| k.shown(&c, *f)) as i32,
             Ctl::Chan(f, k) => match free(*f) {
                 Some(v) => v[*k as usize] as i32,
                 None => continue,
@@ -1291,19 +1580,15 @@ fn sync(
     }
     for (ctl, mut b) in &mut boxes {
         let on = match ctl {
-            Ctl::Flag(bit) => Field::FacialFeatures.read(&c) & (1 << bit) != 0,
+            Ctl::Flag(f, n) => f.read(&c) & (1 << n) != 0,
             Ctl::Switch(f) => f.read(&c) != 0,
             Ctl::Display(w) => w.read(&cr.work),
+            Ctl::PreviewWeapon => cr.show_job_weapon,
             Ctl::EyesSame => cr.eyes_same,
             _ => continue,
         };
         if b.on != on {
             b.on = on;
-        }
-    }
-    for (ctl, l) in &labels {
-        if let Ctl::Slot(slot) = ctl {
-            set_text(&mut text, l.0, cr.item_name(*slot, &tr));
         }
     }
     for (chip, mut bg) in &mut chips {
@@ -1329,9 +1614,11 @@ fn sync(
 fn texts(
     cr: Res<Cr>,
     pv: Res<Pv>,
+    room: Res<crate::game::studio::Backdrop>,
     tr: Res<Tr>,
+    theme: Res<kit::theme::Theme>,
     mut q: ParamSet<(
-        Query<&mut Text, With<NoticeText>>,
+        Query<(&mut Text, &mut TextColor, &mut Node), (With<NoticeText>, Without<LoadingText>)>,
         Query<&mut Text, With<ErrorText>>,
         Query<&mut Text, With<TimeText>>,
         Query<&mut Text, With<ActiveText>>,
@@ -1349,8 +1636,21 @@ fn texts(
             t.0 = s;
         }
     };
-    for mut t in q.p0().iter_mut() {
+    // an error key (`…-err-…`) keeps the alert colour; information is in the neutral ink
+    let tone = match &cr.notice {
+        Some((k, _)) if k.contains("-err-") => theme.fail,
+        _ => theme.ink_2,
+    };
+    for (mut t, mut col, mut node) in q.p0().iter_mut() {
         set(&mut t, say(&cr.notice));
+        if col.0 != tone {
+            col.0 = tone;
+        }
+        // (no text, no row: the page's row gap does not leave a hole)
+        let want = if t.0.is_empty() { Display::None } else { Display::Flex };
+        if node.display != want {
+            node.display = want;
+        }
     }
     for mut t in q.p1().iter_mut() {
         set(&mut t, say(&cr.folder_error));
@@ -1358,8 +1658,8 @@ fn texts(
     for mut t in q.p2().iter_mut() {
         let s = match (pv.busy, pv.last, pv.failed) {
             (_, _, true) => tr.t("ui-creator-pv-failed"),
+            _ if room.failed(cr.studio) => tr.t("ui-creator-load-failed"),
             (true, _, _) => tr.t("ui-creator-pv-busy"),
-            (false, Some((_, _, total)), _) => tr.ta("ui-creator-pv-time", vec![("ms", TextArg::Raw(format!("{:.0}", total * 1000.0)))]),
             _ => String::new(),
         };
         set(&mut t, s);

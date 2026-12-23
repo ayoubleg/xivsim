@@ -1,7 +1,7 @@
 // Drives the playable fight of the web build in Chromium (WebGPU): opens the page, prints the console, takes a page
 // screenshot each time the app logs `XIVSIM_SHOT <name>` (the wasm build cannot write files: the `--shot t:<name>`
 // options become this console line at phase time t), and stops once the app logs `XIVSIM_SUMMARY` (or after the
-// timeout).
+// timeout). Add &journal=1&exit-on-end=1 to a solo run for a journal.jsonl comparable with the native --journal.
 //
 // Usage:  node game_check.mjs <url> <out dir> [timeout s] [width]x[height] [headless|headed]
 // Env:    PLAYWRIGHT_DIR = folder whose node_modules contains `playwright` (not a repo dependency).
@@ -15,6 +15,11 @@ const require = createRequire(path.join(process.env.PLAYWRIGHT_DIR || process.cw
 const { chromium } = require('playwright');
 
 const [url, outDir, secsArg, sizeArg, modeArg] = process.argv.slice(2);
+const target = new URL(url);
+// Automated fights skip the first-run picker unless the URL explicitly selects a local flow.
+if (!target.searchParams.has('local') && target.searchParams.get('creator') !== '1') {
+  target.search += `${target.search ? '&' : '?'}local=0`;
+}
 const timeout = Number(secsArg || 120) * 1000;
 const [width, height] = (sizeArg || '1600x900').split('x').map(Number);
 const headless = (modeArg || 'headless') !== 'headed';
@@ -49,9 +54,18 @@ page.on('console', async (msg) => {
 });
 page.on('pageerror', (err) => console.log(`[pageerror] ${err}`));
 console.log(`XIVSIM_BROWSER ${browser.version()} headless=${headless} viewport=${width}x${height}`);
-await page.goto(url);
+await page.goto(target.href);
 const timer = setTimeout(() => { console.log('XIVSIM_TIMEOUT'); done(); }, timeout);
 await finished;
 clearTimeout(timer);
 await Promise.all(shots);
+if (target.searchParams.get('journal') === '1') {
+  const journal = await page.evaluate(() => window.xivsimJournal);
+  if (typeof journal === 'string' && journal.length) {
+    fs.writeFileSync(path.join(outDir, 'journal.jsonl'), journal);
+  } else {
+    console.error('XIVSIM_JOURNAL no completed solo run');
+    process.exitCode = 1;
+  }
+}
 await browser.close();

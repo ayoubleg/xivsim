@@ -1,0 +1,17 @@
+# Only hide the carrier meshes. Keep the actors, their joints, and effects.
+[npc.tear]
+draw = false   # Aetherial Tear, m0708b0001 (resident effect vm0014).
+
+[npc.spear]
+draw = false   # Spear in front of Haurchefant, m9994b0001.
+
+# m0653 is also a 12-triangle cube. Its four IMC variants supply the actual orbs.
+# All the growth stages of a given colour share the same OID.
+[npc.brightsphere]
+draw = false
+[npc.azure_full]
+draw = false
+[npc.gilded_full]
+draw = false
+[npc.scarletprice]
+draw = false

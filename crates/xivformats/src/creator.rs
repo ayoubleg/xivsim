@@ -60,6 +60,10 @@ pub enum Field {
     /// 5 options, and the tattoos, 2 options; Au Ra and Hrothgar list them in the other order): how the 7 bits are split between them is
     /// OPEN, so an interface should offer seven toggles, one per bit (the sheet has 7 icons per face).
     FacialFeatures,
+    /// the bits `mask` of byte 12 (the face-option byte), read and written as a number shifted down to bit 0: one of the two flag menus
+    /// that share the byte ("distinguishing marks" on the low bits; on the other menu the earrings, the tattoos or the iris contour, which
+    /// has the colour of byte 13, on the bits after them). See [`assign_face_bits`] for what is read and what is deduced.
+    FaceBits(u8),
     /// bit 7 of byte 12 (the legacy tattoo); no menu of the sheet sets it
     LegacyTattoo,
     /// colour of the facial feature (byte 13)
@@ -178,6 +182,8 @@ impl Field {
             Field::HairColor => (10, 0xFF),
             Field::HighlightsColor => (11, 0xFF),
             Field::FacialFeatures => (12, 0x7F),
+            Field::FaceBits(mask) if mask != 0 => (12, mask),
+            Field::FaceBits(_) => return None,
             Field::LegacyTattoo => (12, 0x80),
             Field::FeatureColor => (13, 0xFF),
             Field::Eyebrows => (14, 0xFF),
@@ -239,6 +245,27 @@ impl Field {
         }
     }
 
+    /// The renderer draws this setting for a character of `race`. False for the ones the game stores (and the menus offer) but that
+    /// nothing in the renderer takes yet: the muscle tone / tail length (byte 21; drawn for the ears of races 2 and 3 only). The lip gloss (bits 4 to 6 of byte 34), the lip contour
+    /// (byte 35: the mask file) and the eye highlights (byte 33: the sphere-map catchlight) are drawn since customize-8.0-exe.md 10.2 and
+    /// 10.3. The face shapes (eyebrows, eye shape,
+    /// small iris, nose, jaw, mouth shape, and the ear shape of the Elezen and the Lalafell) are drawn: the game turns on `shp_*` shape keys
+    /// of the face model (`face_shapes`, docs/tech/chara-import.md section 11.8). Measured by the creator's test on the assembler's output
+    /// (`every_creator_control_...`). A control of a field not drawn is greyed out with a mention.
+    pub fn drawn(self, race: u8) -> bool {
+        // the pupil size (byte 15 of the extended branch) is `EyePupilRate`, read from the executable (`chara_face`, customize-8.0-exe.md 10.1)
+        // byte 21: the ear length of races 2 and 3 (X scale of `j_mimi_l` / `j_mimi_r`), the tail of races 4, 6 and 7 (`n_sippo_b`,
+        // customize-8.0-exe.md 11.1) and the muscle tone of races 1 and 5 (`m_SkinColor.w`, 11.2); the ears of race 8 are not drawn
+        // (their bones `j_zer*` are in no skeleton file of the pack)
+        !matches!(self, Field::MuscleOrTail) || matches!(race, 1..=7)
+    }
+
+    /// The field only exists on the extended branch (byte 26 set): the pupil size, which shares byte 15 with the left eye colour of the
+    /// 26-byte layout, and every byte from 26 up.
+    pub fn extension_only(self) -> bool {
+        self == Field::Pupil || self.byte_mask().is_some_and(|(i, _)| i >= 26)
+    }
+
     /// The value of the field in a customisation (the masked bits, shifted down: a one-bit flag reads 0 or 1).
     pub fn read(self, c: &CharaCustomize) -> u8 {
         let Some((i, mask)) = self.byte_mask() else { return 0 };
@@ -261,6 +288,38 @@ impl Field {
         c.set_byte(i, (old & !mask) | v);
         if linked_eyes {
             c.set_byte(15, v);
+        }
+    }
+}
+
+/// Gives each flag menu of byte 12 its own bits (the menus used to be one control over the seven low bits, named after the first of
+/// them: the earrings of the Miqo'te showed the distinguishing marks).
+///
+/// **Read from the data**: a clan has one or two flag menus on byte 12; the sheets name them (distinguishing marks; earrings, tattoos,
+/// "scales and others" or iris contour) and the second kind is the one the colour menu of byte 13 follows (checked on the 6 clans
+/// dumped for this: Hyur, Miqo'te, Au Ra, Viera, Roegadyn, Hrothgar; both layouts). Option counts: 5 + 2 in the 26-byte layout, 4 + 4 in
+/// the 8.0 one (one option each for the Lalafell, 7 + 7 for the Hyur).
+///
+/// **Deduced, not read** (the sheets list the options of each menu, they do not give the bit of each): the marks take the low bits, the
+/// other menu the bits right after them. Evidence: the 26-byte saves of the game (an Au Ra with scales in bits 1, 3, 4 only; a Hyur with
+/// bits 5 and 6 set) and the 8.0 executable's own reading of an Au Ra's iris contour at `0x20` and `0x40` of byte 12 (chara-8.0-shaders.md
+/// section 5), which are the two bits after five marks. When the two menus would not fit in the eight bits (7 + 7 for the Hyur in 8.0)
+/// the second one is moved down to the top of the byte and they overlap: that case stays marked as unproven.
+pub(crate) fn assign_face_bits(controls: &mut [Control]) {
+    let is_flags = |c: &Control| c.kind == ControlKind::Flags && c.field == Field::FacialFeatures;
+    let second_at: Vec<bool> = (0..controls.len()).map(|i| is_flags(&controls[i]) && controls.get(i + 1).is_some_and(|n| n.field == Field::FeatureColor)).collect();
+    let marks = (0..controls.len()).find(|i| is_flags(&controls[*i]) && !second_at[*i]).map_or(0, |i| controls[i].count.min(7) as u8);
+    for (i, second) in second_at.iter().enumerate() {
+        if !is_flags(&controls[i]) {
+            continue;
+        }
+        let n = controls[i].count.clamp(1, 8) as u8;
+        let shift = if *second { marks.min(8 - n) } else { 0 };
+        let mask = (((1u16 << n) - 1) << shift) as u8;
+        controls[i].field = Field::FaceBits(mask);
+        controls[i].sheet_byte = 12;
+        if marks + n > 8 && *second {
+            controls[i].unproven = true;
         }
     }
 }
@@ -390,7 +449,7 @@ impl Control {
     pub fn bounds(&self) -> (u8, u8) {
         match self.kind {
             ControlKind::Slider => (0, self.count.min(255) as u8),
-            ControlKind::Flags => (0, 0x7F),
+            ControlKind::Flags => (0, self.field.byte_mask().map_or(0x7F, |(_, m)| m >> m.trailing_zeros())),
             _ => (self.choices.iter().map(|c| c.value).min().unwrap_or(0), self.choices.iter().map(|c| c.value).max().unwrap_or(0)),
         }
     }
@@ -436,6 +495,33 @@ pub struct Catalog {
 }
 
 impl Catalog {
+    /// Attach controls stored outside the sheet to the corresponding editor row.
+    /// Both editors keep the original sheet indexes for saved edits and icons.
+    pub fn extras_after(&self, index: usize) -> impl Iterator<Item = &Extra> + '_ {
+        let find = |field| self.controls.iter().position(|c| c.field == field);
+        self.extras.iter().filter(move |extra| {
+            use Field::*;
+            if find(extra.field).is_some() {
+                return false;
+            }
+            let anchor = match extra.field {
+                Highlights | HighlightsColor => find(HairColor).or_else(|| find(Hairstyle)),
+                Lipstick => find(LipColor).or_else(|| find(Mouth)),
+                FacePaintReversed => find(FacePaint).or_else(|| find(FacePaintColor)),
+                LegacyTattoo => {
+                    // A flag menu sometimes owns the same bit as the old tattoo.
+                    if self.controls.iter().any(|c| matches!(c.field, FaceBits(mask) if mask & 0x80 != 0)) {
+                        return false;
+                    }
+                    self.controls.iter().rposition(|c| matches!(c.field, FaceBits(_)))
+                        .or_else(|| find(FeatureColor)).or_else(|| find(Face))
+                }
+                _ => return false, // Left eye is managed by the linked-eyes control.
+            };
+            anchor.or_else(|| self.controls.iter().rposition(|c| !matches!(c.field, Other(_)))) == Some(index)
+        })
+    }
+
     pub fn control(&self, field: Field) -> Option<&Control> {
         self.controls.iter().find(|c| c.field == field)
     }
@@ -448,7 +534,14 @@ impl Catalog {
 
     /// The palette a colour field reads (a menu of the sheet or one of the extras).
     pub fn palette_of(&self, f: Field) -> Option<&Palette> {
-        self.control(f).and_then(|c| c.palette.as_ref()).or_else(|| self.extras.iter().find(|e| e.field == f).and_then(|e| e.palette.as_ref()))
+        let own = self.control(f).and_then(|c| c.palette.as_ref()).or_else(|| self.extras.iter().find(|e| e.field == f).and_then(|e| e.palette.as_ref()));
+        // The left eye has no menu of its own, and the 8.0 catalogs (`looks2.rs`) list no extra for it either: it reads the palette of the
+        // right eye's menu (the same 256 entries of `human.cmp`). Without it the left eye's colour was lost when the appearance was
+        // switched to the extended branch (bytes 40 to 42 stayed zero: a black eye).
+        match (own, f) {
+            (None, Field::EyeColorLeft) => self.palette_of(Field::EyeColor),
+            (own, _) => own,
+        }
     }
 
     /// The colour of an RGB field: the three bytes when the appearance is on the extended branch (byte 26 set), else the colour of the
@@ -469,9 +562,29 @@ impl Catalog {
         if c.byte(26) != 0 {
             return;
         }
+        // (the highlights keep the colour their index names whatever the switch says; the renderer shows them only when byte 7 is on,
+        // `chara_ext::highlights_on`: it used to ignore the switch, which made white strands appear at the first edit)
         let colours: Vec<(Field, [u8; 3])> = RGB_FIELDS.iter().filter_map(|f| self.rgb_read(c, *f).map(|v| (*f, v))).collect();
+        // the lips and the face paint of the 26-byte layout keep what they showed (`chara_legacy::legacy_to_8_0`: the lip tint needs the
+        // lipstick switch, its opacity is the palette entry's alpha; the paint colour index moves to the 8.0 palette's row of the same
+        // colour, its opacity is the entry's alpha; the two other layers are empty)
+        let alpha = |f: Field, i: u8| self.palette_of(f).and_then(|p| p.swatches.iter().find(|s| s.index == i)).map(|s| s.alpha).unwrap_or(255);
+        let lip_opacity = if c.byte(19) & 0x80 != 0 { crate::chara_legacy::opacity(alpha(Field::LipColor, c.byte(20))) } else { 0 };
+        let paint = crate::chara_legacy::paint_index_8_0(c.byte(25));
+        let paint_opacity = crate::chara_legacy::opacity(alpha(Field::FacePaintColor, paint));
         c.set_byte(26, 1);
         c.set_byte(15, self.control(Field::Pupil).map(|p| p.default_value()).unwrap_or(0));
+        // the eyelashes and eyebrows of the 26-byte layout take the hair colour: their new colour bytes say so (0xFF; whatever was in
+        // those bytes was unread: a zero, or the menu's starting value of a new appearance, would be a palette entry, black, and the
+        // look would change at the first edit)
+        for b in [31, 32] {
+            c.set_byte(b, 0xFF);
+        }
+        c.set_byte(34, lip_opacity);
+        c.set_byte(25, paint);
+        c.set_byte(47, paint_opacity);
+        c.set_byte(50, crate::chara_legacy::UNUSED_LAYER_OPACITY);
+        c.set_byte(53, crate::chara_legacy::UNUSED_LAYER_OPACITY);
         for (f, v) in colours {
             self.rgb_put(c, f, v);
         }
@@ -494,15 +607,41 @@ impl Catalog {
         self.rgb_put(c, f, v);
     }
 
+    /// The value a menu shows. A field that exists only on the extended branch (the pupil size at byte 15, the bytes from 26 up) holds nothing
+    /// meaningful while byte 26 is zero (byte 15 is then the left eye colour index, e.g. 154): the menu's starting value is shown instead.
+    pub fn shown(&self, c: &CharaCustomize, f: Field) -> u8 {
+        if f.extension_only() && c.byte(26) == 0 {
+            return self.control(f).map(|k| k.default_value()).unwrap_or(0);
+        }
+        f.read(c)
+    }
+
+    /// Sets a menu's value. A field of the extended branch switches the appearance to it first ([`Catalog::extend`]), so that the pupil size
+    /// never overwrites the left eye colour of the 26-byte layout.
+    pub fn apply_field(&self, c: &mut CharaCustomize, f: Field, value: u8) {
+        if f.extension_only() {
+            self.extend(c);
+        }
+        match self.control(f) {
+            Some(k) => k.apply(c, value),
+            None => f.apply(c, value),
+        }
+    }
+
     /// A customisation made of the menus' starting values, for this race, clan and gender.
     pub fn default_customize(&self) -> CharaCustomize {
         let mut c = CharaCustomize { race: self.race, tribe: self.tribe, gender: self.gender, age: 1, height: 50, head: 1, hair: 1, ..Default::default() };
         for ctl in &self.controls {
-            if matches!(ctl.field, Field::Other(_)) {
+            // (the pupil size is left out: it shares byte 15 with the left eye colour of the 26-byte layout this customisation starts
+            // in, and writing its starting value there gave every new appearance one eye of another colour; `Catalog::extend` gives
+            // the pupil its value when the branch is switched on. The other extended fields live in bytes 26 and up, unread until then)
+            if matches!(ctl.field, Field::Other(_) | Field::Pupil) {
                 continue;
             }
             ctl.apply(&mut c, ctl.default_value());
         }
+        // both eyes start alike
+        c.set_byte(15, c.byte(9));
         // the hairstyle starts at the barber's position, which is another list
         c
     }
@@ -794,6 +933,7 @@ impl Creator {
                 unproven: false,
             });
         }
+        assign_face_bits(&mut controls);
         let hairstyles = self.hairstyles(&clan, &creator_hair_rows);
         // the highlight colour has no menu in the sheet: its palette is the shared highlight one, offered like the hair colours
         let hair_count = controls.iter().find(|c| c.field == Field::HairColor).map(|c| c.count).unwrap_or(192);
@@ -904,6 +1044,82 @@ mod tests {
     }
 
     #[test]
+    fn extras_follow_the_related_sheet_menu_once_and_respect_owned_face_bits() {
+        use Field::*;
+        let mut cat = rgb_catalog();
+        let base = cat.controls[0].clone();
+        cat.controls = [Face, HairColor, EyeColor, Mouth, LipColor, FacePaint, FacePaintColor, FacePaint2, FaceBits(3)]
+            .into_iter().map(|field| Control { field, ..base.clone() }).collect();
+        cat.extras = [Highlights, HighlightsColor, Lipstick, FacePaintReversed, LegacyTattoo, EyeColorLeft]
+            .into_iter().map(|field| Extra { field, palette: None }).collect();
+        let pairs = |cat: &Catalog| cat.controls.iter().enumerate()
+            .flat_map(|(i, c)| cat.extras_after(i).map(move |e| (c.field, e.field)))
+            .collect::<Vec<_>>();
+        assert_eq!(pairs(&cat), [
+            (HairColor, Highlights), (HairColor, HighlightsColor), (LipColor, Lipstick),
+            (FacePaint, FacePaintReversed), (FaceBits(3), LegacyTattoo),
+        ]);
+        cat.controls[8].field = FaceBits(0x80);
+        assert_eq!(pairs(&cat).len(), 4);
+        cat.controls[4].field = Other(88);
+        assert!(pairs(&cat).contains(&(Mouth, Lipstick)));
+    }
+
+    /// A new appearance starts with both eyes alike and no extended-branch value written in the 26-byte layout.
+    #[test]
+    fn a_new_appearance_has_two_alike_eyes_and_nothing_in_the_extension() {
+        let mut cat = rgb_catalog();
+        cat.controls[1].init = 2;
+        let c = cat.default_customize();
+        assert_eq!((c.byte(9), c.byte(15), c.byte(26)), (2, 2, 0), "the pupil's starting value must not land in the left eye");
+        assert_eq!(cat.shown(&c, Field::Pupil), 7);
+    }
+
+    /// An imported 26-byte appearance holds the left eye colour index in byte 15 (here 154): the pupil menu must not show it, and moving the
+    /// pupil must not recolour the eye.
+    #[test]
+    fn the_pupil_never_overwrites_the_left_eye_of_the_26_byte_layout() {
+        let cat = rgb_catalog();
+        let mut c = CharaCustomize::default();
+        c.set_byte(9, 2);
+        c.set_byte(15, 154);
+        assert_eq!(cat.shown(&c, Field::Pupil), 7, "the menu's starting value, not the raw byte");
+        cat.apply_field(&mut c, Field::Pupil, 3);
+        assert_eq!((c.byte(15), c.byte(26)), (3, 1));
+        assert_eq!((c.byte(31), c.byte(32)), (0xFF, 0xFF), "eyelashes and eyebrows keep following the hair colour");
+        assert_eq!(cat.rgb_read(&c, Field::EyeColor), Some([20, 40, 60]));
+        assert_eq!(cat.shown(&c, Field::Pupil), 3);
+    }
+
+    /// Every field changes its own bits and nothing else; read gives back what apply wrote (all values of the field's range).
+    #[test]
+    fn each_field_changes_only_its_own_bits() {
+        let all = [Field::Height, Field::Face, Field::Hairstyle, Field::Highlights, Field::SkinColor, Field::EyeColor, Field::EyeColorLeft, Field::HairColor, Field::HighlightsColor, Field::FacialFeatures, Field::LegacyTattoo, Field::FeatureColor, Field::Eyebrows, Field::IrisSize, Field::EyeShape, Field::Nose, Field::Jaw, Field::Mouth, Field::Lipstick, Field::LipColor, Field::MuscleOrTail, Field::TailEars, Field::Bust, Field::FacePaint, Field::FacePaintReversed, Field::FacePaintColor, Field::Pupil, Field::EyelashColor, Field::EyebrowColor, Field::EyeHighlights, Field::LipOpacity, Field::LipGloss, Field::LipContour, Field::FacePaintOpacity, Field::FacePaint2, Field::FacePaintColor2, Field::FacePaintOpacity2, Field::FacePaint3, Field::FacePaintColor3, Field::FacePaintOpacity3, Field::FaceBits(0x1F), Field::FaceBits(0x60), Field::FaceBits(0x0F), Field::FaceBits(0xF0), Field::FaceBits(0xFE)];
+        for f in all {
+            let (i, mask) = f.byte_mask().unwrap();
+            let mut base = CharaCustomize::default();
+            for b in 0..crate::chara::BYTES_8_0 {
+                base.set_byte(b, 0xA5);
+            }
+            // a distinct pattern, with byte 26 set and the eyes apart so that no link interferes
+            base.set_byte(26, 1);
+            base.set_byte(15, 0x11);
+            let max = if mask == 0x80 { 1 } else { mask >> mask.trailing_zeros() };
+            for v in 0..=max {
+                let mut c = base.clone();
+                f.apply(&mut c, v);
+                assert_eq!(f.read(&c), v, "{f:?} {v}");
+                for b in 0..crate::chara::BYTES_8_0 {
+                    if b != i {
+                        assert_eq!(c.byte(b), base.byte(b), "{f:?} wrote byte {b}");
+                    }
+                }
+                assert_eq!(c.byte(i) & !mask, base.byte(i) & !mask, "{f:?} touched bits outside its mask");
+            }
+        }
+    }
+
+    #[test]
     fn the_free_colours_keep_the_look_when_the_extended_branch_is_switched_on() {
         let cat = rgb_catalog();
         assert!(cat.is_extended());
@@ -928,5 +1144,105 @@ mod tests {
         // a field with no free form is left alone
         cat.rgb_write(&mut c, Field::Face, [9, 9, 9]);
         assert_eq!(c.byte(5), 0);
+    }
+
+    /// A catalog of the 8.0 source with the palettes the switch to the extended branch reads (palette entry `i` is `(10 i, 20 i, 30 i)`,
+    /// alpha 255 except entry 3 of the lips and of the paint, 128).
+    fn full_catalog() -> Catalog {
+        let palette = |source| Palette {
+            source,
+            swatches: (0..=255u8).map(|i| Swatch { index: i, rgb: [i.wrapping_mul(10), i.wrapping_mul(20), i.wrapping_mul(30)], alpha: if i == 3 { 128 } else { 255 }, in_creator_menu: true }).collect(),
+        };
+        let ctl = |field, kind, palette: Option<Palette>, init| Control { field, kind, menu: 0, label: String::new(), sheet_byte: 0, count: 15, init, choices: Vec::new(), palette, group: String::new(), unproven: false };
+        let mut cat = rgb_catalog();
+        cat.controls.push(ctl(Field::HairColor, ControlKind::Palette, Some(palette(PaletteSource::Hair)), 0));
+        cat.controls.push(ctl(Field::LipColor, ControlKind::Palette, Some(palette(PaletteSource::Lips)), 0));
+        cat.controls.push(ctl(Field::FacePaintColor, ControlKind::Palette, Some(palette(PaletteSource::FacePaint)), 0));
+        cat.extras.push(Extra { field: Field::HighlightsColor, palette: Some(palette(PaletteSource::HairHighlights)) });
+        cat
+    }
+
+    /// Switching a 26-byte appearance to the extended branch (the first edit of the pupil) must not change what it looks like: the highlights
+    /// keep the colour their palette index names (the renderer shows them only with their switch), the lips keep their tint, the paint its
+    /// colour and opacity.
+    #[test]
+    fn the_switch_to_the_extended_branch_keeps_highlights_lips_and_paint() {
+        let cat = full_catalog();
+        let legacy = |highlights: u8| {
+            let mut c = CharaCustomize::default();
+            for (b, v) in [(7, highlights), (8, 2), (9, 1), (15, 3), (10, 4), (11, 5), (19, 0x82), (20, 3), (24, 4), (25, 3)] {
+                c.set_byte(b, v);
+            }
+            c
+        };
+        // switch off: the highlight colour is kept (that of highlight index 5), not the colour of palette entry 0; the renderer hides it
+        let mut off = legacy(0);
+        cat.apply_field(&mut off, Field::Pupil, 9);
+        assert_eq!(off.byte(26), 1);
+        assert_eq!((off.byte(10), off.byte(27), off.byte(28)), (40, 80, 120));
+        assert_eq!((off.byte(11), off.byte(29), off.byte(30)), (50, 100, 150), "the highlight bytes hold the colour of index 5, not entry 0");
+        assert_eq!(off.byte(7), 0, "the switch itself is untouched");
+        // switch on: the colour of highlight index 5
+        let mut on = legacy(0x80);
+        cat.apply_field(&mut on, Field::Pupil, 9);
+        assert_eq!((on.byte(11), on.byte(29), on.byte(30)), (50, 100, 150));
+        assert_eq!(on.byte(7), 0x80);
+        // the lip tint keeps the lipstick switch and the palette alpha (entry 3: 128 of 255 = 8 of 15); the mouth shape bits are untouched
+        assert_eq!((on.byte(34), on.byte(19)), (8, 0x82));
+        // the paint colour moves like `chara_legacy::paint_index_8_0` says (index 3 stays), its opacity is the entry's alpha
+        assert_eq!((on.byte(25), on.byte(47), on.byte(50), on.byte(53)), (3, 8, 9, 9));
+        assert_eq!((on.byte(31), on.byte(32)), (0xFF, 0xFF));
+        // no lipstick: no tint
+        let mut plain = legacy(0);
+        plain.set_byte(19, 2);
+        cat.apply_field(&mut plain, Field::Pupil, 9);
+        assert_eq!(plain.byte(34), 0);
+        // the pupil menu now reads what was written, and the highlights switch stays editable on its own
+        assert_eq!(cat.shown(&off, Field::Pupil), 9);
+        Field::Highlights.apply(&mut off, 1);
+        assert_eq!((off.byte(7), off.byte(11), off.byte(15)), (0x80, 50, 9));
+    }
+
+    fn flags(count: u32, followed_by_colour: bool) -> Vec<Control> {
+        let mk = |field, kind, count| Control { field, kind, menu: 0, label: String::new(), sheet_byte: 12, count, init: 0, choices: Vec::new(), palette: None, group: String::new(), unproven: false };
+        let mut v = vec![mk(Field::FacialFeatures, ControlKind::Flags, count)];
+        if followed_by_colour {
+            v.push(mk(Field::FeatureColor, ControlKind::Palette, 192));
+        }
+        v
+    }
+
+    /// The two flag menus of byte 12 own their bits: marks low, the menu with the colour after them (the earrings of the Miqo'te, the
+    /// tattoos, the iris contour of the Au Ra), never the 7 bits as one control.
+    #[test]
+    fn the_two_flag_menus_of_byte_12_own_separate_bits() {
+        let masks = |first: u32, second: u32, order_second_first: bool| {
+            let mut v = if order_second_first { [flags(second, true), flags(first, false)].concat() } else { [flags(first, false), flags(second, true)].concat() };
+            assign_face_bits(&mut v);
+            v.iter().filter(|c| c.kind == ControlKind::Flags).map(|c| (c.field, c.unproven)).collect::<Vec<_>>()
+        };
+        // the 26-byte layout: 5 marks, 2 earrings / tattoos (the game's saves: an Au Ra with scales on bits 1, 3, 4; a Hyur with bits 5 and 6)
+        assert_eq!(masks(5, 2, false), vec![(Field::FaceBits(0x1F), false), (Field::FaceBits(0x60), false)]);
+        // the menu order does not matter (the Miqo'te and the Au Ra list the earrings / the iris contour first)
+        assert_eq!(masks(5, 2, true), vec![(Field::FaceBits(0x60), false), (Field::FaceBits(0x1F), false)]);
+        // the 8.0 layout: 4 + 4 fill the byte
+        assert_eq!(masks(4, 4, true), vec![(Field::FaceBits(0xF0), false), (Field::FaceBits(0x0F), false)]);
+        // 7 + 7 (the Hyur in 8.0) cannot fit: overlapping, and said to be unproven
+        assert_eq!(masks(7, 7, false), vec![(Field::FaceBits(0x7F), false), (Field::FaceBits(0xFE), true)]);
+        // a lone menu is the marks
+        let mut v = flags(5, false);
+        assign_face_bits(&mut v);
+        assert_eq!(v[0].field, Field::FaceBits(0x1F));
+        assert_eq!(v[0].bounds(), (0, 0x1F));
+        // each menu writes its bits and leaves the others, whatever their value
+        let (marks, other) = (Field::FaceBits(0x1F), Field::FaceBits(0x60));
+        let mut c = CharaCustomize::default();
+        c.set_byte(12, 0x80 | 0x40 | 0x05);
+        marks.apply(&mut c, 0x1F);
+        assert_eq!(c.byte(12), 0xDF);
+        other.apply(&mut c, 0);
+        assert_eq!((c.byte(12), marks.read(&c), other.read(&c)), (0x9F, 0x1F, 0));
+        other.apply(&mut c, 2);
+        assert_eq!((c.byte(12), other.read(&c)), (0xDF, 2));
     }
 }

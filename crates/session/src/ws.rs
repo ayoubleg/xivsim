@@ -243,6 +243,12 @@ pub struct RawReply {
 /// docs/tech/skin-share.md): `server` is the address as for the relay (any spelling), `path` is added after its prefix. A body that
 /// stops short of its `content-length` is an `Io` error (the caller retries), never a truncated success.
 pub fn http_exchange(server: &str, method: &str, path: &str, headers: &[(String, String)], body: &[u8]) -> Result<RawReply, WsError> {
+    http_exchange_limited(server, method, path, headers, body, usize::MAX)
+}
+
+/// Like [`http_exchange`], but cap the entire reply (including the HTTP and chunk headers)
+/// before buffering it. Small JSON endpoints don't need the space of a binary transfer.
+pub fn http_exchange_limited(server: &str, method: &str, path: &str, headers: &[(String, String)], body: &[u8], max_bytes: usize) -> Result<RawReply, WsError> {
     let t = Target::parse(server)?;
     let mut s = t.open()?;
     let mut head = format!("{method} {}{path} HTTP/1.1\r\nHost: {}\r\nContent-Length: {}\r\nConnection: close\r\n", t.prefix, t.authority(), body.len());
@@ -260,6 +266,7 @@ pub fn http_exchange(server: &str, method: &str, path: &str, headers: &[(String,
     loop {
         match s.read(&mut buf) {
             Ok(0) => break,
+            Ok(n) if n > max_bytes - raw.len() => return Err(WsError::Io("HTTP reply too large".into())),
             Ok(n) => raw.extend_from_slice(&buf[..n]),
             Err(e) if !raw.is_empty() && matches!(e.kind(), std::io::ErrorKind::UnexpectedEof | std::io::ErrorKind::ConnectionReset) => break,
             Err(e) => return Err(e.into()),

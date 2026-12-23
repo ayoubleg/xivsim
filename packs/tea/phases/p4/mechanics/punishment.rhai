@@ -15,7 +15,7 @@ fn ocp_hit(n, k) {
     let c = pos(target);
     show_circle(c, p::OCP_R, p::PUNISH_SHOW_S, "p4_punishment");
     let r = p::OCP_R;
-    let hits = roles_where(|q| in_circle(q, c, r));
+    let hits = roles_where(|q| in_circle(q, c, r)).filter(|role| alive(role));
     effect("pa", ids::AID_OCP_AOE, hits, c);
     for role in hits {
         if role != "t1" && role != "t2" {                                     // Global.TANK_ROLE_KEYS
@@ -40,7 +40,7 @@ fn op_hit(n) {
     effect("pa", ids::AID_OP, [target], c);
     let r = p::OP_R;
     for role in roles_where(|q| in_circle(q, c, r)) {
-        if role != target {
+        if alive(role) && role != target {
             kill(role, t("tea-p4-death-op", #{ who: role_ref(role), target: role_ref(target) }));
         }
     }

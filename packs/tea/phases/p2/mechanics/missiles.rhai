@@ -91,6 +91,16 @@ fn enum_ice_resolve() {
     if exists("rage0") && dist(pos("rage0"), ice) <= p::GAOL_FREEZE_Y {        // P2:1304-1305
         after(p::GAOL_FREEZE_DELAY, "freeze_tornado", [0]);
     } else {
+        // the ice grows once (AsuMech: the small ice at 69.65, the large one at 73.55, each with its own reach)
+        after(p::ICE_GROW_S, "ice_grown", [ice]);
+    }
+}
+
+// The grown ice reaches the tornado, or nothing froze it.
+fn ice_grown(ice) {
+    if exists("rage0") && dist(pos("rage0"), ice) <= p::GAOL_FREEZE_LARGE_Y {
+        after(p::GAOL_FREEZE_DELAY, "freeze_tornado", [0]);
+    } else {
         fail(t("tea-p2-fail-tornado-not-frozen"));                             // P2:1306-1307
     }
 }

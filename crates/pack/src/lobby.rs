@@ -34,6 +34,13 @@ pub struct SceneSpec {
     pub seed: u64,
     /// the instant to hold, in seconds of the phase's clock (the `t` of a timeline entry)
     pub at: f64,
+    /// Play once from this phase time to `at` and then hold the frame. Without it
+    /// the scene goes directly to `at` and its display clock keeps running.
+    #[serde(default)]
+    pub play_from: Option<f64>,
+    /// Play the scene's own audio bank, subject to the normal volume settings.
+    #[serde(default)]
+    pub audio: bool,
     /// screen effects to leave out: `weather` (the colour filter of the weather change goes: the weather before it is
     /// shown), `time_stop` (the freeze of the level and of the effects that a time stop of the rules asks for)
     #[serde(default)]

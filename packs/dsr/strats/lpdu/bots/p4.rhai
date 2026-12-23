@@ -6,13 +6,18 @@
 // Roles: t1 = MT, t2 = OT, h1 = regen (G1), h2 = shield (G2), m1 = melee A (G1), m2 = melee B (G2), r1 = phys ranged (G1), r2 = caster (G2). Order in roles(): t1 t2 h1 h2 m1 m2 r1 r2.
 
 fn setup() {
+    this.azure_done = [];
     // [AS Ai:0.3] the party stacks on Alphinaud, south of the arena (the Souls need everybody within 5 of him and of the marked player) [LPDU video: "the group will stack towards the south"]
-    let rs = roles();
     let mp = #{};
-    for i in 0..8 {
-        mp[rs[i]] = stacked(pt(sp::STACK), i);
+    for r in roles() {
+        mp[r] = pt(sp::STACK);
     }
     teleport_all(mp);
+}
+
+fn eyes_engage() {
+    tank_cue("t1", "aggro", "eye_w", 0.0, 8.0);
+    tank_cue("t2", "aggro", "eye_e", 0.0, 8.0);
 }
 
 // ---- helpers -------------------------------------------------------------------------------------------------------------------
@@ -34,18 +39,25 @@ fn idx(r) {
 fn go_all(spots) {
     let rs = roles();
     for i in 0..8 {
-        if spots[i] != () {
-            move(rs[i], spots[i]);
+        let r = rs[i];
+        let spot = spots[i];
+        if spot == () {
+            continue;
         }
+        // These decisions repeat every 0.5 s. Reissuing an already completed
+        // move makes the bot take another full step before checking arrival.
+        if !is_human(r) && at_target(r) {
+            let target = bot_destination(r);
+            if target != () && target.distance(spot) == 0.0 && pos(r).distance(spot) <= 0.14 {
+                continue;
+            }
+        }
+        move(r, spot);
     }
 }
 
 fn pt(a) {
     v(a[0], a[1])
-}
-
-fn stacked(c, i) {
-    c + v(0.5 * ((i % 3) - 1), 0.5 * (i / 3 - 1))
 }
 
 // the tether colour a player sees on a party member
@@ -86,10 +98,9 @@ fn pass_spot(r) {
     toward_centre(azure_orb(r), sp::AZURE_WAIT_D + sp::PASS_OFF)
 }
 
-// [AS Ai:BlueEyeHuddle], the tank / melee offsets cut to +-0.4 in y: a blue orb blasts 6 (+ the 0.5 hitbox of a player) from (90, 93) and (90, 107) [BM range 6], and FFL has the tanks at (89.5 ; 100.0)
-fn huddle(r) {
-    let o = [[-1.0, -0.4], [1.0, -0.4], [0.6, -1.2], [0.6, 1.2], [-1.0, 0.4], [1.0, 0.4], [-0.6, -1.2], [-0.6, 1.2]][idx(r)];
-    pt(sp::BLUE_EYE) + v(o[0], o[1])
+// Stack on the blue eye, 7 yalms from both western blue orbs.
+fn huddle() {
+    pt(sp::BLUE_EYE)
 }
 
 // the four spots around the blue eye where the baiters of a Mirage Dive stand, north to south: r1, h1, h2, r2 [LPDU video "R1 H1 H2 R2 north to south"; FFL 26820 positions]
@@ -108,6 +119,15 @@ fn bot_eyes() {
     go_all(out);
 }
 
+// LPDU: tanks and healers east before the colour check, DPS west. The MT
+// opens on the west eye, so cross during Hatebound before trades are live.
+// Cutting through a wrong-colour melee after the chains appear would lock
+// the MT out of their intended exchange until the swap lock ends.
+fn bot_hatebound_sides() {
+    move("t1", pt(sp::TANK_EAST[0]));
+    move("t2", pt(sp::TANK_EAST[1]));
+}
+
 // [AS Ai:TradeWrongColoursOnEstinien] whoever holds the wrong colour goes to the middle (Estinien) and trades; the others go to their orb
 fn bot_trade() {
     let out = blank();
@@ -115,7 +135,7 @@ fn bot_trade() {
     for i in 0..8 {
         let r = rs[i];
         if holds_red(r) != wants_red(r) {
-            out[i] = center() + bearing_dir(45.0 * i) * 0.5;
+            out[i] = pos("estinien");
         } else if wants_red(r) {
             out[i] = pt(sp::GILDED_WAIT[i]);
         } else {
@@ -131,7 +151,7 @@ fn bot_hand() {
     for r in ["t1", "t2", "m1", "m2"] {
         let q = partner(r);
         if !holds_red(r) {
-            out[idx(r)] = huddle(r);
+            out[idx(r)] = huddle();
         } else if has_status(r, "fire_resistance_down") {
             out[idx(r)] = pass_spot(q);
         }
@@ -145,10 +165,13 @@ fn bot_corners() {
     let out = blank();
     for r in ["t1", "t2", "m1", "m2"] {
         let q = partner(r);
-        out[idx(r)] = huddle(r);
+        out[idx(r)] = huddle();
         if !holds_red(q) {
             out[idx(q)] = azure_wait(q);
-        } else if has_status(q, "fire_resistance_down") {
+        } else if this.azure_done.contains(q) || has_status(q, "fire_resistance_down") {
+            // An early orb's resistance debuff expires before the first dive.
+            // Keep the bait at its corner once the orb has been taken.
+            if !this.azure_done.contains(q) { this.azure_done.push(q); }
             out[idx(q)] = home_corner(q);
         } else {
             out[idx(q)] = azure_pop(q);
@@ -190,7 +213,7 @@ fn bot_swap(n) {
     for i in 0..dived.len() {
         let r = dived[i][0];
         if !holds_red(r) {
-            out[idx(r)] = huddle(r);
+            out[idx(r)] = huddle();
         }
         if i < takers.len() && alive(takers[i]) {
             out[idx(takers[i])] = if holds_red(takers[i]) { dived[i][1] } else { pos(r) };

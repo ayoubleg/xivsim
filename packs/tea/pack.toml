@@ -5,10 +5,10 @@ format = 1
 [pack]
 id = "tea"
 name = "tea-pack-name"
-version = "0.1.0"
+version = "0.1.14"
 engine = "^0.1"                    # sim-script API_VERSION 0.1.0
-engine_min = "0.1.4"               # choices.toml uses numbers_grid / differs_from / axis_*, which the 0.1.3 sim does not read
-engine_best = "0.1.4"              # the sim this pack is written for: from there on, no function is missing
+engine_min = "0.1.24"              # Bot spot claims based on visible player positions.
+engine_best = "0.1.24"
 base = "common"
 territory = 887                    # PLAN "territoire 887"
 level = 80                         # TEA is level-synced to 80 (ContentFinderCondition 694 / InstanceContent 30086, ClassJobLevelSync); value given by the project brief, the sheet itself is not collected
@@ -61,6 +61,7 @@ effect = "sprint"
 
 [[action]]
 key = "arms_length"
+jobs = ["MNK", "DRG", "NIN", "SAM", "RPR", "VPR", "BRD", "MCH", "DNC"]
 id = 7548
 status = 1209
 duration = 6.0
@@ -69,6 +70,7 @@ effect = "knockback_immunity"
 
 [[action]]
 key = "surecast"
+jobs = ["BLM", "SMN", "RDM", "PCT", "BLU"]
 id = 7559
 status = 160
 duration = 6.0
@@ -99,6 +101,7 @@ effect = "shirk"
 # "GNB"), Status 1836 (10 s, "impervious to most attacks"). The sim has no HP: both just cancel hits and damage deaths.
 [[action]]
 key = "holmgang"
+jobs = ["WAR"]
 id = 43
 status = 409
 duration = 10.0
@@ -107,23 +110,41 @@ effect = "invulnerability"
 
 [[action]]
 key = "superbolide"
+jobs = ["GNB"]
 id = 16152
 status = 1836
 duration = 10.0
 recast = 360.0
 effect = "invulnerability"
 
-# The kit of each seat, by the job of packs/common/party.toml: WAR, GNB, DRG, VPR, MCH -> Arm's Length; AST, SGE,
-# PCT -> Surecast (r1 = MCH, user ruling 2026-12-02).
+[[action]]
+key = "hallowed_ground"
+jobs = ["PLD"]
+id = 30
+status = 82
+duration = 10.0
+recast = 420.0
+effect = "invulnerability"
+
+[[action]]
+key = "living_dead"
+jobs = ["DRK"]
+id = 3638
+status = 810
+duration = 10.0
+recast = 300.0
+effect = "invulnerability"
+
+# Tank invulnerability and DPS knockback immunity follow the equipped job.
 [actions]
-t1 = ["sprint", "arms_length", "provoke", "shirk", "holmgang"]
-t2 = ["sprint", "arms_length", "provoke", "shirk", "superbolide"]
+t1 = ["sprint", "arms_length", "provoke", "shirk"]
+t2 = ["sprint", "arms_length", "provoke", "shirk"]
 h1 = ["sprint", "surecast"]
 h2 = ["sprint", "surecast"]
-m1 = ["sprint", "arms_length"]
-m2 = ["sprint", "arms_length"]
-r1 = ["sprint", "arms_length"]
-r2 = ["sprint", "surecast"]
+m1 = ["sprint"]
+m2 = ["sprint"]
+r1 = ["sprint"]
+r2 = ["sprint"]
 
 # Death wall: "kill" = the seat dies on the tick its centre crosses the 20 y edge and stays there (user ruling 2026-12-02,
 # docs/night/user-rulings.md). Godot (tea_arena.gd:165-176) only listed a line two ticks later and let the body fall

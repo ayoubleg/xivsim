@@ -60,6 +60,9 @@ fn action_before_problems(file: &str, text: &str, rules: &[ActionBeforeToml]) ->
         if !r.lead_s.is_finite() || r.lead_s < 0.0 {
             bad(&format!("lead_s = {} must be a finite number >= 0", r.lead_s));
         }
+        if let Some(t) = r.not_before_s.filter(|t| !t.is_finite() || *t < 0.0) {
+            bad(&format!("not_before_s = {t} must be a finite number >= 0"));
+        }
         if !r.tol_s.is_finite() || r.tol_s < 0.0 {
             bad(&format!("tol_s = {} must be a finite number >= 0", r.tol_s));
         }
@@ -87,7 +90,7 @@ fn check_action_before(journal: &str, rules: &[ActionBeforeToml]) -> Vec<String>
             };
             for x in who {
                 seen += 1;
-                let want = t - r.lead_s;
+                let want = r.not_before_s.map_or(t - r.lead_s, |start| (t - r.lead_s).max(start));
                 let best = events
                     .iter()
                     .filter(|u| u["aid"].as_u64() == Some(r.action) && u["src"].as_str() == Some(x.as_str()))
@@ -95,8 +98,8 @@ fn check_action_before(journal: &str, rules: &[ActionBeforeToml]) -> Vec<String>
                     .min_by(|a, b| (a - want).abs().total_cmp(&(b - want).abs()));
                 match best {
                     None => out.push(format!("action_before: {x} never used action {} (needed {} s before event {} at {t:.4} s)", r.action, r.lead_s, r.before)),
-                    Some(u) if ((t - u) - r.lead_s).abs() > r.tol_s + 1e-6 => {
-                        out.push(format!("action_before: {x} used action {} at {u:.4} s, {:.4} s before event {} at {t:.4} s (expected {} +- {})", r.action, t - u, r.before, r.lead_s, r.tol_s))
+                    Some(u) if (u - want).abs() > r.tol_s + 1e-6 => {
+                        out.push(format!("action_before: {x} used action {} at {u:.4} s before event {} at {t:.4} s (expected {want:.4} +- {})", r.action, r.before, r.tol_s))
                     }
                     Some(_) => {}
                 }
@@ -239,10 +242,22 @@ pub fn run_test(pack: &Pack, file: &str, text: &str, oracle_root: &Path, rules_f
             let rules = divergence_rules(pack, rules_file).unwrap_or_default();
             let exceptions = crate::oracle::divergence_exceptions(pack, rules_file).unwrap_or_default();
             let opt = DiffOptions { ignore: rules, exceptions, ..Default::default() };
-            match diff::Reader::from_text(&out.journal, "ours").and_then(|mut a| diff::Reader::open(&path).and_then(|mut b| diff::diff(&mut a, &mut b, &opt))) {
+            let mut compare = || {
+                let mut b = diff::Reader::open(&path)?;
+                if crate::oracle::archived_physics(&b.header) {
+                    let (_, report, notes) = crate::oracle::compare_recording(pack, &spec, &mut b, &opt)?;
+                    res.messages.extend(notes);
+                    return Ok(report);
+                }
+                diff::diff(&mut diff::Reader::from_text(&out.journal, "ours")?, &mut b, &opt)
+            };
+            match compare() {
                 Ok(r) if r.is_identical() => res.messages.push(format!("oracle {o}: {}", r.status)),
                 Ok(r) => {
-                    let first = r.divergences.first().map(|d| format!("first: {} f={} {}", d.category, d.f, d.ev.clone().unwrap_or_default())).unwrap_or_default();
+                    let first = match &r.first_uncovered {
+                        Some(d) => format!("first outside approved scope: {d}"),
+                        None => r.divergences.first().map(|d| format!("first: {} f={} {}", d.category, d.f, d.ev.clone().unwrap_or_default())).unwrap_or_default(),
+                    };
                     bad!(format!("oracle {o}: {} divergence(s); {first}", r.total()));
                 }
                 Err(e) => bad!(format!("oracle {o}: {e}")),
@@ -274,7 +289,16 @@ mod tests {
     }
 
     fn rule(lead_s: f64, tol_s: f64) -> ActionBeforeToml {
-        ActionBeforeToml { action: 3, before: 100, lead_s, tol_s, who: ActionBeforeWho::Target }
+        ActionBeforeToml { action: 3, before: 100, lead_s, not_before_s: None, tol_s, who: ActionBeforeWho::Target }
+    }
+
+    #[test]
+    fn action_before_respects_reveal_and_keeps_later_leads() {
+        let r = ActionBeforeToml { not_before_s: Some(2.23), ..rule(10.0, 0.0167) };
+        let lines = |first| [ev(first, "t1", 3, &["t1"]), ev(11.6, "boss", 100, &["t1"]),
+            ev(6.26, "h1", 3, &["h1"]), ev(16.26, "boss", 100, &["h1"])].join("\n");
+        assert!(check_action_before(&lines(2.23), std::slice::from_ref(&r)).is_empty());
+        assert_eq!(check_action_before(&lines(1.6), &[r]).len(), 1);
     }
 
     #[test]

@@ -216,6 +216,15 @@ impl Curve1Def {
         Curve1Def { key: KeyCurve::new(key), rand: KeyCurve::new(rand) }
     }
 
+    /// Evaluate with a constructor roll, without drawing a per-frame random value.
+    pub fn eval_stored(&self, age: f64, life: f64, roll: i32) -> f64 {
+        let key = self.key.eval(age, life, 0.0);
+        if !self.rand.present() || self.rand.mode > 2 {
+            return key;
+        }
+        key + f64::from(roll) * 0.01 * self.rand.eval(age, life, 0.0)
+    }
+
     /// key (default 0) + the random record when present.
     pub fn eval(&self, a2: f64, a3: f64, roll: i32, rng: &mut Rng) -> f64 {
         let k = self.key.eval(a2, a3, 0.0);

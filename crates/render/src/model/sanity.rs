@@ -300,7 +300,7 @@ mod tests {
     #[test]
     fn degenerate_or_huge_textures_become_one_white_texel() {
         let mut m = model(vec![mesh(3)]);
-        let tex = |w: u32, h: u32, bytes: usize| CpuTexture { path: "t".into(), width: w, height: h, mips: vec![vec![0; bytes]], nearest: false };
+        let tex = |w: u32, h: u32, bytes: usize| CpuTexture { path: "t".into(), width: w, height: h, mips: vec![vec![0; bytes]].into(), nearest: false };
         m.textures = vec![tex(0, 0, 0), tex(2, 2, 16), tex(2, 2, 3), tex(100_000, 1, 400_000), tex(8192, 8192, 4)];
         let notes = sanitize(&mut m).unwrap();
         assert_eq!(notes.len(), 4);

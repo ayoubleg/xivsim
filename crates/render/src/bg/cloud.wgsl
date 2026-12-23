@@ -137,7 +137,9 @@ fn shade(d: f32, tb: f32, k: f32) -> vec3<f32> {
     let xy = max(vec2<f32>(tb * (1.0 + d) + k, tb * (1.0 - d) + k), vec2<f32>(0.0));
     let e = exp2(log2(xy) * p);
     let rgb = u.ps[1].xyz * e.x + u.ps[2].xyz * e.y;
-    return sqrt(rgb) * u.misc2.x;
+    // PS writes sqrt(rgb) * gain in gamma 2. Composite into linear HDR here,
+    // before foreground alpha blending and the shared encode.
+    return rgb * (u.misc2.x * u.misc2.x);
 }
 
 fn lit_normal(in: VOut, nm_in: vec2<f32>) -> vec3<f32> {

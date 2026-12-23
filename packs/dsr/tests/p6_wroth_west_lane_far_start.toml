@@ -1,0 +1,14 @@
+# Replay A's Wroth geometry: west lane from the south and the third orb group in the north-east.
+[run]
+phase = "p6"
+mechanic = "wroth"
+strat = "lpdu"
+seed = 1
+choices = { p6_hot1 = 1, p6_hra_lane = 5, p6_wroth_row = 0, _p6_wroth_orb_diagonal = 1, p6_morn_target = 0 }
+pilots = "bots"
+
+[expect]
+clean = true
+fail_count = 0
+dead = []
+fails = []

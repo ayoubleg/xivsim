@@ -178,7 +178,7 @@ tea-opt-p2-ot-cleave-fail = Fails (stays in front)
 # P2:186
 tea-opt-p2-ot-shield-middle = At the middle
 tea-opt-p2-ot-shield-10 = 10° off (OK)
-tea-opt-p2-ot-shield-35 = 35° off (fail)
+tea-opt-p2-ot-shield-35 = 50° off (fail)
 # P2:187
 tea-opt-p2-ice-mt = MT (BJ)
 tea-opt-p2-ice-ot = OT (CC)
@@ -616,3 +616,7 @@ tea-option-lc-numbers-aid = Persistent Limit Cut numbers (training aid)
 tea-option-lc-numbers-aid-desc = Keeps the sim's own Limit Cut numbers above the heads for the whole mechanic (P2 Limit Cut, P3 Wormhole), even when the game's number effects are shown.
 tea-option-show-clone-text = Text above P4 clones (training aid)
 tea-option-show-clone-text-desc = Shows above each Fate projection of P4 what its clone asks (the words as they are revealed).
+
+tea-choice-p4-ig1-target = Irresistible Grace 1: stack target
+tea-choice-p4-ig2-target = Irresistible Grace 2: stack target
+tea-p4-fail-ig-no-target = Irresistible Grace { $n } had no living target.

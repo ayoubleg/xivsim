@@ -92,7 +92,7 @@ fn beta_film_tethers() {
         let key = "proj_" + role;
         let light = this.beta[role] % 2 == 1;
         status_param(key, "fate_calibration_beta", if light { p::FCB_PARAM_LIGHT } else { p::FCB_PARAM_DARK });   // P4:1744
-        add_status(key, "fate_calibration_beta", p::FCB_STATUS_S);           // P4:1745 status_added.emit(npc, SID_FCB, 30.0, null)
+        add_status(key, "fate_calibration_beta", p::FCB_STATUS_S);           // status 2195 lasts 4.000 s, ref/p4_actlog/beta.md:22 and :90 (it expires in the world)
         this.proj_say(role, if light { "tea-p4-word-light" } else { "tea-p4-word-dark" });
         npc_rim(key, if light { "p4_light" } else { "p4_dark" });            // P4:1748
     }

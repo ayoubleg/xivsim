@@ -69,6 +69,68 @@ pub struct ExtLook {
     pub mirrored: [bool; 3],
     /// `float4` 16 `.w`: `m_CustomizeFlag`, bit k set when layer k + 1 is pattern 22 (the seam is kept off the middle of the texture)
     pub flag: u32,
+    /// byte 15, the pupil size (the left eye colour of the 26-byte layout): `EyePupilRate` is computed from it ([`crate::chara_face::pupil_rate`])
+    pub pupil_size: u8,
+    /// `float4` 4 and 5 `.w`: the limbal ring weight of the left and the right eye, 1 for an Au Ra whose byte 12 has bit 6 (left) or bit 5 (right)
+    pub ring: [f32; 2],
+    /// `float4` 9 `.w`: `m_LipGlossRate` (bits 4 to 6 of byte 34, [`crate::chara_face::lip_gloss_rate`])
+    pub lip_gloss: f32,
+    /// `float4` 7 `.w`: `m_EyeHighlightRate` (byte 33, [`crate::chara_face::eye_highlight_rate`])
+    pub highlight: f32,
+    /// byte 35: the lip outline (the mask file is `lip<byte + 1>`, [`crate::chara_face::lip_mask_number`])
+    pub lip_outline: u8,
+}
+
+/// The eyebrow and eyelash colours of the 8.0 executable (`FUN_140446F90` lines 563-622, docs/tech/npc-re/customize-8.0-exe.md 10.4), shared
+/// by both generations of an appearance. A palette byte other than `0xFF` is the palette entry as it is (`0x1400` for the eyebrows, `0x1800`
+/// for the eyelashes, squared). `0xFF` is the main hair colour; for the eyebrows, in the five cases of [`brow_factor_entry`], that colour is
+/// multiplied by the (squared) entry of the `0x1400` palette that function names. The alpha of every entry of the pack's palettes is 255.
+pub fn eyebrow_color(cmp: &CmpFile, byte32: u8, main: [f32; 3], race: u8, gender: u8, clan: u8, face: u8, byte12: u8) -> [f32; 3] {
+    if byte32 != UNSET_PALETTE {
+        let e = cmp.shared(Shared::Eyebrows, byte32).shaded();
+        return [e[0], e[1], e[2]];
+    }
+    match brow_factor_entry(race, gender, clan, face, byte12) {
+        Some(i) => {
+            let e = cmp.shared(Shared::Eyebrows, i).shaded();
+            [main[0] * e[0], main[1] * e[1], main[2] * e[2]]
+        }
+        None => main,
+    }
+}
+
+/// The eyelash colour: the `0x1800` palette entry squared, or the main hair colour for `0xFF` (without exception).
+pub fn eyelash_color(cmp: &CmpFile, byte31: u8, main: [f32; 3]) -> [f32; 3] {
+    if byte31 == UNSET_PALETTE {
+        return main;
+    }
+    let e = cmp.shared(Shared::Eyelashes, byte31).shaded();
+    [e[0], e[1], e[2]]
+}
+
+/// The palette byte that stands for the main hair colour (`0xFF`).
+pub const UNSET_PALETTE: u8 = 0xFF;
+
+/// The five cases where the executable multiplies the main hair colour by an entry of the eyebrow palette when the eyebrow byte is `0xFF`
+/// (table of customize-8.0-exe.md 10.4; `f = face % 100`, `p = (clan - 1) & 1`, sex 1 = female, `byte12` the facial feature byte): `None`
+/// for every other appearance.
+pub fn brow_factor_entry(race: u8, gender: u8, clan: u8, face: u8, byte12: u8) -> Option<u8> {
+    let f = face % 100;
+    let p = clan.wrapping_sub(1) & 1;
+    let f13 = matches!(f, 1 | 3);
+    match (race, gender, p) {
+        (1, 1, 0) => Some(4),
+        (1, 1, 1) if f13 => Some(2),
+        (1, 1, 1) if f == 2 => Some(4),
+        (4, 1, 0) if f13 && byte12 & 1 == 0 => Some(3),
+        (4, 1, 1) if f13 => Some(2),
+        _ => None,
+    }
+}
+
+/// The highlights switch: byte 7 (`0x80` as the game stores it, any non-zero value as the saved files and the index columns carry it).
+pub fn highlights_on(b: &[u8; BYTES_8_0]) -> bool {
+    b[7] != 0
 }
 
 fn sq(b: u8) -> f32 {
@@ -106,7 +168,6 @@ impl ExtLook {
             [c[0], c[1], c[2], opacity(o)]
         };
         let lip = pal(Shared::Lips, b[20]);
-        let by_palette = |p: Shared, i: u8| if i == 0xFF { main } else { pal(p, i) };
         let pattern = [b[24] & 0x7F, b[48] & 0x7F, b[51] & 0x7F];
         let flag = pattern.iter().enumerate().map(|(k, p)| ((*p == 22) as u32) << k).sum();
         Some(ExtLook {
@@ -114,16 +175,24 @@ impl ExtLook {
             skin_adjusted,
             lip: [lip[0], lip[1], lip[2], (b[34] & 0xF) as f32 / 15.0],
             main,
-            mesh: rgb(b, 11, 29, 30),
+            // the highlights are drawn only when their switch (byte 7) is on; off, the second hair colour is the main one (the game's own
+            // saves keep the two colour triplets equal in that case; the bytes of a switched-off highlight are still there to be switched
+            // back on, and an appearance converted from the 26-byte layout carries the colour its old index picked, white at index 0)
+            mesh: if highlights_on(b) { rgb(b, 11, 29, 30) } else { main },
             left_eye: rgb(b, 40, 41, 42),
             right_eye: rgb(b, 9, 38, 39),
             option: pal(Shared::FacialFeatures, b[13]),
-            brow: by_palette(Shared::Eyebrows, b[32]),
-            lash: by_palette(Shared::Eyelashes, b[31]),
+            brow: eyebrow_color(cmp, b[32], main, race, gender, tribe, b[5], b[12]),
+            lash: eyelash_color(cmp, b[31], main),
             paint: [layer(b[25], b[47]), layer(b[49], b[50]), layer(b[52], b[53])],
             pattern,
             mirrored: [b[24] & 0x80 != 0, b[48] & 0x80 != 0, b[51] & 0x80 != 0],
             flag,
+            pupil_size: b[15],
+            ring: [(race == 6 && b[12] & 0x40 != 0) as u32 as f32, (race == 6 && b[12] & 0x20 != 0) as u32 as f32],
+            lip_gloss: crate::chara_face::lip_gloss_rate(b[34]),
+            highlight: crate::chara_face::eye_highlight_rate(b[33]),
+            lip_outline: b[35],
         })
     }
 }
@@ -169,6 +238,25 @@ mod tests {
         assert_eq!(ExtLook::compute(&w, &cmp()).unwrap().lash, l.main);
     }
 
+    /// The highlight colour bytes are drawn only when the switch (byte 7) is on: a switched-off highlight whose colour bytes hold something
+    /// else (white, the colour of index 0, after a conversion from the 26-byte layout) must not show.
+    #[test]
+    fn highlights_show_only_when_their_switch_is_on() {
+        let mut b = bytes();
+        (b[10], b[27], b[28]) = (200, 100, 50);
+        (b[11], b[29], b[30]) = (255, 255, 255);
+        let off = ExtLook::compute(&b, &cmp()).unwrap();
+        assert_eq!(off.mesh, off.main, "switch off: the highlights are the main colour");
+        // either way the game stores the switch: 0x80, or 1 in the index columns
+        for on in [0x80u8, 1] {
+            b[7] = on;
+            let l = ExtLook::compute(&b, &cmp()).unwrap();
+            assert_ne!(l.mesh, l.main, "switch {on}: the highlights show");
+            assert_eq!(l.mesh, [1.0, 1.0, 1.0]);
+            assert_eq!(l.main, off.main);
+        }
+    }
+
     #[test]
     fn byte_26_is_the_switch() {
         let mut b = bytes();
@@ -199,6 +287,55 @@ mod tests {
         b[32] = 0xFF;
         (b[10], b[27], b[28]) = (255, 255, 0);
         assert_eq!(ExtLook::compute(&b, &cmp()).unwrap().brow, [1.0, 1.0, 0.0]);
+    }
+
+    /// The five eyebrow cases of the note (10.4): the main colour times the squared `0x1400` entry; every other appearance keeps the
+    /// main colour, a palette byte other than 0xFF keeps its entry untouched, and the eyelashes take the main colour without exception.
+    #[test]
+    fn the_unset_eyebrow_is_the_main_colour_times_the_entry_of_the_five_cases() {
+        let mut d = vec![0u8; crate::cmp::SIZE];
+        for (i, v) in [(2usize, 0xA9u8), (3, 0x8F), (4, 0x6C)] {
+            d[0x1400 + 4 * i..0x1400 + 4 * i + 4].copy_from_slice(&[v, v, v, 255]);
+            d[0x1800 + 4 * i..0x1800 + 4 * i + 4].copy_from_slice(&[v, 0, 0, 255]);
+        }
+        let cmp = CmpFile::parse(&d).unwrap();
+        let sq = |v: u8| (v as f32 / 255.0).powi(2);
+        let main = [1.0, 0.5, 0.25];
+        // race 4, female, clan 8 (p = 1): faces 1 and 3 take entry 2, the others the main colour
+        let m4 = |face: u8, clan: u8, b12: u8| eyebrow_color(&cmp, 0xFF, main, 4, 1, clan, face, b12);
+        assert_eq!(m4(1, 8, 0), [sq(0xA9), 0.5 * sq(0xA9), 0.25 * sq(0xA9)]);
+        assert_eq!(m4(103, 8, 0)[0], sq(0xA9), "the face is taken modulo 100");
+        assert_eq!(m4(2, 8, 0), main);
+        // race 4, female, clan 7 (p = 0): faces 1 and 3 with bit 0 of byte 12 clear take entry 3
+        assert_eq!(m4(3, 7, 0)[0], sq(0x8F));
+        assert_eq!(m4(3, 7, 1), main, "bit 0 of byte 12 set: no factor");
+        assert_eq!(m4(2, 7, 0), main);
+        // race 1, female: clan 1 (p = 0) entry 4; clan 2 faces 1, 3 entry 2, face 2 entry 4
+        let m1 = |face: u8, clan: u8| eyebrow_color(&cmp, 0xFF, main, 1, 1, clan, face, 0)[0];
+        assert_eq!((m1(4, 1), m1(1, 2), m1(3, 2), m1(2, 2)), (sq(0x6C), sq(0xA9), sq(0xA9), sq(0x6C)));
+        assert_eq!(m1(4, 2), main[0], "race 1, p = 1, face 4: the main colour");
+        // males, other races, and a palette byte that is set
+        assert_eq!(eyebrow_color(&cmp, 0xFF, main, 1, 0, 1, 1, 0), main);
+        assert_eq!(eyebrow_color(&cmp, 0xFF, main, 2, 1, 1, 1, 0), main);
+        assert_eq!(eyebrow_color(&cmp, 2, main, 4, 1, 8, 1, 0), [sq(0xA9); 3]);
+        assert_eq!(eyelash_color(&cmp, 0xFF, main), main);
+        assert_eq!(eyelash_color(&cmp, 3, main), [sq(0x8F), 0.0, 0.0]);
+        assert_eq!(brow_factor_entry(4, 1, 8, 1, 0), Some(2));
+    }
+
+    /// The pupil size is byte 15 as it is; the limbal ring of an Au Ra is switched on by bits 6 (left) and 5 (right) of byte 12.
+    #[test]
+    fn the_pupil_size_and_the_limbal_ring_are_read_from_their_bytes() {
+        let mut b = bytes();
+        b[15] = 11;
+        b[12] = 0x40;
+        let l = ExtLook::compute(&b, &cmp()).unwrap();
+        assert_eq!((l.pupil_size, l.ring), (11, [0.0, 0.0]), "only an Au Ra has a ring");
+        b[0] = 6;
+        b[4] = 12;
+        assert_eq!(ExtLook::compute(&b, &cmp()).unwrap().ring, [1.0, 0.0]);
+        b[12] = 0x20;
+        assert_eq!(ExtLook::compute(&b, &cmp()).unwrap().ring, [0.0, 1.0]);
     }
 
     #[test]

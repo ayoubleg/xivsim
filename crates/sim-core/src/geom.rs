@@ -68,79 +68,16 @@ pub fn offset_f32(origin: Vec2, a: Vec2, b: Vec2, step: f64) -> Vec2 {
     from_sim_f32(ox + nx * s, oz + nz * s)
 }
 
-/// Godot `Basis::get_quaternion` (float32, `real_t`) of a 3x3 basis given by rows.
-fn godot_quaternion(m: [[f32; 3]; 3]) -> [f32; 4] {
-    let trace = m[0][0] + m[1][1] + m[2][2];
-    let mut t = [0f32; 4];
-    if trace > 0.0 {
-        let mut s = (trace + 1.0).sqrt();
-        t[3] = s * 0.5;
-        s = 0.5 / s;
-        t[0] = (m[2][1] - m[1][2]) * s;
-        t[1] = (m[0][2] - m[2][0]) * s;
-        t[2] = (m[1][0] - m[0][1]) * s;
-    } else {
-        let i = if m[0][0] < m[1][1] { if m[1][1] < m[2][2] { 2 } else { 1 } } else if m[0][0] < m[2][2] { 2 } else { 0 };
-        let j = (i + 1) % 3;
-        let k = (i + 2) % 3;
-        let mut s = (m[i][i] - m[j][j] - m[k][k] + 1.0).sqrt();
-        t[i] = s * 0.5;
-        s = 0.5 / s;
-        t[3] = (m[k][j] - m[j][k]) * s;
-        t[j] = (m[j][i] + m[i][j]) * s;
-        t[k] = (m[k][i] + m[i][k]) * s;
+/// Shortest compass turn. At a half turn both arcs are equally short, so take the one through
+/// north (through east for north/south endpoints). This matches the measured T1 and H2
+/// turns in P2/m6 without letting platform-specific quaternion rounding decide their direction.
+pub(crate) fn steering_turn_deg(face: f64, goal: f64) -> f64 {
+    let turn = angle_difference_deg(face, goal);
+    if (turn.abs() - 180.0).abs() > 1e-9 {
+        return turn;
     }
-    t
-}
-
-/// Face of a bot after one turning step started from an EXACT half turn (PCH:194
-/// `model.basis.orthonormalized().slerp(Basis.looking_at(velocity), 0.05)`). The quaternion dot product is ±0 there,
-/// so the way Godot turns comes from the float32 noise of the two bases: the model basis is a rotation about +Y by
-/// `-face` taken in (-180°, 180°] (float32 sin / cos), the target is `Basis::looking_at(velocity)`. Reproduces both
-/// cases measured on ORA p2/m6: t1 180° walking north turns through 171°, h2 270° walking east through 279°.
-/// 09-implementation-notes "tea-p2". Only used for exact half turns: elsewhere the shortest path is unambiguous.
-pub fn godot_half_turn_face(face_deg: f64, vel: Vec2, weight: f64) -> f64 {
-    let mut a = -face_deg;
-    while a <= -180.0 {
-        a += 360.0;
-    }
-    while a > 180.0 {
-        a -= 360.0;
-    }
-    let ar = (a as f32).to_radians();
-    let (sa, ca) = (ar.sin(), ar.cos());
-    let from = godot_quaternion([[ca, 0.0, sa], [0.0, 1.0, 0.0], [-sa, 0.0, ca]]);
-    // Basis::looking_at(target, up = +Y): v_z = -target.normalized(), v_x = up x v_z normalized, v_y = v_z x v_x.
-    let len = ((vel.x * vel.x + vel.z * vel.z) as f32).sqrt();
-    let (tx, tz) = (vel.x as f32 / len, vel.z as f32 / len);
-    let vz = [-tx, -0.0f32, -tz];
-    let mut vx = [vz[2], 0.0f32 * vz[0] - 0.0 * vz[2], -vz[0]];
-    let lx = (vx[0] * vx[0] + vx[1] * vx[1] + vx[2] * vx[2]).sqrt();
-    vx = [vx[0] / lx, vx[1] / lx, vx[2] / lx];
-    let vy = [vz[1] * vx[2] - vz[2] * vx[1], vz[2] * vx[0] - vz[0] * vx[2], vz[0] * vx[1] - vz[1] * vx[0]];
-    let to = godot_quaternion([[vx[0], vy[0], vz[0]], [vx[1], vy[1], vz[1]], [vx[2], vy[2], vz[2]]]);
-    // Quaternion::slerp
-    let mut cosom = from[0] * to[0] + from[1] * to[1] + from[2] * to[2] + from[3] * to[3];
-    let to1 = if cosom < 0.0 {
-        cosom = -cosom;
-        [-to[0], -to[1], -to[2], -to[3]]
-    } else {
-        to
-    };
-    let w = weight as f32;
-    let (s0, s1) = if 1.0 - cosom > 0.00001 {
-        let omega = cosom.acos();
-        let sinom = omega.sin();
-        (((1.0 - w) * omega).sin() / sinom, (w * omega).sin() / sinom)
-    } else {
-        (1.0 - w, w)
-    };
-    let q: Vec<f64> = (0..4).map(|i| (s0 * from[i] + s1 * to1[i]) as f64).collect();
-    let (x, y, z, qw) = (q[0], q[1], q[2], q[3]);
-    let s = 2.0 / (x * x + y * y + z * z + qw * qw);
-    // third column of Basis(q): (xz + wy, yz - wx, 1 - (xx + yy)); the model looks down -Z
-    let col2 = (x * z * s + qw * y * s, 1.0 - (x * x * s + y * y * s));
-    bearing_of(Vec2::new(-col2.0, -col2.1))
+    let heading = face.rem_euclid(360.0);
+    if heading > 0.0 && heading <= 180.0 { -180.0 } else { 180.0 }
 }
 
 /// Player hitbox radius added to every zone (SEQ:686 `PLAYER_HITBOX_Y := 0.5`).
@@ -301,12 +238,14 @@ mod tests {
     }
 
     #[test]
-    fn exact_half_turns_go_the_godot_way() {
-        // ORA p2/m6 f = 30: t1 (180°, walking due north) -> 170.9996 ; h2 (270°, walking due east) -> 279.0004
-        let t1 = godot_half_turn_face(180.0, Vec2::new(0.0, -1.0), 0.05);
-        let h2 = godot_half_turn_face(270.0, Vec2::new(1.0, 0.0), 0.05);
-        assert!(close(t1, 171.0, 1e-3), "{t1}");
-        assert!(close(h2, 279.0, 1e-3), "{h2}");
+    fn half_turns_follow_a_stable_compass_rule() {
+        // ORA p2/m6 f = 30: t1 turns from 180° through 171°, h2 from 270° through 279°.
+        assert_eq!(steering_turn_deg(180.0, 0.0), -180.0);
+        assert_eq!(steering_turn_deg(270.0, 90.0), 180.0);
+        assert_eq!(steering_turn_deg(-90.0, 90.0 + 1e-11), 180.0);
+        assert_eq!(steering_turn_deg(45.0, 225.0), -180.0);
+        assert!(steering_turn_deg(45.0, 224.99) > 0.0);
+        assert!(steering_turn_deg(45.0, 225.01) < 0.0);
     }
 
     #[test]

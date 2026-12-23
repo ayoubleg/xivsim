@@ -189,6 +189,56 @@ mod imp {
         [p[0] * k, p[1] * k, p[2] * k]
     }
 
+    /// Output buffers to try, in milliseconds, best first; 0 = the library's own default (50 ms in rodio 0.22).
+    ///
+    /// A sound handed to the output is heard after at least one buffer, and up to two (the one the device is playing, then the
+    /// one being filled): rodio's default of 50 ms put a sound 50 to 100 ms behind its image on every machine (measured by
+    /// configuration, `docs/tech/audio.md` "Synchronisation du son"). 10 ms first, then 20, then the default when the device
+    /// refuses. `XIVSIM_AUDIO_BUFFER_MS=<n>` forces one value (then the default as the last resort); `0` = the default only.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(super) fn buffer_ladder(env: Option<&str>) -> Vec<u32> {
+        match env.and_then(|v| v.trim().parse::<u32>().ok()) {
+            Some(0) => vec![0],
+            Some(ms) => vec![ms.min(500), 0],
+            None => vec![10, 20, 0],
+        }
+    }
+
+    /// Frames of a buffer of `ms` milliseconds at `rate` Hz (even, at least 64).
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(super) fn buffer_frames(rate: u32, ms: u32) -> u32 {
+        (((u64::from(rate) * u64::from(ms) / 1000) as u32).max(64) + 1) & !1
+    }
+
+    /// The default output, opened with the smallest buffer it accepts (see [`buffer_ladder`]).
+    #[cfg(not(target_arch = "wasm32"))]
+    fn open_low_latency() -> Result<rodio::MixerDeviceSink, rodio::DeviceSinkError> {
+        use rodio::cpal::traits::{DeviceTrait, HostTrait};
+        let env = std::env::var("XIVSIM_AUDIO_BUFFER_MS").ok();
+        let rate = rodio::cpal::default_host().default_output_device().and_then(|d| d.default_output_config().ok()).map(|c| c.sample_rate());
+        for ms in buffer_ladder(env.as_deref()) {
+            let frames = rate.filter(|_| ms > 0).map(|r| buffer_frames(r, ms));
+            let opened = match frames {
+                Some(f) => DeviceSinkBuilder::from_default_device().and_then(|b| b.with_buffer_size(rodio::cpal::BufferSize::Fixed(f)).open_stream()),
+                None if ms == 0 => DeviceSinkBuilder::open_default_sink(),
+                None => continue,
+            };
+            match opened {
+                Ok(sink) => {
+                    let shown = sink.config().sample_rate().get();
+                    let (frames, ms) = match sink.config().buffer_size() {
+                        rodio::cpal::BufferSize::Fixed(n) => (*n, f64::from(*n) * 1000.0 / f64::from(shown)),
+                        rodio::cpal::BufferSize::Default => (0, 0.0),
+                    };
+                    bevy::log::info!("XIVSIM_AUDIO output: {shown} Hz, {} channels, buffer {frames} frames = {ms:.1} ms", sink.config().channel_count().get());
+                    return Ok(sink);
+                }
+                Err(e) => bevy::log::info!("XIVSIM_AUDIO output: a {ms} ms buffer was refused ({e}); trying the next"),
+            }
+        }
+        DeviceSinkBuilder::open_default_sink()
+    }
+
     /// The device being opened on its thread.
     #[cfg(not(target_arch = "wasm32"))]
     pub struct Opening {
@@ -253,7 +303,7 @@ mod imp {
             let (stop, held) = std::sync::mpsc::channel::<()>();
             let spawned = std::thread::Builder::new()
                 .name("xivsim-audio-device".into())
-                .spawn(move || match DeviceSinkBuilder::open_default_sink() {
+                .spawn(move || match open_low_latency() {
                     Ok(mut sink) => {
                         sink.log_on_drop(false);
                         let (channels, rate) = (sink.config().channel_count(), sink.config().sample_rate());
@@ -363,3 +413,31 @@ mod imp {
 }
 
 pub use imp::{MusicVoice, Opening, Out, Voice};
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod tests {
+    use super::imp::{buffer_frames, buffer_ladder};
+
+    /// The output buffer is what puts a sound behind its image: 50 ms (rodio's default at any rate) against 10 ms asked for here.
+    #[test]
+    fn the_output_buffer_asked_for_is_small_and_even() {
+        for rate in [44_100u32, 48_000, 96_000] {
+            let f = buffer_frames(rate, 10);
+            assert_eq!(f % 2, 0);
+            let ms = f64::from(f) * 1000.0 / f64::from(rate);
+            assert!((9.9..=10.5).contains(&ms), "{rate} Hz: {f} frames = {ms} ms");
+            // rodio 0.22's default is `nearest_multiple_of_two(rate / 20)`: 50 ms
+            assert!(buffer_frames(rate, 50) > 4 * f);
+        }
+        assert_eq!(buffer_frames(48_000, 0), 64, "never a zero-frame buffer");
+    }
+
+    #[test]
+    fn the_ladder_ends_on_the_library_default() {
+        assert_eq!(buffer_ladder(None), vec![10, 20, 0]);
+        assert_eq!(buffer_ladder(Some("35")), vec![35, 0]);
+        assert_eq!(buffer_ladder(Some("0")), vec![0]);
+        assert_eq!(buffer_ladder(Some("abc")), vec![10, 20, 0]);
+        assert_eq!(buffer_ladder(Some("100000")), vec![500, 0]);
+    }
+}

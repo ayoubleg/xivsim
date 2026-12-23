@@ -6,42 +6,48 @@
 # [BM] = BossMod (02/12 copy, identical to the zip this pack was first written from), [BMR] = BossMod Reborn, [LAY] = the overlay presets / scripts (facts only);
 # "BM2" in older comments = [BM] DSW2 (BM = BMR on every P2 value read). Each divergence: docs/tech/dsr-p2.md. Phase time: FF Logs (see timeline.toml).
 
-# --- Zone (decor is not scripted: layouts and map are for the app, see docs/tech/dsr-p2.md) ---
-WEATHER = 45                    # déduit de l'image (p2_game_king_thordan : voûte vert pâle sombre ; entrée 45 = lumière 1 vert pâle (204,255,153), brouillard (35,41,51)) ; recoupe AS DsrZone.cs:20. docs/tech/dsr-decor.md « Météo par phase »
+# --- Zone (room and level orders in decor.toml) ---
+WEATHER = 45                    # Replays 06/12 and 12/12. Map 765, layout 0x1E. Ultimate End switches to 44, then back to 45.
+WEATHER_UE = 44                 # [Replay 06/12] Sanctity + 57.72 s (17/17), back to 45 at +72.35 s (14/14). See docs/tech/dsr-decor.md.
+WEATHER_UE_S = 1.0              # [Replay 06/12] the transition of the packet 44 (the return to 45 is instant)
+WEATHER_COURTYARD = 66          # Map 758, before Final Chorus.
 ARENA_R = 21.5                  # [AS Co:17 ThordanArenaRadius] UNVERIFIED [to confirm]; the same radius is in pack.toml [[phase]] p2
 
 # --- Casts (AS NativeCast literals; BM2 AID comments are about 0.3 s longer) ---
 # Recalibrated 06/12/2026 on FF Logs: duration = (cast - begincast) median of the 5 kills (docs/tech/dsr-fflogs.md); the AS literals were 0.25 to 0.3 s short
 # (= BM2's rounded game values minus the log latency). A windup / cast with no FFL begincast keeps its AS literal [to confirm].
-MERCY_CAST_S = 2.98             # FFL 25544 begincast 9.55 -> cast 12.53 (AS 2.7)
-MERCY_CONE_CAST_S = 1.47        # FFL 25545 12.62 -> 14.09 (AS 1.2)
-STRENGTH_CAST_S = 3.97          # FFL 25555 26.64 -> 30.61 (AS 3.7)
-STORM_CAST_S = 5.68             # FFL 25548 37.31 -> 42.99 (AS 5.4)
-HEAVY_WINDUP_S = 4.3            # [BM] = [BMR] DSW2Enums HeavyImpact 25557 "4.3s cast" (Guerrique visual); AS 4.0 [Sc:225] is 0.3 s short like every AS cast; no FFL begincast
-HEAVY_CAST_S = 5.75             # FFL 25558 37.31 -> 43.06 (AS 5.7)
-SPIRAL_CAST_S = 5.99            # FFL 25556 37.31 -> 43.30 (AS 5.7)
-COLLAPSE_WINDUP_S = 7.98        # FFL 25563 (Grinnaux) 50.45 -> 58.43 (AS 7.7)
-COLLAPSE_CAST_S = 8.97          # FFL 25564 (portals) 50.19 -> 59.16 (n = 4; AS 8.7)
-CONVICTION_WINDUP_S = 8.2       # [BM] = [BMR] Conviction1 25566 "8.2s cast" (Hermenost visual); AS 7.9 [Sc:716]; no FFL begincast
-CONVICTION_CAST_S = 10.97       # FFL 25567 52.22 -> 63.19 (AS 10.7)
-RAGE_CAST_S = 4.65              # FFL 25550 53.78 -> 58.43 (AS 4.4)
-QUAGA_CAST_S = 5.99             # FFL 25542 64.93 -> 70.92 (AS 5.7)
-HEEL_CAST_S = 3.96              # FFL 25543 77.13 -> 81.09 (AS 3.7)
-SANCTITY_CAST_S = 3.96          # FFL 25569 95.79 -> 99.75 (AS 3.7)
-GAZE_CAST_S = 3.96              # FFL 25552 108.39 -> 112.35 (AS 3.7)
-STAKE_CAST_S = 6.98             # FFL 28590 123.80 -> 130.78 (AS 6.7)
-STAKE_AOE_CAST_S = 7.47         # FFL 28591 / 28592 123.80 -> 131.27 (AS 7.2)
-HIEMAL_CAST_S = 7.0             # [BM] = [BMR] HiemalStorm 25574 "7.0s cast" (Haumeric visual); AS 6.7 [Sc:333]; FFL 25575 has no begincast, its effect is at 131.45 (0.5 s after the bar, as Lightning Storm: 42.99 -> 43.48)
-COMET_CAST_S = 12.0             # [BM] = [BMR] HolyComet 25576 "12.0s cast" (Noudenet visual); AS 11.7 [Sc:331]; FFL 25577 has no begincast, first explosion 137.09
-TOWERS1_WINDUP_S = 9.2          # [BM] = [BMR] Conviction2 29563 "9.2s cast" (Hermenost visual); AS 8.9 [Sc:329]; no FFL begincast
-TOWERS1_CAST_S = 11.97          # FFL 29564 123.71 -> 135.68 (AS 11.7)
-TOWERS2_WINDUP_S = 8.2          # [BM] = [BMR] Conviction3 28650 "8.2s cast" (Hermenost visual); AS 7.9 [Sc:353]; no FFL begincast
-TOWERS2_CAST_S = 10.97          # FFL 28651 138.03 -> 149.00 (AS 10.7)
-FAITH_CAST_S = 3.97             # FFL 25308 142.09 -> 146.06 (AS 3.7; BM2 4.0)
-BROAD_CAST_S = 2.98             # FFL 25536 174.27 -> 177.25 (n = 2; AS 2.7; BM2 3.0)
+# [Replay 06/12] CORRECTION of the two lines above: the two DSR recordings (docs/tech/dsr-replay.md) give the cast bar of every cast below, constant over all its
+# occurrences: it is the AS literal (2.7, 3.7, 5.4, ...). FFL begincast -> cast is that bar + 0.28 s (the hit delay), so the FFL numbers were the bar + the delay.
+# The instants of the effects (timeline.toml) are FFL snapshots and stay as they are; only the bar (and the omen that lasts as long as the bar) is shortened.
+MERCY_CAST_S = 2.7              # [Replay 06/12: bar 2.70 in 38 of 38 casts] was 2.98 = FFL 25544 begincast 9.55 -> cast 12.53 (bar + 0.28)
+MERCY_CONE_CAST_S = 1.2         # [Replay 06/12: bar 1.20 in 296 of 296] was 1.47 = FFL 25545 12.62 -> 14.09
+STRENGTH_CAST_S = 3.7           # [Replay 06/12: bar 3.70 in 18 of 18] was 3.97 = FFL 25555 26.64 -> 30.61
+STORM_CAST_S = 5.4              # [Replay 06/12: bar 5.40 in 25 of 25] was 5.68 = FFL 25548 37.31 -> 42.99
+HEAVY_WINDUP_S = 4.0            # [Replay 06/12: bar 4.00 in 25 of 25 casts of 25557] was 4.3 [BM] = [BMR] DSW2Enums "4.3s cast" (Guerrique visual); = AS 4.0 [Sc:225]
+HEAVY_CAST_S = 5.7              # [Replay 06/12: bar 5.70 in 25 of 25] was 5.75 = FFL 25558 37.31 -> 43.06
+SPIRAL_CAST_S = 5.7             # [Replay 06/12: bar 5.70 in 54 of 54] was 5.99 = FFL 25556 37.31 -> 43.30 (strength.rhai: the omen starts at SPIRAL_CAST_S - 3.0 = AS 2.7, the AS value)
+COLLAPSE_WINDUP_S = 7.7         # [Replay 06/12: bar 7.70 in 18 of 18 casts of 25563] was 7.98 = FFL 25563 (Grinnaux) 50.45 -> 58.43
+COLLAPSE_CAST_S = 8.7           # [Replay 06/12: bar 8.70 in 144 of 144 casts of 25564] was 8.97 = FFL 25564 (portals) 50.19 -> 59.16 (n = 4)
+CONVICTION_WINDUP_S = 7.9       # [Replay 06/12: bar 7.90 in 18 of 18 casts of 25566] was 8.2 [BM] = [BMR] Conviction1 "8.2s cast" (Hermenost visual); = AS 7.9 [Sc:716]
+CONVICTION_CAST_S = 10.7        # [Replay 06/12: bar 10.70 in 108 of 108 casts of 25567] was 10.97 = FFL 25567 52.22 -> 63.19
+RAGE_CAST_S = 4.4               # [Replay 06/12: bar 4.40 in 18 of 18] was 4.65 = FFL 25550 53.78 -> 58.43
+QUAGA_CAST_S = 5.7              # [Replay 06/12: bar 5.70 in 27 of 27] was 5.99 = FFL 25542 64.93 -> 70.92
+HEEL_CAST_S = 3.7               # [Replay 06/12: bar 3.70 in 26 of 26] was 3.96 = FFL 25543 77.13 -> 81.09
+SANCTITY_CAST_S = 3.7           # [Replay 06/12: bar 3.70 in 17 of 17] was 3.96 = FFL 25569 95.79 -> 99.75
+GAZE_CAST_S = 3.7               # [Replay 06/12: bar 3.70 in 24 of 24] was 3.96 = FFL 25552 108.39 -> 112.35
+STAKE_CAST_S = 6.7              # [Replay 06/12: bar 6.70 in 17 of 17] was 6.98 = FFL 28590 123.80 -> 130.78
+STAKE_AOE_CAST_S = 7.2          # [Replay 06/12: bar 7.20 in 68 + 17 of 28591 / 28592] was 7.47 = FFL 28591 / 28592 123.80 -> 131.27
+HIEMAL_CAST_S = 6.7             # [Replay 06/12: bar 6.70 in 17 of 17 casts of 25574] was 7.0 [BM] = [BMR] "7.0s cast" (Haumeric visual); = AS 6.7 [Sc:333]
+COMET_CAST_S = 11.7             # [Replay 06/12: bar 11.70 in 17 of 17 casts of 25576] was 12.0 [BM] = [BMR] "12.0s cast" (Noudenet visual); = AS 11.7 [Sc:331]
+TOWERS1_WINDUP_S = 8.9          # [Replay 06/12: bar 8.90 in 17 of 17 casts of 29563] was 9.2 [BM] = [BMR] Conviction2 "9.2s cast"; = AS 8.9 [Sc:329]
+TOWERS1_CAST_S = 11.7           # [Replay 06/12: bar 11.70 in 136 of 136 casts of 29564] was 11.97 = FFL 29564 123.71 -> 135.68
+TOWERS2_WINDUP_S = 7.9          # [Replay 06/12: bar 7.90 in 17 of 17 casts of 28650] was 8.2 [BM] = [BMR] Conviction3 "8.2s cast"; = AS 7.9 [Sc:353]
+TOWERS2_CAST_S = 10.7           # [Replay 06/12: bar 10.70 in 136 of 136 casts of 28651] was 10.97 = FFL 28651 138.03 -> 149.00
+FAITH_CAST_S = 3.7              # [Replay 06/12: bar 3.70 in 30 of 30 casts of 25308] was 3.97 = FFL 25308 142.09 -> 146.06 (BM2 4.0)
+BROAD_CAST_S = 2.7              # [Replay 06/12: bar 2.70 in 28 of 28 casts of 25536 / 25537] was 2.98 = FFL 25536 174.27 -> 177.25 (BM2 3.0)
 BURST_CAST_S = 6.0              # [AS Sc:385 Aetheric Burst]; BM2 DSW2States.cs: Cast(AethericBurstP2, 2.4, 6) "Enrage"
-FLARE_CAST_S = 1.0              # [BM] = [BMR] BrightFlare 25295 "1.0s cast"; AS 0.7 [Sc:84 BrightFlareCastSeconds]
-FLARE_CAST_LEAD = 1.0           # the cast starts this long before the explosion, which falls at the end of the cast: = FLARE_CAST_S (AS lead 0.98 [Sc:85], within 0.02 of the BM cast)
+FLARE_CAST_S = 0.7              # [Replay 06/12: bar 0.70 in 339 of 339 casts of 25295, P1 and P2] was 1.0 [BM] = [BMR] "1.0s cast"; = AS 0.7 [Sc:84 BrightFlareCastSeconds]
+FLARE_CAST_LEAD = 1.0           # the cast starts this long before the explosion (not the end of the bar: [Replay 06/12] the effect lands 1.00 s after the cast start, bar 0.7 + 0.3; AS lead 0.98 [Sc:85])
 
 # --- Shapes ---
 AUTO_R = 10.0                   # [AS Sc:59 AutoAttackRange]
@@ -82,9 +88,8 @@ PUDDLE_BLEED_STEP = 0.5         # [AS Sc:98 BleedCheckStep]
 COMET_R = 20.0                  # [AS Sc:101 HolyCometRadius] = BM2 range 20
 COMET_MIN_SPACING = 5.0         # [AS Sc:102] = BM2 _cometLinkRange 5
 COMET_EXPLODE_S = 1.04          # [AS Sc:105 HolyCometExplodeDelay]
-IMPACT_DELAY_S = 3.1            # [AS Sc:104 HolyImpactDelay]
+IMPACT_DELAY_S = 3.14           # 1.04 to 25577 + 2.10 to 25578 for the later comet (16/17 Dec recordings)
 KB_DIST = 16.0                  # [AS Sc:1225 KnockbackId.FaithUnmoving, Co:500] = BM2 KnockbackFromCastTarget 16 = P1 FAITH_KB
-KB_SKIP_R = 12.0                # [BMR] P2SanctityOfTheWard2Knockback (anti-knockback pushed for anybody outside a 12 circle of the centre) = [LAY] (second Sanctity script: same 12 test); [BM] has no such test; AS 10 [Sc:107]. Beyond it the knockback is resisted (the game stops a player at the wall)
 UE_KNIGHT_R = 19.0              # [AS Sc:109 UltimateEndKnightRadius]; Thordan stands (0,-19) from the centre [AS Sc:1239]
 BROAD_R = 40.0                  # [AS Sc:111 BroadSwingRange] = BM2 P2BroadSwing AOEShapeCone(40, 60 deg half)
 BROAD_ANGLE = 120.0             # [AS Sc:110 BroadSwingHalfAngle PI/3] total = BM2
@@ -107,6 +112,7 @@ METEOR_PAIR_R = 10.0            # [AS St:23 MeteorPairRadius]
 OUTER_TOWER_R = 18.0            # [AS St:24 OuterTowerRadius]
 INNER_TOWER_R = 6.0             # [AS St:25 InnerTowerRadius]
 GAZE_ARC = 90.0                 # [AS DamageSolver.cs:128-146] looking = the source is inside the front 90 degree arc
+GAZE_HYSTERIA_S = 7.0           # SID 296, ~7 s in the game replays; simulator fallback KO at expiry
 
 # --- Sanctity of the Ward: charges of the two paladins. Offsets from the centre (x east, z south), times s = +1 clockwise (Adelphel starts east) ---
 # [AS St:245-248] Adelphel: (5s, 0) -> (0, 21) -> (-19.4s, -8) -> (14.8s, -14.8); Janlenoux = the negation.

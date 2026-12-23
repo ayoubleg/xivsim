@@ -196,6 +196,43 @@ fn run_down(d: &mut Downloader, t: &mut dyn SkinTransport, c: &mut LruCache<MemS
 }
 
 #[test]
+fn converted_skin_waits_for_a_viewer_and_only_deposits_the_missing_texture() {
+    use xivsim_skinshare::{HostBook, SkinMsg};
+    let (files, m) = skin(Some(true), png());
+    let srv = server();
+    let seen = Rc::new(RefCell::new(Seen::default()));
+    let mut host = HostBook::new(Default::default(), true);
+    host.join(1, "skin/1");
+    host.on_message(1, SkinMsg::Announce { manifest: m.clone(), kind: Some(m.appearance_kind().tag()) });
+    assert_eq!(host.join(2, "skin/1").len(), 1);
+    let mut cache = LruCache::open(MemStore::default(), 64 << 20);
+    let texture = Hash::of(&files["cache/skinfit/X/tex00.png"]);
+    for data in files.values().filter(|b| Hash::of(b) != texture) {
+        cache.put(&Hash::of(data), data, 1).unwrap();
+    }
+    let mut d = Downloader::new(m.clone());
+    let mut viewer = worker(&srv, 2, &seen);
+    assert_eq!(d.step(&mut viewer, &mut cache, 1).state, TransferState::Waiting);
+    assert_eq!(d.progress().unavailable, vec![texture]);
+    assert_eq!(srv.borrow().stats.puts, 0);
+    let request = SkinMsg::Resend { manifest_id: m.id(), hashes: d.progress().unavailable.clone() };
+    let routed = host.on_message(2, request);
+    assert_eq!(routed[0].to, Some(1));
+    let SkinMsg::Resend { hashes, .. } = &routed[0].msg else { panic!("expected request") };
+    let wanted = m.requested(hashes.clone(), &[]);
+    let mut up = Uploader::requested(m.clone(), &files, &wanted).unwrap();
+    assert_eq!(up.progress().files_total, 1);
+    assert_eq!(run_up(&mut up, &mut worker(&srv, 1, &seen), &files), TransferState::Done);
+    assert_eq!(run_down(&mut d, &mut viewer, &mut cache), TransferState::Done);
+    assert_eq!((srv.borrow().stats.puts, srv.borrow().stats.gets), (1, 1));
+    let plans = seen.borrow().plans;
+    assert_eq!(run_down(&mut Downloader::new(m), &mut viewer, &mut cache), TransferState::Done);
+    assert_eq!(seen.borrow().plans, plans, "all files cached, no plan");
+    let (blocked, denied) = skin(Some(false), png());
+    assert!(Uploader::requested(denied, &blocked, &wanted).is_err());
+}
+
+#[test]
 fn a_skin_the_author_allows_is_shared_and_checked_on_arrival() {
     let (files, m) = skin(Some(true), png());
     assert!(m.is_skin() && m.validate(&Default::default()).is_ok());

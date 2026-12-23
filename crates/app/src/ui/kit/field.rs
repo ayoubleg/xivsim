@@ -18,6 +18,8 @@ use super::Style;
 #[derive(Component)]
 pub struct TextField {
     pub value: String,
+    /// Ctrl+A selects the whole value until replacement, deletion or blur.
+    pub(crate) select_all: bool,
     /// at most this many characters
     pub max: usize,
     /// Fluent key of the text shown while the field is empty and unfocused
@@ -75,7 +77,7 @@ impl Kit<'_, '_> {
             Interact::default(),
             Selected(false),
             LookSet { normal: Look::Cell, hover: Look::CellHover, down: Look::CellCurrent, on: Look::CellCurrent },
-            TextField { value: value.to_string(), max, hint: hint_key.to_string(), accept, upper, text: t, paste },
+            TextField { value: value.to_string(), select_all: false, max, hint: hint_key.to_string(), accept, upper, text: t, paste },
         ));
         f
     }
@@ -84,11 +86,26 @@ impl Kit<'_, '_> {
 impl TextField {
     /// Appends the pasted `text` (through the field's paste rule), through the field's filter, up to its length limit.
     pub fn push_text(&mut self, text: &str) {
-        for c in (self.paste)(text).chars() {
+        self.insert(&(self.paste)(text));
+    }
+
+    fn insert(&mut self, text: &str) {
+        let mut len = self.value.chars().count();
+        for c in text.chars() {
             let c = if self.upper { c.to_ascii_uppercase() } else { c };
-            if (self.accept)(c) && self.value.chars().count() < self.max {
-                self.value.push(c);
+            if !(self.accept)(c) {
+                continue;
             }
+            if self.select_all {
+                self.value.clear();
+                self.select_all = false;
+                len = 0;
+            }
+            if len >= self.max {
+                break;
+            }
+            self.value.push(c);
+            len += 1;
         }
     }
 }
@@ -110,6 +127,10 @@ pub fn edit(mut keys: MessageReader<KeyboardInput>, focus: Res<Focus>, held: Res
     let ctrl = held.pressed(KeyCode::ControlLeft) || held.pressed(KeyCode::ControlRight) || held.pressed(KeyCode::AltLeft);
     let command = held.pressed(KeyCode::ControlLeft) || held.pressed(KeyCode::ControlRight) || held.pressed(KeyCode::SuperLeft) || held.pressed(KeyCode::SuperRight);
     for k in keys.read() {
+        if k.state == ButtonState::Pressed && command && k.key_code == KeyCode::KeyA {
+            f.select_all = !f.value.is_empty();
+            continue;
+        }
         // Ctrl+V (Cmd+V): the clipboard's first line goes through the same filter as typed text
         if k.state == ButtonState::Pressed && k.key_code == KeyCode::KeyV && command {
             if let Some(text) = clipboard_text() {
@@ -120,15 +141,14 @@ pub fn edit(mut keys: MessageReader<KeyboardInput>, focus: Res<Focus>, held: Res
         if k.state != ButtonState::Pressed || ctrl {
             continue;
         }
-        if k.key_code == KeyCode::Backspace {
+        if f.select_all && matches!(k.key_code, KeyCode::Backspace | KeyCode::Delete) {
+            f.value.clear();
+            f.select_all = false;
+        } else if k.key_code == KeyCode::Backspace {
             f.value.pop();
-            continue;
-        }
-        let Some(t) = &k.text else { continue };
-        for c in t.chars().filter(|c| !c.is_control()) {
-            let c = if f.upper { c.to_ascii_uppercase() } else { c };
-            if (f.accept)(c) && f.value.chars().count() < f.max {
-                f.value.push(c);
+        } else if let Some(t) = &k.text {
+            if !t.chars().any(char::is_control) {
+                f.insert(t);
             }
         }
     }
@@ -249,9 +269,12 @@ pub mod web_paste {
 }
 
 /// A field shows as "on" while it has the focus.
-pub fn focus_look(focus: Res<Focus>, mut q: Query<(Entity, &mut Selected), With<TextField>>) {
-    for (e, mut s) in &mut q {
+pub fn focus_look(focus: Res<Focus>, mut q: Query<(Entity, &mut Selected, &mut TextField)>) {
+    for (e, mut s, mut field) in &mut q {
         let on = focus.entity == Some(e);
+        if !on && field.select_all {
+            field.select_all = false;
+        }
         if s.0 != on {
             s.0 = on;
         }
@@ -265,7 +288,15 @@ pub fn show(mut gfx: ResMut<super::gfx::GameGfx>, focus: Res<Focus>, tr: Res<Tr>
     for (e, f) in &fields {
         let Ok((mut t, mut c)) = texts.get_mut(f.text) else { continue };
         let focused = focus.entity == Some(e);
-        let (s, ink) = if f.value.is_empty() && !focused { (tr.t(&f.hint), theme.ink_3) } else if focused { (format!("{}{caret}", f.value), theme.ink) } else { (f.value.clone(), theme.ink) };
+        let (s, ink) = if f.value.is_empty() && !focused {
+            (tr.t(&f.hint), theme.ink_3)
+        } else if focused && f.select_all {
+            (f.value.clone(), theme.accent)
+        } else if focused {
+            (format!("{}{caret}", f.value), theme.ink)
+        } else {
+            (f.value.clone(), theme.ink)
+        };
         if t.0 != s {
             t.0 = s;
         }
@@ -278,6 +309,22 @@ pub fn show(mut gfx: ResMut<super::gfx::GameGfx>, focus: Res<Focus>, tr: Res<Tr>
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
     use super::*;
+
+    #[test]
+    fn select_all_replaces_a_full_field_only_on_valid_input() {
+        let mut f = TextField {
+            value: "ABCDE".into(), select_all: true, max: 5, hint: String::new(),
+            accept: accept_code, upper: true, text: Entity::PLACEHOLDER, paste: first_line,
+        };
+        f.insert("#");
+        assert!(f.select_all);
+        assert_eq!(f.value, "ABCDE");
+        f.push_text("  xy\nzz");
+        assert_eq!(f.value, "XY");
+        assert!(!f.select_all);
+        f.insert("3z67");
+        assert_eq!(f.value, "XY3Z6");
+    }
 
     /// Touches the system clipboard (kept and put back): run by hand, `cargo test -p xivsim-app clipboard -- --ignored`.
     #[test]

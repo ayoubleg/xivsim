@@ -6,19 +6,31 @@
 # Phase time = FF Logs phase 3 time. AS runs 6.95 s ahead of FFL from the first Attack to the end (4.64 s at the Final Chorus raidwide): never used as such.
 
 # --- Arena ---
-WEATHER = 59                    # déduit de l'image (p3_game_nidhogg / _2 : sol rosé (89,68,71), ciel rouge-brun ; p3_end_game_blue_weather : la météo bascule au bleu en fin de phase = entrée 3, pas de script de bascule ici). Entrée 59 = jumelle exacte de 2 (filtre rouge-orange (255,61,0)), seul le volume de ciel diffère ; AS donne 3 (marine, = la fin de phase et P4). docs/tech/dsr-decor.md « Météo par phase »
-ARENA_R = 21.5                  # [AS Sc:Geometry.ThordanArenaRadius, used by AS for the whole of P3] UNVERIFIED [to confirm]; BM2 P3 / P4 bounds are a square of half-width 21
-                                # (DSW2.BoundsSquare): the engine only has circles (note docs/tech/dsr-p3.md, engine function missing: square arena)
+# Replay 12/12: weather 66 blends over 1 s from about 2.8 s before the pack's Final Chorus clock starts.
+# On Nidhogg's death, layout 0x5A is followed by weather 3 (1 s blend) after a median of 3.046 s in 20 transitions.
+WEATHER = 66
+WEATHER_EYES = 3
+
+# P4 opens at TeleportEye. The three centre actors are already visible 9.27 s earlier.
+EYE_START_W = [98.0, 100.0]
+EYE_START_E = [102.0, 100.0]
+EYE_W = [90.0, 100.0]
+EYE_E = [110.0, 100.0]
+EYE_DRIFT_S = 3.33
+ESTINIEN = [100.0, 100.0]
+ALPHINAUD = [100.0, 110.0]
 
 # --- Casts (FFL cast - begincast, median of the 5 kills) ---
-DIVE_CAST_S = 4.98              # FFL 26381 begincast 15.52 -> cast 20.50 (AS 4.7; BM2 5.0)
-WHEEL_CAST_S = 7.58             # FFL 26386 / 26387 begincast 22.65 -> cast 30.23 (AS 7.3; BM2 7.6)
-TOWER_CAST_S = 2.49             # FFL 26385 begincast 34.42 -> 36.91 (BM2 2.5)
-TOWER2_CAST_S = 2.49            # FFL 26385 #2 44.46 -> 46.95 ; #3 55.43 -> 57.93 (2.50)
-TOWER4_CAST_S = 4.99            # FFL 26391 / 26392 (and 26393 / 26394) 72.07 -> 77.06 (BM2 comment 2.5 s: the logs say 5.0; AS 4.7)
-GEIR_CAST_S = 4.48              # FFL 26378 begincast 39.53 -> 44.01 (BM2 4.5; AS 4.2)
-LANCE_WINDUP_S = 2.85           # FFL 26379 begincast 67.05 -> 69.90 (BM2 2.9)
-LANCE_CAST_S = 3.48             # FFL 26380 begincast 67.09 -> 70.57 (BM2 3.5): the cone helper
+# [Replay 06/12] the bars below are the cast bars read in the two DSR recordings (docs/tech/dsr-replay.md); the FFL begincast -> cast number was the bar + 0.28 s hit delay.
+# The effect instants (timeline.toml) are unchanged.
+DIVE_CAST_S = 4.7               # [Replay 06/12: bar 4.70 in 14 of 14 casts of 26381] was 4.98 = FFL 26381 begincast 15.52 -> cast 20.50 (= AS 4.7; BM2 5.0)
+WHEEL_CAST_S = 7.3              # [Replay 06/12: bar 7.30 in 28 of 28 casts of 26386 / 26387] was 7.58 = FFL begincast 22.65 -> cast 30.23 (= AS 7.3; BM2 7.6)
+TOWER_CAST_S = 2.2              # [Replay 06/12: bar 2.20 in 112 of 112 casts of 26385] was 2.49 = FFL 26385 begincast 34.42 -> 36.91 (BM2 2.5)
+TOWER2_CAST_S = 2.2             # [Replay 06/12: same 26385] was 2.49 = FFL 26385 #2 44.46 -> 46.95 ; #3 55.43 -> 57.93 (2.50)
+TOWER4_CAST_S = 4.7             # [Replay 06/12: bar 4.70 in 40 of 40 casts of 26391 .. 26394] was 4.99 = FFL 72.07 -> 77.06 (= AS 4.7)
+GEIR_CAST_S = 4.2               # [Replay 06/12: bar 4.20 in 145 of 145 casts of 26378] was 4.48 = FFL 26378 begincast 39.53 -> 44.01 (= AS 4.2; BM2 4.5)
+LANCE_WINDUP_S = 2.6            # [Replay 06/12: bar 2.60 in 22 of 22 casts of 26379] was 2.85 = FFL 26379 begincast 67.05 -> 69.90 (BM2 2.9)
+LANCE_CAST_S = 3.2              # [Replay 06/12: bar 3.20 in 22 of 22 casts of 26380, the cone helper] was 3.48 = FFL 26380 begincast 67.09 -> 70.57 (BM2 3.5)
 REVENGE_CAST_S = 11.0           # BM2 DSW2States.cs ActorCast(RevengeOfTheHordeP3, 1.5, 11): begincast FFL 109.97 (n = 4); the end of the cast is in no log (the phase ends on HP)
 
 # --- Shapes ---

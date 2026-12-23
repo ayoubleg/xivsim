@@ -16,6 +16,7 @@
 pub mod anim;
 pub mod cpu;
 mod deform;
+mod emission;
 mod human;
 pub mod load;
 pub mod material;
@@ -29,8 +30,10 @@ use bevy::pbr::MaterialPlugin;
 use bevy::prelude::*;
 use bevy::shader::Shader;
 
-pub use cpu::{CpuJoint, CpuModel, HeldFrame, HeldPose, JointPose, JointTweak, JointTweakKind, ResolvedTweak, ModelAssets, ModelJoint, ModelJoints, ModelPart};
-pub use material::{ModelLighting, XivMaterial};
+pub use cpu::{resolve_tweaks, BuiltModel, CpuJoint, CpuModel, HeldFrame, HeldPose, WeaponElement, JointPose, JointTweak, JointTweakKind, ResolvedTweak, ModelAssets, ModelJoint, ModelJoints, ModelPart};
+pub use human::{only_colours_differ, recolor_model, HumanColors};
+pub use emission::EmissionPlayer;
+pub use material::{CharacterLight, ModelLighting, XivMaterial};
 
 pub(crate) const XIV_MODEL_SHADER: Handle<Shader> = uuid_handle!("6f4f2d6a-7c1b-4b8e-9a51-1d3f0c9e2a71");
 
@@ -46,7 +49,8 @@ impl Plugin for ModelPlugin {
         load_internal_asset!(app, XIV_PREPASS_SHADER, "xiv_prepass.wesl", Shader::from_wesl);
         app.add_plugins(MaterialPlugin::<XivMaterial>::default())
             .init_resource::<ModelLighting>()
-            .add_systems(PostUpdate, material::push_lighting)
+            .init_resource::<CharacterLight>()
+            .add_systems(PostUpdate, (material::sync_weather, material::push_lighting, emission::update).chain())
             .add_systems(
                 PostUpdate,
                 cpu::write_joints

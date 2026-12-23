@@ -1,4 +1,0 @@
-# P4 Ordained Capital Punishment 1 (104-129 s): walk east for 1.5 s, then stop.
-106.0 D
-107.5 -
-

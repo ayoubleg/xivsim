@@ -28,10 +28,8 @@ pub fn exposure(k5: f32) -> f32 {
 /// `diColorIntensity` = v19 x XMM11, XMM11 = 1.0 (0.0 when `[0x14290b4a0] + 0xb90` is set: a runtime switch not studied).
 pub const DI_INTENSITY_FACTOR: f32 = 1.0;
 
-/// `sunDir` (cb6[8]): the writer is `R+0x44dc..44e4`, a vector `140074d90` computes from the game's astronomical model of the
-/// day (sky-shader.md: "formule de position solaire non décodée"). NOT PROVEN, no file holds it: documented placeholder,
-/// the zenith. It only enters the direction-dependent terms: `(1 + cos^2)` of the atmosphere term (ps_138 l.648-653) and
-/// the `diColor` lobe `sat(dir . sun)^diExponent` (l.635-642).
+/// Zenith fallback for cb6[8] if no time is available. The weather path uses
+/// [`super::sun::sky_toward`] for both the atmosphere and the directional lobe.
 pub const SUN_DIR: [f32; 3] = [0.0, 1.0, 0.0];
 
 /// `angleAttenStart`, `invAngleAttenLength`, `angleAttenIntensity` (cb6[9]): the writer is `[0x142aa4038/40/44]` or the result
@@ -176,18 +174,19 @@ impl FogLut {
     }
 }
 
-/// The words of the storage buffer (141 x vec4; `bg.wesl` and `vfog.wesl` declare the part they read): `a[0..8]` the fog (all zero
+/// The words of the storage buffer (144 x vec4; `bg.wesl` and `vfog.wesl` declare the part they read): `a[0..8]` the fog (all zero
 /// = no fog, `a[0].w` = 0), `a[8]` = (direction toward the sun, 0), `a[9]` = (sun colour, 0) ([`super::sun::Sun`]; zero colour =
 /// no sun), then for the vertical fog slab (`vfog.wesl`) the ENVB kind 7 of the weather: `a[10]` = (`S` x near tint
 /// `cb4[1].xyz`, thickness scale `cb4[1].w` = `f4`), `a[11]` = (`S` x thick tint `cb4[2].xyz`, 1 = the weather has a kind 7 block; 0 = no tint established, the slab is not
-/// drawn), then the weight table: `a[12]` = (`lutParamX`, `lutParamY`, 0, 0), `a[13 + i]` = texels `2i`, `2i + 1` as
-/// `(R, G, R, G)`.
+/// drawn), then the weight table: `a[12]` = (`lutParamX`, `lutParamY`, `glare.gain_x`, `glare.gain_y`), `a[13 + i]` = texels `2i`, `2i + 1` as
+/// `(R, G, R, G)`. The last three vectors hold the active weather's packed RGB ambient, after the LUT
+/// so the screen fog and vertical fog shaders retain their original layout.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct FogBlock(pub [[f32; 4]; 13 + LUT_N / 2]);
+pub struct FogBlock(pub [[f32; 4]; 16 + LUT_N / 2]);
 
 impl Default for FogBlock {
     fn default() -> Self {
-        FogBlock([[0.0; 4]; 13 + LUT_N / 2])
+        FogBlock([[0.0; 4]; 16 + LUT_N / 2])
     }
 }
 
@@ -210,25 +209,82 @@ impl FogBlock {
         b
     }
 
+    fn with_ambient(mut self, sh: [[f32; 4]; 3]) -> Self {
+        self.0[13 + LUT_N / 2..].copy_from_slice(&sh);
+        self
+    }
+
+    fn with_glare(mut self, glare: crate::frame::EnvGlare) -> Self {
+        self.0[12][2..].copy_from_slice(&[glare.gain_x, glare.gain_y]);
+        self
+    }
+
     pub fn buffer(&self) -> ShaderBuffer {
         ShaderBuffer::new(bytemuck::cast_slice::<[f32; 4], u8>(&self.0).to_vec(), RenderAssetUsages::default())
+    }
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) struct FogInputs {
+    fog: Option<EnvFog>,
+    sun: super::sun::Sun,
+    sun_shadows: bool,
+    y_offset: f32,
+    shaft: Option<crate::frame::EnvShaft>,
+    far: f32,
+    exposure: f32,
+    glare: Option<crate::frame::EnvGlare>,
+    sky_dir: [f32; 3],
+}
+
+impl FogInputs {
+    fn block(&self) -> FogBlock {
+        let mut block = FogBlock::of(self.fog.as_ref(), &self.sun, self.y_offset, self.shaft.as_ref(), self.far, self.exposure);
+        block.0[8][3] = if self.sun_shadows { 1.0 } else { 0.0 };
+        block.0[5][..3].copy_from_slice(&self.sky_dir);
+        if let Some(g) = self.glare { block.with_glare(g) } else { block }
     }
 }
 
 /// Follows the active ENVB entry of the scene (`VfxScene::env`, set by the arena schedule / the sim's weather): rewrites the
 /// shared fog buffer when its words change (one weather change, or each frame of a transition).
 pub(crate) fn update_fog(
+    mut last: Local<Option<FogInputs>>,
     scene: Option<Res<crate::VfxScene>>,
     gfx: Res<super::gfx::DecorGfx>,
-    cameras: Query<&Projection, With<Camera3d>>,
+    cameras: Query<(&Projection, &Transform), With<Camera3d>>,
     mut lighting: ResMut<LevelLighting>,
     mut buffers: ResMut<Assets<ShaderBuffer>>,
 ) {
     let Some(scene) = scene else { return };
     // the plane the table is cut at (`far`, `H` of fog-lut.md s.4): the far plane of the sim's camera (run-time value OPEN)
-    let far = cameras.iter().find_map(|p| if let Projection::Perspective(p) = p { Some(p.far) } else { None }).unwrap_or(1000.0);
+    let (far, back) = cameras.iter().find_map(|(p, t)| match p {
+        Projection::Perspective(p) => Some((p.far, t.back().to_array())),
+        _ => None,
+    }).unwrap_or((1000.0, [0.0; 3]));
     // the video setting "fog" off: the level shader gets no fog key (the sun and shaft words of the block stay)
-    let block = FogBlock::of(scene.env.fog.as_ref().filter(|_| gfx.fog != super::gfx::FogDetail::Off), &super::sun::Sun::of(scene.env.light.as_ref()), lighting.fog_y_offset, scene.env.shaft.as_ref(), far, exposure(scene.env.k[5]));
+    let ambient = lighting.weather.sample(&scene.env, back).map(|sh| super::lights::pack_sh(&sh, 1.0).0).unwrap_or(lighting.header.vol);
+    let inputs = FogInputs {
+        fog: scene.env.fog.filter(|_| gfx.fog != super::gfx::FogDetail::Off),
+        sun: lighting.weather.directional.unwrap_or_else(|| super::sun::Sun::of(scene.env.light.as_ref())),
+        sun_shadows: lighting.weather.directional_shadows,
+        y_offset: lighting.fog_y_offset,
+        shaft: scene.env.shaft,
+        far,
+        exposure: lighting.weather.fog_exposure.unwrap_or_else(|| exposure(scene.env.k[5])),
+        glare: gfx.glare.then_some(scene.env.glare),
+        sky_dir: lighting.weather.time.map(|t| super::sun::sky_toward(t, lighting.weather.tilt)).unwrap_or(SUN_DIR),
+    };
+    // A rotating camera changes the ambient light but not the 256-entry weight LUT.
+    let block = if last.as_ref() != Some(&inputs) || lighting.is_added() {
+        *last = Some(inputs);
+        inputs.block()
+    } else if lighting.fog_block.0[13 + LUT_N / 2..] != ambient {
+        lighting.fog_block
+    } else {
+        return;
+    };
+    let block = block.with_ambient(ambient);
     if block != lighting.fog_block {
         lighting.fog_block = block;
         let _ = buffers.insert(&lighting.fog, block.buffer());
@@ -239,6 +295,28 @@ pub(crate) fn update_fog(
 mod tests {
     use super::*;
     use xivsim_xivformats::envb::FOG_WORDS;
+
+    #[test]
+    fn changing_ambient_does_not_move_the_fog_lut() {
+        let sun = super::super::sun::Sun::default();
+        let base = FogBlock::of(None, &sun, 0.0, None, 1000.0, 1.0);
+        let ambient = [[1.0; 4], [2.0; 4], [3.0; 4]];
+        let changed = base.with_ambient(ambient);
+        assert_eq!(&base.0[..141], &changed.0[..141]);
+        assert_eq!(&changed.0[141..], &ambient);
+    }
+
+    #[test]
+    fn shared_weather_block_carries_glare_gains_without_fog() {
+        let glare = crate::frame::EnvTone::builtin(105).unwrap().glare;
+        let sun = super::super::sun::Sun::default();
+        let fallback = FogBlock::of(None, &sun, 0.0, None, 3000.0, 1.0);
+        let mut active = fallback.with_glare(glare);
+        assert_eq!(active.0[0][3], 0.0);
+        assert_eq!(&active.0[12][2..], &[0.07, 0.4]);
+        active.0[12][2..].fill(0.0);
+        assert_eq!(active, fallback);
+    }
 
     /// DSR entry 1 (genv_r1fz.envb): the words of the file, through the transformations of envb.md section 10.
     #[test]

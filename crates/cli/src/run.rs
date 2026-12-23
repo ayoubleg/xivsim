@@ -14,7 +14,7 @@ use xivsim_session::{
 };
 use xivsim_sim_core::journal::{Header, HeaderChoice, HeaderMechanic, HeaderStart, JournalWriter, TextRenderer};
 use xivsim_sim_core::{
-    ChoiceSetting, DrawSource, RunConfig, RunMode, RunState, ScriptErrorInfo, Sim, SimError, Slot, Text,
+    ChoiceSetting, DrawSource, RunConfig, RunMode, RunState, ScriptErrorInfo, Sim, SimError, Slot, StampedEvent, Text, World,
 };
 use xivsim_sim_script::ScriptHost;
 
@@ -276,7 +276,6 @@ fn render_en(loc: &Localizer, lang: &str, key: &str) -> String {
 pub fn fill_header(h: &mut Header, pack: &Pack, cfg: &RunConfig, world: &xivsim_sim_core::World, loc: &Localizer, lang: &str, args: &[String]) {
     h.args = args.to_vec();
     h.git_commit = format!("xivsim-logic:{}", pack.logic_hash_hex());
-    h.godot = "xivsim".to_string();
     h.player_role = cfg.focus.key().to_string();
     let (phase_id, mech, start_key): (Option<&str>, Option<&str>, Option<&str>) = match &cfg.mode {
         RunMode::Mechanic { phase, mechanic } => (Some(phase), Some(mechanic), None),
@@ -401,6 +400,20 @@ fn world_error(world: &xivsim_sim_core::World) -> Option<ScriptErrorInfo> {
 // ---------------------------------------------------------------------------------------------------------------------
 
 pub fn run_direct(pack: &Pack, spec: &RunSpec) -> Result<RunOutcome, String> {
+    run_for_recording(pack, spec, &Value::Null, None)
+}
+
+/// Old recordings applied a second vertical impulse to the camera's bot during spawn.
+/// Reproduce the input only when replaying those recordings. Never change live physics
+/// or the verdict of a native pack test to accommodate a reference file.
+pub(crate) fn run_for_recording(
+    pack: &Pack,
+    spec: &RunSpec,
+    header: &Value,
+    mut godot_yells: Option<&mut crate::oracle::GodotYells>,
+) -> Result<RunOutcome, String> {
+    let archived = crate::oracle::archived_physics(header);
+    let mut spawn = archived && spec.still_seat.is_none();
     let cfg = build_config(pack, spec)?;
     let defs = Arc::new(pack.run_defs(&spec.strat).map_err(|d| fmt_diags(&d))?);
     let mut host = ScriptHost::load(pack, &spec.strat).map_err(|e| e.iter().map(fmt_script_error).collect::<Vec<_>>().join("\n"))?;
@@ -417,7 +430,7 @@ pub fn run_direct(pack: &Pack, spec: &RunSpec) -> Result<RunOutcome, String> {
         }
         Err(e) => return Err(e.to_string()),
     };
-    jw.events(&sim.drain_events(), &sim.world, &loc).map_err(|e| e.to_string())?;
+    write_recording_events(&mut jw, &sim.drain_events(), &sim.world, &loc, godot_yells.as_deref_mut())?;
     let max_ticks = (spec.max_s * 60.0) as u64;
     let mut busiest: Vec<(u64, f64)> = Vec::new();
     let mut next_input = 0;
@@ -429,9 +442,27 @@ pub fn run_direct(pack: &Pack, spec: &RunSpec) -> Result<RunOutcome, String> {
             cmds.push(spec.inputs[next_input].1.clone());
             next_input += 1;
         }
+        if archived {
+            // In these captures the bot timer expired before movement on the last tick
+            // (P3 phase, f=10878). Feed that expiry to playback at the recorded boundary.
+            let end = sim.world.clock.run_tick + 1;
+            for slot in Slot::ALL {
+                let p = sim.world.player_mut(slot);
+                if p.pilot == xivsim_sim_core::Pilot::Bot && p.sprint_until == Some(end) {
+                    p.sprint_until = None;
+                }
+            }
+        }
         let r = sim.step(&cmds, &mut host);
+        if spawn {
+            let p = sim.world.player_mut(cfg.focus);
+            spawn = !p.on_floor;
+            if spawn {
+                p.vy -= xivsim_sim_core::world::HUMAN_GRAVITY * xivsim_sim_core::DT;
+            }
+        }
         out.ticks += 1;
-        jw.events(&sim.drain_events(), &sim.world, &loc).map_err(|e| e.to_string())?;
+        write_recording_events(&mut jw, &sim.drain_events(), &sim.world, &loc, godot_yells.as_deref_mut())?;
         if spec.profile {
             busiest.push((host.max_ops_last_tick(), sim.phase_time()));
         }
@@ -457,6 +488,25 @@ pub fn run_direct(pack: &Pack, spec: &RunSpec) -> Result<RunOutcome, String> {
     out.journal = String::from_utf8(jw.into_inner()).map_err(|e| e.to_string())?;
     finish(&mut out, pack, &sim.world, &loc, &spec.lang);
     Ok(out)
+}
+
+fn write_recording_events(
+    journal: &mut JournalWriter<Vec<u8>>,
+    events: &[StampedEvent],
+    world: &World,
+    text: &Localizer,
+    godot_yells: Option<&mut crate::oracle::GodotYells>,
+) -> Result<(), String> {
+    let Some(yells) = godot_yells else {
+        return journal.events(events, world, text).map_err(|err| err.to_string());
+    };
+    for event in events {
+        // The writer puts the header on line 1 before its buffered event and tick lines.
+        let line = journal.lines().len() + 2;
+        journal.events(std::slice::from_ref(event), world, text).map_err(|err| err.to_string())?;
+        yells.record(line, &event.ev);
+    }
+    Ok(())
 }
 
 fn finish(out: &mut RunOutcome, pack: &Pack, world: &xivsim_sim_core::World, loc: &Localizer, lang: &str) {

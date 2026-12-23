@@ -1,9 +1,9 @@
-# Level orders of the phase (format: packs/tea/phases/p2/decor.toml; parsed by crates/app/src/game/arena/orders.rs). Every value below is tagged [AS, non verifie]:
-# AsuMech (ref/asumech_src/AsuMech/Scenarios/Dsr, DsrConstants.cs ArenaDirector / EyeEffect) marks these director orders UNVERIFIED itself ("replayed
-# from the log traffic at each phase change; whether they switch the arena scenery client-side was never observed"). No replay of this fight was read here.
-# MapChange 758 / 765 = rows r1fz/01 and r1fz/02 of the Map sheet, both territory 968 (read from the game): the 2D map shown, no 3D layer. The Layout values have no
-# table in the game files (docs/tech/dsr-decor.md): noted as comments, not executed (the engine has no key for them, only MapEffect `[[order]]`).
+# Replays 06/12 and 12/12. Layouts (0,0x64) and (1,0x01), map 765 and weather 46
+# (1 s blend) during Rewind. Death of the Heavens uses the same eight managed slots as P2.
+# death_eye sends the runtime orders on the chosen bearing at +10.85 / 34.28 / 35.32 s
+# after 27538. There is no static order to replay here.
 
-# [AS, non verifie] P5 (DsrP5WrathScenario.cs, DsrP5DeathScenario.cs): Wrath part 0.20 s Layout 0x64 (WrathLayout) + MapChange 765; Death part: the eye of
-# the phase (opens +24.81 s after the death, glares +34.22 s, closes +35.16 s, same raw values as P2) on managed slot = bearing / 45 (runtime choice, not scripted
-# here). Weather 46 (dark Thordan, entry 46 of genv_r1fz.envb).
+# The courtyard replaces the hall 3.23 s before the dragons become visible.
+[[room]]
+phase = "p6"
+at = "wyrms_room"

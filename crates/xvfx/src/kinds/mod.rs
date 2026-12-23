@@ -9,7 +9,7 @@
 //! placeholders, the `0.005` lift, the node tree of the sprites) are NOT ported: geometry is built in engine space the
 //! way the units build it.
 //!
-//! Which type takes which path (strict `setup`, mesh_particle.gd:310-578, placeholders `AvfxJson.cs:13-27`):
+//! Particle paths by AVFX PrVT:
 //!
 //! | PrVT | type | ctor draws | per frame | geometry |
 //! |---|---|---|---|---|
@@ -78,22 +78,6 @@ pub fn register_all(k: &mut Kinds) {
     }
 }
 
-/// Exporter placeholder per type (`AvfxJson.cs:13-27` `ParticlePlaceholder`), with the Laser / Line / Polyline override
-/// of mesh_particle.gd:311. The strict `setup` reads it for its hide rules.
-pub fn placeholder(kind: i32) -> &'static str {
-    match kind {
-        3 | 4 | 6 => "laser",
-        0 => "none",
-        1 | 8 => "gpu_quad",
-        2 => "quad",
-        5 | 13 | 14 | 15 => "mesh",
-        9 => "disc",
-        10 => "decal_plane",
-        11 | 12 => "ring",
-        _ => "quad",
-    }
-}
-
 /// `rec_mode(raw.<parent>.<tag>)` (engine.gd:2954): the record mode of a raw node, 0 when absent or not a curve object.
 pub fn rec_mode(parent: Option<&Chunk>, tag: &str) -> i32 {
     parent.and_then(|p| raw_curve(p, tag)).map(|c| c.random & 7).unwrap_or(0)
@@ -139,31 +123,23 @@ pub fn mesh_ok(eff: &EffectDef, i: i64) -> bool {
     !m.vertices.is_empty() && !m.indices.is_empty() && m.indices.len().is_multiple_of(3)
 }
 
-/// The strict hide rules of `setup` that run BEFORE any ctor draw (mesh_particle.gd:336-341): a type / placeholder that
-/// is not drawn, a Laser whose RBDT is not a matrix row, a mesh placeholder without its model.
+/// Reject non-drawable records and missing models before consuming constructor rolls.
+/// Laser directions outside the three matrix axes require a spawn direction.
 pub fn hidden_before_ctor(eff: &EffectDef, p: &ParticleDef) -> bool {
-    let ph = placeholder(p.kind);
-    if matches!(ph, "omni" | "skip" | "none" | "ribbon") {
-        return true;
+    use prvt::*;
+    match p.kind {
+        PARAMETER => true,
+        LASER => p.src.billboard > 2,
+        MODEL | LIGHT_MODEL | MODEL_SKIN | DISSOLVE => !mesh_ok(eff, i64::from(p.src.model_index)),
+        _ => false,
     }
-    if p.kind == prvt::LASER && p.src.billboard > 2 {
-        return true;
-    }
-    if ph == "mesh" && !mesh_ok(eff, i64::from(p.src.model_index)) {
-        return true;
-    }
-    false
 }
 
-/// The hide rule that runs AFTER the ctors (mesh_particle.gd:575-578): no colour layer on a quad / sprite / decal / mesh
-/// placeholder, except the mesh types (strict `untex_mesh`). The ctor draws already happened.
-///
-/// NOTE: the GDScript also exempts `ph == "quad" and type == Quad`, but a Quad's placeholder is `gpu_quad`, so an
-/// untextured Quad IS hidden in the sim (09 xvfx-types, item 2).
+/// Keep the existing untextured sprite limitation until a matching shader variant is
+/// established (docs/tech/vfx-in-fight.md §9, item 12). Mesh colours need no TC layer.
 pub fn hidden_untextured(eff: &EffectDef, p: &ParticleDef) -> bool {
-    let ph = placeholder(p.kind);
-    let untex_mesh = ph == "mesh" || (ph == "quad" && p.kind == prvt::QUAD);
-    colour_layers(eff, &p.src) == 0 && matches!(ph, "quad" | "gpu_quad" | "decal_plane" | "mesh") && !untex_mesh
+    use prvt::*;
+    matches!(p.kind, POWDER | WINDMILL | 7 | QUAD | DECAL) && colour_layers(eff, &p.src) == 0
 }
 
 /// Owner colour tint (engine.gd:3634 `tint_state` + :3661 `tint_mul`, unit 1403e5f40) with the sim's default host

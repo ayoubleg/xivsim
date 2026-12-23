@@ -64,6 +64,11 @@ impl WeaponTypes {
         let m = self.folder_code(main);
         let mut v: Vec<String> = off.map(|o| format!("bt_{m}_{}", self.folder_code(o))).into_iter().collect();
         v.push(format!("bt_{m}_emp"));
+        // The two-handed black mage staff has no 2js resident folder on c0101.
+        // Prefer a dedicated stance when available, otherwise use the same job's rod stance.
+        if m == "2js" {
+            v.push("bt_jst_sld".into());
+        }
         v
     }
 }
@@ -81,7 +86,18 @@ pub fn drawn_pap_path(race: &str, folder: &str, pap: &str) -> String {
 /// of its resident paps that exists (idle first). Empty when no folder exists (the character keeps its generic clips).
 pub fn drawn_paps(race: &str, folders: &[String], exists: &dyn Fn(&str) -> bool) -> Vec<String> {
     let Some(f) = folders.iter().find(|f| exists(&drawn_pap_path(race, f, "idle"))) else { return Vec::new() };
-    DRAWN_RESIDENT_PAPS.iter().map(|n| drawn_pap_path(race, f, n)).filter(|p| exists(p)).collect()
+    DRAWN_RESIDENT_PAPS.iter().filter_map(|n| {
+        let path = drawn_pap_path(race, f, n);
+        if exists(&path) {
+            return Some(path);
+        }
+        // jst_sld contains only the idle. Fill the missing movement clips from the staff set.
+        if f == "bt_jst_sld" && *n != "idle" {
+            let shared = drawn_pap_path(race, "bt_stf_sld", n);
+            return exists(&shared).then_some(shared);
+        }
+        None
+    }).collect()
 }
 
 /// One attach state of a weapon type.
@@ -288,6 +304,23 @@ mod tests {
         assert_eq!(drawn_paps("c0101", &f, &have), ["chara/human/c0101/animation/a0001/bt_2ax_emp/resident/idle.pap", "chara/human/c0101/animation/a0001/bt_2ax_emp/resident/move_a.pap"]);
         assert!(drawn_paps("c0201", &f, &have).is_empty(), "a race without the folder: nothing (the caller then asks the base race)");
         assert!(drawn_paps("c0101", &f, &|_| false).is_empty());
+    }
+
+    #[test]
+    fn drawn_staff_prefers_its_own_stance_then_uses_rod_idle_and_staff_moves() {
+        let types = WeaponTypes { entries: vec![(1001, *b"sj2")] };
+        let folders = types.drawn_folders(1001, None);
+        let available = |p: &str| p.ends_with("/bt_jst_sld/resident/idle.pap") || p.contains("/bt_stf_sld/");
+        let clips = drawn_paps("c0101", &folders, &available);
+        assert_eq!(clips, [
+            drawn_pap_path("c0101", "bt_jst_sld", "idle"),
+            drawn_pap_path("c0101", "bt_stf_sld", "move_a"),
+            drawn_pap_path("c0101", "bt_stf_sld", "move_b"),
+        ]);
+        let exact = drawn_paps("c0101", &folders, &|_| true);
+        assert_eq!(exact.len(), 3);
+        assert!(exact.iter().all(|p| p.contains("/bt_2js_emp/")));
+        assert!(drawn_paps("c0101", &folders, &|_| false).is_empty());
     }
 
     /// The eight roles' weapons on the real game tables collected in the common pack (skipped when the pack has no game files):

@@ -334,11 +334,11 @@ impl Theme {
             bg: hex(0x0d0e11),
             surface: hex(0x1b1d22),
             surface_2: hex(0x24272e),
-            surface_3: hex(0x30343c),
+            surface_3: hex(0x393e49),
             ink: hex(0xf6f2e9),
-            ink_2: hex(0xc9c2b3),
-            ink_3: hex(0x8a8478),
-            rule: hex(0x3a3d45),
+            ink_2: hex(0xd5cfc2),
+            ink_3: hex(0xa7a093),
+            rule: hex(0x494d56),
             rule_soft: hex(0x2a2c32),
             edge: hexa(0xffffff, 0.22),
             accent: gold,
@@ -360,27 +360,27 @@ impl Theme {
             panel_bottom: hexa(0x131418, 0.94),
             panel_edge_bright: hexa(0xfff0d0, 0.62),
             panel_edge_dim: hexa(0xffffff, 0.14),
-            head_ink: hex(0xf0dca4),
+            head_ink: hex(0xf5dfaa),
             btn_fill: hex(0x2d3038),
-            btn_fill_h: hex(0x3c404a),
+            btn_fill_h: hex(0x484d59),
             btn_edge: hexa(0xffffff, 0.28),
             btn_ink: hex(0xf6f2e9),
             pri_top: hex(0xf8d673),
-            pri_bottom: hex(0xd6a032),
+            pri_bottom: hex(0xdda836),
             pri_fill_h: hex(0xffe28e),
             pri_edge: hex(0xfff3c4),
             pri_ink: hex(0x1a1407),
             tab_on_top: hex(0xf6d06a),
-            tab_on_bottom: hex(0xd6a032),
+            tab_on_bottom: hex(0xdda836),
             tab_on_edge: hex(0xfff3c4),
             tab_on_ink: hex(0x1a1407),
             cell_fill: hex(0x22252b),
-            cell_fill_h: hex(0x2f333b),
+            cell_fill_h: hex(0x393e49),
             cell_edge: hexa(0xffffff, 0.16),
             hud_fill: hexa(0x25282e, 0.82),
             hud_fill_bottom: hexa(0x101114, 0.82),
             hud_edge: hexa(0xfff0d0, 0.45),
-            hud_label: hex(0xf0dca4),
+            hud_label: hex(0xf5dfaa),
             row_h: hexa(0xffffff, 0.08),
             row_me: hexa(0xf0c45a, 0.22),
             bar_track: hexa(0x050506, 0.7),
@@ -389,10 +389,10 @@ impl Theme {
             frise_top: hexa(0x22252b, 0.94),
             frise_bottom: hexa(0x111215, 0.94),
             frise_edge: hexa(0xfff0d0, 0.4),
-            ruler_line: hex(0x8a8478),
+            ruler_line: hex(0xa7a093),
             cast_lane: hexa(0xffffff, 0.06),
             cast_lane_on: hexa(0xf0c45a, 0.3),
-            tok_fill: hex(0x30343c),
+            tok_fill: hex(0x393e49),
             tok_edge: hexa(0xffffff, 0.32),
             tok_ink: hex(0xf6f2e9),
             tokf_fill: hex(0xf6f2e9),
@@ -478,8 +478,27 @@ impl Default for Theme {
     }
 }
 
-/// Identifiers of the themes, in the order of the settings selector (the first is the default).
+/// Identifiers of the themes in the settings selector. Strike is always available.
 pub const THEMES: [&str; 2] = ["strike", "ffxiv"];
+
+/// An unset preference follows the available art. Temporary absence of the
+/// files must never overwrite a player's saved choice in either direction.
+pub fn selected(preference: &str, has_game_ui: bool) -> &'static str {
+    match preference {
+        "" | "ffxiv" if has_game_ui => "ffxiv",
+        _ => "strike",
+    }
+}
+
+#[test]
+fn theme_uses_available_game_art_by_default_and_respects_explicit_choices() {
+    assert_eq!(selected("", true), "ffxiv");
+    assert_eq!(selected("", false), "strike");
+    assert_eq!(selected("strike", true), "strike");
+    assert_eq!(selected("ffxiv", false), "strike");
+    assert_eq!(selected("ffxiv", true), "ffxiv");
+    assert_eq!(selected("unknown", true), "strike");
+}
 
 /// The themes the settings offer: every theme, except the ones that draw with the game's files when those are absent
 /// (the public version has none: "ffxiv" is then not offered and a saved choice of it falls back to the default).
@@ -652,19 +671,19 @@ impl Theme {
     /// and slightly rounded corners, plain white-cream text with a dark edge, gold for the active and for headers,
     /// discreet rectangular buttons, no slant, no drop shadow, Barlow in mixed case.
     pub fn ffxiv() -> Theme {
-        let gold = hex(0xe3bf6c);
-        let frame = 0xd9d3c3;
+        let gold = hex(0xe5ca89);
+        let frame = 0xc8b48c;
         Theme {
             id: "ffxiv",
             geo: Geometry::FFXIV,
             typo: Typo::ffxiv(),
             bg: hex(0x0b0c0f),
-            surface: hex(0x17191e),
-            surface_2: hex(0x20232a),
-            surface_3: hex(0x2b2e36),
-            ink: hex(0xf3eee3),
-            ink_2: hex(0xcfc8b8),
-            ink_3: hex(0x928b7d),
+            surface: hex(0x242426),
+            surface_2: hex(0x303033),
+            surface_3: hex(0x444342),
+            ink: hex(0xf5f2ea),
+            ink_2: hex(0xd7d1c5),
+            ink_3: hex(0xaba595),
             rule: hex(0x3b3e46),
             rule_soft: hex(0x2a2c33),
             edge: hexa(frame, 0.3),
@@ -674,53 +693,53 @@ impl Theme {
             on_sel: hex(0xfff0c8),
             time: hex(0xf0c860),
             on_time: hex(0x1a1200),
-            panel_top: hexa(0x2b2d34, 0.88),
-            panel_bottom: hexa(0x15161b, 0.9),
+            panel_top: hexa(0x39383a, 0.88),
+            panel_bottom: hexa(0x212123, 0.9),
             panel_edge_bright: hexa(frame, 0.62),
             panel_edge_dim: hexa(frame, 0.2),
-            head_ink: hex(0xf1e6c6),
+            head_ink: hex(0xffedbb),
             head_band: hexa(0xffffff, 0.05),
             head_rule: hexa(frame, 0.32),
             bg_glow: hex(0x23262d),
-            btn_fill: hex(0x24262c),
-            btn_fill_h: hex(0x353841),
+            btn_fill: hex(0x38383b),
+            btn_fill_h: hex(0x57534c),
             btn_edge: hexa(frame, 0.42),
-            btn_ink: hex(0xf3eee3),
-            pri_top: hex(0x544624),
-            pri_bottom: hex(0x31290f),
+            btn_ink: hex(0xf5f2ea),
+            pri_top: hex(0x745a2b),
+            pri_bottom: hex(0x3a2a12),
             pri_fill_h: hex(0x6a5829),
-            pri_edge: hex(0xe3bf6c),
+            pri_edge: hex(0xe5ca89),
             pri_ink: hex(0xfff0c8),
-            tab_on_top: hex(0x3e3a2c),
-            tab_on_bottom: hex(0x24221a),
-            tab_on_edge: hex(0xe3bf6c),
+            tab_on_top: hex(0x695127),
+            tab_on_bottom: hex(0x392b14),
+            tab_on_edge: hex(0xe5ca89),
             tab_on_ink: hex(0xf6e2a4),
             cell_fill: hex(0x1d1f25),
-            cell_fill_h: hex(0x2b2e36),
+            cell_fill_h: hex(0x444342),
             cell_edge: hexa(frame, 0.2),
-            hud_fill: hexa(0x25272d, 0.74),
-            hud_fill_bottom: hexa(0x131418, 0.8),
+            hud_fill: hexa(0x252426, 0.74),
+            hud_fill_bottom: hexa(0x121214, 0.8),
             hud_edge: hexa(frame, 0.45),
-            hud_label: hex(0xe9d9a8),
+            hud_label: hex(0xffedbb),
             row_h: hexa(0xffffff, 0.07),
-            row_me: hexa(0xe3bf6c, 0.16),
+            row_me: hexa(0xe5ca89, 0.16),
             bar_track: hexa(0x000000, 0.6),
             cast_from: hex(0xcf9a2e),
             cast_to: hex(0xffe9a8),
-            frise_top: hexa(0x23252b, 0.88),
-            frise_bottom: hexa(0x121318, 0.9),
+            frise_top: hexa(0x323134, 0.88),
+            frise_bottom: hexa(0x1b1a1c, 0.9),
             frise_edge: hexa(frame, 0.4),
-            ruler_line: hex(0x928b7d),
-            cast_lane_on: hexa(0xe3bf6c, 0.3),
+            ruler_line: hex(0xaba595),
+            cast_lane_on: hexa(0xe5ca89, 0.3),
             tokl_fill: hex(0xb89a52),
             tokl_edge: hex(0xf0dca4),
-            toast_fill: hexa(0x24262c, 0.95),
+            toast_fill: hexa(0x38383b, 0.95),
             toast_edge: gold,
-            tip_fill: hexa(0x131418, 0.96),
+            tip_fill: hexa(0x121214, 0.96),
             tip_edge: hexa(frame, 0.5),
             bar_sheen_hi: Color::srgba(1.0, 1.0, 1.0, 0.28),
             bar_sheen_lo: Color::srgba(1.0, 1.0, 1.0, 0.04),
-            knob_fill: hexa(0xe3bf6c, 0.5),
+            knob_fill: hexa(0xe5ca89, 0.5),
             stick_edge: hexa(frame, 0.5),
             game: Some(GameSkin::FFXIV),
             // the timeline: cactbot's lippe skin to the letter (`ui/raidboss/skins/lippe/lippe.css`, `raidboss.css`;

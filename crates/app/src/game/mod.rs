@@ -18,17 +18,30 @@ pub mod fx;
 /// The installed game as the last-rank source of the pack's game files (option, off by default).
 #[cfg(not(target_arch = "wasm32"))]
 pub mod gamedir_source;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod embedded;
 pub mod load;
 pub mod net;
 pub(crate) mod overlay;
 #[cfg(target_arch = "wasm32")]
 mod pace;
+pub(crate) mod party;
 mod placeholders;
 mod scene;
 pub mod shapes;
 pub mod skinshare;
 pub mod solo;
 pub mod webio;
+#[cfg(target_arch = "wasm32")]
+mod web_sqpack;
+#[cfg(target_arch = "wasm32")]
+mod web_creator;
+#[cfg(target_arch = "wasm32")]
+pub(crate) mod web_preview;
+#[cfg(target_arch = "wasm32")]
+#[path = "../ui/creator/camera.rs"]
+pub(crate) mod preview_camera;
+pub(crate) mod studio;
 
 use std::sync::{Arc, Mutex};
 
@@ -61,21 +74,51 @@ pub struct Static {
     pub defs: RunDefs,
     pub loc: Localizer,
     pub lang: String,
-    pub waymarks: Vec<load::Waymark>,
+    pub waymarks: Vec<Arc<[load::Waymark]>>,
     pub req: RunRequest,
+    /// Host-confirmed job overrides. All HUDs resolve actions through the same job table as the simulation.
+    pub personal_jobs: std::collections::BTreeMap<Slot, u8>,
+    /// The job each seat's look decides when the fight has no explicit assignment.
+    pub seat_jobs: actors::seat_jobs::SeatJobs,
 }
 
 impl Static {
+    /// What to prepare before the session's first view, including the host's
+    /// initial fast-forward in a full pull started at a later checkpoint.
+    fn opening(&self) -> Option<(&xivsim_sim_core::defs::PhaseDef, f64)> {
+        use xivsim_sim_core::RunMode;
+        match &self.req.mode {
+            RunMode::Mechanic { phase, mechanic } => {
+                let (_, p) = self.defs.phase(phase)?;
+                let (_, m) = p.mechanic(mechanic)?;
+                Some((p, p.starts.get(m.start)?.t))
+            }
+            RunMode::Phase { phase, start } => {
+                let (_, p) = self.defs.phase(phase)?;
+                Some((p, p.start(start).map_or(0.0, |(_, s)| s.t)))
+            }
+            RunMode::FullPull => self.req.begin.as_ref().and_then(|(phase, start)| {
+                let (_, p) = self.defs.phase(phase)?;
+                Some((p, p.start(start)?.1.t))
+            }).or_else(|| self.defs.phases.first().map(|p| (p, 0.0))),
+        }
+    }
+
+    pub fn waymarks(&self, phase: u8) -> &[load::Waymark] {
+        self.waymarks.get(phase as usize).map(AsRef::as_ref).unwrap_or_default()
+    }
+
     fn new(pack: Arc<Pack>, req: RunRequest, lang: &str) -> Result<Static, String> {
-        let defs = pack.run_defs(&req.strat).map_err(|d| d.iter().map(|x| x.to_string()).collect::<Vec<_>>().join("\n"))?;
+        let mut defs = pack.run_defs(&req.strat).map_err(|d| d.iter().map(|x| x.to_string()).collect::<Vec<_>>().join("\n"))?;
+        pack.apply_jobs(&mut defs, req.options.get(xivsim_pack::PARTY_JOBS))?;
         let mut ui = LocaleSet::default();
         use crate::ui::kit::text::{UI_FTL_DE, UI_FTL_FR, UI_FTL_JA};
         for (l, src) in [("en", UI_FTL_EN), ("fr", UI_FTL_FR), ("de", UI_FTL_DE), ("ja", UI_FTL_JA)] {
             ui.add(l, &format!("app:locales/{l}.ftl"), src);
         }
         let loc = Localizer::new(&pack, Some(&ui)).map_err(|d| d.iter().map(|x| x.to_string()).collect::<Vec<_>>().join("\n"))?;
-        let waymarks = load::waymarks(&pack, &req.strat);
-        Ok(Static { pack, defs, loc, lang: lang.to_string(), waymarks, req })
+        let waymarks = load::phase_waymarks(&pack, &req.strat, defs.phases.iter().map(|p| p.id.as_str()));
+        Ok(Static { pack, defs, loc, lang: lang.to_string(), waymarks, req, personal_jobs: Default::default(), seat_jobs: Default::default() })
     }
 
     /// `ui-*` / pack message with arguments.
@@ -269,6 +312,20 @@ pub struct Outbox {
     pub rename: Option<String>,
 }
 
+/// The solo fight (and web host) starts paused until phase assets and graphics are ready, even with `--no-ui`.
+#[derive(Resource, Default)]
+pub struct LoadHold(pub bool);
+
+impl LoadHold {
+    pub fn release(&mut self, outbox: &mut Outbox) -> bool {
+        if !std::mem::take(&mut self.0) {
+            return false;
+        }
+        outbox.ctl.push(HostCtl::Resume);
+        true
+    }
+}
+
 /// CPU time of the session step and of the scene sync, for the frame report.
 #[derive(Resource, Default)]
 pub struct Costs {
@@ -281,11 +338,13 @@ pub fn install(app: &mut App) {
     app.init_resource::<Boot>()
         .init_resource::<Shown>()
         .init_resource::<Outbox>()
+        .init_resource::<LoadHold>()
         .init_resource::<Costs>()
         .init_resource::<Have>()
         .init_resource::<Switch>()
         .init_resource::<PackWait>()
         .init_resource::<control::Rig>()
+        .add_systems(PostUpdate, control::mouse::confine)
         .init_resource::<scene::Drawn>()
         .init_resource::<scene::DebugDraw>()
         .init_resource::<placeholders::PhData>()
@@ -294,7 +353,10 @@ pub fn install(app: &mut App) {
         .insert_resource(backdrop::Backdrop::from_args(&args::raw_args()))
         .add_systems(FightEnter, (start_loading, control::setup_camera, overlay::setup))
         .add_systems(SceneEnter, control::setup_camera)
-        .add_systems(Update, backdrop::drive.run_if(crate::shell::on_home))
+        // An invitation can replace the preview as soon as the session's pack arrives.
+        // Swap cameras and lights at the screen boundary, before Update queues any
+        // deferred graphics commands against them (notably on their first frame).
+        .add_systems(PreUpdate, backdrop::drive.after(crate::shell::transition).run_if(crate::shell::on_home))
         .fight_only_update(|| {
             (
                 boot,
@@ -353,9 +415,8 @@ pub fn install(app: &mut App) {
     audio::install(app);
     // the interface (docs/tech/ui.md): HUD, targeting, nameplates, timeline, debrief
     app.interface_scope(true).add_plugins(crate::ui::fight::FightUiPlugin).interface_scope(false);
-    // optional extension layer (feature `ext`)
-    #[cfg(feature = "ext")]
-    crate::ext::install(app);
+    crate::plugin_ui::install(app);
+
 }
 
 /// The fight is about to start with these options.
@@ -366,6 +427,8 @@ pub fn before_enter(world: &mut World, a: GameArgs) {
     } else if args::raw_args().iter().any(|x| x == "--decor") {
         world.insert_resource(arena::Decor::from_flag(false));
     }
+    #[cfg(not(target_arch = "wasm32"))]
+    let a = GameArgs { pack: load::resolve_native(&a.pack), ..a };
     world.insert_resource(Opts(a));
 }
 
@@ -390,6 +453,7 @@ pub fn reset(world: &mut World) {
     reset_resource::<Boot>(world);
     reset_resource::<Shown>(world);
     reset_resource::<Outbox>(world);
+    reset_resource::<LoadHold>(world);
     reset_resource::<Costs>(world);
     reset_resource::<control::Rig>(world);
     reset_resource::<scene::Drawn>(world);
@@ -413,7 +477,9 @@ pub(crate) fn reset_resource<T: Resource + Default>(world: &mut World) {
 }
 
 /// Native: mount the folder now. Web: download the logic files over HTTP (pack manifest), mounted by `boot`.
-fn start_loading(opts: Res<Opts>, boot: Res<Boot>, carried: Option<NonSend<Carried>>) {
+fn start_loading(opts: Res<Opts>, boot: Res<Boot>, carried: Option<NonSend<Carried>>, mut hold: ResMut<LoadHold>) {
+    // FightEnter never runs for the menu preview. Native network sessions keep their own clock.
+    hold.0 = opts.0.net.is_none();
     // the host's new fight was mounted when it asked for it
     if carried.is_some_and(|c| c.pack.is_some()) {
         return;
@@ -567,11 +633,13 @@ fn boot(world: &mut World) {
     if world.resource::<Boot>().error.is_some() {
         return;
     }
+    let equipped = a.seat.and_then(|_| actors::seat_jobs::starting_job(&a.pack, &pack));
     if guest {
         let l = link.expect("a guest has a link");
         info!("XIVSIM_NET guest {} in session {}", l.nick, l.code);
         // the delay of the others' motion: from the measured round trip unless `--net-delay MS` fixes it
         let mut solo = Solo::guest(pack, l.transport, &l.nick, a.seat, a.net_delay_s);
+        solo.equipped = equipped;
         solo.net = Some(NetInfo::new(l.code, false, a.net.as_ref().map(|n| n.server.clone()).unwrap_or_default()));
         world.insert_non_send(solo);
         return;
@@ -592,9 +660,18 @@ fn boot(world: &mut World) {
         None => (a.solo_nick.clone(), None, None),
     };
     let mut solo = Solo::hosted(st.pack.clone(), st.req.clone(), a.seat, a.speed, a.interp_delay_s, nick, relay);
+    solo.equipped = equipped;
     solo.net = net;
+    if world.resource::<LoadHold>().0 || (cfg!(target_arch = "wasm32") && !world.resource::<backdrop::Backdrop>().active()) {
+        solo.hold_start = true;
+        world.resource_mut::<LoadHold>().0 = true;
+    }
     world.insert_resource(Have(Some(st.key())));
-    if a.journal.is_some() {
+    #[cfg(target_arch = "wasm32")]
+    let record_run = a.net.is_none() && a.journal.as_deref() == Some("1");
+    #[cfg(not(target_arch = "wasm32"))]
+    let record_run = a.journal.is_some();
+    if record_run {
         match Localizer::new(&st.pack, None) {
             Ok(l) => solo.host.as_mut().expect("host").set_journal(Some(xivsim_session::JournalSpec { text: Arc::new(l), include_extensions: true })),
             Err(e) => warn!("XIVSIM_JOURNAL off: {e:?}"),
@@ -656,6 +733,7 @@ fn guest_req(c: &xivsim_session::Client, pack: &Pack) -> Option<RunRequest> {
     let mut req = RunRequest::new(pack.id(), key.mode, &key.strat);
     if let (false, Some(cfg)) = (c.loading(), c.run_config()) {
         req.choices = cfg.choices.clone();
+        req.options = cfg.options.clone();
         req.seed = Some(cfg.seed);
     }
     Some(req)
@@ -713,6 +791,10 @@ fn boot_carried(world: &mut World, a: &GameArgs) {
             let version = xivsim_session::pack_run::pack_versions(&st.pack);
             solo.set_packs(version.clone());
             solo.client.fight_ready(version);
+            if world.resource::<LoadHold>().0 {
+                // In solo, FightReady starts the new run. Pause it in the same host poll.
+                solo.client.host_ctl(HostCtl::Pause);
+            }
             world.insert_resource(Have(Some(st.key())));
             world.insert_non_send(solo);
             world.resource_mut::<Boot>().pack = Some(st.pack.clone());
@@ -742,7 +824,7 @@ fn boot_carried(world: &mut World, a: &GameArgs) {
 /// Sends the outbox, polls host and client with the real clock, copies the interpolated view out.
 pub(crate) fn session_step(
     solo: Option<NonSendMut<Solo>>,
-    st: Option<Res<Static>>,
+    st: Option<ResMut<Static>>,
     real: Res<Time<Real>>,
     opts: Res<Opts>,
     mut outbox: ResMut<Outbox>,
@@ -750,11 +832,9 @@ pub(crate) fn session_step(
     mut costs: ResMut<Costs>,
     (mut gone, mut trace, mut goto, mut cfg_seen): (Local<bool>, Local<f64>, ResMut<Goto>, Local<String>),
     (have, mut switch, mut switching): (Res<Have>, ResMut<Switch>, Local<bool>),
+    hold: Res<LoadHold>,
 ) {
     let Some(mut solo) = solo else { return };
-    // --journal is native only
-    #[cfg(target_arch = "wasm32")]
-    let _ = &opts;
     let t0 = bevy::platform::time::Instant::now();
     let now = real.elapsed_secs_f64();
     if solo.stage == Stage::Running {
@@ -866,7 +946,7 @@ pub(crate) fn session_step(
         }
     }
     // a guest has nothing to show before the host's run tells which fight this is (`boot_guest_static`)
-    let Some(st) = st else {
+    let Some(mut st) = st else {
         costs.session_us = t0.elapsed().as_micros() as u64;
         return;
     };
@@ -886,11 +966,21 @@ pub(crate) fn session_step(
     let iv = solo.client.view_at(now);
     shown.tick = iv.as_ref().map(|v| v.tick).unwrap_or(0.0);
     shown.view = iv.map(|v| v.view);
+    if let Some(view) = &shown.view {
+        if st.personal_jobs != view.personal_jobs {
+            st.personal_jobs.clone_from(&view.personal_jobs);
+        }
+    }
     shown.time = solo.client.time().cloned();
     shown.config = solo.client.run_config().cloned();
     shown.run_id = solo.client.run_id();
     // the old run is over and the new one has not started: nothing of the old one is shown with the new one's pack
     shown.loading = solo.client.loading();
+    // A full-pull seek simulates earlier phases to preserve rewind history.
+    // Those intermediate views must not start loading actors and rooms.
+    if hold.0 && st.req.begin.is_some() && shown.time.as_ref().is_some_and(|t| t.seeking) {
+        shown.view = None;
+    }
     if shown.loading {
         shown.view = None;
         shown.config = None;
@@ -898,6 +988,17 @@ pub(crate) fn session_step(
     }
     // training settings and pack options of the attempt that is running (changed from the settings, applied on a restart)
     if let Some(c) = &shown.config {
+        // A guest may already have loaded the pack before the host announces the jobs.
+        let jobs = c.options.get(xivsim_pack::PARTY_JOBS);
+        if jobs != st.req.options.get(xivsim_pack::PARTY_JOBS) {
+            let st = &mut *st;
+            match st.pack.apply_jobs(&mut st.defs, jobs) {
+                Ok(_) => {
+                    st.req.options = c.options.clone();
+                }
+                Err(e) => warn!("XIVSIM_GAME {e}"),
+            }
+        }
         let now_cfg = format!("immortal players={} bots={} options={:?}", c.immortal_players, c.immortal_bots, c.options);
         if *cfg_seen != now_cfg {
             info!("XIVSIM_GAME run config {now_cfg}");
@@ -936,13 +1037,16 @@ pub(crate) fn session_step(
     if shown.roster != roster {
         shown.roster = roster;
     }
-    shown.seat_nicks = match solo.client.lobby() {
-        Some(l) => std::array::from_fn(|i| {
-            let who = l.clients.iter().find(|c| c.seat == Some(Slot::ALL[i]) && !c.nickname.is_empty());
-            who.map(|c| c.nickname.clone())
-        }),
-        None => Default::default(),
-    };
+    // The same names can stay in the roster for the whole fight.
+    for slot in Slot::ALL {
+        let name = solo.client.lobby().and_then(|l| {
+            l.clients.iter().find(|c| c.seat == Some(slot) && !c.nickname.is_empty()).map(|c| c.nickname.as_str())
+        });
+        let saved = &mut shown.seat_nicks[slot.index()];
+        if saved.as_deref() != name {
+            *saved = name.map(str::to_owned);
+        }
+    }
     if shown.ended() {
         if shown.ended_at.is_none() {
             shown.ended_at = Some(now);
@@ -958,6 +1062,15 @@ pub(crate) fn session_step(
                     match std::fs::write(&path, j) {
                         Ok(()) => info!("XIVSIM_JOURNAL {path}"),
                         Err(e) => error!("XIVSIM_JOURNAL {path}: {e}"),
+                    }
+                }
+            }
+            // Opt-in solo regression run. Keep the result in this tab, never send a journal to the site.
+            #[cfg(target_arch = "wasm32")]
+            if opts.0.net.is_none() && opts.0.journal.as_deref() == Some("1") {
+                if let (Some(w), Some(j)) = (web_sys::window(), solo.host.as_mut().and_then(|h| h.take_journal())) {
+                    if js_sys::Reflect::set(&w, &"xivsimJournal".into(), &j.into()).unwrap_or(false) {
+                        info!("XIVSIM_JOURNAL ready");
                     }
                 }
             }
@@ -1004,6 +1117,7 @@ const READY_FRAMES: u32 = 60;
 
 fn shots(
     mut opts: ResMut<Opts>,
+    hold: Res<LoadHold>,
     shown: Res<Shown>,
     real: Res<Time<Real>>,
     models: Option<Res<actors::Models>>,
@@ -1013,6 +1127,9 @@ fn shots(
     mut exit: MessageWriter<AppExit>,
     mut commands: Commands,
 ) {
+    if hold.0 {
+        return;
+    }
     let Some(v) = &shown.view else { return };
     let t = v.phase_tick as f64 / 60.0;
     let now = real.elapsed_secs_f64();

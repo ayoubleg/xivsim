@@ -1,8 +1,6 @@
-//! The audio settings page (home board card and pause menu page, like the graphical settings): sound effects on / off and
-//! their volume, music on / off and its volume. The switches are check boxes and the volumes sliders (0 to 100, step 1)
-//! of the kit ([`super::kit::slider`]); a volume is dimmed while its box is unchecked. The values live in [`UiSettings`]
-//! (`sound_on`, `sound_volume`, `music_on`, `music_volume`: the audio engine reads them as they are); a volume applies
-//! live while the thumb is dragged and is written to disk at the release (`Dirty`).
+//! Audio settings for the home board and pause menu. Effects and arena ambience share a check box and have
+//! independent volume sliders. Music has its own check box and volume slider. The sliders use percentages in
+//! [`UiSettings`], apply live while dragged, and mark the settings for saving on release.
 
 use bevy::prelude::*;
 
@@ -15,7 +13,7 @@ use super::settings::{Dirty, UiSettings};
 /// One control of the audio page.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Aud {
-    /// sound effects on / off (check box)
+    /// effects and arena ambience on / off (check box)
     Sound,
     /// their general volume (slider)
     SoundVolume,
@@ -23,11 +21,13 @@ pub enum Aud {
     Music,
     /// its volume (slider)
     MusicVolume,
+    /// arena ambience volume (slider)
+    Ambience,
 }
 
 impl Aud {
     /// The controls of the page, in order.
-    pub const ALL: [Aud; 4] = [Aud::Sound, Aud::SoundVolume, Aud::Music, Aud::MusicVolume];
+    pub const ALL: [Aud; 5] = [Aud::Sound, Aud::SoundVolume, Aud::Music, Aud::MusicVolume, Aud::Ambience];
 
     /// Interface key of the control's name.
     pub fn label(self) -> &'static str {
@@ -36,17 +36,18 @@ impl Aud {
             Aud::SoundVolume => "ui-vid-volume",
             Aud::Music => "ui-vid-music",
             Aud::MusicVolume => "ui-vid-music-volume",
+            Aud::Ambience => "ui-vid-ambience-volume",
         }
     }
 
     pub fn is_slider(self) -> bool {
-        matches!(self, Aud::SoundVolume | Aud::MusicVolume)
+        matches!(self, Aud::SoundVolume | Aud::MusicVolume | Aud::Ambience)
     }
 
     /// The check box a volume depends on (it is dimmed while that box is unchecked).
     fn gate(self) -> Option<Aud> {
         match self {
-            Aud::SoundVolume => Some(Aud::Sound),
+            Aud::SoundVolume | Aud::Ambience => Some(Aud::Sound),
             Aud::MusicVolume => Some(Aud::Music),
             _ => None,
         }
@@ -64,6 +65,7 @@ impl Aud {
         match self {
             Aud::SoundVolume => s.sound_volume as i32,
             Aud::MusicVolume => s.music_volume as i32,
+            Aud::Ambience => s.ambience as i32,
             _ => 0,
         }
     }
@@ -84,6 +86,7 @@ impl Aud {
         let slot = match self {
             Aud::SoundVolume => &mut s.sound_volume,
             Aud::MusicVolume => &mut s.music_volume,
+            Aud::Ambience => &mut s.ambience,
             _ => return,
         };
         if *slot != v {

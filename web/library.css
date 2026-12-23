@@ -1,0 +1,374 @@
+body #boot {
+  background: radial-gradient(ellipse at 50% 30%, #2a2a30, #17181d 54%, #0d0e11);
+  gap: 16px;
+  color: #f6f2e9;
+}
+#boot::before { content: "xivsim"; font: italic 800 44px system-ui, sans-serif; text-transform: uppercase; letter-spacing: .04em; color: #f0c45a; margin-bottom: 12px; }
+body #boot .track { height: 3px; border: 0; background: #393e49; }
+body #boot .fill { background: #f0c45a; box-shadow: 0 0 12px #f0c45a44; }
+#library {
+  color-scheme: dark;
+  box-sizing: border-box;
+  width: min(840px, 96vw);
+  max-height: 92dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  color: #f6f2e9;
+  background: linear-gradient(#2c2f36, #131418 85%);
+  box-shadow: 0 32px 96px #000b;
+  border: 1px solid #494d56;
+  border-radius: 3px;
+  padding: clamp(16px, 4vw, 32px);
+  font: 15px/1.5 system-ui, sans-serif;
+  scrollbar-color: #55575e #1b1d22;
+}
+#library::backdrop { background: #030911bf; }
+#library [hidden] { display: none !important; }
+#library header, #library .library-actions { display: flex; align-items: center; gap: 12px; }
+#library header { justify-content: space-between; min-width: 0; }
+#library .library-scroll { display: contents; }
+#library[data-mode="game-files"][open] {
+  --gutter-top: max(8px, env(safe-area-inset-top));
+  --gutter-bottom: max(8px, env(safe-area-inset-bottom));
+  --gutter-left: max(8px, env(safe-area-inset-left));
+  --gutter-right: max(8px, env(safe-area-inset-right));
+  inset: var(--gutter-top) var(--gutter-right) var(--gutter-bottom) var(--gutter-left);
+  width: min(620px, calc(100vw - var(--gutter-left) - var(--gutter-right)));
+  max-width: none;
+  max-height: calc(100vh - var(--gutter-top) - var(--gutter-bottom));
+  max-height: calc(100dvh - var(--gutter-top) - var(--gutter-bottom));
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  overflow: hidden;
+}
+#library[data-mode="game-files"] .library-scroll {
+  display: block;
+  min-height: 0;
+  min-width: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 5px;
+  scroll-padding-block: 5px;
+}
+#library[data-mode="game-files"] button {
+  min-height: 44px;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+#library[data-mode="game-files"] #library-fallback {
+  box-sizing: border-box;
+  min-height: 44px;
+}
+@media (max-width: 600px), (max-height: 520px) {
+  #library[data-mode="game-files"][open] { padding: 12px; }
+  #library[data-mode="game-files"] p { margin: 6px 0 10px; }
+  #library[data-mode="game-files"] footer { margin-top: 8px; }
+}
+@media (orientation: landscape) and (min-width: 560px) and (max-height: 520px) {
+  #library[data-mode="game-files"] .sources { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #library[data-mode="game-files"] #library-fallback { grid-column: 1 / -1; }
+}
+@media (max-width: 480px) {
+  #library[data-mode="game-files"] footer > button { width: 100%; }
+}
+#library .sources { display: grid; gap: 12px; }
+#library .library-source {
+  min-width: 0; margin: 0; padding: 8px 12px 10px;
+  border: 1px solid #494d56; border-radius: 2px;
+}
+#library .library-source legend { padding-inline: 5px; font-weight: 650; }
+#library .library-actions { flex-wrap: wrap; gap: 8px; }
+#library .library-source output { display: block; margin-top: 6px; }
+#library #library-fallback {
+  display: flex; align-items: flex-start; gap: 9px;
+  padding-block: 4px; cursor: pointer;
+}
+#library #library-fallback input {
+  flex: none; width: 17px; height: 17px; margin: 3px 0 0;
+  accent-color: #f0c45a;
+}
+#library footer { display: flex; justify-content: flex-end; margin-top: 18px; }
+#library[data-mode="creator"] #library-fallback { font-size: 13px; }
+#library h1 { min-width: 0; margin: 0; font-size: clamp(19px, 3vw, 25px); letter-spacing: -.025em; overflow-wrap: anywhere; }
+#library #leave { flex: 0 0 auto; max-width: 45%; white-space: normal; overflow-wrap: anywhere; }
+#library p { color: #d5cfc2; max-width: 68ch; margin: 12px 0 18px; }
+#library output { color: #f5dfaa; font-size: 14px; overflow-wrap: anywhere; }
+#library section:not(:empty) { border-top: 1px solid #494d56; margin-top: 20px; padding-top: 20px; }
+#library :where(button, input:not([type=range], [type=checkbox])) {
+  font: inherit; border: 1px solid #51555d; background: #2d3038; color: inherit; border-radius: 2px; padding: 8px 12px;
+}
+#library button { cursor: pointer; }
+#library :is(#pick, #pick-benchmark) { color: #111d2c; background: #f0c45a; border-color: #ffe4ab; font-weight: 650; }
+#library button:hover { filter: brightness(1.17); }
+#library button:disabled { opacity: .6; cursor: progress; }
+#library :focus-visible { outline: 2px solid #f0c45a; outline-offset: 3px; }
+[data-theme="ffxiv"] #boot::before { font: 500 44px Georgia, serif; text-transform: none; color: #ffedbb; }
+[data-theme="ffxiv"] #library {
+  background: linear-gradient(#48484a, #303032 38px, #2d2d2f);
+  border: 2px solid #9d835b;
+  border-color: #dec99c #967c52 #74603f #ac9366;
+  border-radius: 10px;
+  box-shadow: 0 0 0 1px #090908, inset 0 0 0 1px #141310, inset 0 2px 0 #f7e6bf65, 0 8px 26px #000b;
+  text-shadow: 0 1px 2px #000;
+}
+[data-theme="ffxiv"] #library header { border-bottom: 1px solid #151517; box-shadow: 0 1px 0 #ffffff30; padding-bottom: 10px; }
+[data-theme="ffxiv"] #library :is(button:not(.xc-swatch), select) {
+  background: linear-gradient(#606063, #474749 48%, #38383b 52%, #2d2d30);
+  border: 1px solid #777570;
+  border-radius: 99px;
+  color: #f5f2ea;
+  box-shadow: 0 1px 3px #0009;
+  text-shadow: 0 1px 2px #000;
+}
+[data-theme="ffxiv"] #library :is(#pick, #pick-benchmark, .xc-primary, .xc-flags [aria-pressed=true]) {
+  background: linear-gradient(#745a2b, #695127 48%, #503b1a 52%, #3a2a12);
+  color: #ffedbb;
+  border-color: #e5ca89;
+}
+/* Match the configuration menu in the FFXIV theme on the site. Leave the
+   native arrow intact in forced-colour mode, where gradients are suppressed. */
+@media (forced-colors: none) {
+  [data-theme="ffxiv"] #library select:not([multiple]) {
+    appearance: none;
+    padding-inline: 28px 14px;
+    background:
+      linear-gradient(45deg, transparent 50%, #f5f2ea 50%) 11px 50% / 5px 5px no-repeat,
+      linear-gradient(-45deg, transparent 50%, #f5f2ea 50%) 16px 50% / 5px 5px no-repeat,
+      linear-gradient(#4a4a4e, #333336 50%, #28282b);
+    box-shadow: 0 0 0 1px #000b, inset 0 1px 0 #ffffff20;
+  }
+  [data-theme="ffxiv"] #library select:hover { border-color: #dec99c; }
+  [data-theme="ffxiv"] #library option { background: #464548; color: #eee3cb; }
+}
+[data-theme="ffxiv"] #library input[type="range"] { accent-color: #94be10; }
+[data-theme="ffxiv"] #library details { background: #262628; border-color: #595858; }
+
+#library[open]:has(> section:not([hidden]) .xc-preview:not([hidden], .xc-preview-unavailable)) {
+  display: grid;
+  position: fixed;
+  inset: 0;
+  grid-template:
+    "header  header header" auto
+    "privacy .      editor" auto
+    "sources .      editor" auto
+    "toolbar .      editor" auto
+    "status  .      editor" auto
+    "activity .     editor" minmax(0, 1fr)
+    "preview preview preview" auto /
+    minmax(170px, 224px) minmax(0, 1fr) clamp(232px, 23vw, 338px);
+  gap: 8px 16px;
+  width: 100%; height: 100%; max-width: none; max-height: none;
+  margin: 0; padding: clamp(10px, 2vw, 28px);
+  overflow: hidden;
+  background: #17191e;
+  border: 0; border-radius: 0; box-shadow: none;
+}
+#library:has(> section:not([hidden]) .xc-preview:not([hidden], .xc-preview-unavailable)) > section,
+#library .xs-creator:has(.xc-preview:not([hidden], .xc-preview-unavailable)),
+#library .xc-workspace,
+#library .xc-preview:not(.xc-preview-unavailable) { display: contents; }
+#library:has(> section:not([hidden]) .xc-preview:not([hidden], .xc-preview-unavailable)) > header,
+#library:has(> section:not([hidden]) .xc-preview:not([hidden], .xc-preview-unavailable)) .library-scroll > :is(p, .sources),
+#library :is(.xc-toolbar, .xc-editor-status, .xc-editor-panel, .xc-preview-options) { z-index: 1; }
+#library:has(> section:not([hidden]) .xc-preview:not([hidden], .xc-preview-unavailable)) > header {
+  grid-area: header; position: relative;
+  padding: 0; border: 0; box-shadow: none;
+  text-shadow: 0 1px 5px #000;
+}
+#library:has(> section:not([hidden]) .xc-preview:not([hidden], .xc-preview-unavailable)) .library-scroll > p {
+  grid-area: privacy; position: relative;
+  margin: 0; padding: 8px 10px;
+  background: #14171de8; border-radius: 6px;
+  font-size: 12px; line-height: 1.35;
+}
+#library:has(> section:not([hidden]) .xc-preview:not([hidden], .xc-preview-unavailable)) .library-scroll > .sources {
+  grid-area: sources; position: relative; gap: 6px;
+}
+#library:has(> section:not([hidden]) .xc-preview:not([hidden], .xc-preview-unavailable)) :is(.sources, .xc-toolbar, .xc-editor) button {
+  padding: 5px 9px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+#library:has(> section:not([hidden]) .xc-preview:not([hidden], .xc-preview-unavailable)) .library-scroll > .sources output {
+  padding: 2px 6px;
+  background: #14171de8; border-radius: 4px;
+  font-size: 12px;
+}
+@media (min-width: 761px) {
+  #library:has(> section:not([hidden]) .xc-preview:not([hidden], .xc-preview-unavailable)) .library-scroll {
+    display: grid;
+    grid-area: privacy-start / privacy-start / sources-end / sources-end;
+    grid-template: "privacy" auto "sources" auto / minmax(0, 1fr);
+    align-content: start; gap: 6px; min-height: 0;
+    overflow-y: auto; overscroll-behavior: contain;
+    position: relative; z-index: 1;
+    background: #14171de8; border-radius: 6px; padding: 6px;
+    scrollbar-width: thin;
+  }
+}
+#library .xc-toolbar { grid-area: toolbar; position: relative; gap: 6px; }
+#library .xc-panel-toggle { display: none; }
+#library .xc-editor-status { grid-area: status; position: relative; }
+#library .xc-editor-status:not(:empty) { padding: 4px 8px; background: #14171de8; border-radius: 4px; }
+#library details.xc-editor-panel {
+  grid-area: editor; position: relative;
+  align-self: start; min-height: 0; max-height: 100%; min-width: 0;
+  overflow: auto; overscroll-behavior: contain;
+  box-sizing: border-box;
+  background: #1b1d22eb;
+}
+#library .xc-editor, #library .xc-editor .xc-grid { gap: 8px; }
+#library .xc-editor details { padding: 8px; }
+#library .xc-editor details[open] > summary { margin-bottom: 8px; }
+#library .xc-preview-settings > label { margin-top: 8px; }
+#library .xc-preview-job-options { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+#library .xc-menu-group { display: grid; align-content: start; gap: 6px; min-width: 0; }
+#library .xc-menu { min-width: 0; }
+#library .xc-check {
+  display: flex; flex-direction: row; align-items: center; gap: 7px;
+  min-height: 32px; box-sizing: border-box; cursor: pointer;
+}
+#library .xc-check input[type=checkbox] { flex: none; width: 16px; height: 16px; margin: 0; padding: 0; }
+#library .xc-check span { min-width: 0; overflow-wrap: anywhere; }
+#library .xc-gear-display { margin: 8px 0; }
+#library .xc-editor .xc-drawer { max-height: none; overflow: visible; }
+#library .xc-editor .xc-muted { margin: 0; }
+#library .xc-preview-canvas { position: absolute; inset: 0; z-index: 0; }
+#library .xc-preview iframe { display: block; width: 100%; height: 100%; border: 0; }
+#library .xc-preview-canvas::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(#070d17b3, transparent 26%), linear-gradient(to top, #040b1799, transparent 30%);
+}
+#library .xc-preview .xc-status {
+  position: absolute; z-index: 1; inset: 45% auto auto 50%; transform: translate(-50%, -50%);
+  width: max-content; max-width: min(42ch, calc(100% - 32px));
+  padding: 6px 10px; border-radius: 5px; background: #131418ed; pointer-events: none;
+}
+#library .xc-preview .xc-status-loading {
+  position: absolute; width: 1px; height: 1px; overflow: hidden;
+  padding: 0; clip-path: inset(50%); white-space: nowrap;
+}
+#library .xc-preview-progress {
+  grid-area: activity; place-self: end start; position: relative; z-index: 1;
+  display: grid; gap: 7px; width: min(100%, 208px); box-sizing: border-box;
+  padding: 8px 10px; border: 1px solid #ffffff42; border-radius: 6px;
+  background: #13161bee; color: #fff; pointer-events: none;
+  font-size: 12px; line-height: 1.3;
+}
+#library :is(.xc-preview-progress, .xc-progress-row)[hidden] { display: none; }
+#library .xc-progress-row { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+#library .xc-progress-row span { color: #d3dae2; font-variant-numeric: tabular-nums; }
+#library .xc-progress-row progress { width: 100%; height: 5px; margin: 2px 0 0; accent-color: #9bddef; }
+[data-theme="ffxiv"] #library .xc-progress-row progress { accent-color: #d2e686; }
+#library .xc-preview-options {
+  grid-area: preview; position: relative; justify-self: end;
+  display: grid; grid-template-columns: max-content max-content minmax(0, 342px);
+  align-items: start; gap: 0 clamp(12px, 2vw, 28px);
+  max-width: 100%; padding: 6px 4px;
+  --xc-hud-ink: #fff;
+  --xc-hud-shadow: 0 1px 2px #001821, 0 0 3px #007bba, 0 0 6px #007bba;
+}
+#library .xc-radio-group { margin: 0; padding: 0; border: 0; min-width: 0; }
+#library .xc-radio-group legend,
+#library .xc-scene-caption,
+#library .xc-scene-options label,
+#library .xc-radio-group label {
+  color: var(--xc-hud-ink); text-shadow: var(--xc-hud-shadow);
+}
+#library .xc-radio-group legend, #library .xc-scene-caption {
+  padding: 0; font-size: 14px; font-weight: 750; line-height: 1.25;
+  text-transform: uppercase; letter-spacing: .03em;
+}
+#library .xc-radio-group label.xc-radio {
+  display: grid; grid-template-columns: 17px minmax(0, 1fr); align-items: center;
+  gap: 6px; min-height: 23px;
+  font-size: 14px; font-weight: 650; line-height: 1.2;
+  cursor: pointer;
+}
+#library .xc-radio input {
+  width: 17px; height: 17px; margin: 0; padding: 0; cursor: inherit;
+  accent-color: #63dbff;
+}
+#library .xc-radio:has(:disabled) { opacity: .48; cursor: default; }
+#library .xc-radio:has([value="custom"]) { font-size: 12px; }
+#library .xc-preview-options select { min-height: 32px; }
+@media (forced-colors: none) {
+  #library .xc-radio input {
+    appearance: none; border: 2px solid #fff; border-radius: 50%;
+    background: #12395280; box-shadow: 0 0 4px 1px #55dbff, inset 0 0 3px #55dbff;
+  }
+  #library .xc-radio input:checked { background: radial-gradient(circle, #fff 42%, #59d9ff 48%, #12395280 58%); }
+}
+#library .xc-scene-options { display: grid; gap: 5px; min-width: 0; }
+#library .xc-scene-options.has-scene-art .xc-art-input { display: none; }
+#library .xc-scene-art { display: grid; min-width: 0; }
+#library .xc-scene-caption { text-align: center; }
+#library .xc-scene-strip { position: relative; width: 100%; aspect-ratio: 342 / 68; }
+#library .xc-scene-strip canvas { position: absolute; top: 0; height: 100%; pointer-events: none; }
+#library .xc-scene-sprites { left: 0; width: 100%; }
+#library .xc-scene-halo { width: calc(68 / 342 * 100%); }
+#library .xc-scene-strip button.xc-scene-choice {
+  position: absolute; padding: 0; border: 0; border-radius: 50%; background: transparent; box-shadow: none;
+}
+#library .xc-preview-options :focus-visible { outline-color: #c6f4ff; }
+#library .xc-preview-unavailable .xc-preview-canvas { position: static; }
+#library .xc-preview-unavailable :is(iframe, .xc-preview-options),
+#library .xc-preview-unavailable .xc-preview-canvas::after { display: none; }
+#library .xc-preview-unavailable .xc-status {
+  position: static; width: auto; max-width: none; transform: none;
+}
+
+@media (max-width: 760px) {
+  #library[open]:has(> section:not([hidden]) .xc-preview:not([hidden], .xc-preview-unavailable)) {
+    grid-template:
+      "header" auto
+      "panels" auto
+      "stage" minmax(180px, 1fr)
+      "preview" auto
+      "privacy" auto
+      "sources" auto
+      "toolbar" auto
+      "status" auto
+      "editor" auto / minmax(0, 1fr);
+    gap: 5px;
+    overflow: auto;
+    padding: max(10px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right))
+      max(10px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+  }
+  #library :is(#leave, #forget, #forget-benchmark, #library-continue) { min-height: 44px; }
+  #library:has(> section:not([hidden]) .xc-preview:not([hidden], .xc-preview-unavailable)) .xc-panel-toggle {
+    display: block; grid-area: panels; position: relative; z-index: 1;
+    justify-self: start; min-height: 44px; max-width: 100%; overflow-wrap: anywhere;
+  }
+  #library.xc-panels-hidden[open]:has(> section:not([hidden]) .xc-preview:not([hidden], .xc-preview-unavailable)) {
+    grid-template: "header" auto "panels" auto "stage" minmax(180px, 1fr) "status" auto / minmax(0, 1fr);
+  }
+  #library.xc-panels-hidden:has(> section:not([hidden]) .xc-preview:not([hidden], .xc-preview-unavailable)) .library-scroll > :is(p, .sources),
+  #library.xc-panels-hidden:has(> section:not([hidden]) .xc-preview:not([hidden], .xc-preview-unavailable)) :is(.xc-toolbar, .xc-editor-panel, .xc-preview-options),
+  #library.xc-panels-hidden:has(> section:not([hidden]) .xc-preview:not([hidden], .xc-preview-unavailable)) .xc-preview-canvas::after {
+    display: none;
+  }
+  #library:has(> section:not([hidden]) .xc-preview:not([hidden], .xc-preview-unavailable)) .library-scroll > p { max-width: none; padding: 4px 7px; }
+  #library .xc-preview:not(.xc-preview-unavailable) .xc-preview-canvas {
+    grid-area: stage;
+    overflow: hidden;
+    border-radius: 6px;
+  }
+  #library .xc-preview-canvas::after { display: none; }
+  #library .xc-preview-progress {
+    grid-area: stage; place-self: start;
+    width: auto; max-width: 46%; margin: 6px; padding: 5px 7px; gap: 4px;
+  }
+  #library details.xc-editor-panel[open] { max-height: clamp(90px, 16dvh, 150px); }
+  #library details.xc-editor-panel > summary { min-height: 28px; }
+  #library .xc-preview-options {
+    justify-self: center;
+    width: min(100%, 342px); box-sizing: border-box;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 4px 10px;
+    padding: 4px 0;
+  }
+  #library .xc-scene-options { grid-column: 1 / -1; }
+  #library .xc-radio-group label.xc-radio { min-height: 26px; }
+}

@@ -95,6 +95,7 @@ fn roll_choices() {
     this.beta_long_holds = choice("p4_beta_long") == 1;                       // choice_or(.., 2, 0)
     this.beta_tap_kills = choice("p4_beta_tap") == 0;                         // choice_or(.., 2, 0)
     this.aj_orders = [p::AJ_ORDERS[choice("p4_aj1_order")], p::AJ_ORDERS[choice("p4_aj2_order")]];   // P4:550
+    this.ig_target = "";   // Set by each Irresistible Grace cast, never inherited across phase entries.
 }
 
 // P4:523 `fw[r] in ["lb", "lf"]`

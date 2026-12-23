@@ -6,10 +6,12 @@
 
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
-use xivsim_sim_core::EntityRef;
+use xivsim_sim_core::{EntityRef, Slot};
 
 use super::super::kit::{input::Pointer, NavMsg};
 use super::hostiles;
+use crate::game::actors::ActorPoses;
+use crate::game::control::{Rig, SELECT_DRAG_PX};
 use crate::game::shapes::to_world;
 use crate::game::Shown;
 use crate::ui::keys::{Act, Bindings};
@@ -20,13 +22,39 @@ pub struct Targeting {
     pub focus: Option<EntityRef>,
 }
 
+impl Targeting {
+    /// Both party lists target like a click in the arena. Only spectators also follow the row.
+    pub(super) fn select_party_member(&mut self, slot: Slot, own: Option<Slot>, rig: &mut Rig) {
+        self.target = Some(EntityRef::Player(slot));
+        if own.is_none() {
+            rig.follow = Some(slot);
+            rig.free = false;
+        }
+    }
+}
+
+/// R32 14089d710 / 140909180: the default standing nameplate uses element 45.
+/// The actor matrix already contains the scale from human.cmp. Keep the old
+/// picking interval for clicks, Strike and figures without an attachment table.
+fn player_plate(poses: Option<&ActorPoses>, who: EntityRef, fallback: Vec3) -> Vec3 {
+    poses.and_then(|poses| poses.0.get(&who))
+        .and_then(|pose| pose.attach_world(45))
+        .map(|world| world.w_axis.truncate())
+        .filter(|pos| pos.is_finite())
+        .unwrap_or(fallback)
+}
+
 /// Screen point of an entity's body (for picking) and head (for nameplates), viewport logical pixels.
-pub fn screen_points(cam: &Camera, cam_tf: &GlobalTransform, shown: &Shown, st: &crate::game::Static) -> Vec<(EntityRef, Vec2, Vec2)> {
+pub fn screen_points(
+    cam: &Camera, cam_tf: &GlobalTransform, shown: &Shown, st: &crate::game::Static, plate_poses: Option<&ActorPoses>,
+) -> Vec<(EntityRef, Vec2, Vec2)> {
     let Some(v) = &shown.view else { return Vec::new() };
     let mut out = Vec::new();
     for p in &v.players {
-        let body = cam.world_to_viewport(cam_tf, to_world(p.pos, p.y + 1.0)).ok();
-        let head = cam.world_to_viewport(cam_tf, to_world(p.pos, p.y + 2.35)).ok();
+        let pos = crate::game::party::drawn_pos(v, p);
+        let body = cam.world_to_viewport(cam_tf, to_world(pos, p.y + 1.0)).ok();
+        let anchor = player_plate(plate_poses, EntityRef::Player(p.slot), to_world(pos, p.y + 2.35));
+        let head = cam.world_to_viewport(cam_tf, anchor).ok();
         if let (Some(b), Some(h)) = (body, head) {
             out.push((EntityRef::Player(p.slot), b, h));
         }
@@ -56,7 +84,7 @@ pub fn input(
     mouse: Res<ButtonInput<MouseButton>>,
     pads: Query<&Gamepad>,
     pointer: Res<Pointer>,
-    windows: Query<&Window, With<PrimaryWindow>>,
+    (windows, rig): (Query<&Window, With<PrimaryWindow>>, Res<Rig>),
     cams: Query<(&Camera, &GlobalTransform), With<Camera3d>>,
     mut nav: MessageReader<NavMsg>,
     mut t: ResMut<Targeting>,
@@ -65,7 +93,7 @@ pub fn input(
     mut aided: Local<bool>,
     choices: Res<super::choices::ChoiceUi>,
     binds: Res<Bindings>,
-    mut layout: ResMut<super::hudlayout::LayoutUi>,
+    (mut layout, ground): (ResMut<super::hudlayout::LayoutUi>, Res<super::ground::GroundPreview>),
 ) {
     let _cost = super::super::kit::Cost::start();
     let Some(v) = &shown.view else { return };
@@ -103,6 +131,12 @@ pub fn input(
                 *aided = true;
             }
         }
+    }
+    // A targeting click (or its cancellation) must not also select a target or open the menu.
+    if ground.owns_pointer() {
+        *press = None;
+        nav.clear();
+        return;
     }
     let mut cycle = 0i32;
     // (Tab moves the focus inside the choices window, it does not cycle the targets)
@@ -145,11 +179,14 @@ pub fn input(
     if mouse.just_pressed(select) && !pointer.over_ui {
         *press = cursor;
     }
+    if mouse.pressed(select) && (rig.mouse_dragged() || (*press).zip(cursor).is_some_and(|(start, now)| start.distance(now) >= SELECT_DRAG_PX)) {
+        *press = None;
+    }
     if mouse.just_released(select) {
         if let (Some(p0), Some(p1)) = (press.take(), cursor) {
-            if p0.distance(p1) < 5.0 {
+            if p0.distance(p1) < SELECT_DRAG_PX {
                 if let (Some(st), Some((cam, tf))) = (st.as_deref(), fight_camera(&cams)) {
-                    let best = screen_points(cam, tf, &shown, st)
+                    let best = screen_points(cam, tf, &shown, st, None)
                         .into_iter()
                         .map(|(e, b, h)| {
                             // distance to the body segment (feet-ish to head)
@@ -186,4 +223,51 @@ fn dist_segment(p: Vec2, a: Vec2, b: Vec2) -> f32 {
     let ab = b - a;
     let k = ((p - a).dot(ab) / ab.length_squared().max(1e-6)).clamp(0.0, 1.0);
     p.distance(a + ab * k)
+}
+
+#[test]
+fn party_click_only_moves_the_camera_as_a_spectator() {
+    let [own, other, previous, ..] = Slot::ALL;
+    let mut t = Targeting { target: None, focus: Some(EntityRef::Player(own)) };
+    let mut rig = Rig::default();
+    for (follow, free) in [(None, false), (Some(previous), false), (None, true)] {
+        rig.follow = follow;
+        rig.free = free;
+        t.target = None;
+        t.select_party_member(other, Some(own), &mut rig);
+        assert_eq!(t.target, Some(EntityRef::Player(other)));
+        assert_eq!(t.focus, Some(EntityRef::Player(own)));
+        assert_eq!((rig.follow, rig.free), (follow, free));
+    }
+    t.select_party_member(previous, None, &mut rig);
+    assert_eq!(t.target, Some(EntityRef::Player(previous)));
+    assert_eq!((rig.follow, rig.free), (Some(previous), false));
+}
+
+#[test]
+fn game_plate_follows_element_45_once_and_picking_keeps_its_own_height() {
+    use crate::game::actors::pose::{ActorPose, AttachPoint, BoneNames};
+    use std::sync::Arc;
+    let who = EntityRef::Player(xivsim_sim_core::Slot::H2);
+    let feet = Vec3::new(8.0, 0.7, -1.0);
+    let fallback = feet + 2.35 * Vec3::Y;
+    let mut poses = ActorPoses::default();
+    assert_eq!(player_plate(Some(&poses), who, fallback), fallback);
+    for (height, scale) in [(1.865, 1.056), (1.682, 0.93), (1.035, 1.0)] {
+        let point = |id, y| AttachPoint { id, bone: "n_root".into(), local: Mat4::from_translation(Vec3::Y * y) };
+        poses.0.insert(who, ActorPose {
+            model_to_world: Mat4::from_scale_rotation_translation(Vec3::splat(scale), Quat::from_rotation_y(1.2), feet),
+            scale,
+            names: Arc::new(BoneNames::new(vec!["n_root".into()])),
+            bones: vec![Mat4::IDENTITY],
+            attach: Arc::new(vec![point(46, 1.0), point(45, height)]),
+            gear: Arc::default(),
+            held: Arc::default(),
+            drawn: true,
+            clips: (None, None),
+        });
+        let anchor = player_plate(Some(&poses), who, fallback);
+        assert!(anchor.distance(feet + Vec3::Y * (height * scale)) < 1e-5);
+        assert_eq!(player_plate(None, who, fallback), fallback);
+    }
 }

@@ -7,11 +7,34 @@ use xivsim_session::RunRequest;
 
 use super::args::{GameArgs, Select};
 
+/// Whether the packs mounted so far are public archives only (no game files inside): the home board then asks for the game
+/// folder (`ui::gamefiles`). A pack folder, or a full archive, counts as having game files.
+#[cfg(not(target_arch = "wasm32"))]
+static SEEN_PUBLIC: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+#[cfg(not(target_arch = "wasm32"))]
+static SEEN_FULL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+#[cfg(not(target_arch = "wasm32"))]
+pub fn only_public_packs() -> bool {
+    use std::sync::atomic::Ordering::Relaxed;
+    SEEN_PUBLIC.load(Relaxed) && !SEEN_FULL.load(Relaxed)
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn note_kind(loc: &str) {
+    use std::sync::atomic::Ordering::Relaxed;
+    let public = xivsim_pack::xpk::is_xpk_location(loc) && xivsim_pack::xpk::open_cached(loc).is_ok_and(|a| a.meta.public);
+    (if public { &SEEN_PUBLIC } else { &SEEN_FULL }).store(true, Relaxed);
+}
+
 /// Mounts the pack synchronously (native): a pack folder (and its base folder), or an `.xpk` archive (both layers inside).
 #[cfg(not(target_arch = "wasm32"))]
 pub fn load_native(dir: &str) -> Result<Pack, String> {
+    let resolved = resolve_native(dir);
+    let dir = resolved.as_str();
     let r = if xivsim_pack::xpk::is_xpk_location(dir) { xivsim_pack::xpk::mount_xpk(dir) } else { xivsim_pack::mount_dir(dir) };
     let pack = r.map_err(|d| d.iter().map(|x| x.to_string()).collect::<Vec<_>>().join("\n"))?;
+    note_kind(dir);
     // said once per pack location: the home screen mounts every pack it lists
     static SAID: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
     let mut said = SAID.lock().unwrap_or_else(|e| e.into_inner());
@@ -40,40 +63,86 @@ pub fn game_files_notice(loc: &str, pack: &Pack) -> Option<Result<String, String
     xivsim_pack::xpk::extract_notice(loc, pack.base_id.as_deref())
 }
 
-/// The packs the home screen offers, in the order it shows them: the folders of `root` (`packs/`, except `common`),
-/// then the `.xpk` archives found in `root` and next to the executable. A folder wins over an archive of the same id
-/// (development mode: the files you edit are the ones that run); the first archive wins over a later one. Returns the
-/// location to pass to `--pack` with the mounted pack.
-// Not called yet: `ui/home.rs::start_loading` (another agent's file) still lists the folders only and should call this.
+/// Native lookup order shared by the board, direct launches and announced fight changes.
+/// Folder names are pack ids (P002). Prefer complete archives to public ones of the same id,
+/// keeping directory order and filename order for ties. Never mount every fight just to resolve an id.
 #[cfg(not(target_arch = "wasm32"))]
-#[allow(dead_code)]
-pub fn discover_native(root: &str) -> Vec<(String, Result<Pack, String>)> {
-    let mut out: Vec<(String, Result<Pack, String>)> = Vec::new();
-    let mut ids: Vec<String> = Vec::new();
+fn native_locations(root: &str, exe: Option<&std::path::Path>) -> Vec<(String, String)> {
+    let mut out = Vec::new();
     if let Ok(rd) = std::fs::read_dir(root) {
-        let mut dirs: Vec<_> = rd.flatten().filter(|e| e.file_name() != "common" && e.path().join("pack.toml").is_file() && !xivsim_pack::audio::is_audio_dir(e.path())).map(|e| e.file_name().to_string_lossy().to_string()).collect();
-        dirs.sort();
-        for d in dirs {
-            let dir = format!("{root}/{d}");
-            ids.push(d);
-            out.push((dir.clone(), load_native(&dir)));
-        }
-    }
-    let mut folders = vec![std::path::PathBuf::from(root)];
-    if let Some(d) = std::env::current_exe().ok().and_then(|e| e.parent().map(|p| p.to_path_buf())) {
-        folders.push(d);
-    }
-    for f in folders {
-        for (path, meta) in xivsim_pack::xpk::discover(&f) {
-            if meta.id == "common" || ids.contains(&meta.id) {
+        for entry in rd.flatten() {
+            let id = entry.file_name().to_string_lossy().into_owned();
+            if id == "common" || id.starts_with("chara_") || !entry.path().join("pack.toml").is_file()
+                || xivsim_pack::audio::is_audio_dir(entry.path())
+            {
                 continue;
             }
-            let loc = path.to_string_lossy().replace('\\', "/");
-            ids.push(meta.id.clone());
-            out.push((loc.clone(), load_native(&loc)));
+            out.push((id.clone(), format!("{root}/{id}")));
+        }
+        out.sort();
+    }
+    let root = std::path::Path::new(root);
+    let mut archives = xivsim_pack::xpk::discover(root);
+    if let Some(dir) = exe.filter(|d| *d != root) {
+        archives.extend(xivsim_pack::xpk::discover(dir));
+    }
+    let disk = archives.into_iter().map(|(p, m)| (m.id, p.to_string_lossy().replace('\\', "/"), m.public));
+    merge_locations(out, disk, super::embedded::locations())
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn merge_locations(
+    mut folders: Vec<(String, String)>,
+    archives: impl Iterator<Item = (String, String, bool)>,
+    embedded: Vec<(String, String)>,
+) -> Vec<(String, String)> {
+    let mut archives: Vec<_> = archives.collect();
+    archives.sort_by_key(|(_, _, public)| *public);
+    for (id, loc) in archives.into_iter().map(|(id, loc, _)| (id, loc)).chain(embedded) {
+        if id != "common" && !id.starts_with("chara_") && !folders.iter().any(|(i, _)| i == &id) {
+            folders.push((id, loc));
         }
     }
-    out
+    folders
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn locations(root: &str) -> Vec<(String, String)> {
+    let exe = std::env::current_exe().ok();
+    native_locations(root, exe.as_deref().and_then(std::path::Path::parent))
+}
+
+/// Keep an explicit disk path as supplied. Resolve aliases before creating Opts, so logic, audio
+/// and graphics all use the same physical or virtual layer roots.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn resolve_native(dir: &str) -> String {
+    let explicit = super::args::raw_args().windows(2).any(|a| a[0] == "--pack" && a[1] == dir);
+    resolve_from(dir, explicit, || locations(&crate::ui::home::pack_root()))
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn resolve_from(dir: &str, explicit: bool, lookup: impl FnOnce() -> Vec<(String, String)>) -> String {
+    let Some(id) = super::embedded::missing_id(dir) else { return dir.to_string() };
+    if dir == super::embedded::location(&id) {
+        // Already selected by discovery. Register its bytes also on a direct launch.
+        let _ = super::embedded::locations();
+        return dir.to_string();
+    }
+    // A named file or custom directory on the command line should report its own load error.
+    // Automatically generated siblings, on the other hand, can have a different format.
+    let path = dir.replace('\\', "/");
+    if explicit && path != format!("packs/{id}") && (path.contains('/') || xivsim_pack::xpk::is_xpk_location(dir)) {
+        return dir.to_string();
+    }
+    lookup().into_iter().find(|(i, _)| i == &id).map(|(_, l)| l).unwrap_or_else(|| dir.to_string())
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub fn discover_native(root: &str) -> Vec<(String, Result<Pack, String>)> {
+    locations(root).into_iter().map(|(_, loc)| {
+        let pack = load_native(&loc);
+        (loc, pack)
+    }).collect()
 }
 
 /// `fetch` of a ranged request (`Range: bytes=a-b` or `bytes=-n`) of an `.xpk` over HTTP.
@@ -135,6 +204,9 @@ pub struct WebFetch;
 impl xivsim_pack::remote::Fetch for WebFetch {
     fn fetch<'a>(&'a self, path: &'a str) -> xivsim_pack::remote::FetchFuture<'a> {
         Box::pin(async move {
+            if let Some(bytes) = super::webio::preferred_file(path).await {
+                return Ok(bytes);
+            }
             if let Some(r) = xivsim_pack::xpk_remote::read_virtual(path).await {
                 return r?.ok_or_else(|| format!("{path}: HTTP 404"));
             }
@@ -176,6 +248,10 @@ pub async fn web_pack_ids(root: &str) -> Vec<String> {
 /// those. Entries without a fight or an address are skipped. Pure.
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 pub fn site_archives(doc: &serde_json::Value) -> Vec<(String, String)> {
+    preferred_archives(doc, false)
+}
+
+fn preferred_archives(doc: &serde_json::Value, prefer_public: bool) -> Vec<(String, String)> {
     let mut out: Vec<(String, String, bool)> = Vec::new();
     for p in doc.get("packs").and_then(|p| p.as_array()).into_iter().flatten() {
         let (Some(fight), Some(url)) = (p.get("fight").and_then(|f| f.as_str()), p.get("url").and_then(|u| u.as_str())) else { continue };
@@ -183,12 +259,16 @@ pub fn site_archives(doc: &serde_json::Value) -> Vec<(String, String)> {
         if is_audio_entry(p) {
             continue;
         }
+        // nor is the character-files pack (`chara_8.0`): a download of the site, not a fight of the board
+        if fight.starts_with("chara_") {
+            continue;
+        }
         if fight.is_empty() || url.is_empty() || !fight.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-') {
             continue;
         }
         let public = p.get("public").and_then(|v| v.as_bool()).unwrap_or(true);
         match out.iter_mut().find(|(f, _, _)| f == fight) {
-            Some(e) if e.2 && !public => *e = (fight.to_string(), url.to_string(), false),
+            Some(e) if e.2 != prefer_public && public == prefer_public => *e = (fight.to_string(), url.to_string(), public),
             Some(_) => {}
             None => out.push((fight.to_string(), url.to_string(), public)),
         }
@@ -230,9 +310,10 @@ pub fn sibling_audio_url(loc: &str, id: &str) -> Option<String> {
 /// beside it (`<id>-audio.xpk`), asked for as it is.
 #[cfg(target_arch = "wasm32")]
 pub async fn web_audio_url(loc: &str, id: &str) -> Option<String> {
-    if loc.split(['?', '#']).next().is_some_and(|l| l.starts_with("/files/")) {
-        let b = xivsim_pack::remote::Fetch::fetch(&WebFetch, "/api/site").await.ok()?;
-        return serde_json::from_slice::<serde_json::Value>(&b).ok().and_then(|v| site_audio_archive(&v, id));
+    if loc.split(['?', '#']).next().is_some_and(|l| l.starts_with("/files/") || l.starts_with("../files/")) {
+        if let Some(doc) = super::webio::site_pack_list().await {
+            return site_audio_archive(&doc, id);
+        }
     }
     sibling_audio_url(loc, id)
 }
@@ -260,9 +341,13 @@ pub fn site_locations(site: &[(String, String)], page: Option<(&str, &str)>) -> 
 /// answer (a plain static folder, a login page): the board then lists `packs/index.json`.
 #[cfg(target_arch = "wasm32")]
 pub async fn web_site_archives() -> Vec<(String, String)> {
-    match xivsim_pack::remote::Fetch::fetch(&WebFetch, "/api/site").await {
-        Ok(b) => serde_json::from_slice::<serde_json::Value>(&b).map(|v| site_archives(&v)).unwrap_or_default(),
-        Err(_) => Vec::new(),
+    let Some(doc) = super::webio::site_pack_list().await else { return Vec::new() };
+    let raw = super::args::raw_args();
+    let full = raw.windows(2).any(|p| p[0] == "--packs" && p[1].eq_ignore_ascii_case("full"));
+    if (super::webio::local_combat() && !full) || super::net::prefers_public(&raw) {
+        preferred_archives(&doc, true)
+    } else {
+        site_archives(&doc)
     }
 }
 
@@ -418,36 +503,58 @@ pub fn run_request(pack: &Pack, a: &GameArgs) -> Result<RunRequest, String> {
         }
         req.options.insert(k.clone(), xivsim_sim_core::OptionValue::Bool(*on));
     }
+    if let Some(jobs) = pack.party_option(a.tanks.as_ref(), a.jobs.as_ref())? {
+        req.options.insert(xivsim_pack::PARTY_JOBS.into(), jobs);
+    }
     Ok(req)
 }
 
 /// One waymark of a preset: game label ("A".."D", "1".."4") and ground position.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Waymark {
+    /// Zero-based FieldMarker slot. Disabled markers leave holes in the preset.
+    pub index: usize,
     pub label: &'static str,
     pub pos: GVec2,
 }
 
-/// Keys of the game's waymark preset JSON (the "existing format" of 03 §3.11, read by Waju's waymark_import.gd and
-/// waymark_controller.gd:13-14): `A`..`D`, `One`..`Four`, each `{ "X", "Y", "Z", "ID", "Active" }`.
+/// Keys of the game's waymark preset JSON (03 §3.11). Each entry carries
+/// `X`, `Y`, `Z`, `ID` and `Active`. The UI displays numeric markers as digits.
 const WM_KEYS: [(&str, &str); 8] =
     [("A", "A"), ("B", "B"), ("C", "C"), ("D", "D"), ("One", "1"), ("Two", "2"), ("Three", "3"), ("Four", "4")];
 
 /// `waymarks/<strat>.json` of the pack, if present. Inactive or malformed markers are skipped.
-pub fn waymarks(pack: &Pack, strat: &str) -> Vec<Waymark> {
-    let Some(f) = pack.file(&format!("waymarks/{strat}.json")) else { return Vec::new() };
-    let Ok(v) = serde_json::from_slice::<serde_json::Value>(&f.bytes) else { return Vec::new() };
+fn read_waymarks(pack: &Pack, strat: &str) -> Option<Vec<Waymark>> {
+    let f = pack.file(&format!("waymarks/{strat}.json"))?;
+    let v = serde_json::from_slice::<serde_json::Value>(&f.bytes).ok()?;
+    v.as_object()?;
     let mut out = Vec::new();
-    for (key, label) in WM_KEYS {
+    for (index, (key, label)) in WM_KEYS.into_iter().enumerate() {
         let m = &v[key];
         if m.get("Active").and_then(|a| a.as_bool()) == Some(false) {
             continue;
         }
         if let (Some(x), Some(z)) = (m["X"].as_f64(), m["Z"].as_f64()) {
-            out.push(Waymark { label, pos: GVec2::new(x, z) });
+            out.push(Waymark { index, label, pos: GVec2::new(x, z) });
         }
     }
-    out
+    Some(out)
+}
+
+/// A preset applies from this phase until the next preset, including a direct
+/// start at a later phase. An explicitly empty preset removes every marker.
+pub fn phase_waymarks<'a>(pack: &Pack, strat: &str, phase_ids: impl Iterator<Item = &'a str>) -> Vec<std::sync::Arc<[Waymark]>> {
+    use std::sync::Arc;
+
+    let mut preset: Arc<[Waymark]> = read_waymarks(pack, strat).unwrap_or_default().into();
+    phase_ids
+        .map(|id| {
+            if let Some(next) = read_waymarks(pack, &format!("{strat}_{id}")) {
+                preset = next.into();
+            }
+            Arc::clone(&preset)
+        })
+        .collect()
 }
 
 /// Colour of a waymark: the game's marker colours (A and 1 red, B and 2 yellow, C and 3 blue, D and 4 purple), as in
@@ -464,6 +571,40 @@ pub fn waymark_rgb(label: &str) -> [f32; 3] {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn native_lookup_resolves_aliases_and_generated_siblings_but_respects_explicit_paths() {
+        let lookup = || vec![("fixture".to_string(), "disk/fixture.xpk".to_string())];
+        assert_eq!(resolve_from("fixture", true, lookup), "disk/fixture.xpk");
+        assert_eq!(resolve_from("packs/fixture", true, lookup), "disk/fixture.xpk");
+        assert_eq!(resolve_from("embedded/fixture.xpk", false, lookup), "disk/fixture.xpk");
+        for path in ["missing/fixture.xpk", "fixture.xpk", "custom/fixture", env!("CARGO_MANIFEST_DIR")] {
+            assert_eq!(resolve_from(path, true, || panic!("unexpected lookup for {path}")), path);
+        }
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn native_folders_then_complete_archives_then_public_then_embedded() {
+        let pair = |id: &str, path: &str| (id.to_string(), path.to_string());
+        let archives = [
+            ("tea", "packs/tea-public.xpk", true),
+            ("tea", "packs/tea.xpk", false),
+            ("tea", "bin/tea.xpk", false),
+            ("dev", "bin/dev.xpk", false),
+            ("dsr", "bin/dsr-public.xpk", true),
+        ];
+        let result = merge_locations(
+            vec![pair("dev", "packs/dev")],
+            archives.into_iter().map(|(id, path, public)| (id.to_string(), path.to_string(), public)),
+            vec![pair("tea", "embedded/tea-public.xpk"), pair("dsr", "embedded/dsr-public.xpk"), pair("x", "embedded/x-public.xpk")],
+        );
+        assert_eq!(result, [
+            pair("dev", "packs/dev"), pair("tea", "packs/tea.xpk"),
+            pair("dsr", "bin/dsr-public.xpk"), pair("x", "embedded/x-public.xpk"),
+        ]);
+    }
 
     #[test]
     fn the_archive_the_page_was_opened_on_stays_the_location_of_its_fight() {
@@ -491,8 +632,13 @@ mod tests {
             { "name": "tea.xpk", "fight": "tea", "public": false, "url": "/files/tea.xpk" },
             { "name": "dsr-public.xpk", "fight": "dsr", "public": true, "url": "/files/dsr-public.xpk" },
             { "name": "bad", "fight": "../x", "public": false, "url": "/files/bad" },
+            { "name": "chara_8.0.xpk", "fight": "chara_8.0", "public": false, "url": "/files/chara_8.0.xpk" },
         ] });
         let s = |a: &str, b: &str| (a.to_string(), b.to_string());
+        assert_eq!(preferred_archives(&doc, true), [s("tea", "/files/tea-public.xpk"), s("dsr", "/files/dsr-public.xpk")]);
+        let mut reversed = doc.clone();
+        reversed["packs"].as_array_mut().unwrap().reverse();
+        assert_eq!(preferred_archives(&reversed, true), [s("dsr", "/files/dsr-public.xpk"), s("tea", "/files/tea-public.xpk")]);
         // data decides: the fight with a full archive gets it, the one with only a public archive keeps that one
         assert_eq!(site_archives(&doc), [s("tea", "/files/tea.xpk"), s("dsr", "/files/dsr-public.xpk")]);
         let public_only = serde_json::json!({ "packs": [{ "fight": "tea", "public": true, "url": "/files/tea-public.xpk" }] });
@@ -535,18 +681,31 @@ mod tests {
     }
 
     #[test]
-    fn lpdu_waymarks_match_the_godot_preset() {
-        // native only: the repository pack (skipped when the pack does not mount, e.g. while another tool edits it)
-        let Ok(pack) = load_native(concat!(env!("CARGO_MANIFEST_DIR"), "/../../packs/tea")) else { return };
-        let w = waymarks(&pack, "lpdu");
-        if w.is_empty() {
-            return;
-        }
-        // tea_global.gd:25-28 "LPDU TEA": A north, B north-east, C south, D west
+    fn lpdu_waymarks_match_the_reference_preset() {
+        let pack = load_native(concat!(env!("CARGO_MANIFEST_DIR"), "/../../packs/tea")).unwrap();
+        let w = read_waymarks(&pack, "lpdu").unwrap();
+        // LPDU TEA markers. A north, B north-east, C south, D west.
         let a = w.iter().find(|m| m.label == "A").unwrap().pos;
         let d = w.iter().find(|m| m.label == "D").unwrap().pos;
         assert!((a.x - 100.018).abs() < 1e-9 && (a.z - 86.689).abs() < 1e-9);
         assert!((d.x - 86.238).abs() < 1e-9 && (d.z - 100.036).abs() < 1e-9);
         assert_eq!(w.len(), 8);
+    }
+
+    #[test]
+    fn dsr_presets_follow_the_manifest_even_after_rewind() {
+        let pack = load_native(concat!(env!("CARGO_MANIFEST_DIR"), "/../../packs/dsr")).unwrap();
+        let defs = pack.run_defs("lpdu").unwrap();
+        let table = phase_waymarks(&pack, "lpdu", defs.phases.iter().map(|p| p.id.as_str()));
+        assert_eq!(defs.phases[4].id, "intermission");
+        assert_eq!(defs.phases[7].id, "p7");
+        assert_eq!(table[0][0].pos, GVec2::new(91.5, 95.0));
+        for w in &table[1..] {
+            assert_eq!(w.len(), 8);
+            assert!(w.iter().enumerate().all(|(i, m)| m.index == i));
+            assert_eq!(w[0].pos, GVec2::new(99.968, 80.914));
+            assert_eq!(w[4].pos, GVec2::new(99.902, 119.474));
+            assert_eq!(w[6].pos, GVec2::new(81.041, 99.972));
+        }
     }
 }

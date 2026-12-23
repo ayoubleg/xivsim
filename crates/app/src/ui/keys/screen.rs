@@ -1,7 +1,7 @@
 //! The key bindings screen (settings): one line per action, by section; a click on a line waits for the next key
-//! (Escape cancels, Backspace clears the line), a key already used by another action asks before swapping, every line and
+//! (Escape cancels, Backspace clears the line), a key already used by another action swaps at once, every line and
 //! the whole list can go back to the defaults. Built by [`fill`] inside a modal: the pause menu's "Keys" page in a fight, the
-//! board's own window ([`HomeModal`]) on the home screen. Changes apply at once, go to `ui.json` ([`UiSettings::keys`]) and
+//! board's own window (`home::modal`) on the home screen. Changes apply at once, go to `settings.json` ([`UiSettings::keys`]) and
 //! stay local to the player: nothing here reaches the session.
 
 use bevy::prelude::*;
@@ -9,8 +9,8 @@ use bevy::prelude::*;
 use super::{bindable, Act, Bind, Bindings, Cat, DEFS};
 use crate::ui::kit::input::{Captured, KeyCapture};
 use crate::ui::kit::text::{Style, Tr};
-use crate::ui::kit::widgets::{ControlLabel, Selected, Title};
-use crate::ui::kit::{Activate, Focus, Kit};
+use crate::ui::kit::widgets::{ControlLabel, Selected};
+use crate::ui::kit::{Activate, Kit};
 use crate::ui::settings::{Dirty, UiSettings};
 
 /// Focus layer of the screen (the pause menu's).
@@ -34,21 +34,9 @@ pub struct KeysResetAll;
 #[derive(Component)]
 pub struct KeyLayoutBtn;
 
-#[derive(Component)]
-pub struct KeysSwap;
-
-#[derive(Component)]
-pub struct KeysKeep;
-
-/// The block of the message and its choices (hidden when there is nothing to say).
-#[derive(Component)]
-pub struct KeysStatus;
-
+/// Always reserve one line so that changing a key does not move the next row.
 #[derive(Component)]
 pub struct KeysStatusText;
-
-#[derive(Component)]
-pub struct KeysChoices;
 
 /// The scrolling list of the lines.
 #[derive(Component)]
@@ -57,8 +45,8 @@ pub struct KeysList;
 /// What the screen has to say after a key press.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Note {
-    /// the key is used by `other`: swap or cancel
-    Conflict { act: Act, bind: Bind, other: Act },
+    /// The other action whose binding just changed.
+    Swapped(Act),
     /// the key is kept by the interface
     Reserved(Bind),
 }
@@ -71,25 +59,8 @@ pub struct Rebind {
     pub note: Option<Note>,
 }
 
-/// The board's window (the home screen has no pause menu): open or not.
-#[derive(Resource, Default)]
-pub struct HomeModal {
-    pub open: bool,
-    built: bool,
-}
-
-#[derive(Component)]
-pub struct HomeModalRoot;
-
-/// The settings card's button that opens the window.
-#[derive(Component)]
-pub struct OpenKeys;
-
-#[derive(Component)]
-pub struct HomeKeysBack;
-
 pub fn install(app: &mut App) {
-    app.init_resource::<Rebind>().init_resource::<HomeModal>().add_systems(Update, (react, sync_layout.after(react), sync.after(sync_layout), scroll, home_modal));
+    app.init_resource::<Rebind>().add_systems(Update, (react, sync_layout.after(react), sync.after(sync_layout), scroll));
 }
 
 /// Keeps the key names' layout in step with the setting; a change redraws every label that reads the bindings.
@@ -111,16 +82,6 @@ pub fn fill(kit: &mut Kit, body: Entity) -> Entity {
     let cell = kit.node(lrow, Node { flex_direction: FlexDirection::Column, min_width: px(190), ..default() });
     let lb = kit.button_ex(cell, None, Some(""), false, LAYER);
     kit.commands.entity(lb).insert(KeyLayoutBtn);
-    let status = kit.node(body, Node { flex_direction: FlexDirection::Column, row_gap: px(th.gap), display: Display::None, ..default() });
-    kit.commands.entity(status).insert(KeysStatus);
-    let msg = kit.text(status, "", Style::Small, th.fail);
-    kit.commands.entity(msg).insert((TextLayout::default(), KeysStatusText));
-    let choices = kit.node(status, Node { column_gap: px(th.gap), ..default() });
-    kit.commands.entity(choices).insert(KeysChoices);
-    let swap = kit.button_ex(choices, Some("ui-keys-swap"), None, true, LAYER);
-    kit.commands.entity(swap).insert(KeysSwap);
-    let keep = kit.button_ex(choices, Some("ui-keys-keep"), None, false, LAYER);
-    kit.commands.entity(keep).insert(KeysKeep);
     let list = kit.node(body, Node { flex_direction: FlexDirection::Column, row_gap: px(th.gap * 0.5), overflow: Overflow::scroll_y(), min_height: px(0), flex_shrink: 1.0, padding: UiRect::right(px(8)), ..default() });
     kit.commands.entity(list).insert((KeysList, ScrollPosition::default()));
     let mut first = None;
@@ -143,8 +104,8 @@ pub fn fill(kit: &mut Kit, body: Entity) -> Entity {
     }
     let all = kit.button_ex(body, Some("ui-keys-reset-all"), None, false, LAYER);
     kit.commands.entity(all).insert(KeysResetAll);
-    let note = kit.label(body, "ui-keys-saved-note", false, Style::Small, th.ink_3);
-    kit.commands.entity(note).insert(TextLayout::default());
+    let note = kit.text(body, "", Style::Small, th.ink_2);
+    kit.commands.entity(note).insert((TextLayout::default(), KeysStatusText));
     first.unwrap_or(all)
 }
 
@@ -164,8 +125,6 @@ fn react(
     rows: Query<&KeyRow>,
     resets: Query<&KeyReset>,
     all: Query<(), With<KeysResetAll>>,
-    swap: Query<(), With<KeysSwap>>,
-    keep: Query<(), With<KeysKeep>>,
     layout_btn: Query<(), With<KeyLayoutBtn>>,
     live: Query<(), With<KeyRow>>,
     mut cap: ResMut<KeyCapture>,
@@ -200,8 +159,7 @@ fn react(
                 cap.active = true;
             }
         } else if let Ok(KeyReset(act)) = resets.get(a.0) {
-            binds.reset(*act);
-            rb.note = None;
+            rb.note = binds.reset(*act).map(Note::Swapped);
             changed = true;
         } else if all.contains(a.0) {
             binds.reset_all();
@@ -209,13 +167,6 @@ fn react(
             rb.waiting = None;
             cap.active = false;
             changed = true;
-        } else if swap.contains(a.0) {
-            if let Some(Note::Conflict { act, bind, other }) = rb.note.take() {
-                binds.swap_in(act, bind, other);
-                changed = true;
-            }
-        } else if keep.contains(a.0) {
-            rb.note = None;
         } else if layout_btn.contains(a.0) {
             s.kb_layout = super::Layout::next_choice(&s.kb_layout).to_string();
             dirty.mark(time.elapsed_secs_f64());
@@ -223,7 +174,10 @@ fn react(
     }
     if let (Some(got), Some(act)) = (cap.got.take(), rb.waiting) {
         match got {
-            Captured::Cancel => rb.waiting = None,
+            Captured::Cancel => {
+                rb.waiting = None;
+                rb.note = None;
+            }
             Captured::Clear => {
                 binds.set(act, None);
                 rb.waiting = None;
@@ -236,13 +190,9 @@ fn react(
                     // keep asking: another key
                     rb.note = Some(Note::Reserved(bind));
                     cap.active = true;
-                } else if let Some(other) = binds.conflict(act, bind) {
-                    rb.note = Some(Note::Conflict { act, bind, other });
-                    rb.waiting = None;
                 } else {
-                    binds.set(act, Some(bind));
+                    rb.note = binds.set(act, Some(bind)).map(Note::Swapped);
                     rb.waiting = None;
-                    rb.note = None;
                     changed = true;
                 }
             }
@@ -264,8 +214,6 @@ fn sync(
     layout_btn: Query<&ControlLabel, With<KeyLayoutBtn>>,
     settings: Res<UiSettings>,
     mut texts: Query<&mut Text, Without<KeysStatusText>>,
-    mut status: Query<&mut Node, With<KeysStatus>>,
-    mut choices: Query<&mut Node, (With<KeysChoices>, Without<KeysStatus>)>,
     mut status_text: Query<&mut Text, With<KeysStatusText>>,
 ) {
     if !(binds.is_changed() || rb.is_changed() || tr.is_changed() || !added.is_empty()) {
@@ -295,95 +243,68 @@ fn sync(
         }
     }
     let msg = match rb.note {
-        Some(Note::Conflict { bind, other, .. }) => tr.ta("ui-keys-conflict", vec![("key", xivsim_sim_core::TextArg::Raw(bind.label(&tr))), ("other", xivsim_sim_core::TextArg::Raw(tr.t(other.def().label)))]),
+        Some(Note::Swapped(other)) => {
+            let key = binds.get(other).map(|b| b.label(&tr)).unwrap_or_else(|| tr.t("ui-keys-unset"));
+            tr.ta("ui-keys-swapped", vec![("other", xivsim_sim_core::TextArg::Raw(tr.t(other.def().label))), ("key", xivsim_sim_core::TextArg::Raw(key))])
+        }
         Some(Note::Reserved(bind)) => tr.ta("ui-keys-reserved", vec![("key", xivsim_sim_core::TextArg::Raw(bind.label(&tr)))]),
-        None => String::new(),
+        None => tr.t("ui-keys-saved-note"),
     };
     for mut t in &mut status_text {
         if t.0 != msg {
             t.0 = msg.clone();
         }
     }
-    let (show, ask) = (rb.note.is_some(), matches!(rb.note, Some(Note::Conflict { .. })));
-    for mut n in &mut status {
-        let d = if show { Display::Flex } else { Display::None };
-        if n.display != d {
-            n.display = d;
-        }
-    }
-    for mut n in &mut choices {
-        let d = if ask { Display::Flex } else { Display::None };
-        if n.display != d {
-            n.display = d;
-        }
-    }
 }
 
-/// The wheel scrolls the list.
-fn scroll(mut wheel: MessageReader<bevy::input::mouse::MouseWheel>, mut list: Query<(&mut ScrollPosition, &ComputedNode), With<KeysList>>, drop: Res<crate::ui::kit::DropState>) {
+/// The wheel or a vertical swipe scrolls the list.
+fn scroll(
+    mut wheel: MessageReader<bevy::input::mouse::MouseWheel>,
+    mut list: Query<(&mut ScrollPosition, &ComputedNode), With<KeysList>>,
+    drop: Res<crate::ui::kit::DropState>,
+    touch: Res<crate::ui::kit::touch::TouchMode>,
+) {
     use bevy::input::mouse::MouseScrollUnit;
     let dy: f32 = wheel.read().map(|w| if w.unit == MouseScrollUnit::Line { w.y * 40.0 } else { w.y }).sum();
-    if dy == 0.0 || drop.open {
+    if (dy == 0.0 && touch.drag.y == 0.0) || drop.open {
         return;
     }
     for (mut sp, n) in &mut list {
         let max = ((n.content_size().y - n.size().y) * n.inverse_scale_factor()).max(0.0);
-        sp.y = (sp.y - dy).clamp(0.0, max);
+        sp.y = (sp.y - dy - touch.drag.y * n.inverse_scale_factor()).clamp(0.0, max);
     }
 }
 
-/// The home board's window: opened by the settings card's button, closed by its Back button or Escape. (`--ui-keys` opens
-/// it from the start, a capture aid.)
-#[allow(clippy::too_many_arguments)]
-fn home_modal(
-    mut kit: Kit,
-    mut state: ResMut<HomeModal>,
-    mut acts: MessageReader<Activate>,
-    open: Query<(), With<OpenKeys>>,
-    back: Query<(), With<HomeKeysBack>>,
-    roots: Query<Entity, With<HomeModalRoot>>,
-    mut focus: ResMut<Focus>,
-    screen: Res<crate::shell::Screen>,
-    mut aided: Local<bool>,
-) {
-    if *screen != crate::shell::Screen::Home {
-        if state.open || state.built {
-            state.open = false;
-            state.built = false;
-        }
-        return;
-    }
-    if !*aided {
-        *aided = true;
-        if crate::game::args::raw_args().iter().any(|a| a == "--ui-keys") && !open.is_empty() {
-            state.open = true;
-        } else if crate::game::args::raw_args().iter().any(|a| a == "--ui-keys") {
-            // the board is not built yet: ask again next frame
-            *aided = false;
-        }
-    }
-    for a in acts.read() {
-        if open.contains(a.0) {
-            state.open = true;
-        } else if back.contains(a.0) {
-            state.open = false;
-        }
-    }
-    // (Escape is read by the board's own system, which closes the window instead of quitting)
-    if state.open && !state.built {
-        state.built = true;
-        let (root, body) = kit.modal_ex(Title::Key("ui-keys-title"), LAYER, panel_node());
-        kit.commands.entity(root).insert(HomeModalRoot);
-        let th = kit.theme.clone();
-        kit.commands.entity(body).insert(body_node(&th));
-        let first = fill(&mut kit, body);
-        let b = kit.button_ex(body, Some("ui-pause-back"), None, false, LAYER);
-        kit.commands.entity(b).insert(HomeKeysBack);
-        focus.request = Some(first);
-    } else if !state.open && state.built {
-        state.built = false;
-        for r in &roots {
-            kit.commands.entity(r).despawn();
-        }
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_single_capture_swaps_and_saves_both_rows() {
+        let mut app = App::new();
+        app.add_message::<Activate>()
+            .init_resource::<Time<Real>>()
+            .init_resource::<UiSettings>()
+            .init_resource::<Bindings>()
+            .init_resource::<Dirty>()
+            .init_resource::<Rebind>()
+            .init_resource::<KeyCapture>()
+            .add_systems(Update, react);
+        let row = app.world_mut().spawn(KeyRow(Act::CamFree)).id();
+        app.world_mut().write_message(Activate(row));
+        app.update();
+        assert!(app.world().resource::<KeyCapture>().active);
+        let mut capture = app.world_mut().resource_mut::<KeyCapture>();
+        capture.active = false;
+        capture.got = Some(Captured::Key(KeyCode::Digit1, 0));
+        app.update();
+        let rb = app.world().resource::<Rebind>();
+        assert_eq!(rb.waiting, None);
+        assert_eq!(rb.note, Some(Note::Swapped(Act::Slot1)));
+        assert!(app.world().resource::<Dirty>().at.is_some());
+        let saved = Bindings::from_saved(&app.world().resource::<UiSettings>().keys);
+        assert_eq!(saved.get(Act::CamFree), Act::Slot1.def().default);
+        assert_eq!(saved.get(Act::Slot1), Act::CamFree.def().default);
+        assert_eq!(&saved, app.world().resource::<Bindings>());
     }
 }

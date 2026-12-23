@@ -4,12 +4,10 @@
 //! game's recast frames (`actionbar.uld`). Every element is an instance of the ULD's node tree (`kit::gfx::spawn_uld`):
 //! relative positions, sizes, parts and fonts are the ULD's; this module only decides which nodes show and fills them
 //! from the client's view. Widgets are placed by the ULD's own position (per mille of the screen, anchored by its
-//! alignment) [inferred from the values: castbar 510,670 / actionbar 500,880 / partylist 22,80; no game capture with the HUD
-//! shown exists in ref/ to compare with].
+//! alignment). These anchors are inferred. The crops in ref/ui_hud constrain the contents of the widgets.
 //!
-//! The panels of the kit's own HUD that these replace (party, enmity, target, actions) stay built but are taken out of the
-//! layout while this one is active; the focus target, encounter info and timeline panels are not part of the game's HUD
-//! and stay.
+//! While this HUD is active the kit keeps only shells for the replaced panels (party, enmity, target,
+//! actions). The focus target, encounter info and timeline panels are shared by both themes.
 
 use std::collections::HashMap;
 
@@ -18,14 +16,76 @@ use xivsim_sim_core::{EntityRef, GameSheet, Slot};
 
 use super::super::icons::Icons;
 use super::super::kit::gfx::{self, GameGfx, GameText, IconSlot, Opts, Root, Spawned, UldImage};
-use super::super::kit::input::{Hit, Interact, UiBlock};
+use super::super::kit::input::{Disabled, Hit, Interact, Pointer, UiBlock};
+use super::super::kit::text::{self, Style};
+use super::super::kit::touch::Compact;
 use super::super::kit::{Activate, Theme};
-use super::hud::HudPanel;
+use super::hud::{lb_label, HudPanel};
 use super::hudlayout::Elem;
 use super::{cast_of, find_npc, game_name, npc_name, role_short, seat_job, Memo, Targeting};
 use crate::game::{Outbox, Shown, Static};
+use crate::ui::keys::{Act, Bindings};
 
-const HP_W: f32 = 440.0;
+mod status;
+mod target;
+
+/// Measure a name once for a given game font, label and seat. A slow
+/// font load must still replace an initially unmeasured name.
+#[derive(Default)]
+struct PartyLabel {
+    key: Option<PartyLabelKey>,
+    lang: String,
+    nick: Option<String>,
+    text: String,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+struct PartyLabelKey {
+    bot: bool,
+    sign_text: Option<super::nameplates::PartySign>,
+    job: Option<u32>,
+    level: Option<u8>,
+    scale: f32,
+}
+
+impl PartyLabel {
+    fn fitted(
+        &mut self, st: &Static, shown: &Shown, tr: &super::super::kit::Tr,
+        player: &xivsim_sim_core::view::PlayerView, gfx: &mut GameGfx, sign_text: Option<super::nameplates::PartySign>,
+    ) -> &str {
+        let nick = &shown.seat_nicks[player.slot.index()];
+        let key = PartyLabelKey {
+            sign_text,
+            bot: player.pilot == xivsim_sim_core::Pilot::Bot, job: seat_job(st, player.slot),
+            level: st.pack.manifest.pack.level, scale: gfx.sc,
+        };
+        if self.key == Some(key) && self.lang == tr.lang && self.nick == *nick {
+            return &self.text;
+        }
+        let mut name = super::nameplates::player_label(st, shown, tr, player);
+        if let Some(sign) = sign_text {
+            name = format!("{} {name}", sign.text(tr));
+        }
+        self.key = Some(key);
+        self.lang.clone_from(&tr.lang);
+        self.nick.clone_from(nick);
+        // As on PartyList, the boxed rank is followed by a space, Lv80
+        // (axis_14 private glyphs) and the name clipped to node 17.
+        self.text = if let Some(level) = key.level {
+            let digits: String = level.to_string().chars().filter_map(|d| char::from_u32(0xE060 + d.to_digit(10)?)).collect();
+            let head = format!(" \u{E06A}{digits} ");
+            let width = gfx.drawn_width("axis_14", &head).unwrap_or_else(|| {
+                self.key = None;
+                0.
+            });
+            format!("{head}{}", gfx.ellipsize("axis_14", &name, 184. - width))
+        } else {
+            name
+        };
+        &self.text
+    }
+}
+
 /// Entities of the built HUD.
 #[derive(Resource, Default)]
 pub struct GameHud {
@@ -41,10 +101,12 @@ pub struct GameHud {
     /// rows drawn dimmed (the enemy cannot be targeted)
     enemy_dim: HashMap<xivsim_sim_core::NpcId, bool>,
     slots: Vec<GSlot>,
-    slot_sig: Option<(Option<Slot>, Vec<bool>)>,
-    strips: HashMap<Entity, Vec<(u32, i64)>>,
-    party_sig: Vec<(Slot, bool)>,
-    party_strips: Vec<Entity>,
+    slot_sig: Option<(Option<Slot>, Vec<(u32, bool)>, String)>,
+    strips: HashMap<Entity, status::Strip>,
+    party_sig: [Option<Slot>; 8],
+    party_labels: [PartyLabel; 8],
+    party_signs: [Option<Entity>; 8],
+    party_strips: [Option<Entity>; 8],
     /// party rows drawn greyed (KO member), by row
     party_dim: [bool; 8],
 }
@@ -53,9 +115,21 @@ struct GSlot {
     aid: u32,
     key: String,
     total: f64,
-    root: Entity,
+    hit: Entity,
+    lb_label: Option<(Entity, Entity)>,
     spawned: Spawned,
     shown: i32,
+    disabled: bool,
+}
+
+// The ordinary cooldown ring has a bright orange finish at frame 80. A limit
+// break outside its mechanic has no countdown, so give it a neutral tile.
+fn lb_colors(blocked: bool) -> (BackgroundColor, TextColor) {
+    if blocked {
+        (BackgroundColor(Color::srgb(0.19, 0.20, 0.22)), TextColor(Color::srgb(0.72, 0.73, 0.74)))
+    } else {
+        (BackgroundColor(Color::NONE), TextColor(Color::WHITE))
+    }
 }
 
 /// Click target of an action slot / party row / enmity row.
@@ -65,12 +139,6 @@ struct ActSlot(u32);
 struct PartyHit(Slot);
 #[derive(Component)]
 struct EnemyHit(xivsim_sim_core::NpcId);
-
-#[derive(Clone, Copy, PartialEq)]
-enum StripOwner {
-    Player(Slot),
-    Target,
-}
 
 fn path(parts: &[u32]) -> Vec<u32> {
     parts.to_vec()
@@ -102,7 +170,9 @@ fn placed(align: u32, x: f32, y: f32, w: f32, h: f32) -> Node {
 
 fn set_text(q: &mut Query<&mut GameText>, e: Option<Entity>, s: &str) {
     if let Some(mut t) = e.and_then(|e| q.get_mut(e).ok()) {
-        t.set(s);
+        if t.text != s {
+            t.set(s);
+        }
     }
 }
 
@@ -134,7 +204,7 @@ fn set_width(q: &mut Query<&mut Node>, e: Option<Entity>, w: f32) {
     }
 }
 
-/// The queries of [`update`] (one system parameter: a system takes 16 at most).
+/// Row input and the queries of [`update`] (a system takes 16 parameters at most).
 #[derive(bevy::ecs::system::SystemParam)]
 pub struct Qs<'w, 's> {
     texts: Query<'w, 's, &'static mut GameText>,
@@ -144,12 +214,13 @@ pub struct Qs<'w, 's> {
     party_hits: Query<'w, 's, &'static PartyHit>,
     enemy_hits: Query<'w, 's, &'static EnemyHit>,
     act_hits: Query<'w, 's, &'static ActSlot>,
+    pointer: ResMut<'w, Pointer>,
 }
 
 /// Builds the HUD once the game theme is on and the ULD files have arrived; hides / shows it with the theme.
 #[allow(clippy::too_many_arguments)]
-pub fn build(mut commands: Commands, theme: Res<Theme>, mut gfx: ResMut<GameGfx>, mut hud: ResMut<GameHud>, mut roots: Query<&mut Node>, st: Option<Res<Static>>) {
-    let on = theme.game.is_some() && gfx::available();
+pub fn build(mut commands: Commands, theme: Res<Theme>, mut gfx: ResMut<GameGfx>, mut hud: ResMut<GameHud>, mut roots: Query<&mut Node>, st: Option<Res<Static>>, hidden: Res<super::HudHidden>, compact: Res<Compact>) {
+    let on = visible_when_game(&theme, &compact) && !hidden.0;
     if let Some(r) = hud.root {
         if let Ok(mut n) = roots.get_mut(r) {
             let d = if on { Display::Flex } else { Display::None };
@@ -187,13 +258,15 @@ pub fn build(mut commands: Commands, theme: Res<Theme>, mut gfx: ResMut<GameGfx>
 
     // --- target bar
     let mut o = Opts::default();
-    // [17] (12,15: left of the name, above the gauge) is the HP percentage, as in `ref/ui_hud/game_4k/target_bar.png`;
-    // [21] (32,38: right-aligned under the gauge) is the HP value "3,3M/3,4M" the sim has no figures for, and [18] (395,44:
-    // part 7 of list 4, the circular-arrows pictogram) is a state mark the game's code shows (it sat over the value): both hidden
+    // The target-of-target group [3], cast [10] and expected HP [21] are shown
+    // by the addon according to the current view. [18] is a separate state icon.
     o.hide = vec![path(&[3]), path(&[10]), path(&[21]), path(&[18]), path(&[2])];
-    o.skip = vec![path(&[23])];
+    // [10,11] uses Addon 1099 ("Interrupted"). It is not a countdown.
+    // The target addon binds [10,12] to the action and [10,13] to progress.
+    o.skip = vec![path(&[23]), path(&[10, 11])];
     if let Some(s) = gfx::spawn_uld(&mut commands, &mut gfx, skin.target_info, Root::Widget(0), root, &o) {
         commands.entity(s.root).insert((placed(1, 568.0, 70.0, 640.0, 132.0), Elem::new("g-target"), UiTransform::default()));
+        target::mirror_arrow(&mut commands, &s);
         hud.target = Some(s);
     }
 
@@ -203,9 +276,7 @@ pub fn build(mut commands: Commands, theme: Res<Theme>, mut gfx: ResMut<GameGfx>
     o.hide = vec![path(&[2, 3]), path(&[2, 9, 18]), path(&[2, 9, 19]), path(&[21])];
     for k in 0..8u32 {
         let m = 10 + k;
-        // the gauges are drawn as the files hold them: part 0 of PartyList_GaugeHP (navy track with its light-blue rim,
-        // nodes 12 of the HP gauge's inner component and 7 of the MP gauge) with the white fill masks left out: the sim has
-        // no HP / MP, a living seat is full and the track is what the game shows at full
+        // Part 0 of PartyList_GaugeHP is the navy track with its light-blue rim.
         o.show.push(vec![2, 9, m, 12, 4, 12]);
         o.show.push(vec![2, 9, m, 13, 7]);
         // the fills (part 2 of the gauges: node 11 of the HP gauge, node 6 of the MP gauge), width set below
@@ -229,10 +300,15 @@ pub fn build(mut commands: Commands, theme: Res<Theme>, mut gfx: ResMut<GameGfx>
     if let Some(s) = gfx::spawn_uld(&mut commands, &mut gfx, skin.party_list, Root::Widget(0), root, &o) {
         commands.entity(s.root).insert((placed(0, 22.0, 80.0, 380.0, 408.0), Elem::new("g-party"), UiTransform::default()));
         // each member's status strip sits where the component's own status cell is (263, 12)
-        for k in 0..8u32 {
-            if let Some(m) = s.get(&[2, 9, 10 + k]) {
-                let c = commands.spawn((Node { position_type: PositionType::Absolute, left: px(263), top: px(12), width: px(125), height: px(41), ..default() }, ChildOf(m))).id();
-                hud.party_strips.push(c);
+        for k in 0..hud.party_strips.len() {
+            if let Some(m) = s.get(&[2, 9, 10 + k as u32]) {
+                let c = commands.spawn((Node { position_type: PositionType::Absolute, left: px(263), top: px(12), width: px(150), height: px(41), ..default() }, ChildOf(m))).id();
+                hud.party_strips[k] = Some(c);
+                let sign = Node {
+                    position_type: PositionType::Absolute, display: Display::None,
+                    left: px(0), top: px(16), width: px(28), height: px(28), ..default()
+                };
+                hud.party_signs[k] = Some(commands.spawn((sign, IconSlot, ImageNode::default(), ChildOf(m))).id());
             }
         }
         hud.party = Some(s);
@@ -264,24 +340,40 @@ const MP_GAP_BOX: f32 = 0.30;
 /// one value for both, taken from the enmity list's dimmed rows [ouvert: not read off a KO row of the game, none in `ref/`].
 const DIM: f32 = 0.55;
 
-fn visible_when_game(theme: &Theme) -> bool {
-    theme.game.is_some() && gfx::available()
+fn visible_when_game(theme: &Theme, compact: &Compact) -> bool {
+    !compact.on && theme.game.is_some() && gfx::available()
 }
 
-/// Takes the panels this HUD replaces out of the layout (the kit's HUD builds them whatever the theme).
-pub fn hide_replaced(theme: Res<Theme>, hud: Res<GameHud>, mut panels: Query<(&HudPanel, &mut Node)>) {
-    let game = visible_when_game(&theme) && hud.root.is_some();
-    for (p, mut n) in &mut panels {
-        let replaced = matches!(p.id, "party" | "enmity" | "target" | "actions");
-        if replaced && game && n.display != Display::None {
-            n.display = Display::None;
+/// Only hand off after the game layouts have loaded. Otherwise the kit remains usable,
+/// including while the web player is still reading the local game directory.
+pub fn hide_replaced(
+    theme: Res<Theme>, hud: Res<GameHud>, hidden: Res<super::HudHidden>, refs: Option<ResMut<super::hud::HudRefs>>,
+    compact: Res<Compact>, mut panels: Query<(&HudPanel, &mut Visibility)>, mut commands: Commands,
+) {
+    let game = visible_when_game(&theme, &compact) && hud.root.is_some();
+    if let Some(mut refs) = refs {
+        if refs.game_panels != game {
+            refs.game_panels = game;
+            if game {
+                for entity in [refs.party_body, refs.enmity_body, refs.actions] {
+                    commands.entity(entity).despawn_children();
+                }
+            }
         }
-        if replaced && !game && n.display == Display::None {
-            n.display = Display::Flex;
+    }
+    // Compact layout owns Display, including the node it saves for rotation.
+    for (panel, mut visibility) in &mut panels {
+        match panel.id {
+            "party" | "enmity" | "actions" => {
+                let show = !game && !hidden.0;
+                visibility.set_if_neq(if show { Visibility::Inherited } else { Visibility::Hidden });
+            }
+            // The kit's target system owns visibility while its panel is active.
+            "target" if game || hidden.0 => { visibility.set_if_neq(Visibility::Hidden); }
+            _ => {}
         }
     }
 }
-
 /// The values of every element, each frame.
 #[allow(clippy::too_many_arguments)]
 pub fn update(
@@ -299,38 +391,65 @@ pub fn update(
     mut outbox: ResMut<Outbox>,
     mut t: ResMut<Targeting>,
     mut rig: ResMut<crate::game::control::Rig>,
+    settings: Res<crate::ui::settings::UiSettings>,
+    (compact, hidden, binds, mut ground, local): (Res<Compact>, Res<super::HudHidden>, Res<Bindings>, ResMut<super::ground::GroundPreview>, Option<Res<super::LocalPartySigns>>),
 ) {
     let _cost = super::super::kit::Cost::start();
-    let (Some(st), true) = (st, visible_when_game(&theme) && hud.root.is_some()) else { return };
+    let (Some(st), true) = (st, visible_when_game(&theme, &compact) && hud.root.is_some() && !hidden.0) else {
+        acts.clear();
+        return;
+    };
     let Some(v) = &shown.view else { return };
     let lang = tr.lang.clone();
-    let Qs { mut texts, mut nodes, mut slots_img, mut uimg, party_hits, enemy_hits, act_hits } = qs;
+    let Qs { mut texts, mut nodes, mut slots_img, mut uimg, party_hits, enemy_hits, act_hits, mut pointer } = qs;
 
     // clicks: party row / enmity row = target, action slot = use
     for a in acts.read() {
         if let Ok(p) = party_hits.get(a.0) {
-            t.target = Some(EntityRef::Player(p.0));
-            rig.follow = Some(p.0);
-            rig.free = false;
+            if v.players.iter().any(|member| member.slot == p.0) {
+                t.select_party_member(p.0, shown.seat, &mut rig);
+            }
         } else if let Ok(e) = enemy_hits.get(a.0) {
             if v.npcs.iter().any(|n| n.id == e.0 && n.targetable) {
                 t.target = Some(EntityRef::Npc(e.0));
             }
         } else if let Ok(s) = act_hits.get(a.0) {
             if shown.seat.is_some() {
-                outbox.cmds.push(xivsim_sim_core::CommandKind::UseAction { action: s.0, target: t.target });
+                ground.press(&st, &shown, s.0, t.target, &mut outbox);
             }
         }
     }
 
     let h = &mut *hud;
     let target = t.target;
+    let order = settings.party_slots(shown.seat);
+    let party: Vec<_> = order.iter().filter_map(|s| v.players.iter().find(|p| p.slot == *s)).collect();
 
-    // ---------------------------------------------------------------- player cast bar (the sim has no player cast: hidden)
+    // ---------------------------------------------------------------- local ground cast
     if let Some(c) = &h.cast {
         let demo = std::env::var("XIVSIM_UI_DEMO_CAST").is_ok();
-        show(&mut nodes, Some(c.root), demo);
-        if demo {
+        let cast = ground.casting(&st, &shown);
+        show(&mut nodes, Some(c.root), demo || cast.is_some());
+        if let Some((aid, left, progress)) = cast {
+            let name = game_name(&st, &lang, GameSheet::Action, aid);
+            let title = if name.contains('#') { tr.t("ui-action-caster-lb") } else { name };
+            set_text(&mut texts, c.get(&[3, 4]), &title);
+            set_text(&mut texts, c.get(&[3, 7]), &format!("{left:.1}"));
+            set_width(&mut nodes, c.get(&[3, 9, 11]), 160.0 * progress);
+            // The CastBar widget owns its own icon component, separate from the hotbar.
+            if let Some(img) = icons.action(aid) {
+                for (path, &e) in &c.map {
+                    if path.starts_with(&[3, 8]) {
+                        if let Ok(mut icon) = slots_img.get_mut(e) {
+                            if icon.image != img {
+                                icon.image = img.clone();
+                            }
+                            show(&mut nodes, Some(e), true);
+                        }
+                    }
+                }
+            }
+        } else if demo {
             set_text(&mut texts, c.get(&[3, 4]), "Sprint");
             set_text(&mut texts, c.get(&[3, 7]), "1.8");
             set_width(&mut nodes, c.get(&[3, 9, 11]), 160.0 * 0.6);
@@ -341,11 +460,22 @@ pub fn update(
     if let Some(tg) = &h.target {
         show(&mut nodes, Some(tg.root), target.is_some());
         if let Some(e) = target {
-            let (name, npc) = match e {
-                EntityRef::Player(s) => (v.players.iter().find(|p| p.slot == s).map(|p| super::nameplates::player_label(&st, &shown, &tr, p)).unwrap_or_else(|| role_short(&st, &lang, s)), None),
-                EntityRef::Npc(_) => (find_npc(v, e).map(|n| npc_name(&st, &lang, n)).unwrap_or_default(), find_npc(v, e)),
+            let npc = find_npc(v, e);
+            let seat_name = |s| party.iter().find(|p| p.slot == s)
+                .map(|p| super::nameplates::player_label(&st, &shown, &tr, p))
+                .unwrap_or_else(|| role_short(&st, &lang, s));
+            let cast = npc.and_then(|n| cast_of(v, n));
+            let name = match e {
+                EntityRef::Player(s) => seat_name(s),
+                EntityRef::Npc(id) => {
+                    let rank = super::hostiles(&st, v).iter().position(|n| n.id == id);
+                    let mut name = npc.map(|n| npc_name(&st, &lang, n)).unwrap_or_default();
+                    if let Some(i) = rank {
+                        name.insert(0, target::enemy_letter(i));
+                    }
+                    name
+                }
             };
-            set_text(&mut texts, tg.get(&[16]), &name);
             // job icon for a seat (the node left of the name)
             let job = match e {
                 EntityRef::Player(s) => seat_job(&st, s).and_then(|j| icons.job(j)),
@@ -359,26 +489,25 @@ pub fn update(
                     }
                 }
             }
-            // HP: the pack's expected-HP curve (no HP is simulated), or full for a living seat
-            let (frac, label) = match (e, npc.and_then(|n| n.hp.as_ref())) {
-                (_, Some(hp)) => (Some((hp.pct / 100.0) as f32), Some(memo.num(&tr, "ui-hud-hp", "pct", hp.pct, 0))),
-                (EntityRef::Player(s), None) => (v.players.iter().find(|p| p.slot == s).map(|p| if p.alive { 1.0 } else { 0.0 }), None),
-                _ => (None, None),
-            };
-            show(&mut nodes, tg.get(&[19]), frac.is_some());
-            if let Some(f) = frac {
-                set_width(&mut nodes, tg.get(&[19, 4]), HP_W * f);
-                set_width(&mut nodes, tg.get(&[19, 5]), HP_W * f);
-            }
-            show(&mut nodes, tg.get(&[17]), label.is_some());
-            set_text(&mut texts, tg.get(&[17]), label.as_deref().unwrap_or(""));
-            // cast: [10] holds the gauge, the action name, the time left
-            let cast = npc.and_then(|n| cast_of(v, n));
+            let seat = party.iter().find(|p| EntityRef::Player(p.slot) == e);
+            let hp = npc.and_then(|n| n.hp.as_ref());
+            let percent = hp.map(|h| h.pct).or_else(|| seat.map(|p| if p.alive { 100.0 } else { 0.0 }));
+            let room = target::name_room(percent.is_some(), cast.is_some());
+            set_text(&mut texts, tg.get(&[16]), &gfx.ellipsize("axis_14", &name, room));
+            let max = hp.and_then(|h| h.max_hp).or_else(|| seat.and_then(|p| st.pack.party_roles.get(p.slot.key())?.hp.map(u64::from)));
+            let other = npc.and_then(|n| n.aggro).and_then(|s| {
+                let i = party.iter().position(|p| p.slot == s)?;
+                let label = format!("{} {}", target::seat_number(i), seat_name(s));
+                Some((gfx.ellipsize("axis_14", &label, 150.0), party[i].alive))
+            });
+            target::refresh(tg, &mut nodes, &mut texts, &mut uimg, npc.is_some(), percent, max, other, &lang);
+            // Cast duration is shown separately in the simulator's timeline.
             show(&mut nodes, tg.get(&[10]), cast.is_some());
             if let Some((aid, done, total)) = cast {
-                set_text(&mut texts, tg.get(&[10, 12]), &memo.game(&st, &lang, GameSheet::Action, aid));
-                set_text(&mut texts, tg.get(&[10, 11]), &memo.num(&tr, "ui-hud-cast-left", "left", (total - done).max(0.0) as f64, 1));
-                set_width(&mut nodes, tg.get(&[10, 13]), 188.0 * (done / total).clamp(0.0, 1.0) as f32);            }
+                let action = memo.game(&st, &lang, GameSheet::Action, aid);
+                set_text(&mut texts, tg.get(&[10, 12]), &gfx.ellipsize("axis_14", &action, 196.0));
+                set_width(&mut nodes, tg.get(&[10, 13]), 188.0 * (done / total).clamp(0.0, 1.0) as f32);
+            }
         }
     }
 
@@ -386,38 +515,26 @@ pub fn update(
     if let Some(p) = &h.party {
         // title line (the game's text is in the Addon sheet, not collected: the label is the locales')
         set_text(&mut texts, p.get(&[2, 6]), &tr.t("ui-hud-party-title"));
-        let list: Vec<&xivsim_sim_core::view::PlayerView> = {
-            let mut l: Vec<_> = v.players.iter().collect();
-            l.sort_by_key(|x| x.slot.index());
-            l
-        };
-        let sig: Vec<(Slot, bool)> = list.iter().map(|x| (x.slot, x.alive)).collect();
+        let list = &party;
+        let sig = std::array::from_fn(|i| list.get(i).map(|p| p.slot));
         let mut own_row = false;
         for k in 0..8usize {
             let m = 10 + k as u32;
             let pl = list.get(k);
             show(&mut nodes, p.get(&[2, 9, m]), pl.is_some());
             let Some(pl) = pl else { continue };
-            let base = [2, 9, m];
-            let at = |tail: &[u32]| -> Vec<u32> {
-                let mut x = base.to_vec();
-                x.extend_from_slice(tail);
-                x
-            };
             let me = shown.seat == Some(pl.slot);
             // enmity bar + rank "A": only on the member holding the aggro of the NPC the local player targets
             let holder = matches!(target, Some(EntityRef::Npc(_)))
                 && target.and_then(|t| find_npc(v, t)).is_some_and(|n| n.targetable && n.aggro == Some(pl.slot));
-            show(&mut nodes, p.get(&at(&[7])), holder);
-            show(&mut nodes, p.get(&at(&[2])), holder);
-            set_text(&mut texts, p.get(&at(&[2])), if holder { "A" } else { "" });
-            // name = the label of the nameplates (nickname of a human seat, capitalised class name of a bot: R31)
-            let mut who = super::nameplates::player_label(&st, &shown, &tr, pl);
+            show(&mut nodes, p.get(&[2, 9, m, 7]), holder);
+            show(&mut nodes, p.get(&[2, 9, m, 2]), holder);
+            set_text(&mut texts, p.get(&[2, 9, m, 2]), if holder { "A" } else { "" });
             // a KO member is shown greyed (the game's component 1007: no MP gauge, the row dimmed), no "KO" text
             let dead = !pl.alive;
-            show(&mut nodes, p.get(&at(&[13])), !dead);
+            show(&mut nodes, p.get(&[2, 9, m, 13]), !dead);
             let row_path = [2u32, 9, m];
-            let built = p.get(&at(&[12, 4, 11])).is_some_and(|e| uimg.get(e).is_ok());
+            let built = p.get(&[2, 9, m, 12, 4, 11]).is_some_and(|e| uimg.get(e).is_ok());
             if built && h.party_dim[k] != dead {
                 h.party_dim[k] = dead;
                 let f = if dead { DIM } else { 1.0 / DIM };
@@ -437,41 +554,40 @@ pub fn update(
                     }
                 }
             }
-            // level: the glyphs of the game font (axis_14, FDT private use): E06A "Lv", E060..E069 the digits (italic)
-            // The game's line (`ref/ui_hud/partylist_game_combat.png`): boxed number, a space, [level-sync mark], a space, "Lv80",
-            // a space, the name. The level-sync mark is left out (user's choice: no use in a simulator): one space (4 units of
-            // AXIS_14) keeps the number and "Lv" apart.
-            if let Some(l) = st.pack.manifest.pack.level {
-                let digits: String = l.to_string().chars().map(|d| char::from_u32(0xE060 + d.to_digit(10).unwrap_or(0)).unwrap_or(' ')).collect();
-                let head = format!(" \u{E06A}{digits} ");
-                // the name is cut with an ellipsis at the end of node 17's box (184), as the game's "Aeris Dragonhe..."
-                let room = 184.0 - gfx.drawn_width("axis_14", &head).unwrap_or(0.0);
-                who = format!("{head}{}", gfx.ellipsize("axis_14", &who, room));
-            }
-            set_text(&mut texts, p.get(&at(&[14, 17])), &who);
+            let sign = super::nameplates::party_sign(pl.slot, local.as_deref());
+            let img = sign.and_then(|s| icons.ui_icon(s.icon));
+            let slot = h.party_signs[k];
+            show(&mut nodes, slot, img.is_some());
+            let fallback = if let (Some(image), Some(mut node)) = (img, slot.and_then(|e| slots_img.get_mut(e).ok())) {
+                if node.image != image {
+                    node.image = image;
+                }
+                None
+            } else {
+                sign
+            };
+            let who = h.party_labels[pl.slot.index()].fitted(&st, &shown, &tr, pl, &mut gfx, fallback);
+            set_text(&mut texts, p.get(&[2, 9, m, 14, 17]), who);
             // place number in its box: glyphs E08F + n (E090 = boxed 1 ... E098 = boxed 9) of the same font
-            let boxed = char::from_u32(0xE08F + k as u32 + 1).unwrap_or(' ');
-            set_text(&mut texts, p.get(&at(&[14, 15, 16])), &boxed.to_string());
+            let boxed = target::seat_number(k);
+            set_text(&mut texts, p.get(&[2, 9, m, 14, 15, 16]), boxed.encode_utf8(&mut [0; 4]));
             if me {
                 // the widget's marker (node 2/7: the white L in a blue square of `PartyList_Buff`) sits at the top left of the
                 // own seat's icon: the node's (0, 30) plus the 40 px pitch of the member components
-                if let Some(e) = p.get(&[2, 7]) {
-                    if let Ok(mut n) = nodes.get_mut(e) {
-                        n.top = px(30.0 + 40.0 * k as f32);
-                        n.display = Display::Flex;
-                    }
-                }
+                edit(&mut nodes, p.get(&[2, 7]), |n| {
+                    n.top = px(30.0 + 40.0 * k as f32);
+                    n.display = Display::Flex;
+                });
                 own_row = true;
             }
             // the sim has no player HP / MP: the gauges are full while the seat lives, empty on the KO mark
             // (the values under them are the pack's maxima, see below)
             let f = if pl.alive { 1.0 } else { 0.0 };
-            let sel = target == Some(EntityRef::Player(pl.slot)) || me;
-            let _ = sel; // the party list has no frame in this HUD: no row background, no selection glow
             // job icon node (the 32 x 32 image with no atlas part)
-            if let Some(e) = p.get(&at(&[11])) {
-                show(&mut nodes, Some(e), true);
-                if let (Some(img), Ok(mut i)) = (seat_job(&st, pl.slot).and_then(|j| icons.job(j)), slots_img.get_mut(e)) {
+            if let Some(e) = p.get(&[2, 9, m, 11]) {
+                let job = seat_job(&st, pl.slot).and_then(|j| icons.job(j));
+                show(&mut nodes, Some(e), job.is_some());
+                if let (Some(img), Ok(mut i)) = (job, slots_img.get_mut(e)) {
                     if i.image != img {
                         i.image = img;
                     }
@@ -479,8 +595,8 @@ pub fn update(
             }
             // HP fill = node 11 of the gauge (part 2); node 8 (part 8, yellow) is the shield overlay, node 5 the heal
             // overlay: both stay hidden, nothing simulates them. The fill parts are drawn as the file holds them (no tint).
-            for (tail, w) in [(vec![12, 4, 11], 96.0 * f), (vec![13, 6], 96.0 * f)] {
-                set_width(&mut nodes, p.get(&at(&tail)), w);
+            for part in [p.get(&[2, 9, m, 12, 4, 11]), p.get(&[2, 9, m, 13, 6])] {
+                set_width(&mut nodes, part, 96.0 * f);
             }
             // HP / MP values under the gauges (nodes 2 of the HP gauge component 1004 and 2 / 3 of the MP gauge 1005: right
             // aligned, MiedingerMid 12 with the ULD's edge colour; the MP's last two digits are the small node 3, size 10).
@@ -493,9 +609,9 @@ pub fn update(
                 Some(m) => (format!("{}", m / 100), format!("{:02}", m % 100)),
                 None => (String::new(), String::new()),
             };
-            set_text(&mut texts, p.get(&at(&[12, 2])), &hp);
-            set_text(&mut texts, p.get(&at(&[13, 2])), &mp_big);
-            set_text(&mut texts, p.get(&at(&[13, 3])), &mp_small);
+            set_text(&mut texts, p.get(&[2, 9, m, 12, 2]), &hp);
+            set_text(&mut texts, p.get(&[2, 9, m, 13, 2]), &mp_big);
+            set_text(&mut texts, p.get(&[2, 9, m, 13, 3]), &mp_small);
             // the two halves touch (`ref/ui_hud/partylist_game_combat.png`, "100" + small "00": the ink gap is MP_GAP_INK small
             // digit advances); the file's boxes leave 22 units between their right edges, the game's code closes it: the big
             // part's box now ends where the small part's text starts, less the gap
@@ -505,57 +621,43 @@ pub fn update(
                 // node 3 (5, width 88) is right aligned: its text starts at 93 - w3. Node 2's box is cut to its own text
                 // (so its alignment inside the 88 wide box no longer matters) and ends at that start less the gap
                 let w2 = gfx.drawn_width("miedingermid_12", &mp_big).unwrap_or(0.0).ceil();
-                edit(&mut nodes, p.get(&at(&[13, 2])), |n| {
+                edit(&mut nodes, p.get(&[2, 9, m, 13, 2]), |n| {
                     n.width = px(w2);
                     n.left = px(93.0 - w3 - MP_GAP_BOX * adv - w2);
                 });
             }
-            // clicking a row targets the seat
-            if let Some(e) = p.get(&at(&[1])) {
-                let _ = e;
-            }
+
         }
         if !own_row {
             show(&mut nodes, p.get(&[2, 7]), false);
         }
-        // the dark backdrop ends under the last member shown: the file sizes it for a full group (8 rows), the space it
-        // leaves under the last row is kept, the height follows the rows
-        let pxv = |v: Val| if let Val::Px(x) = v { x } else { 0.0 };
-        let geo = |e: Option<Entity>| e.and_then(|e| nodes.get(e).ok()).map(|n| (pxv(n.top), pxv(n.height)));
-        if let (Some((bg_top, _)), Some((grp_top, _))) = (geo(p.get(&[2, 20])), geo(p.get(&[2, 9]))) {
-            // bottom of what the last member really draws: the lowest visible leaf node under its row (the file's row and
-            // gauge components are taller than what they hold; positions add up from the group down; a node hidden, or with
-            // no height of its own, counts for nothing)
-            let row_path = vec![2u32, 9, 10 + list.len().clamp(1, 8) as u32 - 1];
-            let mut seen: Vec<(&Vec<u32>, f32)> = Vec::new();
-            for (key, e) in p.map.iter().filter(|(key, _)| key.starts_with(&row_path) && key.len() > row_path.len()) {
-                let mut y = grp_top;
-                let mut shown_all = true;
-                for n in 3..=key.len() {
-                    let Some(ent) = p.get(&key[..n]) else { continue };
-                    let Ok(node) = nodes.get(ent) else { continue };
-                    shown_all &= node.display != Display::None;
-                    y += pxv(node.top);
+        // AddonPartyList (141589a90) sums the offset of the first row, the
+        // row pitch times (count - 1) and 8 units under the last row. Read
+        // the pitch from the ULD, without walking every leaf each frame.
+        let bg = p.get(&[2, 20]);
+        show(&mut nodes, bg, !list.is_empty());
+        if h.party_sig != sig && p.get(&[2, 9, 10]).is_some_and(|e| nodes.get(e).is_ok()) {
+            let pxv = |v: Val| if let Val::Px(x) = v { x } else { 0.0 };
+            let geo = |e: Option<Entity>| e.and_then(|e| nodes.get(e).ok()).map(|n| (pxv(n.top), pxv(n.height)));
+            if let (Some((top, _)), Some((group, _)), Some((first, height)), Some((next, _))) =
+                (geo(bg), geo(p.get(&[2, 9])), geo(p.get(&[2, 9, 10])), geo(p.get(&[2, 9, 11])))
+            {
+                let bottom = group + first + height + (next - first) * list.len().saturating_sub(1) as f32;
+                edit(&mut nodes, bg, |n| n.height = px((bottom - top + 8.0).max(0.0)));
+            }
+            for (k, (&old, &new)) in h.party_sig.iter().zip(&sig).enumerate() {
+                let Some(row) = p.get(&[2, 9, 10 + k as u32]).filter(|_| old != new) else { continue };
+                // A pointer release belongs to the member shown when the press began.
+                if pointer.pressed == Some(row) {
+                    pointer.pressed = None;
                 }
-                let own_h = nodes.get(*e).map(|n| pxv(n.height)).unwrap_or(0.0);
-                if shown_all && own_h > 0.0 {
-                    seen.push((key, y + own_h));
+                if let Some(slot) = new {
+                    commands.entity(row).insert((Hit, Interact::default(), PartyHit(slot), UiBlock));
+                } else {
+                    commands.entity(row).remove::<(Hit, Interact, PartyHit, UiBlock)>();
                 }
             }
-            let bottom = seen.iter().filter(|(k, _)| !seen.iter().any(|(o, _)| o.len() > k.len() && o.starts_with(k))).map(|(_, b)| *b).fold(0.0f32, f32::max);
-            if bottom > 0.0 {
-                edit(&mut nodes, p.get(&[2, 20]), |n| n.height = px((bottom - bg_top).max(0.0)));
-            }
-        }
-        if h.party_sig != sig {
             h.party_sig = sig;
-            // hit boxes: one per row over the member's background (rebuilt when the seats change)
-            for k in 0..8usize {
-                let m = 10 + k as u32;
-                if let (Some(row), Some(pl)) = (p.get(&[2, 9, m]), list.get(k)) {
-                    commands.entity(row).insert((Hit, Interact::default(), PartyHit(pl.slot), UiBlock));
-                }
-            }
         }
     }
 
@@ -660,7 +762,7 @@ pub fn update(
             // the two never overlap; without a cast it has the file's whole 192 wide box.
             let name_room = if has_label { (text_x - gfx.drawn_width("axis_12", " ").unwrap_or(0.0) - NAME_X).clamp(0.0, 192.0) } else { 192.0 };
             // boxed letter A, B, C... (private glyphs U+E071.. of the font, as the boxed numbers of the party list), then the name
-            let letter = char::from_u32(0xE071 + (rank as u32).min(25)).unwrap_or(' ');
+            let letter = target::enemy_letter(rank);
             let name = format!("{letter}{}", gfx.ellipsize("axis_12", &n.name, name_room - 16.0));
             set_text(&mut texts, s.get(&[3, 6]), &name);
             edit(&mut nodes, s.get(&[3, 6]), |nn| nn.width = px(name_room));
@@ -732,11 +834,9 @@ pub fn update(
     // ---------------------------------------------------------------- action bar
     if let (Some(bar), Some(skin)) = (h.bar, theme.game) {
         let seat = shown.seat;
-        let list: Vec<&xivsim_sim_core::ActionDef> = seat
-            .and_then(|s| st.defs.role_actions.get(s.key()))
-            .map(|keys| keys.iter().filter_map(|k| st.defs.actions.iter().find(|a| &a.key == k)).collect())
-            .unwrap_or_default();
-        let want = Some((seat, list.iter().map(|a| icons.action(a.id).is_some()).collect::<Vec<_>>()));
+        let list: Vec<_> = super::hotbar(&st, seat).collect();
+        let me = seat.and_then(|s| v.players.iter().find(|p| p.slot == s));
+        let want = Some((seat, list.iter().map(|a| (a.id, icons.action(a.id).is_some())).collect(), lang.clone()));
         if h.slot_sig != want {
             h.slot_sig = want;
             commands.entity(bar).despawn_children();
@@ -752,34 +852,99 @@ pub fn update(
                 hide.push(vec![3, 2, 6, 16, 17]);
                 hide.push(vec![3, 2, 6, 14]);
                 o.hide = hide;
+                let lb = lb_label(&tr, a.effect).or_else(|| {
+                    // Older HUD archives can lack the PLD and DRK icons.
+                    (a.effect == xivsim_sim_core::ActionEffectKind::Invulnerability && icons.action(a.id).is_none())
+                        .then(|| tr.t(&format!("ui-action-short-{}", a.key.replace('_', "-"))))
+                });
+                if lb.is_some() {
+                    o.show.extend([vec![2], vec![3, 2, 20]]);
+                }
                 let _ = base;
                 if let Some(s) = gfx::spawn_uld(&mut commands, &mut gfx, skin.action_bar, Root::Component(1005), bar, &o) {
-                    commands.entity(s.root).insert((Node { position_type: PositionType::Absolute, left: px(34.0 + 45.0 * i as f32 - 12.0), top: px(0), width: px(72), height: px(72), ..default() }, Hit, Interact::default(), ActSlot(a.id), UiBlock));
-                    set_text(&mut texts, s.get(&[2]), &format!("{}", i + 1));
-                    h.slots.push(GSlot { aid: a.id, key: a.key.clone(), total: a.recast, root: s.root, spawned: s, shown: -1 });
+                    commands.entity(s.root).insert(Node { position_type: PositionType::Absolute, left: px(34.0 + 45.0 * i as f32 - 12.0), top: px(0), width: px(72), height: px(72), ..default() });
+                    // Bound the permanent LB hit area to the tile so its disabled state
+                    // does not claim the overlapping margin of the neighbouring action.
+                    let icon = s.get(&[3, 2, 20]);
+                    let hit = if lb.is_some() { icon.unwrap_or(s.root) } else { s.root };
+                    commands.entity(hit).insert((Hit, Interact::default(), ActSlot(a.id), UiBlock));
+                    commands.entity(hit).insert(super::super::kit::widgets::Tooltip(game_name(&st, &lang, GameSheet::Action, a.id)));
+                    let disabled = super::limit_break_blocked(a, v, me);
+                    if disabled {
+                        commands.entity(hit).insert(Disabled);
+                    }
+                    let lb_label = if let (Some(label), Some(icon)) = (lb, icon) {
+                        // The icon node exists even when the action has no game icon.
+                        let (fill, ink) = lb_colors(disabled);
+                        let label_box = commands.spawn((
+                            Node {
+                                position_type: PositionType::Absolute,
+                                width: percent(100),
+                                height: percent(100),
+                                border_radius: BorderRadius::all(px(4)),
+                                align_items: AlignItems::Center,
+                                justify_content: JustifyContent::Center,
+                                ..default()
+                            },
+                            fill,
+                            ChildOf(icon),
+                        )).id();
+                        let text = commands.spawn((
+                            text::text(label, Style::H2, ink.0),
+                            Node { padding: UiRect::horizontal(px(3)), ..default() },
+                            BackgroundColor(Color::srgba(0.06, 0.06, 0.08, 0.9)),
+                            ChildOf(label_box),
+                        )).id();
+                        Some((label_box, text))
+                    } else {
+                        None
+                    };
+                    h.slots.push(GSlot { aid: a.id, key: a.key.clone(), total: a.recast, hit, lb_label, spawned: s, shown: -1, disabled });
                 }
             }
         }
         // icons (when they arrive) and recast frames
-        let me = seat.and_then(|s| v.players.iter().find(|p| p.slot == s));
         let alive = me.is_some_and(|p| p.alive);
-        for s in h.slots.iter_mut() {
+        for (i, s) in h.slots.iter_mut().enumerate() {
+            let blocked = list.iter().find(|a| a.id == s.aid).is_some_and(|a| super::limit_break_blocked(a, v, me));
+            if blocked != s.disabled {
+                s.disabled = blocked;
+                if blocked {
+                    commands.entity(s.hit).try_insert(Disabled);
+                } else {
+                    commands.entity(s.hit).try_remove::<Disabled>();
+                }
+                if let Some((tile, label)) = s.lb_label {
+                    let (fill, ink) = lb_colors(blocked);
+                    commands.entity(tile).try_insert(fill);
+                    commands.entity(label).try_insert(ink);
+                }
+            }
+            // The ULD text node is available only after the slot's spawn commands run.
+            if let Some(key) = Act::slot(i) {
+                set_text(&mut texts, s.spawned.get(&[2]), &binds.text(key, &tr));
+            }
             if let (Some(img), Some(e)) = (icons.action(s.aid), s.spawned.get(&[3, 2, 20])) {
                 if let Ok(mut i) = slots_img.get_mut(e) {
                     if i.image != img {
                         i.image = img;
                     }
+                    let tint = if blocked { Color::srgb(0.55, 0.55, 0.55) } else { Color::WHITE };
+                    if i.color != tint {
+                        i.color = tint;
+                    }
                 }
             }
-            let left = me.and_then(|p| p.recasts.get(&s.key)).map(|t| (*t as f64 - v.run_tick as f64) / 60.0).filter(|l| *l > 0.0);
+            let left = me.filter(|_| !blocked).and_then(|p| p.recasts.get(&s.key)).map(|t| (*t as f64 - v.run_tick as f64) / 60.0).filter(|l| *l > 0.0);
             let frac = match left {
+                _ if blocked => 0.0,
                 _ if !alive => 1.0,
                 Some(l) => (l / s.total.max(0.1)).clamp(0.0, 1.0),
                 None => 0.0,
             };
             // the game's recast frames: 81 parts of the sheet, a growing dark wedge (index = share of the recast left)
             let idx = (frac * 80.0).ceil() as i32;
-            if idx != s.shown {
+            if idx != s.shown && nodes.get_mut(s.spawned.root).is_ok() {
                 s.shown = idx;
                 let (a, b) = (s.spawned.get(&[3, 2, 6, 16, 17]), s.spawned.get(&[3, 2, 6, 14, 15]));
                 for (ent, list) in [(a, 4u32), (b, 1u32)] {
@@ -797,65 +962,22 @@ pub fn update(
             let txt = left.map(|l| format!("{}", l.ceil() as i64)).unwrap_or_default();
             set_text(&mut texts, s.spawned.get(&[3, 2, 6, 9]), &txt);
             show(&mut nodes, s.spawned.get(&[3, 2, 6, 9]), !txt.is_empty());
-            let _ = s.root;
         }
     }
 
     // ---------------------------------------------------------------- status strips
-    let mut list: Vec<(Entity, StripOwner, usize)> = Vec::new();
     if let Some(e) = h.target.as_ref().and_then(|t| t.get(&[23])) {
-        list.push((e, StripOwner::Target, 15));
+        let statuses = match target {
+            Some(EntityRef::Player(s)) => party.iter().find(|p| p.slot == s).map(|p| p.statuses.as_slice()),
+            Some(EntityRef::Npc(id)) => v.npcs.iter().find(|n| n.id == id).map(|n| n.statuses.as_slice()),
+            None => None,
+        };
+        h.strips.entry(e).or_default().sync(&mut commands, &mut texts, &mut icons, &st, &lang, e, status::Layout::Target, statuses.unwrap_or_default(), v.run_tick);
     }
-    let mut seats: Vec<_> = v.players.iter().map(|p| p.slot).collect();
-    seats.sort_by_key(|s| s.index());
-    for (e, s) in h.party_strips.iter().zip(seats) {
-        list.push((*e, StripOwner::Player(s), 5));
-    }
-    status_strips(&mut commands, &st, &mut icons, &lang, v, target, &mut h.strips, &list);
-}
-
-/// Draws statuses as the game does: a 24 x 32 icon with the whole seconds left under it (`AXIS_12`, white, black edge).
-fn status_strips(commands: &mut Commands, st: &Static, icons: &mut Icons, lang: &str, v: &xivsim_sim_core::view::WorldView, target: Option<EntityRef>, memo: &mut HashMap<Entity, Vec<(u32, i64)>>, list: &[(Entity, StripOwner, usize)]) {
-    for (e, owner, per_row) in list {
-        let who = match owner {
-            StripOwner::Target => target,
-            StripOwner::Player(s) => Some(EntityRef::Player(*s)),
-        };
-        let statuses: Vec<xivsim_sim_core::Status> = match who {
-            Some(EntityRef::Player(s)) => v.players.iter().find(|p| p.slot == s).map(|p| p.statuses.clone()).unwrap_or_default(),
-            Some(EntityRef::Npc(id)) => v.npcs.iter().find(|n| n.id == id).map(|n| n.statuses.clone()).unwrap_or_default(),
-            None => Vec::new(),
-        };
-        // statuses the game's table gives no icon are invisible in the game: not listed (the sim keeps them)
-        let statuses: Vec<xivsim_sim_core::Status> = statuses.into_iter().filter(|s| s.sid == 0 || icons.lists_status(s.sid)).collect();
-        let left = |s: &xivsim_sim_core::Status| -> i64 {
-            if s.duration > 0.0 && s.duration < 3600.0 {
-                ((s.duration - s.elapsed(v.run_tick) as f64 / 60.0).max(0.0)).ceil() as i64
-            } else {
-                -1
-            }
-        };
-        let sig: Vec<(u32, i64)> = statuses.iter().map(|s| (s.sid + if s.sid > 0 && icons.status(s.sid).is_some() { 1 << 20 } else { 0 }, left(s))).collect();
-        if memo.get(e) == Some(&sig) {
-            continue;
-        }
-        memo.insert(*e, sig);
-        commands.entity(*e).despawn_children();
-        for (i, s) in statuses.iter().enumerate().take(per_row * 2) {
-            let (x, y) = ((i % per_row) as f32 * 25.0, (i / per_row) as f32 * 41.0);
-            let cell = commands.spawn((Node { position_type: PositionType::Absolute, left: px(x), top: px(y), width: px(24), height: px(41), ..default() }, ChildOf(*e))).id();
-            let name = if s.sid > 0 { game_name(st, lang, GameSheet::Status, s.sid) } else { s.name.clone() };
-            commands.entity(cell).insert((Hit, Interact::default(), super::super::kit::Tooltip(name)));
-            if let Some(img) = (s.sid > 0).then(|| icons.status(s.sid)).flatten() {
-                commands.spawn((ImageNode::new(img), Node { position_type: PositionType::Absolute, left: px(0), top: px(0), width: px(24), height: px(32), ..default() }, ChildOf(cell)));
-            }
-            let l = left(s);
-            let txt = if l >= 0 { format!("{l}") } else if s.stacks > 1 { format!("x{}", s.stacks) } else { String::new() };
-            let mut t = GameText::new("axis_12", txt, 50, 51);
-            t.align = 4;
-            t.fixed = true;
-            commands.spawn((t, Node { position_type: PositionType::Absolute, left: px(0), top: px(23), width: px(24), height: px(18), ..default() }, ChildOf(cell)));
-        }
+    for (k, &strip) in h.party_strips.iter().enumerate() {
+        let Some(e) = strip else { continue };
+        let statuses = party.get(k).map_or(&[][..], |p| p.statuses.as_slice());
+        h.strips.entry(e).or_default().sync(&mut commands, &mut texts, &mut icons, &st, &lang, e, status::Layout::Member, statuses, v.run_tick);
     }
 }
 

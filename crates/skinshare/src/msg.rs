@@ -64,7 +64,7 @@ pub enum SkinMsg {
         #[serde(skip)]
         kind: Option<KindTag>,
     },
-    /// kind 3, player -> host (-> everybody): every file of the manifest is on the server; the others may download.
+    /// kind 3, player -> host (-> everybody): source information. On-demand senders advertise it before any transfer.
     /// `sourced` (tail) = the files of the manifest the sender does NOT send, because they are files of a hosted pack (the 8.0
     /// character files): a viewer who finds one missing on the server settles for its fallback (section 15.5).
     Uploaded {
@@ -74,7 +74,7 @@ pub enum SkinMsg {
     },
     /// kind 4, host -> everybody: `player` went back to the default appearance (or left).
     Cleared { player: u32 },
-    /// kind 5, a viewer -> host -> owner: the server lost these files (evicted); please send them again.
+    /// kind 5, a viewer -> host -> owner: these files are missing locally and on the server. Please deposit them.
     Resend { manifest_id: Hash, hashes: Vec<Hash> },
     /// kind 6, host -> player: the announcement was not accepted.
     Refused { manifest_id: Hash, reason: RefuseReason },

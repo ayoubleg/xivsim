@@ -34,6 +34,53 @@ impl Elem {
     }
 }
 
+/// Space occupied by combat panels on the previous layout pass.
+/// Measure the top edge rather than guessing at padding or adding heights.
+/// This works with the two skins, different UI scales and the F6/F9 toggles.
+#[derive(bevy::ecs::system::SystemParam)]
+pub(crate) struct BottomBars<'w, 's> {
+    windows: Query<'w, 's, &'static Window, With<bevy::window::PrimaryWindow>>,
+    bars: Query<'w, 's, (&'static Elem, &'static ComputedNode, &'static UiGlobalTransform, &'static InheritedVisibility)>,
+}
+
+impl BottomBars<'_, '_> {
+    /// Keep a top-corner counter next to an anchored panel rather than
+    /// drawing the digits through the party or encounter title. Moving or
+    /// hiding a panel automatically gives the corner back to the counter.
+    pub fn top_corner(&self, left: bool, height: f32) -> f32 {
+        let Ok(win) = self.windows.single() else { return 0.0 };
+        let width = win.physical_width() as f32;
+        let mut inset = 0.0_f32;
+        for (elem, node, tf, visibility) in &self.bars {
+            if !visibility.get() || !matches!(elem.id, "info" | "party" | "g-party") || node.size().min_element() <= 0.0 { continue; }
+            let scale = node.inverse_scale_factor();
+            let size = node.size() * scale;
+            let min = tf.affine().translation * scale - size * 0.5;
+            let gap = if left { min.x } else { width * scale - min.x - size.x };
+            if min.y < height + 10.0 && min.y + size.y > 0.0 && gap < 32.0 {
+                inset = inset.max(gap + size.x);
+            }
+        }
+        inset
+    }
+
+    /// Return the inset in UI units and as a fraction of the window height.
+    pub fn inset(&self) -> (f32, f32) {
+        let Ok(win) = self.windows.single() else { return (0.0, 0.0) };
+        let h = win.physical_height() as f32;
+        if h <= 0.0 { return (0.0, 0.0); }
+        let mut result = (0.0, 0.0);
+        for (elem, node, tf, visibility) in &self.bars {
+            if !visibility.get() || !matches!(elem.id, "help" | "frise") || node.size().y <= 0.0 { continue; }
+            let top = tf.affine().translation.y - node.size().y * 0.5;
+            if top > 0.0 && top < h && (h - top) / h > result.1 {
+                result = ((h - top) * node.inverse_scale_factor(), (h - top) / h);
+            }
+        }
+        result
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Corner {
     Tl,
@@ -48,6 +95,9 @@ enum Corner {
 /// enmity list under it, target bar at the top centre, the hotbar and the player's cast bar above the timeline strip
 /// (which starts 198 px from the bottom edge, 1280 x 720 design).
 fn default_of(theme: &str, id: &str) -> Option<(Corner, f32, f32)> {
+    if id == "tank" {
+        return Some((Corner::Tc, 0.0, 144.0));
+    }
     if theme != "ffxiv" {
         return None;
     }
@@ -180,23 +230,32 @@ pub fn apply(
     ui: Res<LayoutUi>,
     windows: Query<&Window, With<bevy::window::PrimaryWindow>>,
     scale: Res<UiScale>,
-    mut q: Query<(&mut Elem, &mut Node, Option<&mut UiTransform>, &ComputedNode, &UiGlobalTransform)>,
+    mut q: Query<(&mut Elem, &mut Node, Option<&mut UiTransform>, &ComputedNode, &UiGlobalTransform, &InheritedVisibility)>,
 ) {
     let scr = screen(&windows, &scale);
     // top of the timeline frise at the bottom: the party list's default slot must end above it (a big interface scale
     // leaves fewer units of height: 1080 at 200 % in 4K)
-    let strip_top = q.iter().find(|(el, n, ..)| el.id == "frise" && n.display != Display::None).map(|(.., cn, gt)| rect_of(cn, gt)).filter(|(_, s)| s.y > 0.0).map(|(p, _)| p.y);
+    let panel_rect = |id| {
+        q.iter()
+            .find(|(el, n, _, _, _, visibility)| el.id == id && n.display != Display::None && visibility.get())
+            .map(|(_, _, _, cn, gt, _)| rect_of(cn, gt))
+            .filter(|(_, size)| size.y > 0.0)
+    };
+    let strip_top = panel_rect("frise").map(|(p, _)| p.y);
     // bottom of the encounter panel ("info", top right) as laid out: its height follows its fonts and lines (game fonts,
     // session line), so the enmity list's default slot is taken under it rather than at a fixed y
-    let info_bottom = q.iter().find(|(el, n, ..)| el.id == "info" && n.display != Display::None).map(|(.., cn, gt)| rect_of(cn, gt)).filter(|(_, s)| s.y > 0.0).map(|(p, s)| p.y + s.y);
+    let info_bottom = panel_rect("info").map(|(p, s)| p.y + s.y);
+    let target_bottom = ["target", "g-target"].iter()
+        .filter_map(|id| panel_rect(id).map(|(p, size)| p.y + size.y))
+        .fold(0.0_f32, f32::max);
     // lowest bottom of the right column above the timeline: the encounter panel, the kit's enmity panel, the game HUD's list
     let column_bottom = info_bottom.map(|info| {
         ["enmity", "g-enemy"]
             .iter()
-            .filter_map(|id| q.iter().find(|(el, n, ..)| el.id == *id && n.display != Display::None).map(|(.., cn, gt)| rect_of(cn, gt)).filter(|(_, s)| s.y > 0.0).map(|(p, s)| p.y + s.y))
+            .filter_map(|id| panel_rect(id).map(|(p, s)| p.y + s.y))
             .fold(info, f32::max)
     });
-    for (mut el, mut node, tf, cn, gt) in &mut q {
+    for (mut el, mut node, tf, cn, gt, _) in &mut q {
         let slot = s.hud.get(&key(&theme, el.id)).copied();
         // a slot that only says "hidden" (corner 255) has no position
         let placed = slot.filter(|s| s.corner != 255);
@@ -215,6 +274,9 @@ pub fn apply(
                     }
                     None => {
                         if let Some((c, dx, mut dy)) = default_of(theme.id, el.id) {
+                            if el.id == "tank" {
+                                dy = dy.max(stack_top(target_bottom, theme.gap));
+                            }
                             if el.id == "g-enemy" {
                                 if let Some(b) = info_bottom {
                                     // rounded to whole units so a sub-pixel change of the panel does not move the list

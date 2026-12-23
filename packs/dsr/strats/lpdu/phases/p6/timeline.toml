@@ -28,29 +28,38 @@ t = 51.6                           # after the Plume (51.07) and the Cauterize (
 call = "bot_vow_meet"
 args = [1]
 
-# Wroth Flames (mechanics/wroth.rhai): the group walks to the row near Nidhogg, steps along it with the Akh Morn hits, then takes the places of the flames
+# Wroth Flames: see the lane, read the third orb group, move after each hit, then spread after its crosses.
 [[entry]]
-t = 62.7                           # after the first Vow pass (59.63) and the cast of Wroth Flames (62.62)
+t = 67.15
+call = "bot_morn_stage"
+
+[[entry]]
+t = 72.42
 call = "bot_morn_step"
 args = [0]
 
 [[entry]]
-t = 77.6                           # FFL: the 2nd hit is at 77.55 (the group has not moved), the 3rd is 7.0 away at 79.11
+t = 75.94
 call = "bot_morn_step"
 args = [1]
 
 [[entry]]
-t = 79.15                           # after the 3rd hit (79.11)
+t = 77.59
 call = "bot_morn_step"
 args = [2]
 
 [[entry]]
-t = 80.7                           # after the 4th hit (80.67)
+t = 79.15
 call = "bot_morn_step"
 args = [3]
 
 [[entry]]
-t = 82.45                          # the cast of Hot Wing / Hot Tail starts at 82.35: its name tells where the flames go
+t = 80.71
+call = "bot_morn_step"
+args = [4]
+
+[[entry]]
+t = 84.2                           # after cross 3, with the Hot Wing / Tail cast visible since 82.35
 call = "bot_flames_spots"
 args = [1]
 
@@ -95,3 +104,7 @@ call = "bot_touchdown"
 t = 158.4                          # after the Touchdown (158.23): the whole party is on the north wall, the fourth pass (161.8) needs exactly one other player near the holder
 call = "bot_vow_meet"
 args = [4]
+
+[[entry]]
+t = 165.1
+call = "regroup_after_dragons"

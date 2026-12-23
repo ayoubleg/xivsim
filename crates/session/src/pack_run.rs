@@ -23,10 +23,11 @@ fn fmt_script_error(e: &ScriptErrorInfo) -> String {
 
 impl RunFactory for PackFactory {
     fn build(&self, req: &RunRequest) -> Result<BuiltRun, String> {
-        let defs = self
+        let mut defs = self
             .pack
             .run_defs(&req.strat)
             .map_err(|d| d.iter().map(|x| x.to_string()).collect::<Vec<_>>().join("\n"))?;
+        self.pack.apply_jobs(&mut defs, req.options.get(xivsim_pack::PARTY_JOBS))?;
         let host = ScriptHost::load(&self.pack, &req.strat)
             .map_err(|e| e.iter().map(fmt_script_error).collect::<Vec<_>>().join("\n"))?;
         Ok(BuiltRun { defs: Arc::new(defs), scripts: Box::new(host) })

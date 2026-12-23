@@ -6,7 +6,7 @@ use crate::defs::{DeathwallMode, RunDefs};
 use crate::event::SimEvent;
 use crate::geom::YALM;
 use crate::types::{keys, EntityRef, Pilot, Slot, Text, TextArg};
-use crate::world::{FailRecord, World};
+use crate::world::{EndKind, EndMarker, FailRecord, World};
 use crate::TICK_HZ;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -42,7 +42,9 @@ impl World {
 
     /// SEQ:622-625. fail_count += 1, FailRecord pushed, Fail event.
     pub fn fail(&mut self, text: Text) {
-        self.push_fail(text, true, true, None);
+        if !self.seek_protection {
+            self.push_fail(text, true, true, None);
+        }
     }
 
     /// SEQ:880-882. dead = true, then fail(Text "fail-death" { reason }).
@@ -54,8 +56,39 @@ impl World {
         self.kill_any(slot, reason);
     }
 
+    /// A failed group check bypasses personal mitigation. Keep the existing
+    /// practice and seek rules, and never charge an already dead player twice.
+    pub fn wipe_party(&mut self, reason: Text) {
+        if self.seek_protection {
+            return;
+        }
+        for slot in Slot::ALL {
+            if !self.player(slot).dead {
+                self.kill_any(slot, reason.clone());
+            }
+        }
+        if self.players.iter().all(|p| p.dead) {
+            // Let the impact play, then use the regular result/retry screen.
+            // A full pull must not chain into the next phase after a wipe.
+            // Mechanic end markers are checked against the lagged entry clock.
+            let now = self.clock.phase_tick.saturating_sub(self.clock.entry_lag);
+            let tick = now.saturating_add(2 * u64::from(TICK_HZ));
+            let tick = self.clock.end.map_or(tick, |end| {
+                let previous = match end.kind {
+                    EndKind::Phase => end.tick.saturating_sub(self.clock.entry_lag),
+                    EndKind::Mechanic => end.tick,
+                };
+                tick.min(previous)
+            });
+            self.clock.end = Some(EndMarker { tick, kind: EndKind::Mechanic });
+        }
+    }
+
     /// `kill` that no invulnerability stops (the death wall: not a damage death).
     pub(crate) fn kill_any(&mut self, slot: Slot, reason: Text) {
+        if self.seek_protection {
+            return;
+        }
         if self.player(slot).wall_dead {
             // died at the wall (DeathwallMode::Kill): out of the fight, no second death line (user ruling 2026-12-02)
             return;
@@ -156,6 +189,9 @@ impl World {
     /// P3:683-688. dead = true, fail_count += 1, FailRecord { counted: true, listed: false }, SilentFail event
     /// (console line only, NO fail-list line, NO Fail event). Once-per-role flags stay in the script (P3 `_oob`).
     pub fn count_death(&mut self, slot: Slot, console: Text) {
+        if self.seek_protection {
+            return;
+        }
         // R10 / R12: prevented like `kill` (still counted, still on the console)
         self.die_or_prevent(slot);
         self.push_fail(console, true, false, Some(slot));
@@ -170,15 +206,26 @@ impl World {
         defs.phases.get(self.clock.phase as usize).map(|p| &p.arena).unwrap_or(&defs.arena)
     }
 
-    /// Death wall, after the physics (01 §11.2): edge detection on the BODY leaving the cylinder,
-    /// `|pos - c| > r + R_body`, once per exit, re-armed when the body overlaps again. The fail-list line is written two
+    /// Death wall, after physics. Listed modes check when the body entirely leaves the platform,
+    /// for a circle `|pos - c| > r + R_body`, once per exit, re-armed when the body overlaps again. The fail-list line is written two
     /// ticks later (measured, see below; 01 §11.2 assumed one), see [`World::deathwall_flush`].
     pub(crate) fn deathwall_detect(&mut self, defs: &RunDefs) {
         let arena = *self.arena(defs);
         if arena.deathwall == DeathwallMode::Off {
             return;
         }
-        let crate::defs::ArenaShape::Circle { r } = arena.shape;
+        if self.seek_protection {
+            // Keep the bots on the platform without scheduling new failure lines or freezing them at the edge.
+            for p in &mut self.players {
+                if !p.dead && !arena.contains(p.pos) {
+                    let edge = arena.clamp(p.pos);
+                    // Stay inside even if rounding puts a point on a circular boundary just outside it.
+                    p.pos = edge + (arena.center - edge) * 1e-9;
+                }
+            }
+            return;
+        }
+        let r = arena.shape.half_extent();
         let now = self.clock.phase_tick;
         if arena.deathwall == DeathwallMode::Kill {
             // R10 / R12 (practice, per pilot): the crossing is recorded like a death (prevented), the seat is held on
@@ -188,7 +235,7 @@ impl World {
             for slot in Slot::ALL {
                 if !self.immortal(slot) {
                     let p = self.player(slot);
-                    if p.dead || p.pos.distance(arena.center) <= r {
+                    if p.dead || arena.contains(p.pos) {
                         continue;
                     }
                     let who = if p.pilot == Pilot::Human {
@@ -205,13 +252,13 @@ impl World {
                     continue;
                 }
                 let p = self.player(slot);
-                let off = p.pos - arena.center;
-                let d = off.length();
+                let at = p.pos;
+                let d = arena.shape.extent_of(at - arena.center);
                 if p.wall_out {
                     if d < r - WALL_REARM_Y {
                         self.player_mut(slot).wall_out = false;
                     } else if d > r {
-                        self.player_mut(slot).pos = arena.center + off / d * r;
+                        self.player_mut(slot).pos = arena.clamp(at);
                     }
                     continue;
                 }
@@ -227,24 +274,24 @@ impl World {
                 self.kill_any(slot, reason);
                 let p = self.player_mut(slot);
                 p.wall_out = true;
-                p.pos = arena.center + off / d * r;
+                p.pos = arena.clamp(at);
             }
             return;
         }
         for slot in Slot::ALL {
             let p = self.player_mut(slot);
             let body = if p.pilot == Pilot::Human { HUMAN_BODY_RADIUS } else { BOT_BODY_RADIUS };
-            let d = p.pos.distance(arena.center);
-            if !p.wall_out && d > r + body {
+            let touching = arena.overlaps_body(p.pos, body);
+            if !p.wall_out && !touching {
                 p.wall_out = true;
                 // tea_arena.gd:172-176 re-checks that the CENTRE is outside (`contains`) before writing the line.
                 // The line comes TWO ticks after the tick the body left the cylinder (01 §11.2 said one). Measured on
                 // the 5 crossings of the oracle, all in oracle/human (P2 Missiles: the human seat walking east, south,
                 // south-east, south-west, and a bot pushed out): exit sample f = c, fail line f = c + 2 every time.
-                if d > r {
+                if !arena.contains(p.pos) {
                     p.wall_fail_at = Some(now + 2);
                 }
-            } else if p.wall_out && d <= r + body {
+            } else if p.wall_out && touching {
                 p.wall_out = false;
             }
         }

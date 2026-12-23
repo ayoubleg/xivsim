@@ -21,9 +21,13 @@ pub mod gallery;
 pub mod gamefiles;
 pub mod home;
 pub mod icons;
+/// "Browse..." buttons next to the path fields: the system's file dialog (native only).
+#[cfg(not(target_arch = "wasm32"))]
+pub mod picker;
 pub mod keys;
 pub mod lobby;
 pub mod kit;
+mod party;
 pub mod settings;
 pub mod video;
 
@@ -40,4 +44,35 @@ pub fn resolution(w: u32, h: u32) -> bevy::window::WindowResolution {
     {
         r.with_scale_factor_override(1.0)
     }
+}
+
+#[cfg(target_arch = "wasm32")]
+pub(crate) fn open_external(url: &str) -> bool {
+    web_sys::window().is_some_and(|window| window.open_with_url_and_target(url, "_blank").ok().flatten().is_some())
+}
+
+#[cfg(windows)]
+pub(crate) fn open_external(url: &str) -> bool {
+    use std::ptr::{null, null_mut};
+    use windows_sys::Win32::UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL};
+
+    let url: Vec<u16> = url.encode_utf16().chain([0]).collect();
+    // SAFETY: the UTF-16 URL is NUL-terminated and lives through the call.
+    // All optional arguments are null. The default handler must accept the
+    // URL before we exit, including when Windows has no browser configured.
+    let result = unsafe { ShellExecuteW(null_mut(), null(), url.as_ptr(), null(), null(), SW_SHOWNORMAL) };
+    result as isize > 32
+}
+
+#[cfg(not(any(windows, target_arch = "wasm32")))]
+pub(crate) fn open_external(url: &str) -> bool {
+    use std::process::{Command, Stdio};
+    // Pass the fixed URL as one argument, without a command interpreter.
+    #[cfg(target_os = "macos")]
+    let mut cmd = Command::new("open");
+    #[cfg(not(target_os = "macos"))]
+    let mut cmd = Command::new("xdg-open");
+    let Ok(mut child) = cmd.arg(url).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn() else { return false };
+    let _ = std::thread::Builder::new().spawn(move || child.wait());
+    true
 }

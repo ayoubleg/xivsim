@@ -246,7 +246,7 @@ impl Material for WaterMaterial {
         super::WATER_SHADER.into()
     }
 
-    /// Transparent phase: after the copies of the opaque scene; no depth write. The blend is switched off in `specialize`
+    /// Transparent phase: after the copies of the opaque scene. The blend is switched off in `specialize`
     /// (the shader composes with the scene itself, PS l.447-448).
     fn alpha_mode(&self) -> AlphaMode {
         AlphaMode::Blend
@@ -267,6 +267,11 @@ impl Material for WaterMaterial {
         key: MaterialPipelineKey<Self>,
     ) -> Result<(), SpecializedMeshPipelineError> {
         descriptor.primitive.cull_mode = if key.bind_group_data.cull_back { Some(Face::Back) } else { None };
+        // The shader replaces the whole pixel. Preserve its surface depth so
+        // projected decals can identify water against the opaque depth copy.
+        if let Some(depth) = descriptor.depth_stencil.as_mut() {
+            depth.depth_write_enabled = Some(true);
+        }
         if let Some(f) = descriptor.fragment.as_mut() {
             for t in f.targets.iter_mut().flatten() {
                 t.blend = None;
@@ -307,7 +312,7 @@ pub(super) fn build(app: &mut App) {
         .add_systems(Update, sync_offset)
         .add_systems(PostUpdate, (update_active, size_colour).chain().after(bevy::camera::visibility::VisibilitySystems::CheckVisibility).before(super::depth::size_image));
     if let Some(render_app) = app.get_sub_app_mut(RenderApp) {
-        render_app.add_systems(Core3d, copy_scene_colour.after(main_opaque_pass_3d).before(main_transparent_pass_3d));
+        render_app.add_systems(Core3d, copy_scene_colour.after(main_opaque_pass_3d).after(super::cloud::cloud_pass).before(main_transparent_pass_3d));
     }
 }
 

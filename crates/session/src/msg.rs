@@ -11,7 +11,7 @@ use crate::delta::ViewDelta;
 /// `PROTOCOL_VERSION` (04 §3.2). 2: `CommandKind::UseAction` carries the player's target (R26; postcard has no field
 /// defaults, so the frame layout changed). 3: the host can change the fight inside a live session (`HostCtl::ChangeFight`,
 /// `HostMsg::NewFight`, `ClientMsg::FightReady`, `SessionPhase::Loading`). 4: `RunRequest::begin`, the start point chosen at
-/// launch that a retry goes back to (R38; the frame layout changed). 5: multiplayer panel: `HostCtl::{Ban, SetNickname, SetAdmin}`, `HostMsg::{Banned, Ping}`, `ClientMsg::Pong`, `RejectReason::Banned`, `ClientInfo::{admin, ping_ms: Option}`; `PackVersion` is the pack id and its declared version only (no content hash), still 5 as 5 was not published.
+/// launch that a retry goes back to (R38; the frame layout changed). 5: multiplayer panel: `HostCtl::{Ban, SetNickname, SetAdmin}`, `HostMsg::{Banned, Ping}`, `ClientMsg::Pong`, `RejectReason::Banned`, `ClientInfo::{admin, ping_ms: Option}`; `PackVersion` is the pack id and its declared version only (no content hash), still 5 as 5 was not published. Evolution rule (docs/tech/multiplayer.md, frozen by `tests/wire.rs`): a message only grows at its end, with `serde_util::tail` as default reader; a variant goes after the others; anything else raises this number.
 pub const PROTOCOL_VERSION: u16 = 5;
 
 /// How long the host waits for the seated guests to load a new fight before it starts it anyway, s. 20 s covers a
@@ -352,4 +352,15 @@ pub fn encode<T: Serialize>(msg: &T) -> Vec<u8> {
 
 pub fn decode<'a, T: Deserialize<'a>>(bytes: &'a [u8]) -> Option<T> {
     postcard::from_bytes(bytes).ok()
+}
+
+/// The protocol version announced by a `ClientMsg::Hello` frame, read without decoding the rest of it: `Hello` is the
+/// first variant and `protocol` its first field, so every version of the protocol writes them the same way. Lets the
+/// host answer a client of another protocol with `Reject(ProtocolMismatch)` even when the rest of its Hello has another
+/// layout. `None` when the frame is not a Hello.
+pub fn peek_hello_protocol(bytes: &[u8]) -> Option<u16> {
+    match postcard::take_from_bytes::<(u32, u16)>(bytes) {
+        Ok(((0, protocol), _)) => Some(protocol),
+        _ => None,
+    }
 }

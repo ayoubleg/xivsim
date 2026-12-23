@@ -15,8 +15,9 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 
-use xivsim_pack::extracted::{layer_dir, sha256_hex, GameManifest, Stamp, FORMAT, MANIFEST, STAMP};
-use xivsim_pack::xpk;
+use xivsim_pack::extracted::{sha256_hex, GameManifest, Stamp, FORMAT, STAMP};
+#[cfg(not(target_arch = "wasm32"))]
+use xivsim_pack::{extracted::{layer_dir, MANIFEST}, xpk};
 
 pub use locate::Game;
 
@@ -31,6 +32,7 @@ pub struct Layer {
 }
 
 /// The layers of the pack at `pack` (an `.xpk` or a pack folder) that list game files, fight layer first.
+#[cfg(not(target_arch = "wasm32"))]
 pub fn pack_layers(pack: &Path) -> Result<Vec<Layer>, String> {
     let loc = pack.to_string_lossy().replace('\\', "/");
     let loc = loc.trim_end_matches('/');
@@ -77,6 +79,7 @@ pub fn pack_layers(pack: &Path) -> Result<Vec<Layer>, String> {
 }
 
 /// True for an `.xpk` built with `--public`.
+#[cfg(not(target_arch = "wasm32"))]
 pub fn is_public_pack(pack: &Path) -> bool {
     let loc = pack.to_string_lossy().replace('\\', "/");
     xpk::is_xpk_location(&loc) && xpk::open_cached(&loc).is_ok_and(|a| a.meta.public)
@@ -213,6 +216,7 @@ pub fn extract_layer(game: &Game, layer: &Layer, out: &Path, threads: usize, pro
 }
 
 /// Extracts every layer of `pack` next to it (or under `out_root/<id>` when given).
+#[cfg(not(target_arch = "wasm32"))]
 pub fn extract_pack(game: &Game, pack: &Path, out_root: Option<&Path>, threads: usize, progress: &Progress) -> Result<Vec<LayerReport>, String> {
     let loc = pack.to_string_lossy().replace('\\', "/");
     let layers = pack_layers(pack)?;
@@ -235,6 +239,7 @@ pub fn default_threads() -> usize {
 }
 
 /// Asks for the game folder on the terminal until one holds the game; `None` on an empty line or without a terminal.
+#[cfg(not(target_arch = "wasm32"))]
 fn ask_game(first_error: &str) -> Option<Game> {
     use std::io::{BufRead, IsTerminal, Write};
     if !std::io::stdin().is_terminal() {
@@ -268,17 +273,20 @@ pub fn usage() -> String {
     format!("{}\n\n{}\n{}", t("usage-line"), t("usage-about"), t("usage-defaults"))
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn usage_error(detail: String) -> i32 {
     eprintln!("{}\n{}", ta("error", &[("detail", detail)]), usage());
     EXIT_USAGE
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn fail(detail: String) -> i32 {
     eprintln!("{}", ta("error", &[("detail", detail)]));
     EXIT_USAGE
 }
 
 /// The list of files of a warning (the first ten, then where the whole list is).
+#[cfg(not(target_arch = "wasm32"))]
 fn print_files(key: &str, files: &[String], stamp: &Path) {
     for p in files.iter().take(10) {
         println!("    {}", ta(key, &[("path", p.clone())]));
@@ -289,6 +297,7 @@ fn print_files(key: &str, files: &[String], stamp: &Path) {
 }
 
 /// `.xpk` files next to the executable, in the current folder and in `./packs`.
+#[cfg(not(target_arch = "wasm32"))]
 pub fn default_packs() -> Vec<PathBuf> {
     let mut dirs: Vec<PathBuf> = Vec::new();
     if let Some(d) = std::env::current_exe().ok().and_then(|e| e.parent().map(Path::to_path_buf)) {
@@ -310,6 +319,7 @@ pub fn default_packs() -> Vec<PathBuf> {
 }
 
 /// The whole command (`xivsim-extract`, `xivsim-cli pack extract`): parses `args`, prints, returns the exit code.
+#[cfg(not(target_arch = "wasm32"))]
 pub fn run(args: &[String]) -> i32 {
     // the sub-command that builds the local `chara_8.0` pack (docs/tech/chara-overlay.md)
     if args.first().map(String::as_str) == Some("chara-overlay") {

@@ -121,6 +121,15 @@ impl Uploader {
         Ok(u)
     }
 
+    /// Check permission on the full skin (including its author metadata), then restrict the
+    /// upload plan, progress and retries to the files requested by viewers.
+    pub fn requested(manifest: Manifest, src: &dyn FileSource, wanted: &std::collections::BTreeSet<Hash>) -> Result<Uploader, &'static str> {
+        let mut u = Self::checked(manifest, src)?;
+        u.manifest.files.retain(|f| wanted.contains(&f.sha256));
+        u.prog = Progress::new(&u.manifest);
+        Ok(u)
+    }
+
     pub fn progress(&self) -> &Progress {
         &self.prog
     }

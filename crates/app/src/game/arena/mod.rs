@@ -10,12 +10,12 @@
 //! with it); the loaded assets and the instance tree stay cached, so coming back to a phase (retry, rewind) respawns
 //! it without reading files again.
 
-mod anim;
+pub(super) mod anim;
 mod decor;
 mod files;
 mod levelfx;
 mod orders;
-mod perf;
+pub(crate) mod perf;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex};
@@ -30,7 +30,7 @@ use super::shapes::to_world;
 use super::{Opts, Shown, Static};
 use crate::shell::FightApp;
 use files::PackGameFiles;
-pub use anim::{steady_vfx, LevelSwitch, VfxKey};
+pub use anim::{steady_vfx, LevelSwitch, Since, VfxKey};
 pub use decor::Decor;
 
 /// The placeholder ground (outer plane and arena disc of `scene.rs`): hidden while a real arena is shown.
@@ -50,6 +50,8 @@ type Inbox = Arc<Mutex<Option<(CpuArena, anim::AnimPlan)>>>;
 
 #[derive(Resource, Default)]
 pub struct ArenaState {
+    /// One native full XPK at a time. Live entities and orders never cross a scene boundary.
+    source: Option<(String, usize)>,
     files: Option<Arc<PackGameFiles>>,
     index: Option<toml::Table>,
     territory: Option<String>,
@@ -63,9 +65,12 @@ pub struct ArenaState {
     none: BTreeSet<String>,
     /// weather timeline of the territory (pull s, weather id = ENVB entry) and its transition time
     weather: Option<(Vec<(f64, u32)>, f64)>,
-    /// sim arena radius of the shown phase (yalms): what `Decor::ArenaOnly` measures the platform against
-    decor_radius: Option<f32>,
-    /// sim arena centre of the shown phase in the Bevy world (x, z): with the radius, the death wall circle that bounds
+    weather_override: Option<u32>,
+    /// Optional per-weather settings for outdoor levels.
+    lighting: BTreeMap<u32, WeatherLighting>,
+    /// Arena of the shown phase (yalms) that `Decor::ArenaOnly` measures the platform against
+    decor_shape: Option<xivsim_sim_core::ArenaShape>,
+    /// sim arena centre of the shown phase in the Bevy world (x, z): with the shape this bounds
     /// the decor under `Decor::ArenaOnly`
     decor_center: Vec2,
     /// instance-tree node plans of loaded phases (which node places which `.sgb`), for `anim`
@@ -79,6 +84,32 @@ pub struct ArenaState {
 }
 
 impl ArenaState {
+    fn source_for(loc: &str, base: Option<&str>) -> Option<(String, usize)> {
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            use xivsim_pack::xpk;
+            if xpk::is_xpk_location(loc) {
+                let archive = xpk::open_cached(loc).ok()?;
+                if !archive.meta.public && xpk::layer_roots(loc, base).iter().all(|r| xpk::virtual_split(r).is_some()) {
+                    return Some((archive.meta.content_hash.clone(), super::gamedir_source::ui_revision()));
+                }
+            }
+        }
+        #[cfg(target_arch = "wasm32")]
+        let _ = (loc, base);
+        None
+    }
+
+    fn bind_source(&mut self, source: Option<(String, usize)>, assets: &mut BgAssets) {
+        if self.source.is_some() && self.source != source {
+            self.loading = None;
+            self.trees.clear();
+            self.plans.clear();
+            *assets = BgAssets::default();
+        }
+        self.source = source;
+    }
+
     /// The sky `phase` shows under `Decor::ArenaOnly` when the pack gives it another phase's: `(phase it is taken from,
     /// instance id of the shared group that holds the sky effects, mask of the order that sets their steady state)`.
     pub fn borrowed_sky(&self, phase: &str) -> Option<(String, u32, u16)> {
@@ -89,7 +120,7 @@ impl ArenaState {
     /// The level to show is still being read or built (loading screen). The level read ahead for a change of decor inside
     /// a phase (`[start_decor]`) does not count.
     pub fn busy(&self) -> bool {
-        self.loading.as_ref().is_some_and(|(pid, _, _)| self.shown_phase.as_ref() == Some(pid))
+        self.shown_phase.as_ref().is_some_and(|pid| self.root.is_none() && !self.none.contains(pid))
     }
 
     /// A level is being read or built, or none was asked for yet (web load pacing, `game/pace.rs`).
@@ -98,11 +129,13 @@ impl ArenaState {
         self.loading.is_some() || (self.trees.is_empty() && self.none.is_empty())
     }
 
-    /// The phase whose level is shown (the "decor phase"): the sim's phase, or the one a `[start_decor]` of its `decor.toml`
-    /// names until its instant (R28: P1's room during TEA's Limit Cut). What depends on the room (level effects) follows it.
-    #[allow(dead_code)] // for the level effects (`fx/`), which still read the sim's phase
+    /// The actual room, including borrowed opening rooms and mid-phase changes.
     pub fn decor_phase(&self) -> Option<&str> {
         self.shown_phase.as_deref()
+    }
+
+    pub fn upcoming_room(&self, phase: u8, tick: u64) -> Option<&str> {
+        self.orders.as_ref()?.upcoming_room(phase, tick)
     }
 
     /// Starts reading the level of phase `pid` in the background (one at a time; nothing when it is loaded, known to be
@@ -118,12 +151,14 @@ impl ArenaState {
         match plan {
             Some(mut plan) if !plan.layers.is_empty() => {
                 plan.bc_supported = bc_supported;
+                // All phases in this state use the same territory, sky atlas and scene clock.
+                plan.cached_weather = self.trees.values().find(|tree| tree.weather.time.is_some()).map(|tree| tree.weather.clone());
                 plan.have_models = bg_assets.models.keys().cloned().collect();
                 plan.have_materials = bg_assets.materials.keys().cloned().collect();
                 plan.have_textures = bg_assets.textures.keys().cloned().collect();
                 info!("XIVSIM_ARENA loading {pid}: layers {:?}, BC upload {}", plan.layers, plan.bc_supported);
                 let inbox: Inbox = Arc::default();
-                let out = inbox.clone();
+                let out = Arc::downgrade(&inbox);
                 let files = self.files.clone().expect("set by update");
                 let layers = plan.layers.clone();
                 let hide: Vec<String> = plan.hide_models.iter().map(|p| p.to_ascii_lowercase()).collect();
@@ -131,6 +166,7 @@ impl ArenaState {
                 bevy::tasks::AsyncComputeTaskPool::get()
                     .spawn(async move {
                         let cpu = bg::cpu::load_arena(files.as_ref(), plan).await;
+                        let Some(out) = out.upgrade() else { return };
                         let plan = anim::build(files.as_ref(), &layers, &common, &hide, &cpu).await;
                         *out.lock().unwrap_or_else(|e| e.into_inner()) = Some((cpu, plan));
                     })
@@ -156,26 +192,58 @@ impl Plugin for ArenaPlugin {
             .init_resource::<decor::PlatformEdge>()
             .init_resource::<BgAssets>()
             .add_systems(Update, apply_light_shadow_cap)
-            .fight_update(|| (update, anim::tick, anim::scroll_clock, decor::apply, decor::hide_level_fx).chain().after(super::scene::sync));
+            .fight_update(|| (update, anim::tick, sync_lights, decor::apply, decor::hide_level_fx)
+                .chain().after(super::scene::sync).before(super::fx::sync))
+            .fight_update(|| (update_daylight, anim::scroll_clock).after(super::fx::sync));
         perf::register(app);
     }
 }
 
 /// The video setting of the shadows (0 off, 1 low, 2 high) -> the ceiling of the level lights that carry a shadow map
-/// (`bg::shadow_lights::ceiling_of`; 0 off, 1 = 8 lights, 3 = 14, 2 = 20). `XIVSIM_LIGHT_SHADOWS=n` (0 to 3) overrides it, for measurements.
+/// (`bg::shadow_lights::ceiling_of`; 0 off, 1 = 8 lights, 3 = 14, 2 = 20), only when the EXPERIMENTAL setting of the level light shadows
+/// is on (`gfx_level_shadows`, off by default); otherwise 0 and the decor reads the directional map as before the level maps.
+/// `XIVSIM_LIGHT_SHADOWS=n` (0 to 3) overrides both, for measurements.
 fn apply_light_shadow_cap(settings: Option<Res<crate::ui::settings::UiSettings>>, mut cap: ResMut<bg::shadow_lights::LightShadowCap>) {
     let forced = std::env::var("XIVSIM_LIGHT_SHADOWS").ok().and_then(|v| v.parse::<u8>().ok());
-    let want = forced.unwrap_or_else(|| settings.map_or(0, |s| s.gfx_shadows)).min(3);
+    let want = forced.unwrap_or_else(|| settings.map_or(0, |s| if s.gfx_level_shadows { s.gfx_shadows } else { 0 })).min(3);
     if cap.0 != want {
         cap.0 = want;
     }
 }
 
-/// The fight is over: the level, its caches and the orders played on it are dropped (the next fight reads its own).
+/// A full XPK has immutable assets shared by the preview, retries and later pulls.
+/// Keep only the same data reused on a phase rewind. Rebuild the live scene every time.
 pub fn reset(world: &mut World) {
-    super::reset_resource::<ArenaState>(world);
+    let mut keep = false;
+    if let Some(mut arena) = world.get_resource_mut::<ArenaState>() {
+        let old = std::mem::take(&mut *arena);
+        if old.source.is_some() && (!old.trees.is_empty() || old.loading.is_some()) {
+            arena.source = old.source;
+            arena.loading = old.loading;
+            arena.trees = old.trees;
+            arena.plans = old.plans;
+            keep = true;
+        }
+    }
     super::reset_resource::<LevelSwitch>(world);
-    super::reset_resource::<BgAssets>(world);
+    if !keep {
+        super::reset_resource::<BgAssets>(world);
+    }
+    super::reset_resource::<xivsim_render::model::ModelLighting>(world);
+    clear_level_lighting(world);
+}
+
+pub(super) fn clear_level_lighting(world: &mut World) {
+    // The global bindings survive a change of screens. Empty them as well as dropping
+    // the entities so the next fight (including a pack without a level) owns its lights.
+    if world.contains_resource::<LevelLighting>() {
+        world.resource_scope(|world, mut lighting: Mut<LevelLighting>| {
+            world.resource_scope(|world, mut buffers: Mut<Assets<ShaderBuffer>>| {
+                let mut images = world.resource_mut::<Assets<Image>>();
+                lighting.set(&CpuArena::default(), None, [0.; 3], &mut buffers, &mut images);
+            });
+        });
+    }
 }
 
 /// `(lgb path, layer name)` of a phase from the index; `None` when the index has no entry for it.
@@ -183,11 +251,13 @@ fn plan_of(index: &toml::Table, territory: &str, phase: &str) -> Option<ArenaPla
     let t = index.get("territory")?.as_table()?.get(territory)?.as_table()?;
     let phase_table = t.get("phase")?.as_table()?.get(phase)?.as_table()?;
     let keys = phase_table.get("layers")?.as_array()?;
+    let extra = phase_table.get("obset_layers").and_then(toml::Value::as_array);
     let hide_models: Vec<String> = phase_table.get("hide_models").and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default();
     let lgbs: Vec<&str> = t.get("lgb").and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|x| x.as_str()).collect()).unwrap_or_default();
     let layer_tables = t.get("layer").and_then(|v| v.as_table());
     let mut layers = Vec::new();
-    for k in keys.iter().filter_map(|k| k.as_str()) {
+    for k in keys.iter().chain(extra.into_iter().flatten()) {
+        let k = k.as_str()?;
         let (file, name) = k.split_once(':')?;
         let lgb = layer_tables
             .and_then(|l| l.get(k))
@@ -202,8 +272,11 @@ fn plan_of(index: &toml::Table, territory: &str, phase: &str) -> Option<ArenaPla
     Some(ArenaPlan {
         label: phase.to_string(),
         layers,
+        obset_start: extra.map(|_| keys.len()),
         hide_models,
         ambient: strs("ambient"),
+        lvb: t.get("lvb").and_then(|v| v.as_str()).map(String::from),
+        envb: strs("lvb_refs").into_iter().find(|p| p.ends_with(".envb")),
         attenuation_lut: Some(t.get("light_attenuation").and_then(|v| v.as_str()).unwrap_or(DEFAULT_ATTENUATION_LUT).to_string()),
         water_fresnel: Some(t.get("water_fresnel").and_then(|v| v.as_str()).unwrap_or(DEFAULT_WATER_FRESNEL).to_string()),
         ..Default::default()
@@ -249,6 +322,26 @@ fn weather_of(index: &toml::Table, territory: &str) -> Option<(Vec<(f64, u32)>, 
     (!sched.is_empty()).then_some((sched, tr))
 }
 
+#[derive(Clone, Copy, Default, PartialEq, Debug)]
+struct WeatherLighting {
+    daylight: bool,
+    fog_exposure: Option<f32>,
+}
+
+fn lighting_of(index: &toml::Table, territory: &str) -> BTreeMap<u32, WeatherLighting> {
+    let rows = index.get("territory").and_then(|v| v.get(territory))
+        .and_then(|t| t.get("weather")).and_then(|w| w.get("lighting")).and_then(toml::Value::as_table);
+    rows.into_iter().flatten().filter_map(|(key, row)| {
+        let daylight = row.get("daylight").and_then(toml::Value::as_bool).unwrap_or(false);
+        // The game clamps its runtime exposure S to this interval. Leave the
+        // engine default alone unless the pack supplies a measured value.
+        let fog_exposure = row.get("fog_exposure")
+            .and_then(|v| v.as_float().or_else(|| v.as_integer().map(|n| n as f64)))
+            .filter(|s| (0.1..=2.0).contains(s)).map(|s| s as f32);
+        Some((key.parse().ok()?, WeatherLighting { daylight, fog_exposure }))
+    }).collect()
+}
+
 /// The ENVB entry at pull time `t`: the last scheduled id, blended from the previous one over the transition (the
 /// EnvManager blends the keyset outputs linearly over the transition time sent with the weather change).
 fn env_at(sched: &[(f64, u32)], transition: f64, t: f64) -> Option<xivsim_render::frame::EnvTone> {
@@ -286,9 +379,11 @@ fn update(
     model_lighting: Option<ResMut<xivsim_render::model::ModelLighting>>,
     vfx_scene: Option<ResMut<xivsim_render::VfxScene>>,
 ) {
-    let (Some(st), Some(v)) = (st, &shown.view) else { return };
+    let Some(st) = st else { return };
     let a = &mut *arena;
     if a.files.is_none() {
+        a.bind_source(ArenaState::source_for(&opts.0.pack, st.pack.base_id.as_deref()), &mut bg_assets);
+        a.weather_override = std::env::var("XIVSIM_WEATHER").ok().and_then(|v| v.trim().parse().ok());
         a.files = Some(Arc::new(PackGameFiles::new(&opts.0.pack, st.pack.base_id.as_deref())));
         a.index = st.pack.file("game/index.toml").and_then(|f| std::str::from_utf8(&f.bytes).ok().and_then(|s| s.parse::<toml::Table>().ok()));
         a.territory = st.pack.manifest.pack.territory.map(|t| t.to_string());
@@ -296,6 +391,7 @@ fn update(
             info!("XIVSIM_ARENA none: the pack has no game/index.toml or no territory, placeholder floor kept");
         }
         if let (Some(i), Some(t)) = (&a.index, &a.territory) {
+            a.lighting = lighting_of(i, t);
             let (o, problems) = orders::Orders::build(i, t, &st.pack, &st.defs);
             for p in &problems {
                 warn!("XIVSIM_ARENA orders: {p}");
@@ -314,6 +410,19 @@ fn update(
         };
         info!("XIVSIM_ARENA weather schedule {:?}", a.weather);
     }
+    let bc = support.map(|s| s.0.contains(CompressedImageFormats::BC)).unwrap_or(false);
+    let Some(v) = &shown.view else {
+        // Start the foreground room in parallel with the host's opening seek.
+        // Respect borrowed opening rooms and explicit mid-phase room changes.
+        if opts.0.net.is_none() && a.shown_phase.is_none() {
+            if let Some((phase, time)) = st.opening() {
+                let tick = (time * f64::from(xivsim_sim_core::TICK_HZ)).round() as u64;
+                let room = a.orders.as_ref().and_then(|o| o.decor_phase(phase.index, tick)).unwrap_or(&phase.id).to_owned();
+                a.start_load(&room, bc, &bg_assets, real.elapsed_secs_f64());
+            }
+        }
+        return;
+    };
     // the active ENVB entry (tone map, adaptation, colour filter) follows the territory's weather at this pull time;
     // without a schedule the post chain keeps its default entry and no colour filter
     if let (Some((sched, tr)), Some(mut scene)) = (&a.weather, vfx_scene) {
@@ -328,7 +437,7 @@ fn update(
             }
         }
     }
-    // the phase whose level is shown: the sim's, unless its `decor.toml` starts it in another phase's level (`[start_decor]`)
+    // Sample the room independently of the mechanic clock.
     let sim_phase = st.defs.phases.get(v.phase as usize).map(|p| p.id.clone());
     let phase = a.orders.as_ref().and_then(|o| o.decor_phase(v.phase, v.phase_tick)).map(String::from).or_else(|| sim_phase.clone());
 
@@ -340,7 +449,9 @@ fn update(
         let t1 = bevy::platform::time::Instant::now();
         #[cfg(feature = "memstat")]
         crate::memstat::event(&format!("arena {pid} received"));
-        let warn = bg_assets.add(&cpu, &lighting, &mut meshes, &mut images, &mut materials, &mut shafts, &mut vfogs, &mut waters);
+        let counts = (cpu.models.len(), cpu.materials.len(), cpu.textures.len());
+        let warn = bg_assets.add(&mut cpu, &lighting, &mut buffers, &mut meshes, &mut images, &mut materials, &mut shafts, &mut vfogs, &mut waters);
+        cpu.check_alternate_models(|path| bg_assets.models.get(path).is_some_and(|parts| !parts.is_empty()));
         #[cfg(feature = "memstat")]
         crate::memstat::event(&format!("arena {pid} converted"));
         super::bench::mark_last("arena_loaded_last");
@@ -350,9 +461,9 @@ fn update(
             cpu.bg_instances,
             cpu.invisible_instances,
             cpu.hidden_by_plan,
-            cpu.models.len(),
-            cpu.materials.len(),
-            cpu.textures.len(),
+            counts.0,
+            counts.1,
+            counts.2,
             cpu.lights.len(),
             cpu.skipped_lights.len(),
             cpu.skipped_lights.iter().map(|(_, s)| *s).collect::<BTreeSet<_>>(),
@@ -361,12 +472,9 @@ fn update(
             read_s,
             t1.elapsed().as_secs_f64() * 1000.0
         );
-        for w in cpu.warnings.iter().chain(warn.iter()) {
+        for w in std::mem::take(&mut cpu.warnings).into_iter().chain(warn) {
             warn!("XIVSIM_ARENA {pid}: {w}");
         }
-        cpu.models.clear();
-        cpu.materials.clear();
-        cpu.textures.clear();
         if cpu.nodes.iter().any(|n| n.model.as_ref().is_some_and(|m| bg_assets.models.get(m).is_some_and(|p| !p.is_empty()))) {
             a.plans.insert(pid.clone(), Arc::new(plan));
             a.trees.insert(pid, cpu);
@@ -377,37 +485,49 @@ fn update(
     }
 
     // phase change: the previous arena goes now
+    let mut previous = None;
     if a.shown_phase != phase {
         if let Some(r) = a.root.take() {
+            previous = a.shown_phase.take();
             commands.entity(r).despawn();
         }
         a.anim = None;
         a.shown_phase = phase.clone();
     }
 
-    if let (None, Some(pid)) = (a.root, phase.as_ref()) {
+    // Sample the placed objects from the view even on a direct start, pause or
+    // rewind. The colour transition is continuous, the visibility track is not.
+    let weather = a.weather_override.or_else(|| v.weather.map(|w| w.id));
+    if let Some(tree) = phase.as_ref().and_then(|p| a.trees.get_mut(p)) {
+        tree.select_weather(weather);
+    }
+    if let Some(pid) = phase.as_ref().filter(|_| a.root.is_none()) {
         if let Some(tree) = a.trees.get(pid) {
             let off = offset();
-            let arena_def = st.defs.phases.get(v.phase as usize).map(|p| p.arena).unwrap_or(st.defs.arena);
-            let xivsim_sim_core::ArenaShape::Circle { r: arena_r } = arena_def.shape;
-            a.decor_radius = Some(arena_r as f32);
+            let arena_def = st.defs.phases.iter().find(|p| &p.id == pid).map(|p| p.arena).unwrap_or(st.defs.arena);
+            a.decor_shape = Some(arena_def.shape);
             let c = to_world(arena_def.center, 0.0);
             a.decor_center = Vec2::new(c.x, c.z);
-            let (root, empty) = bg::spawn_tree(&mut commands, tree, &bg_assets, off, [arena_def.center.x as f32, arena_def.center.z as f32]);
-            lighting.set(tree, off.to_array(), &mut buffers, &mut images);
-            if let Some(ml) = model_lighting {
+            let (root, empty) = bg::spawn_tree(&mut commands, tree, &mut bg_assets, off, [arena_def.center.x as f32, arena_def.center.z as f32]);
+            bg::warm_hidden(&mut commands, root, tree, &bg_assets, &mut meshes);
+            let old = previous.as_ref().and_then(|id| a.trees.get(id));
+            let cube_changed = lighting.set(tree, old, off.to_array(), &mut buffers, &mut images);
+            if let Some(mut ml) = model_lighting {
+                if cube_changed && tree.env_cube.is_some() {
+                    ml.env_revision = ml.env_revision.wrapping_add(1);
+                }
                 // the characters read the level's own environment cube (the one `lighting.set` just bound for the decor)
                 let env = tree.env_cube.is_some().then(|| lighting.env.clone());
-                fill_model_lighting(ml, tree, st.defs.phases.get(v.phase as usize).map(|p| p.arena.center), env);
+                fill_model_lighting(&mut ml, tree, off, Some(c + Vec3::Y), env);
             }
             info!("XIVSIM_ARENA shown {pid}: {} nodes, {} instances without a drawable mesh, {} lights", tree.nodes.len(), empty, tree.lights.len());
             a.anim = a.plans.get(pid).map(|p| anim::AnimRun::new(root, tree, p.clone()));
             a.root = Some(root);
         }
     }
-    // read the level to show, then the phase's own when it starts in another one's (ready for the change, no stall)
-    let bc = support.map(|s| s.0.contains(CompressedImageFormats::BC)).unwrap_or(false);
-    for pid in phase.iter().chain(sim_phase.iter()) {
+    // Preload the next explicit room and the phase's own level for an opening in a borrowed room.
+    let next = a.upcoming_room(v.phase, v.phase_tick).map(str::to_owned);
+    for pid in phase.iter().chain(next.iter()).chain(sim_phase.iter()) {
         a.start_load(pid, bc, &bg_assets, real.elapsed_secs_f64());
     }
 
@@ -420,32 +540,73 @@ fn update(
     }
 }
 
-/// The character shaders' light inputs from the level of this phase: SH ambient (first four coefficients of the
-/// `.amb` key, `22_player_lighting_inputs.md` §1) and, standing for the scene-light accumulation the character pass
-/// reads, the diffuse light a surface facing up receives at the arena centre from the level lights (the shader's
-/// own formula, `LevelLight::diffuse_at`) with the irradiance-weighted direction (an approximation of the model code,
-/// OPEN there).
-fn fill_model_lighting(mut ml: ResMut<xivsim_render::model::ModelLighting>, tree: &CpuArena, center: Option<GVec2>, env: Option<Handle<Image>>) {
-    ml.env = env;
-    if let Some(sh) = &tree.sh {
-        ml.sh = [[sh[0][0], sh[0][1], sh[0][2], sh[0][3]], [sh[1][0], sh[1][1], sh[1][2], sh[1][3]], [sh[2][0], sh[2][1], sh[2][2], sh[2][3]]];
-    }
-    let Some(c) = center else { return };
-    let p = [c.x as f32, 1.0, c.z as f32];
-    let lut = tree.lut.clone().unwrap_or_default();
-    let (mut sum, mut dir) = (Vec3::ZERO, Vec3::ZERO);
-    for l in &tree.lights {
-        let e = Vec3::from(l.diffuse_at(p, [0.0, 1.0, 0.0], &lut));
-        if e.max_element() <= 0.0 {
-            continue;
+/// Apply weather and nested group visibility together, after this frame's
+/// timeline orders. A hidden group must not keep lighting the party.
+fn sync_lights(
+    mut arena: ResMut<ArenaState>,
+    mut lighting: ResMut<LevelLighting>,
+    mut buffers: ResMut<Assets<ShaderBuffer>>,
+    models: Option<ResMut<xivsim_render::model::ModelLighting>>,
+) {
+    let a = &mut *arena;
+    let (Some(pid), Some(anim)) = (&a.shown_phase, &a.anim) else { return };
+    let Some(tree) = a.trees.get_mut(pid) else { return };
+    if tree.select_lights(&anim.shown_hidden, &anim.object_visibility) {
+        let off = offset().to_array();
+        lighting.set_lights(tree, off, &mut buffers);
+        if let Some(mut ml) = models {
+            ml.set_level_lights(tree, off);
         }
-        sum += e;
-        dir += (Vec3::from(l.position) - Vec3::from(p)).normalize_or_zero() * e.dot(Vec3::new(0.29891, 0.58661, 0.11448));
+        info!("XIVSIM_ARENA {pid}: {} active lights", tree.lights.len());
     }
-    if sum.max_element() > 0.0 {
-        ml.sun_color = sum;
-        ml.sun_specular = sum;
-        ml.sun_dir = dir.normalize_or(Vec3::Y);
+}
+
+/// Shared ingredients of a preview and a fight, both expressed in world space.
+/// A pack without a complete light map keeps the standalone fallback.
+pub(super) fn fill_model_lighting(ml: &mut xivsim_render::model::ModelLighting, tree: &CpuArena, offset: Vec3, centre: Option<Vec3>, env: Option<Handle<Image>>) {
+    ml.env = env;
+    let camera = if tree.weather.reduced_camera_light { 0.15 } else { 0.75 };
+    ml.camera_diffuse = camera;
+    ml.camera_specular = camera;
+    if let Some(sh) = &tree.sh {
+        ml.sh = sh.map(|c| [c[0], c[1], c[2], c[3]]);
+    }
+    ml.set_level_lights(tree, offset.to_array());
+    ml.set_directional(tree.weather.directional, centre);
+}
+
+/// The weather can change without loading a new room. Resolve its light after
+/// the fight updated the ENVB key, while keeping the level's static light grid.
+fn update_daylight(
+    arena: Res<ArenaState>,
+    scene: Option<Res<xivsim_render::VfxScene>>,
+    mut level: ResMut<LevelLighting>,
+    models: Option<ResMut<xivsim_render::model::ModelLighting>>,
+) {
+    let Some(scene) = scene.filter(|_| arena.root.is_some()) else { return };
+    let w = &level.weather;
+    let profile = arena.lighting.get(&scene.env.id).copied().unwrap_or_default();
+    static DAYLIGHT: std::sync::OnceLock<Option<bool>> = std::sync::OnceLock::new();
+    // The unoccluded sun overexposes other rooms. Allow only the weathers
+    // selected in the index, with a diagnostic override for fixed-camera runs.
+    let on = DAYLIGHT.get_or_init(|| match std::env::var("XIVSIM_DAYLIGHT").as_deref() {
+        Ok("1") => Some(true),
+        Ok("0") => Some(false),
+        _ => None,
+    }).unwrap_or(profile.daylight);
+    let sun = w.time.zip(scene.env.light)
+        .filter(|_| w.sky_visible && on && bg::sun::SunMode::get().off)
+        .map(|(time, light)| bg::daylight::source(time, w.tilt, light))
+        .filter(|s| s.colour.iter().any(|&v| v > 0.0));
+    if w.directional == sun && w.fog_exposure == profile.fog_exposure {
+        return;
+    }
+    info!("XIVSIM_ARENA directional weather {} time {:?} tilt {}: {:?}", scene.env.id, w.time, w.tilt, sun);
+    level.weather.directional = sun;
+    level.weather.fog_exposure = profile.fog_exposure;
+    level.weather.directional_shadows = sun.is_some();
+    if let Some(mut ml) = models {
+        ml.set_directional(sun, Some(Vec3::new(arena.decor_center.x, 1.0, arena.decor_center.y)));
     }
 }
 
@@ -454,11 +615,64 @@ mod tests {
     use super::*;
 
     #[test]
+    fn scene_reset_keeps_only_the_full_archives_assets_until_the_source_changes() {
+        let mut world = World::new();
+        let key = Some(("dsr".to_owned(), 3));
+        let mut arena = ArenaState { source: key.clone(), shown_phase: Some("p3".into()), ..default() };
+        arena.trees.insert("p3".into(), CpuArena::default());
+        arena.loading = Some(("p4".into(), Arc::default(), 0.0));
+        arena.none.insert("absent".into());
+        world.insert_resource(arena);
+        world.init_resource::<BgAssets>();
+        world.resource_mut::<BgAssets>().textures.insert("floor.tex".into(), Handle::default());
+        reset(&mut world);
+        let mut arena = world.remove_resource::<ArenaState>().unwrap();
+        let mut assets = world.resource_mut::<BgAssets>();
+        assert_eq!(arena.decor_phase(), None);
+        assert!(arena.none.is_empty());
+        arena.bind_source(key, &mut assets);
+        assert_eq!(arena.loading.as_ref().unwrap().0, "p4");
+        assert!(arena.trees.contains_key("p3"));
+        assert!(assets.textures.contains_key("floor.tex"));
+        arena.bind_source(Some(("dsr".into(), 4)), &mut assets);
+        assert!(arena.loading.is_none());
+        assert!(arena.trees.is_empty() && assets.textures.is_empty());
+        arena.trees.insert("p1".into(), CpuArena::default());
+        arena.bind_source(Some(("tea".into(), 4)), &mut assets);
+        assert!(arena.trees.is_empty());
+    }
+
+    #[test]
+    fn another_room_loading_cannot_release_a_pending_floor_or_block_a_placeholder() {
+        let mut state = ArenaState { shown_phase: Some("p3".into()), loading: Some(("p2".into(), Arc::default(), 0.0)), ..default() };
+        assert!(state.busy());
+        state.none.insert("p3".into());
+        assert!(!state.busy());
+    }
+
+    #[test]
+    fn outdoor_lighting_is_scoped_to_one_territory_and_weather() {
+        let idx = r#"
+[territory."968".weather.lighting."2"]
+daylight = true
+fog_exposure = 1.05
+[territory."968".weather.lighting."3"]
+fog_exposure = 99
+"#.parse().unwrap();
+        let lighting = lighting_of(&idx, "968");
+        assert_eq!(lighting[&2], WeatherLighting { daylight: true, fog_exposure: Some(1.05) });
+        assert_eq!(lighting[&3], WeatherLighting::default());
+        assert!(!lighting.contains_key(&66));
+        assert!(lighting_of(&idx, "887").is_empty());
+    }
+
+    #[test]
     fn plan_from_the_index_layout() {
         let idx: toml::Table = r#"
 [territory."887"]
 lgb = ["bg/x/level/bg.lgb", "bg/x/level/vfx.lgb"]
 ambient = ["bg/x/level/envl/a.amb"]
+lvb = "bg/x/level/x.lvb"
 [territory."887".phase.p1]
 layers = ["bg.lgb:boss1", "bg.lgb:boss1_light"]
 [territory."887".layer."bg.lgb:boss1"]
@@ -469,6 +683,7 @@ lgb = "bg/x/level/bg.lgb"
         let p = plan_of(&idx, "887", "p1").unwrap();
         assert_eq!(p.layers, vec![("bg/x/level/bg.lgb".to_string(), "boss1".to_string()), ("bg/x/level/bg.lgb".to_string(), "boss1_light".to_string())]);
         assert_eq!(p.ambient, vec!["bg/x/level/envl/a.amb".to_string()]);
+        assert_eq!(p.lvb.as_deref(), Some("bg/x/level/x.lvb"));
         assert_eq!(p.attenuation_lut.as_deref(), Some(DEFAULT_ATTENUATION_LUT));
         assert_eq!(p.water_fresnel.as_deref(), Some(DEFAULT_WATER_FRESNEL));
         assert!(plan_of(&idx, "887", "p2").is_none());

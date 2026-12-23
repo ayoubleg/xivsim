@@ -1043,3 +1043,1348 @@ entities = ["2C4D#0", "2C4D#1", "2C4D#2", "2C4D#3", "2C4D#4", "2C4D#5", "2C4D#6"
 events = ["tick", "npc_spawned"]
 reason = "R35: Steam Chakrams are not targetable in the game; Godot had them targetable"
 approved_by = "utilisateur, 04/12/2026 : \"Les chakram sont dans la liste vu qu'on en a beosin pour voir les casts mais ils sont legerement grise car non targetable\" ; confirme le 04/12/2026 : \"Oui, non ciblables\""
+
+# --- R40 (user 2026-12-12, "prend les trucs asumech"): the Ice Missile freezes the first tornado from 10 y at the hit (was 11 y,
+# inherited from Godot), else from 13 y when the ice has grown, 3.9 s later (AsuMech TeaP2BjCcScenario.cs: SmallIceReach 10,
+# LargeIceReach 13, 69.65 s / 73.55 s). With the bots' ice spot (between 10 and 11 y) the tornado 2C49#0 stays and the Gelid Gaol
+# 2C81#0 appears 3.9 s (235 frames) later than in Godot. Only the presence of these two and their spawn / removal instants differ.
+[[exception]]
+id = "R40-gaol-frozen-by-grown-ice"
+journals = ["oracle/p2/*", "oracle/seat_t1/p2/*", "oracle/human/p2_*"]
+categories = ["entity", "timing", "event"]
+entities = ["2C49#0", "2C81#0"]
+events = ["tick", "npc_spawned", "npc_removed"]
+reason = "R40: the small ice freezes from 10 y, the grown ice from 13 y 3.9 s later (AsuMech); Godot froze at once from 11 y"
+approved_by = "utilisateur, 12/12/2026 : \"Oui, approuve\""
+
+# R23, verified 2026-12-15. Only the four archived player-seat journals below.
+# Network_30305_20261130.log, six pulls each (ref/p4_actlog/alpha.md sections 2 and 5,
+# beta.md sections 1 and 6). The live assertions are in tea_p4_projection_events_match_recordings.
+# Frame numbers in the phase journal differ from a mechanic start by 3301 (alpha) or 7741 (beta).
+
+[[exception]]
+id = "R23-p4-alpha-bodies"
+journals = ["oracle/seat_t1/p4/m3_fate_calibration__p4_alpha_ss-1+p4_alpha_def-4+p4_alpha_player-1+p4_alpha_soak-0+p4_alpha_safe-1+p4_alpha_ord1-0+p4_alpha_ord2-1"]
+categories = ["entity", "timing"]
+entities = ["2C56#3", "2C56#4", "2C56#5", "2C56#7"]
+events = ["tick", "npc_removed"]
+frames = [1557, 2152]
+reason = "The four Shared Sentence / Assault projections vanish at 90.41 and 90.87 s, after their freeze (261 Remove, alpha.md)."
+approved_by = "R23, règle générale du 03/12/2026 sur les écarts vérifiés dans les enregistrements (docs/night/user-rulings.md)"
+
+[[exception]]
+id = "R23-p4-alpha-tethers"
+journals = ["oracle/seat_t1/p4/m3_fate_calibration__p4_alpha_ss-1+p4_alpha_def-4+p4_alpha_player-1+p4_alpha_soak-0+p4_alpha_safe-1+p4_alpha_ord1-0+p4_alpha_ord2-1"]
+categories = ["timing"]
+entities = ["t1", "t2", "h1", "h2", "m1", "m2", "r1", "r2"]
+events = ["tether_removed"]
+frames = [1669, 1669]
+reason = "The surviving projections lose the link at the Sacrament hit. Each real tether ends once, before the body is removed."
+approved_by = "R23, règle générale du 03/12/2026 sur les écarts vérifiés dans les enregistrements (docs/night/user-rulings.md)"
+
+[[exception]]
+id = "R23-p4-beta-cast"
+journals = ["oracle/seat_t1/p4/m5_fate_calibration__default", "oracle/seat_t1/p4/m5_fate_calibration__combo_1_4_1_0_1_0_1_0_1_0"]
+categories = ["event"]
+entities = ["2C55#0"]
+events = ["cast_started"]
+fields = ["cast", "pt"]
+frames = [816, 816]
+reason = "4B14 lasts 34.7 s in all six pulls (beta.md, line 33). The pt offset is R23-pull-offset."
+approved_by = "R23, règle générale du 03/12/2026 sur les écarts vérifiés dans les enregistrements (docs/night/user-rulings.md)"
+
+[[exception]]
+id = "R23-p4-beta-colour"
+journals = ["oracle/seat_t1/p4/m5_fate_calibration__default", "oracle/seat_t1/p4/m5_fate_calibration__combo_1_4_1_0_1_0_1_0_1_0"]
+categories = ["event"]
+entities = ["2C56#0", "2C56#1", "2C56#2", "2C56#3", "2C56#4", "2C56#5", "2C56#6", "2C56#7"]
+events = ["status_added"]
+fields = ["dur", "pt"]
+frames = [1417, 1417]
+reason = "2195 is applied to eight projections for 4 s at cast + 10, not the archived 30 s. The pt offset is R23-pull-offset."
+approved_by = "R23, règle générale du 03/12/2026 sur les écarts vérifiés dans les enregistrements (docs/night/user-rulings.md)"
+
+[[exception]]
+id = "R23-p4-beta-colour-ticks"
+journals = ["oracle/seat_t1/p4/m5_fate_calibration__default", "oracle/seat_t1/p4/m5_fate_calibration__combo_1_4_1_0_1_0_1_0_1_0"]
+categories = ["status"]
+entities = ["2C56#0", "2C56#1", "2C56#2", "2C56#3", "2C56#4", "2C56#5", "2C56#6", "2C56#7"]
+events = ["tick"]
+fields = ["st[0].dur", "st.len"]
+frames = [1417, 2916]
+min_delta = 26.0
+max_delta = 26.0
+reason = "The 4 s colour on each projection expires while the model remains (beta.md, line 36)."
+approved_by = "R23, règle générale du 03/12/2026 sur les écarts vérifiés dans les enregistrements (docs/night/user-rulings.md)"
+
+[[exception]]
+id = "R23-p4-beta-bodies"
+journals = ["oracle/seat_t1/p4/m5_fate_calibration__default", "oracle/seat_t1/p4/m5_fate_calibration__combo_1_4_1_0_1_0_1_0_1_0"]
+categories = ["entity", "timing"]
+entities = ["2C56#0", "2C56#1", "2C56#2", "2C56#3", "2C56#4", "2C56#6", "2C56#7"]
+events = ["tick", "npc_removed"]
+frames = [1583, 2769]
+reason = "Snapshots and HP zero precede 261 Remove. Projection bodies remain until the Remove waves, including beacons at cast + 32.6 s."
+approved_by = "R23, règle générale du 03/12/2026 sur les écarts vérifiés dans les enregistrements (docs/night/user-rulings.md)"
+
+[[exception]]
+id = "R23-p4-beta-live-links"
+journals = ["oracle/seat_t1/p4/m5_fate_calibration__combo_1_4_1_0_1_0_1_0_1_0"]
+categories = ["event"]
+entities = ["t1", "t2", "h1", "h2", "m1", "m2", "r1", "r2"]
+events = ["tether_removed"]
+fields = ["src", "tgt", "pt"]
+frames = [2916, 2916]
+reason = "Only the remaining player links detach at the end of the film. The archive interleaves them with null-target duplicates."
+approved_by = "R23, règle générale du 03/12/2026 sur les écarts vérifiés dans les enregistrements (docs/night/user-rulings.md)"
+
+[[exception]]
+id = "R23-p4-alpha-bodies-phase"
+journals = ["oracle/seat_t1/p4/phase__combo_2_7_0_1_0_3_4_1_5_1_0_1_0_1_6_0_2_1_0_2_0_1_0_1_2_5"]
+categories = ["entity", "timing"]
+entities = ["2C56#3", "2C56#4", "2C56#5", "2C56#7"]
+events = ["tick", "npc_removed"]
+frames = [4858, 5453]
+reason = "The four Shared Sentence / Assault projections vanish at 90.41 and 90.87 s, after their freeze (261 Remove, alpha.md)."
+approved_by = "R23, règle générale du 03/12/2026 sur les écarts vérifiés dans les enregistrements (docs/night/user-rulings.md)"
+
+[[exception]]
+id = "R23-p4-alpha-tethers-phase"
+journals = ["oracle/seat_t1/p4/phase__combo_2_7_0_1_0_3_4_1_5_1_0_1_0_1_6_0_2_1_0_2_0_1_0_1_2_5"]
+categories = ["timing"]
+entities = ["t1", "t2", "h1", "h2", "m1", "m2", "r1", "r2"]
+events = ["tether_removed"]
+frames = [4970, 5002]
+reason = "The surviving projections lose the link at the Sacrament hit. Each real tether ends once, before the body is removed."
+approved_by = "R23, règle générale du 03/12/2026 sur les écarts vérifiés dans les enregistrements (docs/night/user-rulings.md)"
+
+[[exception]]
+id = "R23-p4-beta-cast-phase"
+journals = ["oracle/seat_t1/p4/phase__combo_2_7_0_1_0_3_4_1_5_1_0_1_0_1_6_0_2_1_0_2_0_1_0_1_2_5"]
+categories = ["event"]
+entities = ["2C55#0"]
+events = ["cast_started"]
+fields = ["cast", "pt"]
+frames = [8557, 8557]
+reason = "4B14 lasts 34.7 s in all six pulls (beta.md, line 33). The pt offset is R23-pull-offset."
+approved_by = "R23, règle générale du 03/12/2026 sur les écarts vérifiés dans les enregistrements (docs/night/user-rulings.md)"
+
+[[exception]]
+id = "R23-p4-beta-colour-phase"
+journals = ["oracle/seat_t1/p4/phase__combo_2_7_0_1_0_3_4_1_5_1_0_1_0_1_6_0_2_1_0_2_0_1_0_1_2_5"]
+categories = ["event"]
+entities = ["2C56#8", "2C56#9", "2C56#10", "2C56#11", "2C56#12", "2C56#13", "2C56#14", "2C56#15"]
+events = ["status_added"]
+fields = ["dur", "pt"]
+frames = [9158, 9158]
+reason = "2195 is applied to eight projections for 4 s at cast + 10, not the archived 30 s. The pt offset is R23-pull-offset."
+approved_by = "R23, règle générale du 03/12/2026 sur les écarts vérifiés dans les enregistrements (docs/night/user-rulings.md)"
+
+[[exception]]
+id = "R23-p4-beta-colour-ticks-phase"
+journals = ["oracle/seat_t1/p4/phase__combo_2_7_0_1_0_3_4_1_5_1_0_1_0_1_6_0_2_1_0_2_0_1_0_1_2_5"]
+categories = ["status"]
+entities = ["2C56#8", "2C56#9", "2C56#10", "2C56#11", "2C56#12", "2C56#13", "2C56#14", "2C56#15"]
+events = ["tick"]
+fields = ["st[0].dur", "st.len"]
+frames = [9158, 10657]
+min_delta = 26.0
+max_delta = 26.0
+reason = "The 4 s colour on each projection expires while the model remains (beta.md, line 36)."
+approved_by = "R23, règle générale du 03/12/2026 sur les écarts vérifiés dans les enregistrements (docs/night/user-rulings.md)"
+
+[[exception]]
+id = "R23-p4-beta-bodies-phase"
+journals = ["oracle/seat_t1/p4/phase__combo_2_7_0_1_0_3_4_1_5_1_0_1_0_1_6_0_2_1_0_2_0_1_0_1_2_5"]
+categories = ["entity", "timing"]
+entities = ["2C56#8", "2C56#9", "2C56#14", "2C56#15"]
+events = ["tick", "npc_removed"]
+frames = [9324, 10510]
+reason = "Snapshots and HP zero precede 261 Remove. Projection bodies remain until the Remove waves, including beacons at cast + 32.6 s."
+approved_by = "R23, règle générale du 03/12/2026 sur les écarts vérifiés dans les enregistrements (docs/night/user-rulings.md)"
+
+[[exception]]
+id = "R23-p4-beta-live-links-phase"
+journals = ["oracle/seat_t1/p4/phase__combo_2_7_0_1_0_3_4_1_5_1_0_1_0_1_6_0_2_1_0_2_0_1_0_1_2_5"]
+categories = ["event"]
+entities = ["t1", "t2", "h1", "h2", "m1", "m2", "r1", "r2"]
+events = ["tether_removed"]
+fields = ["src", "tgt", "pt"]
+frames = [10657, 10657]
+reason = "Only the remaining player links detach at the end of the film. The archive interleaves them with null-target duplicates."
+approved_by = "R23, règle générale du 03/12/2026 sur les écarts vérifiés dans les enregistrements (docs/night/user-rulings.md)"
+
+# --- R23: 22 recorded Judgment and Grace bars, 550 visual bars (docs/tech/simulant-2026-12-15.md).
+# The old journals treat the delay to ActionEffect as the cast duration. Only cast_started differs here,
+# including its target and the pre-existing R3 pull offset. The independent tea_p4_judgment_casts_match_recordings
+# test checks each cast, effect, delay and Grace target. No movement, damage or effect timestamp is waived.
+
+[[exception]]
+id = "R23-p4-aj1-casts"
+journals = ["oracle/seat_t1/p4/m7_almighty_judgment_1__p4_aj1_order-0"]
+categories = ["event"]
+entities = ["2C55#0",
+    "233C#0", "233C#1", "233C#2", "233C#3", "233C#4", "233C#5", "233C#6", "233C#7", "233C#8", "233C#9",
+    "233C#10", "233C#11", "233C#12", "233C#13", "233C#14", "233C#15", "233C#16", "233C#17", "233C#18", "233C#19",
+    "233C#20", "233C#21", "233C#22", "233C#23", "233C#24"]
+events = ["cast_started"]
+fields = ["cast", "tgt", "pt"]
+frames = [210, 1062]
+reason = "18574 and 18575 target their caster (2.7 s and 1.2 s). Grace 18580 targets a party member for 4.7 s. Effects remain at 3.0, 1.5 and 5.0 s."
+approved_by = "R23, règle générale du 03/12/2026 sur les écarts vérifiés dans les enregistrements (docs/night/user-rulings.md)"
+
+[[exception]]
+id = "R23-p4-aj2-casts"
+journals = ["oracle/seat_t1/p4/m8_almighty_judgment_2__p4_aj2_order-5"]
+categories = ["event"]
+entities = ["2C55#0",
+    "233C#0", "233C#1", "233C#2", "233C#3", "233C#4", "233C#5", "233C#6", "233C#7", "233C#8", "233C#9",
+    "233C#10", "233C#11", "233C#12", "233C#13", "233C#14", "233C#15", "233C#16", "233C#17", "233C#18", "233C#19",
+    "233C#20", "233C#21", "233C#22", "233C#23", "233C#24"]
+events = ["cast_started"]
+fields = ["cast", "tgt", "pt"]
+frames = [132, 984]
+reason = "18574 and 18575 target their caster (2.7 s and 1.2 s). Grace 18580 targets a party member for 4.7 s. Effects remain at 3.0, 1.5 and 5.0 s."
+approved_by = "R23, règle générale du 03/12/2026 sur les écarts vérifiés dans les enregistrements (docs/night/user-rulings.md)"
+
+[[exception]]
+id = "R23-p4-aj1-phase-casts"
+journals = ["oracle/seat_t1/p4/phase__combo_2_7_0_1_0_3_4_1_5_1_0_1_0_1_6_0_2_1_0_2_0_1_0_1_2_5"]
+categories = ["event"]
+entities = ["2C55#0",
+    "233C#0", "233C#1", "233C#2", "233C#3", "233C#4", "233C#5", "233C#6", "233C#7", "233C#8", "233C#9",
+    "233C#10", "233C#11", "233C#12", "233C#13", "233C#14", "233C#15", "233C#16", "233C#17", "233C#18", "233C#19",
+    "233C#20", "233C#21", "233C#22", "233C#23", "233C#24"]
+events = ["cast_started"]
+fields = ["cast", "tgt", "pt"]
+frames = [13891, 14743]
+reason = "18574 and 18575 target their caster (2.7 s and 1.2 s). Grace 18580 targets a party member for 4.7 s. Effects remain at 3.0, 1.5 and 5.0 s."
+approved_by = "R23, règle générale du 03/12/2026 sur les écarts vérifiés dans les enregistrements (docs/night/user-rulings.md)"
+
+[[exception]]
+id = "R23-p4-aj2-phase-casts"
+journals = ["oracle/seat_t1/p4/phase__combo_2_7_0_1_0_3_4_1_5_1_0_1_0_1_6_0_2_1_0_2_0_1_0_1_2_5"]
+categories = ["event"]
+entities = ["2C55#0",
+    "233C#25", "233C#26", "233C#27", "233C#28", "233C#29", "233C#30", "233C#31", "233C#32", "233C#33", "233C#34",
+    "233C#35", "233C#36", "233C#37", "233C#38", "233C#39", "233C#40", "233C#41", "233C#42", "233C#43", "233C#44",
+    "233C#45", "233C#46", "233C#47", "233C#48", "233C#49"]
+events = ["cast_started"]
+fields = ["cast", "tgt", "pt"]
+frames = [16393, 17245]
+reason = "18574 and 18575 target their caster (2.7 s and 1.2 s). Grace 18580 targets a party member for 4.7 s. Effects remain at 3.0, 1.5 and 5.0 s."
+approved_by = "R23, règle générale du 03/12/2026 sur les écarts vérifiés dans les enregistrements (docs/night/user-rulings.md)"
+
+# --- LPDU, 2026-12-16. Each stack uses one destination, replacing the offsets in the archived recordings.
+# Only the recordings below contain the old formations in the pack tests. Keep all other recordings,
+# damage targets, deaths, failures, RNG and cast times under their existing rules. The two general
+# tank movement exceptions are already part of R6. The shared party destinations also affect projections, orbs and circles.
+# site/tests/check_tea_stacks.py checks the new groups and their diameter on unrounded journals.
+# Frame numbers are local to each recording, including the late starts.
+
+[[exception]]
+id = "lpdu-after-gavel-position"
+journals = ["oracle/p2/m6_after_gavel_bpog__default"]
+categories = ["position"]
+entities = ["h1", "h2", "r2"]
+events = ["tick"]
+fields = ["x", "z"]
+frames = [30, 2519]
+max_delta = 2.519
+reason = "After Gavel only. H1, H2 and R2 walk onto M1 for Water. R1 stays east and M2 stays out. The original four targets remain mandatory."
+approved_by = "LPDU stack placement request, 2026-12-16"
+
+[[exception]]
+id = "lpdu-after-gavel-facing"
+journals = ["oracle/p2/m6_after_gavel_bpog__default"]
+categories = ["facing"]
+entities = ["h1", "h2", "r2"]
+events = ["tick"]
+fields = ["face"]
+frames = [30, 1196]
+max_delta = 162.8
+reason = "After Gavel only. H1, H2 and R2 walk onto M1 for Water. R1 stays east and M2 stays out. The original four targets remain mandatory."
+approved_by = "LPDU stack placement request, 2026-12-16"
+
+[[exception]]
+id = "lpdu-stasis-position"
+journals = ["oracle/p3/m1_temporal_stasis__p3_stasis_cc-0+p3_stasis_sup-21+p3_stasis_dps-22"]
+categories = ["position"]
+entities = ["h1", "h2", "m1", "m2", "r1", "r2"]
+events = ["tick"]
+fields = ["x", "z"]
+frames = [445, 1572]
+max_delta = 1.524
+reason = "Both Aggravated Assault players and the assigned blue tether share the wall spot on the Brute Justice side."
+approved_by = "LPDU stack placement request, 2026-12-16"
+
+[[exception]]
+id = "lpdu-stasis-facing"
+journals = ["oracle/p3/m1_temporal_stasis__p3_stasis_cc-0+p3_stasis_sup-21+p3_stasis_dps-22"]
+categories = ["facing"]
+entities = ["h1", "m1", "r2"]
+events = ["tick"]
+fields = ["face"]
+frames = [447, 996]
+max_delta = 164.9
+reason = "Both Aggravated Assault players and the assigned blue tether share the wall spot on the Brute Justice side."
+approved_by = "LPDU stack placement request, 2026-12-16"
+
+[[exception]]
+id = "lpdu-chastening-position"
+journals = ["oracle/p3/m4_chastening_heat_2__default",
+            "oracle/p3/m2_chastening_heat_divine_spear__default"]
+categories = ["position"]
+entities = ["h1", "h2", "m1", "m2", "r1", "r2"]
+events = ["tick"]
+fields = ["x", "z"]
+frames = [0, 1331]
+max_delta = 1.501
+reason = "Six players occupy the party point during Chastening Heat, then return to the same point in mid."
+approved_by = "LPDU stack placement request, 2026-12-16"
+
+[[exception]]
+id = "lpdu-chastening-facing"
+journals = ["oracle/p3/m4_chastening_heat_2__default",
+            "oracle/p3/m2_chastening_heat_divine_spear__default"]
+categories = ["facing"]
+entities = ["h1", "h2", "m2", "r1", "r2"]
+events = ["tick"]
+fields = ["face"]
+frames = [1158, 1331]
+max_delta = 20.4
+reason = "Six players occupy the party point during Chastening Heat, then return to the same point in mid."
+approved_by = "LPDU stack placement request, 2026-12-16"
+
+[[exception]]
+id = "lpdu-inception-position"
+journals = ["oracle/p3/m3_inception__p3_inc_alex-1+p3_inc_bj-0+p3_inc_tethers-11+p3_inc_spheres-18+p3_inc_descend-1+p3_heart_dir-2+p3_inc_tank-1+p3_inc_dps-4",
+            "oracle/p3/m3_inception__p3_inc_alex-0+p3_inc_bj-1+p3_inc_tethers-14+p3_inc_spheres-23+p3_inc_descend-0+p3_heart_dir-1+p3_inc_tank-0+p3_inc_dps-3"]
+categories = ["position"]
+entities = ["h1", "h2", "m1", "m2", "r1", "r2"]
+events = ["tick"]
+fields = ["x", "z"]
+frames = [0, 4187]
+max_delta = 5.616
+reason = "Regroup under Alexander and at centre before the 3/5 Sacrament split. Take away the offsets within each group."
+approved_by = "LPDU stack placement request, 2026-12-16"
+
+[[exception]]
+id = "lpdu-inception-facing-1"
+journals = ["oracle/p3/m3_inception__p3_inc_alex-1+p3_inc_bj-0+p3_inc_tethers-11+p3_inc_spheres-18+p3_inc_descend-1+p3_heart_dir-2+p3_inc_tank-1+p3_inc_dps-4",
+            "oracle/p3/m3_inception__p3_inc_alex-0+p3_inc_bj-1+p3_inc_tethers-14+p3_inc_spheres-23+p3_inc_descend-0+p3_heart_dir-1+p3_inc_tank-0+p3_inc_dps-3"]
+categories = ["facing"]
+entities = ["h1", "h2", "m1", "m2", "r1", "r2"]
+events = ["tick"]
+fields = ["face"]
+frames = [427, 1022]
+max_delta = 180.0
+reason = "Regroup under Alexander and at centre before the 3/5 Sacrament split. Take away the offsets within each group."
+approved_by = "LPDU stack placement request, 2026-12-16"
+
+[[exception]]
+id = "lpdu-inception-facing-2"
+journals = ["oracle/p3/m3_inception__p3_inc_alex-1+p3_inc_bj-0+p3_inc_tethers-11+p3_inc_spheres-18+p3_inc_descend-1+p3_heart_dir-2+p3_inc_tank-1+p3_inc_dps-4",
+            "oracle/p3/m3_inception__p3_inc_alex-0+p3_inc_bj-1+p3_inc_tethers-14+p3_inc_spheres-23+p3_inc_descend-0+p3_heart_dir-1+p3_inc_tank-0+p3_inc_dps-3"]
+categories = ["facing"]
+entities = ["h1", "h2", "m1", "m2", "r1", "r2"]
+events = ["tick"]
+fields = ["face"]
+frames = [1680, 4187]
+max_delta = 180.0
+reason = "Regroup under Alexander and at centre before the 3/5 Sacrament split. Take away the offsets within each group."
+approved_by = "LPDU stack placement request, 2026-12-16"
+
+[[exception]]
+id = "lpdu-wormhole-position"
+journals = ["oracle/p3/m5_wormhole__default",
+            "oracle/p3/m5_wormhole__p3_wh_bj-0+p3_wh_layout-1+p3_wh_player-2+p3_chakram_t1-3+p3_chakram_t2-4"]
+categories = ["position"]
+entities = ["h1", "h2", "m1", "m2", "r1", "r2"]
+events = ["tick"]
+fields = ["x", "z"]
+frames = [0, 2519]
+max_delta = 1.501
+reason = "Start from the same centre and return there for Incinerating Heat. The charge assignments stay individual."
+approved_by = "LPDU stack placement request, 2026-12-16"
+
+[[exception]]
+id = "lpdu-wormhole-facing-1"
+journals = ["oracle/p3/m5_wormhole__default",
+            "oracle/p3/m5_wormhole__p3_wh_bj-0+p3_wh_layout-1+p3_wh_player-2+p3_chakram_t1-3+p3_chakram_t2-4"]
+categories = ["facing"]
+entities = ["h1", "h2", "m1", "m2", "r1", "r2"]
+events = ["tick"]
+fields = ["face"]
+frames = [348, 1411]
+max_delta = 179.9
+reason = "Start from the same centre and return there for Incinerating Heat. The charge assignments stay individual."
+approved_by = "LPDU stack placement request, 2026-12-16"
+
+[[exception]]
+id = "lpdu-wormhole-facing-2"
+journals = ["oracle/p3/m5_wormhole__default",
+            "oracle/p3/m5_wormhole__p3_wh_bj-0+p3_wh_layout-1+p3_wh_player-2+p3_chakram_t1-3+p3_chakram_t2-4"]
+categories = ["facing"]
+entities = ["h2", "m1", "m2", "r1", "r2"]
+events = ["tick"]
+fields = ["face"]
+frames = [2516, 2519]
+max_delta = 1.2
+reason = "Start from the same centre and return there for Incinerating Heat. The charge assignments stay individual."
+approved_by = "LPDU stack placement request, 2026-12-16"
+
+[[exception]]
+id = "lpdu-enumerations-position"
+journals = ["oracle/p3/m6_incinerating_heat_enumeration__p3_ih_target-3+p3_enum-4"]
+categories = ["position"]
+entities = ["h1", "h2", "m1", "m2", "r1", "r2"]
+events = ["tick"]
+fields = ["x", "z"]
+frames = [0, 629]
+max_delta = 1.793
+reason = "Heat uses one point for eight. Each Enumeration uses a separate point for three."
+approved_by = "LPDU stack placement request, 2026-12-16"
+
+[[exception]]
+id = "lpdu-enumerations-facing"
+journals = ["oracle/p3/m6_incinerating_heat_enumeration__p3_ih_target-3+p3_enum-4"]
+categories = ["facing"]
+entities = ["h1", "h2", "m1", "m2", "r1", "r2"]
+events = ["tick"]
+fields = ["face"]
+frames = [288, 629]
+max_delta = 174.5
+reason = "Heat uses one point for eight. Each Enumeration uses a separate point for three."
+approved_by = "LPDU stack placement request, 2026-12-16"
+
+[[exception]]
+id = "lpdu-mega-holy-position"
+journals = ["oracle/p3/m7_mega_holy_j_storm__default"]
+categories = ["position"]
+entities = ["h1", "h2", "m1", "m2", "r1", "r2"]
+events = ["tick"]
+fields = ["x", "z"]
+frames = [0, 5177]
+max_delta = 1.501
+reason = "The raid gathers at centre after Enumerations and holds there for the remaining raidwides."
+approved_by = "LPDU stack placement request, 2026-12-16"
+
+[[exception]]
+id = "lpdu-mega-holy-facing"
+journals = ["oracle/p3/m7_mega_holy_j_storm__default"]
+categories = ["facing"]
+entities = ["h1", "h2", "m1", "m2", "r1", "r2"]
+events = ["tick"]
+fields = ["face"]
+frames = [1492, 5177]
+max_delta = 15.8
+reason = "The raid gathers at centre after Enumerations and holds there for the remaining raidwides."
+approved_by = "LPDU stack placement request, 2026-12-16"
+
+[[exception]]
+id = "lpdu-p3-position"
+journals = ["oracle/p3/phase__default"]
+categories = ["position"]
+entities = ["h1", "h2", "m1", "m2", "r1", "r2"]
+events = ["tick"]
+fields = ["x", "z"]
+frames = [445, 16667]
+max_delta = 3.879
+reason = "Continuous P3. Walking to and from shared destinations changes the final fraction of each step through the following mechanic."
+approved_by = "LPDU stack placement request, 2026-12-16"
+
+[[exception]]
+id = "lpdu-p3-facing-1"
+journals = ["oracle/p3/phase__default"]
+categories = ["facing"]
+entities = ["h1", "r2"]
+events = ["tick"]
+fields = ["face"]
+frames = [448, 996]
+max_delta = 164.4
+reason = "Continuous P3. Walking to and from shared destinations changes the final fraction of each step through the following mechanic."
+approved_by = "LPDU stack placement request, 2026-12-16"
+
+[[exception]]
+id = "lpdu-p3-facing-2"
+journals = ["oracle/p3/phase__default"]
+categories = ["facing"]
+entities = ["h1", "h2", "m1", "m2", "r1", "r2"]
+events = ["tick"]
+fields = ["face"]
+frames = [1701, 3847]
+max_delta = 180.0
+reason = "Continuous P3. Walking to and from shared destinations changes the final fraction of each step through the following mechanic."
+approved_by = "LPDU stack placement request, 2026-12-16"
+
+[[exception]]
+id = "lpdu-p3-facing-3"
+journals = ["oracle/p3/phase__default"]
+categories = ["facing"]
+entities = ["h1", "h2", "m1", "m2", "r1", "r2"]
+events = ["tick"]
+fields = ["face"]
+frames = [4505, 9752]
+max_delta = 179.9
+reason = "Continuous P3. Walking to and from shared destinations changes the final fraction of each step through the following mechanic."
+approved_by = "LPDU stack placement request, 2026-12-16"
+
+[[exception]]
+id = "lpdu-p3-facing-4"
+journals = ["oracle/p3/phase__default"]
+categories = ["facing"]
+entities = ["h1", "h2", "m1", "m2", "r1", "r2"]
+events = ["tick"]
+fields = ["face"]
+frames = [10858, 16667]
+max_delta = 179.8
+reason = "Continuous P3. Walking to and from shared destinations changes the final fraction of each step through the following mechanic."
+approved_by = "LPDU stack placement request, 2026-12-16"
+
+[[exception]]
+id = "lpdu-chakram-wormhole-facing"
+journals = ["oracle/p3/m5_wormhole__default",
+            "oracle/p3/m5_wormhole__p3_wh_bj-0+p3_wh_layout-1+p3_wh_player-2+p3_chakram_t1-3+p3_chakram_t2-4"]
+categories = ["facing"]
+entities = ["2C4D#0", "2C4D#1"]
+events = ["tick"]
+fields = ["face"]
+frames = [1212, 1571]
+max_delta = 1.6
+reason = "Chakrams aim at the actual bait positions after leaving the common centre."
+approved_by = "LPDU stack placement request, 2026-12-16"
+
+[[exception]]
+id = "lpdu-chakram-phase-facing"
+journals = ["oracle/p3/phase__default"]
+categories = ["facing"]
+entities = ["2C4D#0", "2C4D#1"]
+events = ["tick"]
+fields = ["face"]
+frames = [9553, 9912]
+max_delta = 1.4
+reason = "Chakrams aim at the actual bait positions after leaving the common centre."
+approved_by = "LPDU stack placement request, 2026-12-16"
+
+# Inception. Orbs pursue each player. Their centres, puddles and the crystals laid by the
+# other four players inherit sub-yalm changes to the final steps. The first contact can move
+# by one or two ticks. Keep the affected objects distinct from the main bosses and actors.
+
+[[exception]]
+id = "lpdu-inception-orbs-position"
+journals = ["oracle/p3/m3_inception__p3_inc_alex-1+p3_inc_bj-0+p3_inc_tethers-11+p3_inc_spheres-18+p3_inc_descend-1+p3_heart_dir-2+p3_inc_tank-1+p3_inc_dps-4",
+            "oracle/p3/m3_inception__p3_inc_alex-0+p3_inc_bj-1+p3_inc_tethers-14+p3_inc_spheres-23+p3_inc_descend-0+p3_heart_dir-1+p3_inc_tank-0+p3_inc_dps-3"]
+categories = ["position"]
+entities = ["2C50#0", "2C50#1", "2C50#2", "2C50#3"]
+events = ["tick"]
+fields = ["x", "z"]
+frames = [956, 1858]
+max_delta = 0.034
+reason = "The orbs inherit the changed approach to the shared position."
+approved_by = "LPDU stack placement request, 2026-12-16"
+
+[[exception]]
+id = "lpdu-inception-crystals-position"
+journals = ["oracle/p3/m3_inception__p3_inc_alex-1+p3_inc_bj-0+p3_inc_tethers-11+p3_inc_spheres-18+p3_inc_descend-1+p3_heart_dir-2+p3_inc_tank-1+p3_inc_dps-4",
+            "oracle/p3/m3_inception__p3_inc_alex-0+p3_inc_bj-1+p3_inc_tethers-14+p3_inc_spheres-23+p3_inc_descend-0+p3_heart_dir-1+p3_inc_tank-0+p3_inc_dps-3"]
+categories = ["position"]
+entities = ["2C54#0", "2C54#1", "2C54#2", "2C54#3"]
+events = ["tick"]
+fields = ["x", "z"]
+frames = [1608, 2003]
+max_delta = 0.053
+reason = "The crystals inherit the changed approach to the shared position."
+approved_by = "LPDU stack placement request, 2026-12-16"
+
+[[exception]]
+id = "lpdu-inception-puddles-position"
+journals = ["oracle/p3/m3_inception__p3_inc_alex-1+p3_inc_bj-0+p3_inc_tethers-11+p3_inc_spheres-18+p3_inc_descend-1+p3_heart_dir-2+p3_inc_tank-1+p3_inc_dps-4",
+            "oracle/p3/m3_inception__p3_inc_alex-0+p3_inc_bj-1+p3_inc_tethers-14+p3_inc_spheres-23+p3_inc_descend-0+p3_heart_dir-1+p3_inc_tank-0+p3_inc_dps-3"]
+categories = ["position"]
+entities = ["1EA1C9#0", "1EA1C9#1", "1EA1C9#2", "1EA1C9#3"]
+events = ["tick"]
+fields = ["x", "z"]
+frames = [1705, 3176]
+max_delta = 0.038
+reason = "The puddles inherit the changed approach to the shared position."
+approved_by = "LPDU stack placement request, 2026-12-16"
+
+[[exception]]
+id = "lpdu-south-contact-entity-1"
+journals = ["oracle/p3/m3_inception__p3_inc_alex-1+p3_inc_bj-0+p3_inc_tethers-11+p3_inc_spheres-18+p3_inc_descend-1+p3_heart_dir-2+p3_inc_tank-1+p3_inc_dps-4"]
+categories = ["entity"]
+entities = ["1EA1C9#0", "2C50#1"]
+events = ["tick"]
+frames = [1704, 1704]
+reason = "Contact with a moving orb changes its removal tick and the first and last tick of the puddle."
+approved_by = "LPDU stack placement request, 2026-12-16"
+
+[[exception]]
+id = "lpdu-south-contact-entity-2"
+journals = ["oracle/p3/m3_inception__p3_inc_alex-1+p3_inc_bj-0+p3_inc_tethers-11+p3_inc_spheres-18+p3_inc_descend-1+p3_heart_dir-2+p3_inc_tank-1+p3_inc_dps-4"]
+categories = ["entity"]
+entities = ["1EA1C9#1", "2C50#0"]
+events = ["tick"]
+frames = [1785, 1785]
+reason = "Contact with a moving orb changes its removal tick and the first and last tick of the puddle."
+approved_by = "LPDU stack placement request, 2026-12-16"
+
+[[exception]]
+id = "lpdu-south-contact-entity-3"
+journals = ["oracle/p3/m3_inception__p3_inc_alex-1+p3_inc_bj-0+p3_inc_tethers-11+p3_inc_spheres-18+p3_inc_descend-1+p3_heart_dir-2+p3_inc_tank-1+p3_inc_dps-4"]
+categories = ["entity"]
+entities = ["1EA1C9#0"]
+events = ["tick"]
+frames = [3022, 3022]
+reason = "Contact with a moving orb changes its removal tick and the first and last tick of the puddle."
+approved_by = "LPDU stack placement request, 2026-12-16"
+
+[[exception]]
+id = "lpdu-south-contact-entity-4"
+journals = ["oracle/p3/m3_inception__p3_inc_alex-1+p3_inc_bj-0+p3_inc_tethers-11+p3_inc_spheres-18+p3_inc_descend-1+p3_heart_dir-2+p3_inc_tank-1+p3_inc_dps-4"]
+categories = ["entity"]
+entities = ["1EA1C9#1"]
+events = ["tick"]
+frames = [3103, 3103]
+reason = "Contact with a moving orb changes its removal tick and the first and last tick of the puddle."
+approved_by = "LPDU stack placement request, 2026-12-16"
+
+[[exception]]
+id = "lpdu-inception-slow-flags-1"
+journals = ["oracle/p3/m3_inception__p3_inc_alex-1+p3_inc_bj-0+p3_inc_tethers-11+p3_inc_spheres-18+p3_inc_descend-1+p3_heart_dir-2+p3_inc_tank-1+p3_inc_dps-4",
+            "oracle/p3/m3_inception__p3_inc_alex-0+p3_inc_bj-1+p3_inc_tethers-14+p3_inc_spheres-23+p3_inc_descend-0+p3_heart_dir-1+p3_inc_tank-0+p3_inc_dps-3"]
+categories = ["flags"]
+entities = ["h1", "h2", "m1", "m2", "r1"]
+events = ["tick"]
+fields = ["speed"]
+frames = [1814, 1983]
+max_delta = 1.2437
+reason = "The 20% slow starts and ends when the player crosses a puddle boundary."
+approved_by = "LPDU stack placement request, 2026-12-16"
+
+[[exception]]
+id = "lpdu-inception-slow-flags-2"
+journals = ["oracle/p3/m3_inception__p3_inc_alex-1+p3_inc_bj-0+p3_inc_tethers-11+p3_inc_spheres-18+p3_inc_descend-1+p3_heart_dir-2+p3_inc_tank-1+p3_inc_dps-4",
+            "oracle/p3/m3_inception__p3_inc_alex-0+p3_inc_bj-1+p3_inc_tethers-14+p3_inc_spheres-23+p3_inc_descend-0+p3_heart_dir-1+p3_inc_tank-0+p3_inc_dps-3"]
+categories = ["flags"]
+entities = ["h1", "h2", "m1", "m2", "r1", "r2"]
+events = ["tick"]
+fields = ["speed"]
+frames = [2637, 2664]
+max_delta = 1.2437
+reason = "The 20% slow starts and ends when the player crosses a puddle boundary."
+approved_by = "LPDU stack placement request, 2026-12-16"
+
+[[exception]]
+id = "lpdu-inception-slow-flags-3"
+journals = ["oracle/p3/m3_inception__p3_inc_alex-1+p3_inc_bj-0+p3_inc_tethers-11+p3_inc_spheres-18+p3_inc_descend-1+p3_heart_dir-2+p3_inc_tank-1+p3_inc_dps-4",
+            "oracle/p3/m3_inception__p3_inc_alex-0+p3_inc_bj-1+p3_inc_tethers-14+p3_inc_spheres-23+p3_inc_descend-0+p3_heart_dir-1+p3_inc_tank-0+p3_inc_dps-3"]
+categories = ["flags"]
+entities = ["h1", "h2", "m2", "r1", "r2"]
+events = ["tick"]
+fields = ["speed"]
+frames = [2798, 2853]
+max_delta = 1.2437
+reason = "The 20% slow starts and ends when the player crosses a puddle boundary."
+approved_by = "LPDU stack placement request, 2026-12-16"
+
+[[exception]]
+id = "lpdu-inception-slow-flags-4"
+journals = ["oracle/p3/m3_inception__p3_inc_alex-1+p3_inc_bj-0+p3_inc_tethers-11+p3_inc_spheres-18+p3_inc_descend-1+p3_heart_dir-2+p3_inc_tank-1+p3_inc_dps-4",
+            "oracle/p3/m3_inception__p3_inc_alex-0+p3_inc_bj-1+p3_inc_tethers-14+p3_inc_spheres-23+p3_inc_descend-0+p3_heart_dir-1+p3_inc_tank-0+p3_inc_dps-3"]
+categories = ["flags"]
+entities = ["r1"]
+events = ["tick"]
+fields = ["speed"]
+frames = [3103, 3103]
+max_delta = 1.2437
+reason = "The 20% slow starts and ends when the player crosses a puddle boundary."
+approved_by = "LPDU stack placement request, 2026-12-16"
+
+[[exception]]
+id = "lpdu-p3-orbs-position"
+journals = ["oracle/p3/phase__default"]
+categories = ["position"]
+entities = ["2C50#0", "2C50#1", "2C50#2", "2C50#3"]
+events = ["tick"]
+fields = ["x", "z"]
+frames = [3776, 4679]
+max_delta = 0.07
+reason = "The orbs inherit the changed approach to the shared position."
+approved_by = "LPDU stack placement request, 2026-12-16"
+
+[[exception]]
+id = "lpdu-p3-crystals-position"
+journals = ["oracle/p3/phase__default"]
+categories = ["position"]
+entities = ["2C54#0", "2C54#1", "2C54#2", "2C54#3"]
+events = ["tick"]
+fields = ["x", "z"]
+frames = [4429, 4824]
+max_delta = 0.073
+reason = "The crystals inherit the changed approach to the shared position."
+approved_by = "LPDU stack placement request, 2026-12-16"
+
+[[exception]]
+id = "lpdu-p3-puddles-position"
+journals = ["oracle/p3/phase__default"]
+categories = ["position"]
+entities = ["1EA1C9#0", "1EA1C9#1", "1EA1C9#2", "1EA1C9#3"]
+events = ["tick"]
+fields = ["x", "z"]
+frames = [4526, 5997]
+max_delta = 0.068
+reason = "The puddles inherit the changed approach to the shared position."
+approved_by = "LPDU stack placement request, 2026-12-16"
+
+[[exception]]
+id = "lpdu-phase-contact-entity-1"
+journals = ["oracle/p3/phase__default"]
+categories = ["entity"]
+entities = ["1EA1C9#0", "2C50#0"]
+events = ["tick"]
+frames = [4525, 4525]
+reason = "Contact with a moving orb changes its removal tick and the first and last tick of the puddle."
+approved_by = "LPDU stack placement request, 2026-12-16"
+
+[[exception]]
+id = "lpdu-phase-contact-entity-2"
+journals = ["oracle/p3/phase__default"]
+categories = ["entity"]
+entities = ["1EA1C9#1", "2C50#2"]
+events = ["tick"]
+frames = [4605, 4606]
+reason = "Contact with a moving orb changes its removal tick and the first and last tick of the puddle."
+approved_by = "LPDU stack placement request, 2026-12-16"
+
+[[exception]]
+id = "lpdu-phase-contact-entity-3"
+journals = ["oracle/p3/phase__default"]
+categories = ["entity"]
+entities = ["1EA1C9#2", "2C50#3"]
+events = ["tick"]
+frames = [4677, 4677]
+reason = "Contact with a moving orb changes its removal tick and the first and last tick of the puddle."
+approved_by = "LPDU stack placement request, 2026-12-16"
+
+[[exception]]
+id = "lpdu-phase-contact-entity-4"
+journals = ["oracle/p3/phase__default"]
+categories = ["entity"]
+entities = ["1EA1C9#0"]
+events = ["tick"]
+frames = [5843, 5843]
+reason = "Contact with a moving orb changes its removal tick and the first and last tick of the puddle."
+approved_by = "LPDU stack placement request, 2026-12-16"
+
+[[exception]]
+id = "lpdu-phase-contact-entity-5"
+journals = ["oracle/p3/phase__default"]
+categories = ["entity"]
+entities = ["1EA1C9#1"]
+events = ["tick"]
+frames = [5923, 5924]
+reason = "Contact with a moving orb changes its removal tick and the first and last tick of the puddle."
+approved_by = "LPDU stack placement request, 2026-12-16"
+
+[[exception]]
+id = "lpdu-phase-contact-entity-6"
+journals = ["oracle/p3/phase__default"]
+categories = ["entity"]
+entities = ["1EA1C9#2"]
+events = ["tick"]
+frames = [5995, 5995]
+reason = "Contact with a moving orb changes its removal tick and the first and last tick of the puddle."
+approved_by = "LPDU stack placement request, 2026-12-16"
+
+[[exception]]
+id = "lpdu-p3-slow-flags-1"
+journals = ["oracle/p3/phase__default"]
+categories = ["flags"]
+entities = ["h1", "h2", "m1", "m2", "r1", "r2"]
+events = ["tick"]
+fields = ["speed"]
+frames = [4605, 4791]
+max_delta = 1.2437
+reason = "The 20% slow starts and ends when the player crosses a puddle boundary."
+approved_by = "LPDU stack placement request, 2026-12-16"
+
+[[exception]]
+id = "lpdu-p3-slow-flags-2"
+journals = ["oracle/p3/phase__default"]
+categories = ["flags"]
+entities = ["m2"]
+events = ["tick"]
+fields = ["speed"]
+frames = [4937, 4938]
+max_delta = 1.2437
+reason = "The 20% slow starts and ends when the player crosses a puddle boundary."
+approved_by = "LPDU stack placement request, 2026-12-16"
+
+[[exception]]
+id = "lpdu-p3-slow-flags-3"
+journals = ["oracle/p3/phase__default"]
+categories = ["flags"]
+entities = ["h1", "h2", "m1", "m2", "r1", "r2"]
+events = ["tick"]
+fields = ["speed"]
+frames = [5458, 5482]
+max_delta = 1.2437
+reason = "The 20% slow starts and ends when the player crosses a puddle boundary."
+approved_by = "LPDU stack placement request, 2026-12-16"
+
+# Only the Heavy timer follows the path through these four circles. Check its actual state,
+# speed and transition events on every tick instead of pinning them to the old route.
+
+[[exception]]
+id = "lpdu-inception-heavy"
+journals = ["oracle/p3/m3_inception__p3_inc_alex-1+p3_inc_bj-0+p3_inc_tethers-11+p3_inc_spheres-18+p3_inc_descend-1+p3_heart_dir-2+p3_inc_tank-1+p3_inc_dps-4",
+            "oracle/p3/m3_inception__p3_inc_alex-0+p3_inc_bj-1+p3_inc_tethers-14+p3_inc_spheres-23+p3_inc_descend-0+p3_heart_dir-1+p3_inc_tank-0+p3_inc_dps-3",
+            "oracle/p3/phase__default"]
+categories = []
+strip_sids = [1796]
+reason = "Only SID 1796. Independent geometry checks cover the whole recording, including brief exits and re-entries."
+approved_by = "LPDU stack placement request, 2026-12-16"
+
+[[exception]]
+id = "lpdu-inception-crystals-event"
+journals = ["oracle/p3/m3_inception__p3_inc_alex-1+p3_inc_bj-0+p3_inc_tethers-11+p3_inc_spheres-18+p3_inc_descend-1+p3_heart_dir-2+p3_inc_tank-1+p3_inc_dps-4",
+            "oracle/p3/m3_inception__p3_inc_alex-0+p3_inc_bj-1+p3_inc_tethers-14+p3_inc_spheres-23+p3_inc_descend-0+p3_heart_dir-1+p3_inc_tank-0+p3_inc_dps-3"]
+categories = ["event"]
+entities = ["2C54#0", "2C54#1", "2C54#2", "2C54#3"]
+events = ["npc_spawned"]
+fields = ["pt", "x", "z"]
+frames = [1608, 1608]
+reason = "Only the ground coordinates and the existing R23 pull offset change. The targets and effect are unchanged."
+approved_by = "LPDU stack placement request, 2026-12-16"
+
+[[exception]]
+id = "lpdu-inception-puddles-event"
+journals = ["oracle/p3/m3_inception__p3_inc_alex-1+p3_inc_bj-0+p3_inc_tethers-11+p3_inc_spheres-18+p3_inc_descend-1+p3_heart_dir-2+p3_inc_tank-1+p3_inc_dps-4",
+            "oracle/p3/m3_inception__p3_inc_alex-0+p3_inc_bj-1+p3_inc_tethers-14+p3_inc_spheres-23+p3_inc_descend-0+p3_heart_dir-1+p3_inc_tank-0+p3_inc_dps-3"]
+categories = ["event"]
+entities = ["1EA1C9#0", "1EA1C9#1", "1EA1C9#2", "1EA1C9#3"]
+events = ["npc_spawned"]
+fields = ["pt", "x", "z"]
+frames = [1705, 1859]
+reason = "Only the ground coordinates and the existing R23 pull offset change. The targets and effect are unchanged."
+approved_by = "LPDU stack placement request, 2026-12-16"
+
+[[exception]]
+id = "lpdu-inception-burst-event"
+journals = ["oracle/p3/m3_inception__p3_inc_alex-1+p3_inc_bj-0+p3_inc_tethers-11+p3_inc_spheres-18+p3_inc_descend-1+p3_heart_dir-2+p3_inc_tank-1+p3_inc_dps-4",
+            "oracle/p3/m3_inception__p3_inc_alex-0+p3_inc_bj-1+p3_inc_tethers-14+p3_inc_spheres-23+p3_inc_descend-0+p3_heart_dir-1+p3_inc_tank-0+p3_inc_dps-3"]
+categories = ["event"]
+entities = ["2C50#0", "2C50#1", "2C50#2", "2C50#3"]
+events = ["action_effect"]
+fields = ["pt", "pos"]
+frames = [1705, 1859]
+reason = "Only the ground coordinates and the existing R23 pull offset change. The targets and effect are unchanged."
+approved_by = "LPDU stack placement request, 2026-12-16"
+
+[[exception]]
+id = "lpdu-inception-contact-event"
+journals = ["oracle/p3/m3_inception__p3_inc_alex-1+p3_inc_bj-0+p3_inc_tethers-11+p3_inc_spheres-18+p3_inc_descend-1+p3_heart_dir-2+p3_inc_tank-1+p3_inc_dps-4"]
+categories = ["timing"]
+entities = ["2C50#0", "2C50#1"]
+events = ["npc_removed", "tether_removed"]
+frames = [1704, 1785]
+reason = "The orb follows its player. The contact tick moves the tether release and the puddle expiry."
+approved_by = "LPDU stack placement request, 2026-12-16"
+
+[[exception]]
+id = "lpdu-inception-release-event"
+journals = ["oracle/p3/m3_inception__p3_inc_alex-1+p3_inc_bj-0+p3_inc_tethers-11+p3_inc_spheres-18+p3_inc_descend-1+p3_heart_dir-2+p3_inc_tank-1+p3_inc_dps-4"]
+categories = ["timing"]
+entities = ["1EA1C9#0", "1EA1C9#1"]
+events = ["npc_removed"]
+frames = [3022, 3103]
+reason = "The orb follows its player. The contact tick moves the tether release and the puddle expiry."
+approved_by = "LPDU stack placement request, 2026-12-16"
+
+[[exception]]
+id = "lpdu-p3-crystals-event"
+journals = ["oracle/p3/phase__default"]
+categories = ["event"]
+entities = ["2C54#0", "2C54#1", "2C54#2", "2C54#3"]
+events = ["npc_spawned"]
+fields = ["pt", "x", "z"]
+frames = [4429, 4429]
+reason = "Only the ground coordinates and the existing R23 pull offset change. The targets and effect are unchanged."
+approved_by = "LPDU stack placement request, 2026-12-16"
+
+[[exception]]
+id = "lpdu-p3-puddles-event"
+journals = ["oracle/p3/phase__default"]
+categories = ["event"]
+entities = ["1EA1C9#3"]
+events = ["npc_spawned"]
+fields = ["pt", "x", "z"]
+frames = [4680, 4680]
+reason = "Only the ground coordinates and the existing R23 pull offset change. The targets and effect are unchanged."
+approved_by = "LPDU stack placement request, 2026-12-16"
+
+[[exception]]
+id = "lpdu-p3-burst-event"
+journals = ["oracle/p3/phase__default"]
+categories = ["event"]
+entities = ["2C50#1"]
+events = ["action_effect"]
+fields = ["pt", "pos"]
+frames = [4680, 4680]
+reason = "Only the ground coordinates and the existing R23 pull offset change. The targets and effect are unchanged."
+approved_by = "LPDU stack placement request, 2026-12-16"
+
+[[exception]]
+id = "lpdu-p3-contact-event"
+journals = ["oracle/p3/phase__default"]
+categories = ["timing"]
+entities = ["2C50#0", "2C50#2", "2C50#3"]
+events = ["npc_removed", "tether_removed"]
+frames = [4525, 4677]
+reason = "The orb follows its player. The contact tick moves the tether release and the puddle expiry."
+approved_by = "LPDU stack placement request, 2026-12-16"
+
+[[exception]]
+id = "lpdu-p3-release-event"
+journals = ["oracle/p3/phase__default"]
+categories = ["timing"]
+entities = ["1EA1C9#0", "1EA1C9#1", "1EA1C9#2"]
+events = ["npc_removed"]
+frames = [5843, 5995]
+reason = "The orb follows its player. The contact tick moves the tether release and the puddle expiry."
+approved_by = "LPDU stack placement request, 2026-12-16"
+
+# Perfect Alexander. Start positions may also be copied onto the corresponding projections.
+
+[[exception]]
+id = "lpdu-final-word-position"
+journals = ["oracle/seat_t1/p4/m1_final_word__default",
+            "oracle/seat_t1/p4/m1_final_word__p4_fw_light-1+p4_fw_dark-4+p4_fw_player-1+p4_fw_ordained-0"]
+categories = ["position"]
+entities = ["h1", "h2", "m1", "m2", "r1", "r2"]
+events = ["tick"]
+fields = ["x", "z"]
+frames = [961, 2160]
+max_delta = 4.448
+reason = "Hold the same group point until forced march. The leaders and the two orders still use the original assignments."
+approved_by = "LPDU stack placement request, 2026-12-16"
+
+[[exception]]
+id = "lpdu-final-word-facing"
+journals = ["oracle/seat_t1/p4/m1_final_word__default",
+            "oracle/seat_t1/p4/m1_final_word__p4_fw_light-1+p4_fw_dark-4+p4_fw_player-1+p4_fw_ordained-0"]
+categories = ["facing"]
+entities = ["h1", "h2", "m1", "m2", "r1", "r2"]
+events = ["tick"]
+fields = ["face"]
+frames = [961, 2160]
+max_delta = 178.6
+reason = "Hold the same group point until forced march. The leaders and the two orders still use the original assignments."
+approved_by = "LPDU stack placement request, 2026-12-16"
+
+[[exception]]
+id = "lpdu-optical-position"
+journals = ["oracle/seat_t1/p4/m2_optical_sight__p4_opt_order-0+p4_opt_t1-1+p4_opt_t2-2"]
+categories = ["position"]
+entities = ["h1", "h2", "m1", "m2", "r1", "r2"]
+events = ["tick"]
+fields = ["x", "z"]
+frames = [0, 1139]
+max_delta = 1.049
+reason = "One destination for each party of four, with the original flex assignments."
+approved_by = "LPDU stack placement request, 2026-12-16"
+
+[[exception]]
+id = "lpdu-optical-facing"
+journals = ["oracle/seat_t1/p4/m2_optical_sight__p4_opt_order-0+p4_opt_t1-1+p4_opt_t2-2"]
+categories = ["facing"]
+entities = ["h1", "h2", "m1", "m2", "r1", "r2"]
+events = ["tick"]
+fields = ["face"]
+frames = [259, 772]
+max_delta = 161.5
+reason = "One destination for each party of four, with the original flex assignments."
+approved_by = "LPDU stack placement request, 2026-12-16"
+
+[[exception]]
+id = "lpdu-alpha-position"
+journals = ["oracle/seat_t1/p4/m3_fate_calibration__p4_alpha_ss-1+p4_alpha_def-4+p4_alpha_player-1+p4_alpha_soak-0+p4_alpha_safe-1+p4_alpha_ord1-0+p4_alpha_ord2-1"]
+categories = ["position"]
+entities = ["h1", "h2", "m1", "m2", "r1", "r2"]
+events = ["tick"]
+fields = ["x", "z"]
+frames = [0, 2939]
+max_delta = 2.032
+reason = "Begin at the Optical Sight groups, then use one destination per group at the Alpha resolution."
+approved_by = "LPDU stack placement request, 2026-12-16"
+
+[[exception]]
+id = "lpdu-alpha-facing"
+journals = ["oracle/seat_t1/p4/m3_fate_calibration__p4_alpha_ss-1+p4_alpha_def-4+p4_alpha_player-1+p4_alpha_soak-0+p4_alpha_safe-1+p4_alpha_ord1-0+p4_alpha_ord2-1"]
+categories = ["facing"]
+entities = ["h1", "h2", "m1", "m2", "r1", "r2"]
+events = ["tick"]
+fields = ["face"]
+frames = [862, 2939]
+max_delta = 173.5
+reason = "Begin at the Optical Sight groups, then use one destination per group at the Alpha resolution."
+approved_by = "LPDU stack placement request, 2026-12-16"
+
+[[exception]]
+id = "lpdu-beta-position-1"
+journals = ["oracle/seat_t1/p4/m5_fate_calibration__default"]
+categories = ["position"]
+entities = ["h1", "h2", "m1"]
+events = ["tick"]
+fields = ["x", "z"]
+frames = [2197, 3221]
+max_delta = 0.342
+reason = "Use the group point for the march, shared damage and the donut exit."
+approved_by = "LPDU stack placement request, 2026-12-16"
+
+[[exception]]
+id = "lpdu-beta-position-2"
+journals = ["oracle/seat_t1/p4/m5_fate_calibration__default"]
+categories = ["position"]
+entities = ["h2", "r2"]
+events = ["tick"]
+fields = ["x", "z"]
+frames = [3529, 3796]
+max_delta = 3.484
+reason = "Use the group point for the march, shared damage and the donut exit."
+approved_by = "LPDU stack placement request, 2026-12-16"
+
+[[exception]]
+id = "lpdu-beta-position-3"
+journals = ["oracle/seat_t1/p4/m5_fate_calibration__default"]
+categories = ["position"]
+entities = ["m1"]
+events = ["tick"]
+fields = ["x", "z"]
+frames = [4344, 4453]
+max_delta = 1.24
+reason = "Use the group point for the march, shared damage and the donut exit."
+approved_by = "LPDU stack placement request, 2026-12-16"
+
+[[exception]]
+id = "lpdu-beta-facing"
+journals = ["oracle/seat_t1/p4/m5_fate_calibration__default"]
+categories = ["facing"]
+entities = ["h1", "h2", "m1"]
+events = ["tick"]
+fields = ["face"]
+frames = [2224, 3221]
+max_delta = 173.0
+reason = "Use the group point for the march, shared damage and the donut exit."
+approved_by = "LPDU stack placement request, 2026-12-16"
+
+[[exception]]
+id = "lpdu-beta-long-position-1"
+journals = ["oracle/seat_t1/p4/m5_fate_calibration__combo_1_4_1_0_1_0_1_0_1_0"]
+categories = ["position"]
+entities = ["h1", "h2", "r2"]
+events = ["tick"]
+fields = ["x", "z"]
+frames = [2196, 3221]
+max_delta = 0.423
+reason = "Use the group point for the march and shared damage. R1 sprints to the common donut exit."
+approved_by = "LPDU stack placement request, 2026-12-16"
+
+[[exception]]
+id = "lpdu-beta-long-position-2"
+journals = ["oracle/seat_t1/p4/m5_fate_calibration__combo_1_4_1_0_1_0_1_0_1_0"]
+categories = ["position"]
+entities = ["h2"]
+events = ["tick"]
+fields = ["x", "z"]
+frames = [3531, 3797]
+max_delta = 1.251
+reason = "Use the group point for the march and shared damage. R1 sprints to the common donut exit."
+approved_by = "LPDU stack placement request, 2026-12-16"
+
+[[exception]]
+id = "lpdu-beta-long-position-3"
+journals = ["oracle/seat_t1/p4/m5_fate_calibration__combo_1_4_1_0_1_0_1_0_1_0"]
+categories = ["position"]
+entities = ["r1"]
+events = ["tick"]
+fields = ["x", "z"]
+frames = [4121, 4357]
+max_delta = 6.088
+reason = "Use the group point for the march and shared damage. R1 sprints to the common donut exit."
+approved_by = "LPDU stack placement request, 2026-12-16"
+
+[[exception]]
+id = "lpdu-beta-long-position-4"
+journals = ["oracle/seat_t1/p4/m5_fate_calibration__combo_1_4_1_0_1_0_1_0_1_0"]
+categories = ["position"]
+entities = ["r1"]
+events = ["tick"]
+fields = ["x", "z"]
+frames = [4518, 4574]
+max_delta = 2.374
+reason = "Use the group point for the march and shared damage. R1 sprints to the common donut exit."
+approved_by = "LPDU stack placement request, 2026-12-16"
+
+[[exception]]
+id = "lpdu-beta-long-facing"
+journals = ["oracle/seat_t1/p4/m5_fate_calibration__combo_1_4_1_0_1_0_1_0_1_0"]
+categories = ["facing"]
+entities = ["h1", "h2", "r2"]
+events = ["tick"]
+fields = ["face"]
+frames = [2201, 3221]
+max_delta = 101.2
+reason = "Use the group point for the march and shared damage. R1 sprints to the common donut exit."
+approved_by = "LPDU stack placement request, 2026-12-16"
+
+[[exception]]
+id = "lpdu-beta-long-flags"
+journals = ["oracle/seat_t1/p4/m5_fate_calibration__combo_1_4_1_0_1_0_1_0_1_0"]
+categories = ["flags"]
+entities = ["r1"]
+events = ["tick"]
+fields = ["speed"]
+frames = [4077, 4619]
+max_delta = 1.5545
+reason = "R1 needs Sprint to reach the donut point from the long side. Only the Sprint speed delta is allowed."
+approved_by = "LPDU stack placement request, 2026-12-16"
+
+[[exception]]
+id = "lpdu-ocp2-position"
+journals = ["oracle/seat_t1/p4/m6_ordained_capital_punishment_2__default"]
+categories = ["position"]
+entities = ["h1", "h2", "m1", "m2", "r1", "r2"]
+events = ["tick"]
+fields = ["x", "z"]
+frames = [1170, 1319]
+max_delta = 1.496
+reason = "The party returns to the centre for the first Almighty Judgment."
+approved_by = "LPDU stack placement request, 2026-12-16"
+
+[[exception]]
+id = "lpdu-ocp2-facing"
+journals = ["oracle/seat_t1/p4/m6_ordained_capital_punishment_2__default"]
+categories = ["facing"]
+entities = ["h1", "h2", "m1", "m2", "r1", "r2"]
+events = ["tick"]
+fields = ["face"]
+frames = [1170, 1319]
+max_delta = 54.6
+reason = "The party returns to the centre for the first Almighty Judgment."
+approved_by = "LPDU stack placement request, 2026-12-16"
+
+[[exception]]
+id = "lpdu-aj1-position"
+journals = ["oracle/seat_t1/p4/m7_almighty_judgment_1__p4_aj1_order-0"]
+categories = ["position"]
+entities = ["h1", "h2", "m1", "m2", "r1", "r2"]
+events = ["tick"]
+fields = ["x", "z"]
+frames = [708, 2579]
+max_delta = 1.659
+reason = "Walk between the shared trine and Grace points, then return to centre."
+approved_by = "LPDU stack placement request, 2026-12-16"
+
+[[exception]]
+id = "lpdu-aj1-facing"
+journals = ["oracle/seat_t1/p4/m7_almighty_judgment_1__p4_aj1_order-0"]
+categories = ["facing"]
+entities = ["h1", "h2", "m1", "m2", "r1", "r2"]
+events = ["tick"]
+fields = ["face"]
+frames = [708, 2579]
+max_delta = 177.2
+reason = "Walk between the shared trine and Grace points, then return to centre."
+approved_by = "LPDU stack placement request, 2026-12-16"
+
+[[exception]]
+id = "lpdu-aj2-position"
+journals = ["oracle/seat_t1/p4/m8_almighty_judgment_2__p4_aj2_order-5"]
+categories = ["position"]
+entities = ["h1", "h2", "m1", "m2", "r1", "r2"]
+events = ["tick"]
+fields = ["x", "z"]
+frames = [630, 1559]
+max_delta = 1.519
+reason = "Walk between the shared trine and Grace points before moving to prison positions."
+approved_by = "LPDU stack placement request, 2026-12-16"
+
+[[exception]]
+id = "lpdu-aj2-facing"
+journals = ["oracle/seat_t1/p4/m8_almighty_judgment_2__p4_aj2_order-5"]
+categories = ["facing"]
+entities = ["h1", "h2", "m1", "m2", "r1", "r2"]
+events = ["tick"]
+fields = ["face"]
+frames = [633, 1559]
+max_delta = 158.5
+reason = "Walk between the shared trine and Grace points before moving to prison positions."
+approved_by = "LPDU stack placement request, 2026-12-16"
+
+[[exception]]
+id = "lpdu-p4-position-1"
+journals = ["oracle/seat_t1/p4/phase__combo_2_7_0_1_0_3_4_1_5_1_0_1_0_1_6_0_2_1_0_2_0_1_0_1_2_5"]
+categories = ["position"]
+entities = ["h1", "h2", "m1", "m2", "r1", "r2"]
+events = ["tick"]
+fields = ["x", "z"]
+frames = [961, 10962]
+max_delta = 4.735
+reason = "Continuous P4. Group points alter the walks at Final Word, Optical Sight, Fate, the trines and Grace."
+approved_by = "LPDU stack placement request, 2026-12-16"
+
+[[exception]]
+id = "lpdu-p4-position-2"
+journals = ["oracle/seat_t1/p4/phase__combo_2_7_0_1_0_3_4_1_5_1_0_1_0_1_6_0_2_1_0_2_0_1_0_1_2_5"]
+categories = ["position"]
+entities = ["m1", "r1"]
+events = ["tick"]
+fields = ["x", "z"]
+frames = [11204, 11497]
+max_delta = 3.488
+reason = "Continuous P4. Group points alter the walks at Final Word, Optical Sight, Fate, the trines and Grace."
+approved_by = "LPDU stack placement request, 2026-12-16"
+
+[[exception]]
+id = "lpdu-p4-position-3"
+journals = ["oracle/seat_t1/p4/phase__combo_2_7_0_1_0_3_4_1_5_1_0_1_0_1_6_0_2_1_0_2_0_1_0_1_2_5"]
+categories = ["position"]
+entities = ["h1", "m1", "r1"]
+events = ["tick"]
+fields = ["x", "z"]
+frames = [13550, 14428]
+max_delta = 1.479
+reason = "Continuous P4. Group points alter the walks at Final Word, Optical Sight, Fate, the trines and Grace."
+approved_by = "LPDU stack placement request, 2026-12-16"
+
+[[exception]]
+id = "lpdu-p4-position-4"
+journals = ["oracle/seat_t1/p4/phase__combo_2_7_0_1_0_3_4_1_5_1_0_1_0_1_6_0_2_1_0_2_0_1_0_1_2_5"]
+categories = ["position"]
+entities = ["h1", "m1", "r1"]
+events = ["tick"]
+fields = ["x", "z"]
+frames = [16250, 16966]
+max_delta = 1.491
+reason = "Continuous P4. Group points alter the walks at Final Word, Optical Sight, Fate, the trines and Grace."
+approved_by = "LPDU stack placement request, 2026-12-16"
+
+[[exception]]
+id = "lpdu-p4-position-5"
+journals = ["oracle/seat_t1/p4/phase__combo_2_7_0_1_0_3_4_1_5_1_0_1_0_1_6_0_2_1_0_2_0_1_0_1_2_5"]
+categories = ["position"]
+entities = ["r1", "r2"]
+events = ["tick"]
+fields = ["x", "z"]
+frames = [17291, 17338]
+max_delta = 1.499
+reason = "Continuous P4. Group points alter the walks at Final Word, Optical Sight, Fate, the trines and Grace."
+approved_by = "LPDU stack placement request, 2026-12-16"
+
+[[exception]]
+id = "lpdu-p4-facing"
+journals = ["oracle/seat_t1/p4/phase__combo_2_7_0_1_0_3_4_1_5_1_0_1_0_1_6_0_2_1_0_2_0_1_0_1_2_5"]
+categories = ["facing"]
+entities = ["h1", "h2", "m1", "m2", "r1", "r2"]
+events = ["tick"]
+fields = ["face"]
+frames = [961, 2852]
+max_delta = 177.7
+reason = "Continuous P4. Group points alter the walks at Final Word, Optical Sight, Fate, the trines and Grace."
+approved_by = "LPDU stack placement request, 2026-12-16"
+
+[[exception]]
+id = "lpdu-alpha-clones-position"
+journals = ["oracle/seat_t1/p4/m3_fate_calibration__p4_alpha_ss-1+p4_alpha_def-4+p4_alpha_player-1+p4_alpha_soak-0+p4_alpha_safe-1+p4_alpha_ord1-0+p4_alpha_ord2-1"]
+categories = ["position"]
+entities = ["2C56#0", "2C56#1", "2C56#2", "2C56#3", "2C56#4", "2C56#5", "2C56#6", "2C56#7"]
+events = ["tick"]
+fields = ["x", "z"]
+frames = [636, 2253]
+max_delta = 1.001
+reason = "Projections copy the position and facing of the original player at spawn."
+approved_by = "LPDU stack placement request, 2026-12-16"
+
+[[exception]]
+id = "lpdu-alpha-clones-facing-1"
+journals = ["oracle/seat_t1/p4/m3_fate_calibration__p4_alpha_ss-1+p4_alpha_def-4+p4_alpha_player-1+p4_alpha_soak-0+p4_alpha_safe-1+p4_alpha_ord1-0+p4_alpha_ord2-1"]
+categories = ["facing"]
+entities = ["2C56#0", "2C56#1", "2C56#2", "2C56#3", "2C56#4", "2C56#5", "2C56#6"]
+events = ["tick"]
+fields = ["face"]
+frames = [636, 1063]
+max_delta = 130.4
+reason = "Projections copy the position and facing of the original player at spawn."
+approved_by = "LPDU stack placement request, 2026-12-16"
+
+[[exception]]
+id = "lpdu-alpha-clones-facing-2"
+journals = ["oracle/seat_t1/p4/m3_fate_calibration__p4_alpha_ss-1+p4_alpha_def-4+p4_alpha_player-1+p4_alpha_soak-0+p4_alpha_safe-1+p4_alpha_ord1-0+p4_alpha_ord2-1"]
+categories = ["facing"]
+entities = ["2C56#1", "2C56#3", "2C56#4", "2C56#6"]
+events = ["tick"]
+fields = ["face"]
+frames = [1548, 2253]
+max_delta = 4.2
+reason = "Projections copy the position and facing of the original player at spawn."
+approved_by = "LPDU stack placement request, 2026-12-16"
+
+[[exception]]
+id = "lpdu-alpha-projection-1"
+journals = ["oracle/seat_t1/p4/m3_fate_calibration__p4_alpha_ss-1+p4_alpha_def-4+p4_alpha_player-1+p4_alpha_soak-0+p4_alpha_safe-1+p4_alpha_ord1-0+p4_alpha_ord2-1"]
+categories = ["event"]
+entities = ["2C56#0", "2C56#1", "2C56#2", "2C56#3", "2C56#4", "2C56#5", "2C56#6", "2C56#7"]
+events = ["npc_spawned"]
+fields = ["face", "pt", "x", "z"]
+frames = [636, 636]
+reason = "On the spawn tick the projection starts at its player. The pull offset is from R3."
+approved_by = "LPDU stack placement request, 2026-12-16"
+
+[[exception]]
+id = "lpdu-phase-clones-position-1"
+journals = ["oracle/seat_t1/p4/phase__combo_2_7_0_1_0_3_4_1_5_1_0_1_0_1_6_0_2_1_0_2_0_1_0_1_2_5"]
+categories = ["position"]
+entities = ["2C56#0", "2C56#1", "2C56#2", "2C56#3", "2C56#4", "2C56#5", "2C56#6", "2C56#7"]
+events = ["tick"]
+fields = ["x", "z"]
+frames = [3937, 5554]
+max_delta = 0.411
+reason = "Projections copy the position and facing of the original player at spawn."
+approved_by = "LPDU stack placement request, 2026-12-16"
+
+[[exception]]
+id = "lpdu-phase-clones-position-2"
+journals = ["oracle/seat_t1/p4/phase__combo_2_7_0_1_0_3_4_1_5_1_0_1_0_1_6_0_2_1_0_2_0_1_0_1_2_5"]
+categories = ["position"]
+entities = ["2C56#11", "2C56#12", "2C56#13", "2C56#14", "2C56#15", "2C56#9"]
+events = ["tick"]
+fields = ["x", "z"]
+frames = [8437, 9156]
+max_delta = 0.03
+reason = "Projections copy the position and facing of the original player at spawn."
+approved_by = "LPDU stack placement request, 2026-12-16"
+
+[[exception]]
+id = "lpdu-phase-projection-1"
+journals = ["oracle/seat_t1/p4/phase__combo_2_7_0_1_0_3_4_1_5_1_0_1_0_1_6_0_2_1_0_2_0_1_0_1_2_5"]
+categories = ["event"]
+entities = ["2C56#0", "2C56#1", "2C56#2", "2C56#3", "2C56#4", "2C56#5", "2C56#6", "2C56#7"]
+events = ["npc_spawned"]
+fields = ["pt", "x", "z"]
+frames = [3937, 3937]
+reason = "On the spawn tick the projection starts at its player. The pull offset is from R3."
+approved_by = "LPDU stack placement request, 2026-12-16"
+
+[[exception]]
+id = "lpdu-phase-projection-2"
+journals = ["oracle/seat_t1/p4/phase__combo_2_7_0_1_0_3_4_1_5_1_0_1_0_1_6_0_2_1_0_2_0_1_0_1_2_5"]
+categories = ["event"]
+entities = ["2C56#11", "2C56#12", "2C56#13", "2C56#14", "2C56#15", "2C56#9"]
+events = ["npc_spawned"]
+fields = ["pt", "x", "z"]
+frames = [8437, 8437]
+reason = "On the spawn tick the projection starts at its player. The pull offset is from R3."
+approved_by = "LPDU stack placement request, 2026-12-16"

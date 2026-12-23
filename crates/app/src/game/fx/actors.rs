@@ -2,18 +2,15 @@
 //! space, and their bind points (EID records on the skeleton).
 //!
 //! Frames (docs/tech/vfx-in-fight.md section 2): Bevy world = game coordinates minus the arena centre (`shapes.rs`);
-//! engine space = Bevy with z mirrored (`xivsim_render::frame::mirror`, the same conversion as the Godot sim's instance
-//! root, xiv_vfx_instance.gd:81-86). An actor faces +Z of its local frame (xiv_vfx_player.gd:1502).
+//! engine space = Bevy with z mirrored (`xivsim_render::frame::mirror`). Actors face local +Z.
 //!
-//! Bind point of EID record `r` (unit binder/bind_point_by_id_eid, xiv_vfx_player.gd:1701 `_bind_points`):
-//! `root x S(model scale) x bone(r.bone) x local(r.position, r.rotation)`. `bone()` is [`ActorModel::bone_frame`]: the
-//! animated bone of this frame (`actors::actor_pose`), or the skeleton's rest pose while the actor has no pose.
+//! Each attachment follows the rendered pose, including stature. See
+//! `docs/tech/npc-re/gear-projection.md` for the two basis changes. The
+//! indexed scale and the rest skeleton are fallbacks while the pose loads.
 
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use xivsim_sim_core::view::WorldView;
-use xivsim_sim_core::{EntityRef, Slot};
 use xivsim_xivformats::anim::{model_space, Mat4};
 use xivsim_xivformats::eid::EidFile;
 use xivsim_xivformats::sklb::SklbFile;
@@ -43,7 +40,7 @@ impl RestSkeleton {
     }
 }
 
-/// Column-major 4x4 -> Godot-form transform (basis columns = matrix columns, p' = M p).
+/// Column-major 4x4 -> AVFX transform (basis columns = matrix columns, p' = M p).
 pub fn mat_xform(m: &Mat4) -> Xform {
     Xform::new(
         Basis::from_columns(Vec3::new(m[0], m[1], m[2]), Vec3::new(m[4], m[5], m[6]), Vec3::new(m[8], m[9], m[10])),
@@ -51,7 +48,7 @@ pub fn mat_xform(m: &Mat4) -> Xform {
     )
 }
 
-/// One EID record ready to use: id, bone, local offset (engine.gd:4563 `bind_local`: Rz * Ry * Rx, then the position).
+/// One EID record with its local offset (Rz * Ry * Rx, then translation).
 #[derive(Clone)]
 pub struct BindRecord {
     pub id: i32,
@@ -79,7 +76,7 @@ pub fn eid_records(bytes: &[u8]) -> Result<Vec<BindRecord>, String> {
 pub struct ActorModel {
     pub records: Option<Arc<Vec<BindRecord>>>,
     pub skeleton: Option<Arc<RestSkeleton>>,
-    /// draw scale of the model (`BNpcBase.Scale`, 1 for a player): bTSc and the bone positions
+    /// Scale of the indexed rest model. A live appearance can have a different stature.
     pub scale: f64,
 }
 
@@ -94,18 +91,27 @@ impl ActorModel {
         self.skeleton.as_ref().and_then(|s| s.bones.get(bone)).copied()
     }
 
-    /// The actor's frame with every record resolved. A record whose bone the skeleton lacks sits at the root
-    /// (xiv_vfx_player.gd:1749-1751, logged once by the caller through `missing`).
-    ///
-    /// Model space -> engine: the drawn model is `bearing_rot(b) x half turn x S` in Bevy (actors, render-models.md
-    /// section 3, no mirror); engine = Mz x Bevy. Since `Mz x Ry(-b) = Ry(b) x Mz` and `Mz x Ry(pi) = Mx`, a model-space
-    /// matrix M lands at `root x S x (Mx M Mx)` in engine space (`root` = [`root_frame`]): the bind point sits on the
-    /// DRAWN bone (a right-hand bone stays on the model's right hand), and its basis stays proper.
-    pub fn frame(&self, root: Xform, pose: Option<&ActorPose>, missing: &mut Vec<String>) -> ActorFrame {
-        let mut points = Vec::new();
+    /// The renderer already applied stature, facing and the model half turn. Convert that
+    /// exact transform to effect space once. A model-space bone B then lands at
+    /// (Mz Ã— model_to_world Ã— Mx) Ã— (Mx Ã— B Ã— Mx). Keep the indexed scale only while loading.
+    fn draw_frame(pose: &ActorPose) -> Xform {
+        let m = pose.model_to_world;
+        let col = |c: bevy::math::Vec4| engine_point(c.truncate());
+        Xform::new(Basis::from_columns(col(-m.x_axis), col(m.y_axis), col(m.z_axis)), col(m.w_axis))
+    }
+
+    /// A record whose bone is missing stays at the actor root. The root itself
+    /// remains unscaled, even when the bind points follow a customised player.
+    pub fn frame(&self, root: Xform, pose: Option<&ActorPose>, missing: &mut Vec<String>, frame: &mut ActorFrame) {
+        frame.root = root;
+        let points = &mut frame.points;
+        points.clear();
         if let Some(recs) = &self.records {
-            let s = self.scale as f32;
-            let scaled = root.mul(&Xform::new(Basis::from_scale(Vec3::new(s, s, s)), Vec3::ZERO));
+            points.reserve(recs.len());
+            let scaled = pose.map_or_else(|| {
+                let s = self.scale as f32;
+                root.mul(&Xform::new(Basis::from_scale(Vec3::new(s, s, s)), Vec3::ZERO))
+            }, Self::draw_frame);
             for r in recs.iter() {
                 match self.bone_frame(&r.bone, pose) {
                     Some(b) => points.push((r.id, scaled.mul(&mirror_x(&b.mul(&r.local))))),
@@ -116,7 +122,25 @@ impl ActorModel {
                 }
             }
         }
-        ActorFrame { root, points }
+    }
+
+    /// The same hand, attach state and animated element frames used to skin the
+    /// mesh. The held host already contains the stature and the attach scale.
+    pub fn held_frame(
+        &self,
+        pose: &ActorPose,
+        h: &xivsim_render::model::HeldFrame,
+        ids: &[i32],
+    ) -> Option<ActorFrame> {
+        let hand = self.bone_frame(&h.bone, Some(pose))?;
+        let base = hand.mul(&mat_xform(&h.local.to_cols_array()));
+        let root = Self::draw_frame(pose).mul(&mirror_x(&base));
+        let points = h.elements.iter().filter(|e| ids.contains(&e.id)).map(|e| {
+            let bone = h.points.iter().find(|p| p.0 == e.bone).map_or(bevy::math::Mat4::IDENTITY, |p| p.1);
+            let element = mat_xform(&(bone * e.local).to_cols_array());
+            (e.id, root.mul(&mirror_x(&element)))
+        }).collect();
+        Some(ActorFrame { root, points })
     }
 }
 
@@ -140,21 +164,8 @@ pub fn root_frame(pos: xivsim_sim_core::Vec2, y: f64, face_deg: f64) -> Xform {
     Xform::new(Basis::from_axis_angle(Vec3::UP, face_deg.to_radians()), p)
 }
 
-/// Feet and facing of an entity in the view (`None` when it is not in it).
-pub fn entity_root(v: &WorldView, e: &EntityRef) -> Option<Xform> {
-    match e {
-        EntityRef::Player(s) => v.players.iter().find(|p| p.slot == *s).map(|p| root_frame(p.pos, p.y, p.face.unwrap_or(0.0))),
-        EntityRef::Npc(id) => v.npcs.iter().find(|n| n.id == *id).map(|n| root_frame(n.pos, n.y, n.face)),
-    }
-}
-
-/// The OID of an NPC entity and its player body, if any.
-pub fn npc_of(v: &WorldView, e: &EntityRef) -> Option<(u32, Option<Slot>, f64)> {
-    match e {
-        EntityRef::Npc(id) => v.npcs.iter().find(|n| n.id == *id).map(|n| (n.oid, n.body_of, n.hitbox)),
-        _ => None,
-    }
-}
+#[cfg(test)]
+mod tests_gear;
 
 #[cfg(test)]
 mod tests {
@@ -175,6 +186,59 @@ mod tests {
     }
 
     #[test]
+    fn gear_and_body_follow_the_rendered_stature_and_animated_bones() {
+        use crate::game::actors::pose::BoneNames;
+        use bevy::math::{Mat4 as Matrix, Quat, Vec3 as V};
+        use xivsim_render::model::{HeldFrame, WeaponElement};
+
+        let actor = ActorModel {
+            records: Some(Arc::new(vec![BindRecord { id: 7, bone: "hand".into(), local: Xform::IDENTITY }])),
+            skeleton: None,
+            scale: 1.0, // Indexed fallback must not override the live appearance.
+        };
+        let hand = Matrix::from_rotation_translation(Quat::from_rotation_z(0.35), V::new(-0.2, 1.4, 0.1));
+        let local = Matrix::from_scale_rotation_translation(V::splat(0.9), Quat::from_rotation_x(1.0), V::Y * 0.2);
+        let tip = Matrix::from_translation(-V::Y * 0.641);
+        for scale in [0.93, 1.0, 1.056] {
+            let pose = ActorPose {
+                model_to_world: Matrix::from_scale_rotation_translation(
+                    V::splat(scale), Quat::from_rotation_y(1.2), V::new(4.0, 0.5, -2.0),
+                ),
+                scale,
+                names: Arc::new(BoneNames::new(vec!["hand".into()])),
+                bones: vec![hand],
+                attach: Arc::default(),
+                gear: Arc::default(),
+                held: Arc::default(),
+                drawn: true,
+                clips: (None, None),
+            };
+            let mut body = ActorFrame::default();
+            actor.frame(Xform::IDENTITY, Some(&pose), &mut Vec::new(), &mut body);
+            let expected = engine_point((pose.model_to_world * hand).transform_point3(V::ZERO));
+            assert!((body.point(7).unwrap().origin - expected).length() < 1e-5);
+            for angle in [0.1, 0.7] {
+                let piece = Matrix::from_rotation_translation(Quat::from_rotation_x(angle), V::new(0.4, 0.6, -0.3));
+                let held = HeldFrame {
+                    set: 2701, off_hand: false, bone: "hand".into(), local, hidden: false,
+                    joint: "held:1".into(), states: Arc::default(), play: None, bone_joints: Arc::default(),
+                    points: Arc::new(vec![("n_hara".into(), piece)]),
+                    elements: Arc::new(vec![WeaponElement { id: 108, bone: "n_hara".into(), local: tip }]),
+                };
+                let frame = actor.held_frame(&pose, &held, &[108, 108, 999]).unwrap();
+                assert_eq!(frame.points.len(), 1);
+                let point = frame.point(108).unwrap();
+                let mesh = pose.model_to_world * hand * local * piece * tip;
+                for v in [V::ZERO, V::X * 0.1, V::Y * 0.92, V::Z * 0.2] {
+                    let got = point.xform(Vec3::new(-v.x, v.y, v.z));
+                    let want = engine_point(mesh.transform_point3(v));
+                    assert!((got - want).length() < 1e-5, "{scale} {angle}: {got:?} vs {want:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
     fn bind_point_sits_on_the_drawn_bone() {
         // a bone 1 y along model +X, 2 y up, 0.5 y forward; actor at the centre facing east (bearing 90)
         let mut bones = HashMap::new();
@@ -184,7 +248,8 @@ mod tests {
             skeleton: Some(Arc::new(RestSkeleton { bones })),
             scale: 1.0,
         };
-        let f = m.frame(root_frame(CENTER, 0.0, 90.0), None, &mut Vec::new());
+        let mut f = ActorFrame::default();
+        m.frame(root_frame(CENTER, 0.0, 90.0), None, &mut Vec::new(), &mut f);
         let p = f.point(7).unwrap().origin;
         // the drawn model (Bevy): bearing_rot(90) x Ry(pi) x (1, 2, 0.5)
         let bevy = bevy::math::Quat::from_rotation_y(-std::f32::consts::FRAC_PI_2) * (bevy::math::Quat::from_rotation_y(std::f32::consts::PI) * bevy::math::Vec3::new(1.0, 2.0, 0.5));

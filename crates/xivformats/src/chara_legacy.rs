@@ -26,7 +26,7 @@ use crate::chara::BYTES_8_0;
 use crate::cmp::{CmpFile, Shared};
 
 /// Opacity byte of an unused face paint layer 2 and 3 in the benchmark's saves (both layers, every save).
-const UNUSED_LAYER_OPACITY: u8 = 9;
+pub(crate) const UNUSED_LAYER_OPACITY: u8 = 9;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Generation {
@@ -45,11 +45,47 @@ pub fn generation(b: &[u8; BYTES_8_0]) -> Generation {
     }
 }
 
+/// What the 8.0 executable writes into the extended fields of an appearance read in the old layout (byte 26 zero): function
+/// `14195F960` of the benchmark executable, docs/tech/npc-re/customize-8.0-exe.md section 8 (all `[lu]`). Only the resolution for
+/// drawing: the saved appearance is never rewritten.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LegacyDefaults {
+    /// byte 31, eyelash colour index: 7 by default, 6 or [`UNSET`] by race / clan / sex
+    pub eyelash: u8,
+    /// byte 32, eyebrow colour: [`UNSET`] fixed
+    pub eyebrow: u8,
+    /// byte 33, eye catchlights: 7 fixed
+    pub catchlight: u8,
+    /// byte 35, lip outline: 0 fixed
+    pub outline: u8,
+}
+
+/// The executable's own value (`0xFF`) in the eyebrow and eyelash bytes. What the shaders do with it is NOT established (no reader
+/// of the palette index was found): the sim keeps what it did before, the main hair colour.
+pub const UNSET: u8 = 0xFF;
+
+/// The extended fields the game fills in for an old-layout appearance. `race` byte 0, `clan` byte 4 (the tribe, base 1), `gender`
+/// byte 1 (0 male, 1 female), `face` byte 5. Conditions as read: the start value is 7; 6 when the race is 1, the clan is even
+/// (`(clan - 1) & 1 == 0`) and the sex is 1; [`UNSET`] when the race is 6 and the sex 0, or when the race is 1, the clan odd, the
+/// sex 0 and `face % 100` is 1, 3 or 4; otherwise 7. (The lip byte 34 comes from a table function the note did not decompile: not
+/// part of this.)
+pub fn legacy_defaults(race: u8, clan: u8, gender: u8, face: u8) -> LegacyDefaults {
+    let even_clan = clan.wrapping_sub(1) & 1 == 0;
+    let eyelash = if race == 1 && even_clan && gender == 1 {
+        6
+    } else if (race == 6 && gender == 0) || (race == 1 && !even_clan && gender == 0 && matches!(face % 100, 1 | 3 | 4)) {
+        UNSET
+    } else {
+        7
+    };
+    LegacyDefaults { eyelash, eyebrow: UNSET, catchlight: 7, outline: 0 }
+}
+
 fn rgb(e: crate::cmp::Rgba) -> [u8; 3] {
     [e.0[0], e.0[1], e.0[2]]
 }
 
-fn opacity(alpha: u8) -> u8 {
+pub(crate) fn opacity(alpha: u8) -> u8 {
     ((alpha as u32 * 15 + 127) / 255) as u8
 }
 
@@ -94,9 +130,9 @@ pub fn legacy_to_8_0(b: &[u8; BYTES_8_0], active: &CmpFile) -> [u8; BYTES_8_0] {
     o[47] = opacity(p.shared(Shared::FacePaint, o[25]).0[3]);
     o[50] = UNUSED_LAYER_OPACITY;
     o[53] = UNUSED_LAYER_OPACITY;
-    // eyebrows and eyelashes: 0xFF = the main hair colour (the executable's own value for "none chosen")
-    o[31] = 0xFF;
-    o[32] = 0xFF;
+    // eyelashes, eyebrows, catchlights, lip outline: what the executable writes for an old appearance (`legacy_defaults`)
+    let d = legacy_defaults(b[0], b[4], b[1], b[5]);
+    (o[31], o[32], o[33], o[35]) = (d.eyelash, d.eyebrow, d.catchlight, d.outline);
     o[26] = 1;
     o
 }
@@ -216,7 +252,8 @@ mod tests {
         assert_eq!((r[50], r[53]), (9, 9));
         // the mouth byte 2 has no lip flag: no lip tint
         assert_eq!(r[34], 0);
-        assert_eq!((r[31], r[32]), (0xFF, 0xFF));
+        // race 4, clan 8: the default eyelash index 7; eyebrows unset; catchlights 7; outline 0
+        assert_eq!((r[31], r[32], r[33], r[35]), (7, UNSET, 7, 0));
         // the saved bytes are untouched
         assert_eq!(b, legacy_bytes());
     }
@@ -250,6 +287,34 @@ mod tests {
         assert_eq!(legacy_to_8_0(&b, &new())[34] & 0xF, 9);
         b[19] = 0x02;
         assert_eq!(legacy_to_8_0(&b, &new())[34], 0);
+    }
+
+    #[test]
+    fn the_old_layout_defaults_follow_the_executable_conditions() {
+        // (race, clan, gender, face) -> eyelash byte
+        for (race, clan, gender, face, want) in [
+            (1u8, 1u8, 1u8, 5u8, 6u8), // race 1, even clan ((1 - 1) & 1 == 0), female
+            (1, 3, 1, 5, 6),
+            (1, 2, 1, 5, 7),  // odd clan, female
+            (1, 1, 0, 1, 7),  // even clan, male
+            (1, 2, 0, 1, UNSET), // odd clan, male, face 1
+            (1, 2, 0, 3, UNSET),
+            (1, 2, 0, 104, UNSET), // face % 100 = 4
+            (1, 2, 0, 2, 7),
+            (1, 2, 0, 5, 7),
+            (6, 11, 0, 9, UNSET), // race 6, male
+            (6, 11, 1, 1, 7),     // race 6, female
+            (6, 12, 0, 1, UNSET),
+            (2, 3, 0, 1, 7),
+            (2, 3, 1, 1, 7),
+            (4, 7, 1, 1, 7),
+            (7, 13, 0, 3, 7),
+            (8, 15, 1, 4, 7),
+        ] {
+            let d = legacy_defaults(race, clan, gender, face);
+            assert_eq!(d.eyelash, want, "race {race} clan {clan} gender {gender} face {face}");
+            assert_eq!((d.eyebrow, d.catchlight, d.outline), (UNSET, 7, 0));
+        }
     }
 
     #[test]

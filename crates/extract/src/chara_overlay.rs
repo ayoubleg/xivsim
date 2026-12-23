@@ -19,7 +19,8 @@ use sha2::{Digest, Sha256};
 use crate::locate::game_dir;
 use crate::sqpack::{ReadError, SqPack};
 
-const USAGE: &str = "usage: xivsim-extract chara-overlay --bench <benchmark folder> --game <game folder> --out <pack folder> [--trace <journal>]... [--force]\n\
+const USAGE: &str = "usage: xivsim-extract chara-overlay --bench <benchmark folder> --game <game folder> --out <pack folder> [--trace <journal>]... [--add <game path>]... [--force]\n\
+  --add adds the named files to an existing pack folder and writes nothing else (no other file is removed or replaced).\n\
   writes <pack folder>/game/<game path> for each file of the benchmark that is new or different, <pack folder>/manifest.toml, and\n\
   <pack folder>/pack.toml when it is missing. --trace adds the paths of a journal written with XIVSIM_OVERLAY_TRACE (any number).\n\
   --force replaces an earlier pack folder of this tool. Nothing is written to the benchmark or the game folder.";
@@ -59,6 +60,8 @@ const FIXED: &[&str] = &[
     // the detail tiles of the equipment colour tables (`g_SamplerTileOrb` / `g_SamplerTileNormal`, 64 layers each)
     "chara/common/texture/tile_orb_array.tex",
     "chara/common/texture/tile_norm_array.tex",
+    // the sphere map array (`g_SamplerSphereMap`, 32 layers): the catchlights of the eyes, the glass (an isolated shared file, not a decor)
+    "chara/common/texture/sphere_d_array.tex",
     "exd/root.exl",
 ];
 
@@ -389,8 +392,86 @@ pub fn run(args: &[String]) -> i32 {
     }
 }
 
+/// Adds `value` to the integer `key` of the section `header` of a manifest text (the section is created before the first
+/// `[[file]]` when it is missing, with every counter at 0).
+fn bump(lines: &mut Vec<String>, header: &str, key: &str, value: u64) {
+    let start = match lines.iter().position(|l| l.trim() == header) {
+        Some(i) => i,
+        None => {
+            let at = lines.iter().position(|l| l.trim() == "[[file]]").unwrap_or(lines.len());
+            let mut block = vec![header.to_string()];
+            for k in ["files", "bytes", "new", "modified", "trace_only", "trace_only_bytes"] {
+                block.push(format!("{k} = 0"));
+            }
+            block.push(String::new());
+            lines.splice(at..at, block);
+            at
+        }
+    };
+    let end = lines.iter().skip(start + 1).position(|l| l.trim_start().starts_with('[')).map_or(lines.len(), |n| start + 1 + n);
+    for l in &mut lines[start + 1..end] {
+        if let Some((k, v)) = l.split_once('=') {
+            if k.trim() == key {
+                if let Ok(n) = v.split('#').next().unwrap_or("").trim().parse::<u64>() {
+                    *l = format!("{key} = {}", n + value);
+                }
+                return;
+            }
+        }
+    }
+}
+
+/// `--add <game path>`: adds the files named to a pack folder made earlier, without touching any other file. A file is written only
+/// when the benchmark has it, the pack has it not and the installed game has it not or with other bytes; the manifest gets its
+/// entry and its counters follow.
+fn add_files(bench_root: &Path, game_root: &Path, out: &Path, adds: &[String]) -> Result<(), String> {
+    let manifest_path = out.join("manifest.toml");
+    let text = std::fs::read_to_string(&manifest_path).map_err(|e| format!("{}: {e} (--add needs a pack folder made by this tool)", manifest_path.display()))?;
+    let mut lines: Vec<String> = text.lines().map(str::to_string).collect();
+    let bench_sq = SqPack::open(&bench_root.join("sqpack"));
+    let game_sq = SqPack::open(&game_root.join("sqpack"));
+    let files_dir = out.join("game");
+    let mut tail = String::new();
+    for raw in adds {
+        let p = raw.trim().replace('\\', "/").trim_start_matches('/').to_ascii_lowercase();
+        let target = p.split('/').fold(files_dir.clone(), |a, s| a.join(s));
+        if target.exists() || text.contains(&format!("path = \"{p}\"")) {
+            println!("{p}: already in the pack, left as it is");
+            continue;
+        }
+        let b = bench_sq.read(&p).map_err(|e| format!("{p}: not readable in the benchmark ({e})"))?;
+        let digest = sha(&b);
+        let status = match game_sq.read(&p) {
+            Ok(g) if sha(&g) == digest => {
+                println!("{p}: identical in the installed game, not added");
+                continue;
+            }
+            Ok(_) => Status::Modified,
+            Err(_) => Status::New,
+        };
+        if let Some(d) = target.parent() {
+            std::fs::create_dir_all(d).map_err(|e| format!("{}: {e}", d.display()))?;
+        }
+        std::fs::write(&target, &b).map_err(|e| format!("{}: {e}", target.display()))?;
+        let header = format!("[family.\"{}\"]", family_of(&p));
+        bump(&mut lines, "[counts]", "candidates", 1);
+        bump(&mut lines, "[counts]", "from_families", 1);
+        bump(&mut lines, "[counts]", "kept", 1);
+        bump(&mut lines, &header, "files", 1);
+        bump(&mut lines, &header, "bytes", b.len() as u64);
+        bump(&mut lines, &header, if matches!(status, Status::New) { "new" } else { "modified" }, 1);
+        tail.push_str(&format!("\n[[file]]\npath = \"{p}\"\nsize = {}\nsha256 = \"{}\"\nstatus = \"{}\"\norigin = \"family\"\n", b.len(), hex(&digest), status.label()));
+        println!("{p}: added ({} bytes, {})", b.len(), status.label());
+    }
+    let mut m = lines.join("\n");
+    m.push('\n');
+    m.push_str(&tail);
+    std::fs::write(&manifest_path, m).map_err(|e| format!("manifest.toml: {e}"))
+}
+
 fn run_inner(args: &[String]) -> Result<(), String> {
     let (mut bench, mut game, mut out, mut traces, mut force) = (None::<PathBuf>, None::<PathBuf>, None::<PathBuf>, Vec::<PathBuf>::new(), false);
+    let mut adds: Vec<String> = Vec::new();
     let mut it = args.iter();
     while let Some(a) = it.next() {
         match a.as_str() {
@@ -398,6 +479,7 @@ fn run_inner(args: &[String]) -> Result<(), String> {
             "--game" => game = Some(PathBuf::from(arg_value(&mut it, a)?)),
             "--out" => out = Some(PathBuf::from(arg_value(&mut it, a)?)),
             "--trace" => traces.push(PathBuf::from(arg_value(&mut it, a)?)),
+            "--add" => adds.push(arg_value(&mut it, a)?),
             "--force" => force = true,
             "-h" | "--help" => {
                 println!("{USAGE}");
@@ -413,6 +495,9 @@ fn run_inner(args: &[String]) -> Result<(), String> {
     }
     .ok_or("--game must name the installed game folder")?;
     let out = out.ok_or("--out is required")?;
+    if !adds.is_empty() {
+        return add_files(&bench_root, &game_root, &out, &adds);
+    }
     prepare_out(&out, force)?;
 
     let bench_sq = SqPack::open(&bench_root.join("sqpack"));

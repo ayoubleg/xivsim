@@ -93,6 +93,69 @@ pub struct AnimSet {
 /// (`chara/action/weapon/battle_idle.tmb`, entry C010 `cbbw_id0`) plays.
 pub const WEAPON_BATTLE_IDLE: &str = "cbbw_id0";
 
+/// Name of the animation in a weapon's `weapon.pap` that the WeaponTimeline row `weapon/normal_idle`
+/// (`chara/action/weapon/normal_idle.tmb`, entry C010 `cbnw_id0`) plays: the weapon of a character out of combat.
+pub const WEAPON_NORMAL_IDLE: &str = "cbnw_id0";
+
+/// What a weapon's own skeleton plays (docs/tech/animation.md "Armes à squelette propre"): the `ActionTimeline` row of the stance the
+/// owner plays names a `WeaponTimeline` row (column at offset 4 of the sheet: 1 on every `battle/*` row, 2 on every `normal/*` row),
+/// whose timeline file holds the clip of the weapon's `weapon.pap`: row 1 `weapon/battle_idle` -> `cbbw_id0`, row 2
+/// `weapon/normal_idle` -> `cbnw_id0`. Both loop on the sim clock like the body's idle.
+#[derive(Debug)]
+pub struct WeaponPlay {
+    pub rig: Rig,
+    /// the clip of the battle stance (row 1), `None` when the `weapon.pap` has none
+    pub battle: Option<Clip>,
+    /// the clip of the stance out of combat (row 2)
+    pub normal: Option<Clip>,
+    reference: Vec<bevy::math::Mat4>,
+    root: usize,
+}
+
+/// A shared [`WeaponPlay`], compared by identity (a model's frames compare equal when they hold the same one).
+#[derive(Clone, Debug)]
+pub struct PlayRef(pub Arc<WeaponPlay>);
+
+impl PartialEq for PlayRef {
+    fn eq(&self, o: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &o.0)
+    }
+}
+
+impl WeaponPlay {
+    /// The clip played in a stance: the battle one while the owner is in combat (`drawn`), else the other.
+    pub fn clip(&self, drawn: bool) -> Option<&Clip> {
+        if drawn {
+            self.battle.as_ref()
+        } else {
+            self.normal.as_ref()
+        }
+    }
+
+    /// The bones of the rig in the weapon's model space at sim time `now` (the clip loops from time 0), `None` when the stance has no clip.
+    pub fn pose(&self, drawn: bool, now: f64) -> Option<Vec<bevy::math::Mat4>> {
+        let clip = self.clip(drawn)?;
+        let t = player::Track { clip: 0, start: 0.0, looping: true }.local_time(now, clip.duration);
+        let mut local = self.rig.reference.clone();
+        clip.sample_into(t, &self.rig, player::Root::Keep, &mut local).ok()?;
+        let mut ms = Vec::new();
+        self.rig.model_space(&local, &mut ms);
+        Some(ms.iter().map(bevy::math::Mat4::from_cols_array).collect())
+    }
+
+    /// Each bone's frame in the space of the weapon mesh, the root kept where the reference has it
+    /// (`ref_root x pose_root^-1 x pose_b`): where the client's attach records of that bone are this frame.
+    pub fn frames(&self, pose: &[bevy::math::Mat4]) -> Vec<bevy::math::Mat4> {
+        let root = self.reference[self.root] * pose[self.root].inverse();
+        pose.iter().map(|p| root * *p).collect()
+    }
+
+    /// The skinning matrix of each bone (`frame x reference^-1`): the identity for a bone the clip leaves at the reference.
+    pub fn skin(&self, pose: &[bevy::math::Mat4]) -> Vec<bevy::math::Mat4> {
+        self.frames(pose).iter().zip(&self.reference).map(|(f, r)| *f * r.inverse()).collect()
+    }
+}
+
 /// Reads the skeleton parts (game paths, base first) and merges them into one rig by bone name. Returns the rig and
 /// the base part (the skeleton the race's own paps were made for).
 pub async fn load_rig(reader: &dyn FileReader, skeletons: &[String], notes: &mut Vec<String>) -> Result<(Rig, xivsim_xivformats::havok::Skeleton), String> {
@@ -311,49 +374,73 @@ pub struct WeaponRest {
     pub pose: Vec<xivsim_xivformats::anim::Mat4>,
     pub reference: Vec<xivsim_xivformats::anim::Mat4>,
     pub root: usize,
+    /// the clips the weapon plays (`None`: the weapon has none, its mesh stays in the first-frame pose / the reference pose)
+    pub play: Option<PlayRef>,
 }
 
 /// Reads one weapon's skeleton and `weapon.pap` and poses it at `cbbw_id0` frame 0; `None` (with a note) when a file or the clip
 /// is missing: the weapon then stays in the model's reference pose.
 pub async fn load_weapon_rest(reader: &dyn FileReader, w: &WeaponRigSpec, notes: &mut Vec<String>) -> Option<WeaponRest> {
-    let Some(pap_path) = &w.pap else {
-        notes.push(format!("weapon {}: no weapon.pap listed: reference pose", w.set));
-        return None;
-    };
-    let mut reads = super::load::read_many(reader, &super::monster::game_paths(&[w.skeleton.clone(), pap_path.clone()])).await;
-    let pap = reads.pop()?;
+    let mut paths = vec![w.skeleton.clone()];
+    paths.extend(w.pap.iter().cloned());
+    let mut reads = super::load::read_many(reader, &super::monster::game_paths(&paths)).await;
+    let pap = if w.pap.is_some() { reads.pop() } else { None };
     let skl = reads.pop()?;
     let mut wnotes = Vec::new();
     let Ok((rig, base)) = rig_from_reads(std::slice::from_ref(&w.skeleton), vec![skl], &mut wnotes) else {
         notes.push(format!("weapon {}: skeleton {} not loaded: reference pose", w.set, w.skeleton));
         return None;
     };
-    let pap = match pap.and_then(|b| PapFile::parse(&b).map_err(|e| format!("{pap_path}: {e}"))) {
-        Ok(p) => p,
-        Err(e) => {
-            notes.push(format!("weapon {}: pap not loaded ({e}): reference pose", w.set));
-            return None;
-        }
-    };
-    let Some(a) = pap.animations.iter().find(|a| a.name == WEAPON_BATTLE_IDLE) else {
-        notes.push(format!("weapon {}: {pap_path} has no {WEAPON_BATTLE_IDLE}: reference pose", w.set));
-        return None;
-    };
-    let clip = match Clip::new(&a.name, pap_path, Arc::new(pap.binding(a).clone()), &base.bone_names, &rig) {
-        Ok(c) => c,
-        Err(e) => {
-            notes.push(format!("weapon {}: clip {}: {e}", w.set, a.name));
-            return None;
-        }
-    };
-    let mut local = rig.reference.clone();
-    if let Err(e) = clip.sample_into(0.0, &rig, xivsim_anim::Root::Keep, &mut local) {
-        notes.push(format!("weapon {}: clip {} not sampled ({e}): reference pose", w.set, a.name));
-        return None;
-    }
-    let mut pose = Vec::new();
-    rig.model_space(&local, &mut pose);
+    let reference = rig.reference_model_space();
     let root = rig.parents.iter().position(|p| *p < 0).unwrap_or(0);
-    notes.push(format!("weapon {}: at rest as {} frame 0 ({} bones)", w.set, a.name, rig.len()));
-    Some(WeaponRest { names: rig.names.clone(), pose, reference: rig.reference_model_space(), root })
+    // the pose of the clip when there is one, the skeleton's reference pose otherwise (the bones still carry the bind ids of the
+    // weapon's effect, see `WeaponElement`)
+    let mut battle = None;
+    let mut normal = None;
+    match (&w.pap, pap) {
+        (None, _) => notes.push(format!("weapon {}: no weapon.pap listed: reference pose", w.set)),
+        (Some(pap_path), pap) => match pap.unwrap_or_else(|| Err("not read".into())).and_then(|b| PapFile::parse(&b).map_err(|e| format!("{pap_path}: {e}"))) {
+            Err(e) => notes.push(format!("weapon {}: pap not loaded ({e}): reference pose", w.set)),
+            Ok(pap) => {
+                let mut clip = |name: &str| {
+                    let Some(a) = pap.animations.iter().find(|a| a.name == name) else {
+                        notes.push(format!("weapon {}: {pap_path} has no {name}", w.set));
+                        return None;
+                    };
+                    match Clip::new(&a.name, pap_path, Arc::new(pap.binding(a).clone()), &base.bone_names, &rig) {
+                        Ok(c) => Some(c),
+                        Err(e) => {
+                            notes.push(format!("weapon {}: clip {}: {e}", w.set, a.name));
+                            None
+                        }
+                    }
+                };
+                battle = clip(WEAPON_BATTLE_IDLE);
+                normal = clip(WEAPON_NORMAL_IDLE);
+            }
+        },
+    }
+    // the pose of the battle clip's first frame when there is one, the skeleton's reference pose otherwise (the bones still carry
+    // the bind ids of the weapon's effect, see `WeaponElement`)
+    let pose = battle
+        .as_ref()
+        .and_then(|clip| {
+            let mut local = rig.reference.clone();
+            if let Err(e) = clip.sample_into(0.0, &rig, xivsim_anim::Root::Keep, &mut local) {
+                notes.push(format!("weapon {}: clip {} not sampled ({e}): reference pose", w.set, clip.name));
+                return None;
+            }
+            let mut pose = Vec::new();
+            rig.model_space(&local, &mut pose);
+            notes.push(format!("weapon {}: first frame of {} ({} bones)", w.set, clip.name, rig.len()));
+            Some(pose)
+        })
+        .unwrap_or_else(|| reference.clone());
+    let names = rig.names.clone();
+    // a weapon with a clip of its own is animated (its mesh is skinned to the bones, the effect's points follow them)
+    let play = (battle.is_some() || normal.is_some()).then(|| {
+        let reference = reference.iter().map(bevy::math::Mat4::from_cols_array).collect();
+        PlayRef(Arc::new(WeaponPlay { rig, battle, normal, reference, root }))
+    });
+    Some(WeaponRest { names, pose, reference, root, play })
 }

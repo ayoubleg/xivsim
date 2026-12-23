@@ -28,6 +28,9 @@ const POS_NAME: usize = 3;
 const POS_MODEL_MAIN: usize = 10;
 const POS_MODEL_SUB: usize = 11;
 const POS_SLOT_CATEGORY: usize = 78;
+/// `ClassJobCategory` (position among the columns by offset; found on the installation: the one column whose row lists exactly the
+/// job of each of the eight default players' weapons, the neighbour at 33 being "All Classes" for them)
+const POS_JOB_CATEGORY: usize = 34;
 
 /// Slots of `EquipSlotCategory`, in the order of the sheet's columns.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -99,6 +102,122 @@ pub struct ItemInfo {
     pub slot: Option<ItemSlot>,
     /// the item takes both hands (main hand 1, off hand -1 in its category)
     pub two_handed: bool,
+    /// `ClassJobCategory` row (the classes and jobs that may use the item; see [`JobCategories`])
+    pub class_job_category: u32,
+}
+
+/// The `ClassJobCategory` sheet: row -> the `ClassJob` ids it lists (one boolean column per `ClassJob` row, in row order after the
+/// name: the column of job `j` is `j + 1`, checked on the installation for the eight default players' weapons).
+pub struct JobCategories {
+    rows: HashMap<u32, Vec<u32>>,
+}
+
+impl JobCategories {
+    pub fn load(source: &dyn GameSource) -> Result<JobCategories> {
+        let sheet = Sheet::load(source, "ClassJobCategory", Language::English)?;
+        let columns = sheet.header.columns.len();
+        let mut rows = HashMap::new();
+        for row in sheet.row_ids() {
+            let jobs = (1..columns).filter(|&c| sheet.cell(row, c).and_then(|x| x.as_u64()) == Some(1)).map(|c| c as u32 - 1).collect();
+            rows.insert(row, jobs);
+        }
+        Ok(JobCategories { rows })
+    }
+    pub fn jobs(&self, row: u32) -> &[u32] {
+        self.rows.get(&row).map(Vec::as_slice).unwrap_or(&[])
+    }
+}
+
+/// The job a weapon belongs to: the highest `ClassJob` id its category lists (the job rather than its base class: "MRD WAR" gives WAR,
+/// "PGL MNK" gives MNK), `None` when the category lists every class (an id of 40 or more jobs: no particular job) or none.
+pub fn job_of_jobs(jobs: &[u32]) -> Option<u32> {
+    if jobs.len() > 4 {
+        return None;
+    }
+    jobs.iter().copied().max()
+}
+
+/// Which job a player is shown with: the pack's explicit field if it has one, else the one deduced from the main-hand weapon, else the
+/// one the pack declares for the role (`party.toml`).
+pub fn pick_job<T>(forced: Option<T>, deduced: Option<T>, declared: Option<T>) -> Option<T> {
+    forced.or(deduced).or(declared)
+}
+
+/// Which job a weapon MODEL belongs to, for the readers that cannot open the `Item` sheet (the web build) or that only hold the model of
+/// a look (a look received from another player carries `set` and `type` of its main hand, not the item id): `(set, weapon type)` ->
+/// `ClassJob` id, from every main-hand item whose category names a job ([`job_of_jobs`]). A model that two items give to different
+/// jobs is left out (no answer rather than a wrong one). Written into the pack by the collection (`game/weapon_jobs.toml`,
+/// docs/tech/pack-format.md section 11); a pack without the file simply has no deduced jobs.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct WeaponJobs {
+    by_model: std::collections::BTreeMap<(u16, u16), u32>,
+}
+
+impl WeaponJobs {
+    /// Path of the table in a pack layer.
+    pub const PATH: &'static str = "game/weapon_jobs.toml";
+
+    /// Builds the table from `(model, job)` pairs: `None` jobs (all classes) are ignored, two different jobs for one model drop it.
+    pub fn from_pairs(pairs: impl IntoIterator<Item = ((u16, u16), Option<u32>)>) -> WeaponJobs {
+        let mut seen: HashMap<(u16, u16), Option<u32>> = HashMap::new();
+        for (model, job) in pairs {
+            let Some(job) = job else { continue };
+            match seen.get(&model) {
+                None => {
+                    seen.insert(model, Some(job));
+                }
+                Some(Some(j)) if *j != job => {
+                    seen.insert(model, None);
+                }
+                _ => {}
+            }
+        }
+        WeaponJobs { by_model: seen.into_iter().filter_map(|(m, j)| Some((m, j?))).collect() }
+    }
+
+    /// The table of the installation: every main-hand item of the `Item` sheet.
+    pub fn from_sheets(items: &ItemSheet, cats: &JobCategories) -> WeaponJobs {
+        WeaponJobs::from_pairs(items.ids().filter_map(|id| items.get(id)).filter(|i| i.slot == Some(ItemSlot::MainHand) && i.model_main != 0).map(|i| {
+            let m = i.main_hand_model();
+            ((m.set, m.weapon_type), job_of_jobs(cats.jobs(i.class_job_category)))
+        }))
+    }
+
+    /// The job of the weapon model `set` / `weapon_type` (the `wNNNN` and `bTTTT` of its files).
+    pub fn job_of(&self, set: u16, weapon_type: u16) -> Option<u32> {
+        self.by_model.get(&(set, weapon_type)).copied()
+    }
+
+    pub fn len(&self) -> usize {
+        self.by_model.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.by_model.is_empty()
+    }
+
+    /// The file text (valid TOML: one `"<set>.<type>" = <ClassJob id>` line per model, sorted).
+    pub fn to_text(&self) -> String {
+        let mut s = String::from("# Weapon model -> ClassJob id, from the Item and ClassJobCategory sheets (written by --collect-assembled-players).\n[weapon_job]\n");
+        for ((set, ty), job) in &self.by_model {
+            s.push_str(&format!("\"{set}.{ty}\" = {job}\n"));
+        }
+        s
+    }
+
+    /// Reads [`WeaponJobs::to_text`]; a line it does not understand is skipped (a later version may add keys).
+    pub fn parse(text: &str) -> WeaponJobs {
+        let mut by_model = std::collections::BTreeMap::new();
+        for line in text.lines() {
+            let Some((k, v)) = line.split_once('=') else { continue };
+            let k = k.trim().trim_matches('"');
+            let (Some((set, ty)), Ok(job)) = (k.split_once('.'), v.trim().parse::<u32>()) else { continue };
+            if let (Ok(set), Ok(ty)) = (set.parse::<u16>(), ty.parse::<u16>()) {
+                by_model.insert((set, ty), job);
+            }
+        }
+        WeaponJobs { by_model }
+    }
 }
 
 impl ItemInfo {
@@ -127,7 +246,7 @@ impl ItemInfo {
 /// The `Item` sheet in one language.
 pub struct ItemSheet {
     sheet: Sheet,
-    cols: [usize; 4],
+    cols: [usize; 5],
     /// `EquipSlotCategory` row -> (slot, two-handed)
     categories: HashMap<u32, (Option<ItemSlot>, bool)>,
 }
@@ -142,8 +261,9 @@ impl ItemSheet {
             (POS_MODEL_MAIN, ColumnType::U64),
             (POS_MODEL_SUB, ColumnType::U64),
             (POS_SLOT_CATEGORY, ColumnType::U8),
+            (POS_JOB_CATEGORY, ColumnType::U8),
         ];
-        let mut cols = [0usize; 4];
+        let mut cols = [0usize; 5];
         for (i, (pos, ty)) in want.iter().enumerate() {
             let col = *order.get(*pos).ok_or_else(|| FormatError::invalid(F, "the Item sheet has fewer columns than expected"))?;
             if sheet.header.columns[col].ty != *ty {
@@ -192,7 +312,8 @@ impl ItemSheet {
         let word = |c: usize| self.sheet.cell(id, c).and_then(|x| x.as_u64()).unwrap_or(0);
         let cat = self.sheet.cell(id, self.cols[3]).and_then(|x| x.as_u64()).unwrap_or(0) as u32;
         let (slot, two_handed) = self.categories.get(&cat).copied().unwrap_or((None, false));
-        Some(ItemInfo { id, name, model_main: word(self.cols[1]), model_sub: word(self.cols[2]), slot, two_handed })
+        let class_job_category = word(self.cols[4]) as u32;
+        Some(ItemInfo { id, name, model_main: word(self.cols[1]), model_sub: word(self.cols[2]), slot, two_handed, class_job_category })
     }
 
     /// The name of a row alone, in the sheet's language (cheaper than [`ItemSheet::get`] when only the text is wanted).
@@ -223,12 +344,37 @@ mod tests {
 
     #[test]
     fn the_off_hand_model_comes_from_the_secondary_word_unless_the_item_is_an_off_hand() {
-        let shield = ItemInfo { id: 1, name: String::new(), model_main: 101 | 9 << 16 | 2 << 32, model_sub: 0, slot: Some(ItemSlot::OffHand), two_handed: false };
+        let shield = ItemInfo { id: 1, name: String::new(), model_main: 101 | 9 << 16 | 2 << 32, model_sub: 0, slot: Some(ItemSlot::OffHand), two_handed: false, class_job_category: 0 };
         assert_eq!(shield.off_hand_model(), Some(ItemModel { set: 101, weapon_type: 9, variant: 2 }));
-        let gun = ItemInfo { id: 2, name: String::new(), model_main: 2027 | 5 << 16 | 2 << 32, model_sub: 2099 | 1 << 16 | 1 << 32, slot: Some(ItemSlot::MainHand), two_handed: true };
+        let gun = ItemInfo { id: 2, name: String::new(), model_main: 2027 | 5 << 16 | 2 << 32, model_sub: 2099 | 1 << 16 | 1 << 32, slot: Some(ItemSlot::MainHand), two_handed: true, class_job_category: 0 };
         assert_eq!(gun.off_hand_model(), Some(ItemModel { set: 2099, weapon_type: 1, variant: 1 }));
         assert_eq!(gun.main_hand_model().set, 2027);
         let sword = ItemInfo { model_sub: 0, ..gun };
         assert_eq!(sword.off_hand_model(), None);
+    }
+
+    #[test]
+    fn a_job_comes_from_the_weapons_category_and_the_pack_field_wins() {
+        assert_eq!(job_of_jobs(&[3, 21]), Some(21), "MRD WAR: the job, not the class");
+        assert_eq!(job_of_jobs(&[20]), Some(20));
+        assert_eq!(job_of_jobs(&(0..44).collect::<Vec<_>>()), None, "All Classes: no job");
+        assert_eq!(job_of_jobs(&[]), None);
+        // forced field > weapon > declared
+        assert_eq!(pick_job(Some(1), Some(2), Some(3)), Some(1));
+        assert_eq!(pick_job(None, Some(2), Some(3)), Some(2));
+        assert_eq!(pick_job(None, None, Some(3)), Some(3));
+        assert_eq!(pick_job::<u32>(None, None, None), None);
+    }
+
+    #[test]
+    fn the_weapon_job_table_drops_conflicts_ignores_all_classes_and_round_trips() {
+        let t = WeaponJobs::from_pairs([((401, 96), Some(21)), ((401, 96), Some(21)), ((101, 9), Some(19)), ((101, 9), Some(20)), ((7, 7), None), ((2501, 27), Some(32))]);
+        assert_eq!(t.job_of(401, 96), Some(21));
+        assert_eq!(t.job_of(101, 9), None, "two jobs for one model: no answer");
+        assert_eq!(t.job_of(7, 7), None, "all classes: no job");
+        assert_eq!(t.len(), 2);
+        let back = WeaponJobs::parse(&t.to_text());
+        assert_eq!(back, t);
+        assert!(WeaponJobs::parse("not a table\n[weapon_job]\n\"x.y\" = 3\n\"1.2\" = z\n").is_empty());
     }
 }

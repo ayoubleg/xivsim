@@ -214,7 +214,7 @@ impl World {
 
     /// A player action (R7, user ruling 2026-12-02: a bot is a player). The one path for a human seat
     /// (`CommandKind::UseAction` / `Sprint` / `ArmsLength`) and for a bot (`use_action` of the strat scripts). Refused
-    /// (Ok(false)) when the seat does not have the action, is dead, or the action is on recast. Otherwise: an
+    /// (Ok(false)) when the seat does not have the action, is dead or fleeing, or the action is on recast. Otherwise: an
     /// `ActionEffect` from the seat on itself, the status `key` for `duration` s (it replaces a running one), the
     /// recast. Unknown action key: error.
     pub fn use_action(&mut self, defs: &RunDefs, slot: Slot, key: &str) -> Result<bool, crate::sim::SimError> {
@@ -222,21 +222,45 @@ impl World {
     }
 
     /// `use_action` with the target the player had selected (R26): only Provoke reads it (an NPC; refused when it is out of
-    /// range, hidden, untargetable, not an NPC or already held by the user). Without a target Provoke keeps taking the
+    /// range, hidden, untargetable or not an NPC). Without a target Provoke keeps taking the
     /// nearest NPC held by another seat (the P3 / P4 bots of before the swap).
     pub fn use_action_on(&mut self, defs: &RunDefs, slot: Slot, key: &str, target: Option<EntityRef>) -> Result<bool, crate::sim::SimError> {
-        let a =defs.actions.iter().find(|a| a.key == key).cloned().ok_or_else(|| crate::sim::SimError::unknown("action", key))?;
-        if !self.has_action(defs, slot, key) || self.player(slot).dead {
+        let a = defs.actions.iter().find(|a| a.key == key).ok_or_else(|| crate::sim::SimError::unknown("action", key))?;
+        if !self.action_ready(defs, slot, key) {
             return Ok(false);
         }
         let now = self.clock.run_tick;
-        if self.player(slot).recasts.get(key).is_some_and(|&t| now < t) {
+        if matches!(a.effect, ActionEffectKind::Provoke | ActionEffectKind::Shirk) {
+            return Ok(self.use_enmity_action(defs, slot, a, target));
+        }
+        // A ground action is never an implicit self cast or a cast on the selected NPC.
+        if matches!(a.effect, ActionEffectKind::GroundLimitBreak { .. }) {
             return Ok(false);
         }
-        if matches!(a.effect, ActionEffectKind::Provoke | ActionEffectKind::Shirk) {
-            return Ok(self.use_enmity_action(defs, slot, &a, target));
+        if let ActionEffectKind::TankLimitBreak { until, .. } = a.effect {
+            // Both tanks draw from the same charge. Lock the job-specific actions before the next
+            // command, including a second input on the very same tick. Death does not refund the LB.
+            self.spend_limit_break(defs, a, until);
+            let targets: Vec<_> = Slot::ALL.into_iter().filter(|s| !self.player(*s).dead).map(EntityRef::Player).collect();
+            self.emit(SimEvent::ActionEffect { src: EntityRef::Player(slot), aid: a.id, targets: targets.clone(), pos: Some(self.player(slot).pos) });
+            for target in targets {
+                if let EntityRef::Player(s) = target {
+                    self.replace_status_silently(s, key);
+                    self.add_status(defs, target, key, a.duration, 1, 0)?;
+                }
+            }
+            return Ok(true);
         }
-        self.player_mut(slot).recasts.insert(key.to_string(), now + (a.recast * crate::TICK_HZ as f64).round() as u64);
+        let ready = now + (a.recast * crate::TICK_HZ as f64).round() as u64;
+        // Changing appearance or returning a seat to its bot cannot refund an
+        // invulnerability. The recast belongs to the action that was used.
+        if matches!(a.effect, ActionEffectKind::Invulnerability | ActionEffectKind::KnockbackImmunity) {
+            for other in defs.actions.iter().filter(|x| x.effect == a.effect) {
+                self.player_mut(slot).recasts.insert(other.key.clone(), ready);
+            }
+        } else {
+            self.player_mut(slot).recasts.insert(key.to_string(), ready);
+        }
         let at = self.player(slot).pos;
         self.emit(SimEvent::ActionEffect { src: EntityRef::Player(slot), aid: a.id, targets: vec![EntityRef::Player(slot)], pos: Some(at) });
         self.replace_status_silently(slot, key);
@@ -253,8 +277,8 @@ impl World {
 
     /// Provoke / Shirk (R24): the enmity head of the NPCs (`Npc::aggro`) changes through `set_aggro`, as a tank's actions do in the
     /// game. Provoke: the nearest targetable NPC within `PROVOKE_RANGE_Y` (edge to edge) held by another seat comes to the user.
-    /// Shirk: the NPCs the user holds go to the other tank (the other seat that has a Provoke). Refused (false, no recast) when
-    /// there is nothing to take or give. Emits the `ActionEffect` of the action on its targets and starts the recast.
+    /// Shirk: the NPCs the user holds go to the other tank. Explicit Provoke and Shirk can also
+    /// reinforce the current tank's lead on pull. Only changes of leader emit AggroChanged.
     fn use_enmity_action(&mut self, defs: &RunDefs, slot: Slot, a: &crate::defs::ActionDef, target: Option<EntityRef>) -> bool {
         let here = self.player(slot).pos;
         let mut ids = Vec::new();
@@ -263,7 +287,7 @@ impl World {
             // explicit target (R26): that NPC, in range, as in the game
             if let Some(EntityRef::Npc(id)) = target {
                 let ok = self.npc(id).is_some_and(|n| {
-                    n.targetable && n.visible && n.aggro != Some(slot) && here.distance(n.pos) - n.hitbox <= crate::defs::PROVOKE_RANGE_Y
+                    n.targetable && n.visible && here.distance(n.pos) - n.hitbox <= crate::defs::PROVOKE_RANGE_Y
                 });
                 if ok {
                     ids.push(id);
@@ -285,7 +309,8 @@ impl World {
         } else {
             let provokers: Vec<String> = defs.actions.iter().filter(|x| x.effect == ActionEffectKind::Provoke).map(|x| x.key.clone()).collect();
             give_to = Slot::ALL.into_iter().find(|s| {
-                *s != slot && !self.player(*s).dead && provokers.iter().any(|k| self.has_action(defs, *s, k))
+                *s != slot && !self.player(*s).dead && here.distance(self.player(*s).pos) <= crate::defs::PROVOKE_RANGE_Y
+                    && provokers.iter().any(|k| self.has_action(defs, *s, k))
             });
             if give_to.is_some() {
                 for (i, s) in self.npcs.iter().enumerate() {
@@ -295,7 +320,10 @@ impl World {
                 }
             }
         }
-        if ids.is_empty() {
+        let reinforce = give_to.is_some_and(|other| self.live_npcs().any(|(_, n)| {
+            n.targetable && n.visible && n.aggro == Some(other)
+        }));
+        if ids.is_empty() && !reinforce {
             return false;
         }
         let now = self.clock.run_tick;
@@ -316,20 +344,81 @@ impl World {
         self.player(slot).invuln_until.is_some_and(|t| self.clock.run_tick < t)
     }
 
-    /// The seat has this action (pack.toml [actions] of its role).
-    pub fn has_action(&self, defs: &RunDefs, slot: Slot, key: &str) -> bool {
-        defs.role_actions.get(slot.key()).is_some_and(|v| v.iter().any(|k| k == key))
+    fn spend_limit_break(&mut self, defs: &RunDefs, action: &crate::defs::ActionDef, until: u64) {
+        let duration = (until - self.clock.phase_tick).max((action.recast * crate::TICK_HZ as f64).round() as u64);
+        let ready = self.clock.run_tick.saturating_add(duration);
+        for other in Slot::ALL {
+            for lb in &defs.actions {
+                if lb.effect == action.effect && (self.has_action(defs, other, &lb.key)
+                    || defs.jobs.actions.get(&other).is_some_and(|by_job| by_job.values().any(|keys| keys.contains(&lb.key)))) {
+                    self.player_mut(other).recasts.insert(lb.key.clone(), ready);
+                }
+            }
+        }
     }
 
-    /// The action could be used now (has it, alive, off recast).
+    /// The position comes from the client or the bot. Only the host decides whether
+    /// the cast starts and what gets hit. A second caster cannot spend the same LB.
+    pub fn use_ground_action(&mut self, defs: &RunDefs, slot: Slot, action: u32, at: Vec2) -> bool {
+        let Some(a) = defs.actions.iter().find(|a| a.id == action) else { return false };
+        let ActionEffectKind::GroundLimitBreak { until, range, radius, resolve_ticks, .. } = a.effect else { return false };
+        let p = self.player(slot);
+        if self.ground_cast.is_some() || !self.action_ready(defs, slot, &a.key)
+            || self.players_locked() || p.sliding || p.frozen || !at.is_finite() || p.pos.distance(at) > f64::from(range)
+        {
+            return false;
+        }
+        self.ground_cast = Some(super::GroundCast {
+            slot, action, origin: p.pos, at, radius,
+            resolve_tick: self.clock.phase_tick.saturating_add(resolve_ticks),
+        });
+        self.spend_limit_break(defs, a, until);
+        self.cast(EntityRef::Player(slot), action, a.duration, None, false);
+        true
+    }
+
+    /// Interrupt on actual displacement (including knockback) or death. An interrupted
+    /// spell returns the shared charge. After resolution the point is independent of the caster.
+    pub(crate) fn update_ground_cast(&mut self, defs: &RunDefs) -> Option<super::GroundCast> {
+        let cast = self.ground_cast?;
+        let caster = self.player(cast.slot);
+        let equipped = defs.actions.iter().any(|a| a.id == cast.action && self.has_action(defs, cast.slot, &a.key));
+        if !equipped || caster.dead || caster.pos.distance(cast.origin) > 0.05 {
+            self.ground_cast = None;
+            if let Some(a) = defs.actions.iter().find(|a| a.id == cast.action) {
+                for action in defs.actions.iter().filter(|other| other.effect == a.effect) {
+                    for p in &mut self.players {
+                        p.recasts.remove(&action.key);
+                    }
+                }
+            }
+            return None;
+        }
+        if self.clock.phase_tick < cast.resolve_tick {
+            return None;
+        }
+        self.ground_cast.take()
+    }
+
+    /// The seat has this action (pack.toml [actions] of its role).
+    pub fn has_action(&self, defs: &RunDefs, slot: Slot, key: &str) -> bool {
+        defs.actions_for(slot, &self.personal_jobs).is_some_and(|v| v.iter().any(|k| k == key))
+    }
+
+    /// The action could be used now (owned, alive, free to act, off recast, inside its phase window).
     pub fn action_ready(&self, defs: &RunDefs, slot: Slot, key: &str) -> bool {
         let now = self.clock.run_tick;
-        self.has_action(defs, slot, key) && !self.player(slot).dead && !self.player(slot).recasts.get(key).is_some_and(|&t| now < t)
+        let player = self.player(slot);
+        self.has_action(defs, slot, key)
+            && !player.dead
+            && !player.fleeing(now)
+            && player.recasts.get(key).is_none_or(|&t| now >= t)
+            && defs.actions.iter().any(|a| a.key == key && a.effect.available_at(self.clock.phase, self.clock.phase_tick))
     }
 
     /// The seat's first action with this effect (its anti-knockback: Arm's Length or Surecast).
     pub fn action_with_effect(&self, defs: &RunDefs, slot: Slot, effect: ActionEffectKind) -> Option<String> {
-        let keys = defs.role_actions.get(slot.key())?;
+        let keys = defs.actions_for(slot, &self.personal_jobs)?;
         keys.iter().find(|k| defs.actions.iter().any(|a| &a.key == *k && a.effect == effect)).cloned()
     }
 
@@ -337,16 +426,6 @@ impl World {
     pub fn kb_immune(&self, defs: &RunDefs, slot: Slot) -> bool {
         let st = &self.player(slot).statuses;
         defs.actions.iter().any(|a| a.effect == ActionEffectKind::KnockbackImmunity && st.iter().any(|s| s.name == a.key))
-    }
-
-    /// Run ticks a state set now stays on when a Godot `SceneTreeTimer` of `delay` s created now turns it off
-    /// (`create_timer(d).timeout.connect(...)`, SEQ:435-438, P3:1602-1603): the timer fires at step 2 of
-    /// `phase_tick + offset` ([`World::add_timer`]); counted with `run_tick < until` from step 1 (and by the sample and
-    /// the bot physics with `run_tick + 1`), the state ends at that step 2. (Was used by the Godot `bot_sprint` /
-    /// `set_kb_resist` grants, removed by R7; kept for its measured rule.)
-    #[allow(dead_code)]
-    pub(crate) fn timer_span(&self, delay: f64) -> u64 {
-        crate::defs::godot_timer_frames(delay) + if self.timer_late { 1 } else { 0 }
     }
 
     /// `add_avoid_zone` (SEQ:491-498): insertion order kept; an existing key is replaced IN PLACE (Godot dictionary).
@@ -407,7 +486,7 @@ impl World {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn start_player_tween(&mut self, slot: Slot, to: Vec2, to_y: Option<f64>, secs: f64, ease: Ease, kind: TweenKind,
+    pub(super) fn start_player_tween(&mut self, slot: Slot, to: Vec2, to_y: Option<f64>, secs: f64, ease: Ease, kind: TweenKind,
         on_done: Option<ScriptCall>) {
         let subject = EntityRef::Player(slot);
         // One movement tween per player: a new one replaces the running one (Godot would run both, the last

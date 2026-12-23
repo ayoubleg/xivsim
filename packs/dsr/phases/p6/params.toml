@@ -4,8 +4,22 @@
 # P6DoubleDragons (facts only), LPDU = the LPDU strat sheet + video. Trust order: LPDU > FFL > BM = BMR = LAY > AS > cactbot.
 
 # --- Arena ---
-WEATHER = 3                       # choix de l'utilisateur (celle de P4 ; « probablement une autre en jeu »). p6_game_dragons : sol / roche gris neutre (67,70,73) contre bleu en P4 (60,68,79) : candidates 170 (jumelle de 3, plus sombre) ou 44 (brouillard gris neutre). docs/tech/dsr-decor.md « Météo par phase »
-ARENA_R = 21.0                    # BM DSW2.BoundsSquare(21), inscribed circle (engine: circles only)
+# Replays 06/12 and 12/12: weather 3 (1 s blend) with MapChange 758 and layout 0x2D, 3.23 s before the two 7747 arrivals.
+# In four transitions on 12/12, weather 170 (3 s blend) starts 27.09–27.67 s after Hraesvelgr dies.
+WEATHER = 3
+WEATHER_SHOCKWAVE = 170
+WEATHER_FINAL = 47
+
+# Layout 0x46. Same 29050 endpoints as P4, with no soul markers.
+EYE_START_W = [98.0, 100.0]
+EYE_START_E = [102.0, 100.0]
+EYE_W = [90.0, 100.0]
+EYE_E = [110.0, 100.0]
+EYE_DRIFT_S = 3.33
+ESTINIEN = [100.0, 100.0]
+ALPHINAUD = [100.0, 110.0]
+ALPHINAUD_CAST_AT = [107.0, 108.0]
+ABSORB_AT = [100.0, 88.0]
 
 # --- Dragons ---
 NIDHOGG_AT = [78.0, 100.0]        # FFL: every Nidhogg cast of the phase that is not a dive (27946, 27955, 27971, 27973, 27974, 27975, 27947 ... ) is cast from (78.0 ; 100.0) in 5 of 5 kills; LPDU video "Nidhogg is on the west"
@@ -14,14 +28,17 @@ NIDHOGG_FACING = 90.0             # [FFL: the dragons face the centre; compass b
 HRAESVELGR_FACING = 270.0
 
 # --- Casts (FFL cast - begincast, median of the 5 kills; BM in the comment) ---
-WYRM_CAST_S = 6.3                 # FFL 27955 begincast 11.36 -> cast 17.65 (6.29); BM DreadWyrmsbreath 6.3
-AKH_AFAH_CAST_S = 8.0             # FFL 27969 / 27971 begincast 28.71 -> cast 36.68 (7.97); BM AkhAfah 8.0
-WINGS_CAST_S = 7.5                # FFL 27940 begincast 42.53 -> cast 50.01 (7.48); BM HallowedWings 7.5
-CAUTERIZE_CAST_S = 5.0            # FFL 27966 begincast 46.09 -> cast 51.08 (4.99); BM CauterizeN / H 5.0
-WROTH_CAST_S = 2.5                # FFL 27973 begincast 62.62 -> cast 65.12 (2.50); BM WrothFlames 2.5
+# [Replay 06/12] only 2 pulls reach P6: a bar is changed only where it is read at least twice; WINGS 7.5 (replay 7.2, 1 cast), WROTH 2.5 (2.2, 1), AKH_MORN 8.0 (7.7, 1) keep the FFL / BM
+# value (same 0.3 s offset as everywhere else, single occurrence) and HOT 5.5, REVENGE 25.0 have no cast in the recordings.
+WYRM_CAST_S = 6.0                 # [Replay 06/12: bar 6.00 in 2 of 2 casts of 27955] was 6.3 = FFL 27955 begincast 11.36 -> cast 17.65 (6.29); BM DreadWyrmsbreath 6.3
+AKH_AFAH_CAST_S = 7.7             # [Replay 06/12: bar 7.70 in 2 of 2 casts of 27969 / 27971] was 8.0 = FFL begincast 28.71 -> cast 36.68 (7.97); BM AkhAfah 8.0
+WINGS_CAST_S = 7.2                # 14/14 casts 27939/40/42/43 in DAT. Visual release follows at about 7.5.
+CAUTERIZE_CAST_S = 4.7            # [Replay 06/12: bar 4.70 in 3 of 3 casts of 27966 / H] was 5.0 = FFL 27966 begincast 46.09 -> cast 51.08 (4.99); BM CauterizeN / H 5.0
+WROTH_CAST_S = 2.2                # 9/9 DAT casts of 27973. Median of eight releases is 2.469 s.
 AKH_MORN_CAST_S = 8.0             # FFL 27974 begincast 67.93 -> cast 75.90 (7.97); BM AkhMornFirst 8.0
-HOT_CAST_S = 5.5                  # FFL 27949 begincast 82.35 -> cast 87.83 (5.48); BM HotWing / HotTail 5.5
-REVENGE_CAST_S = 25.0             # BM RevengeOfTheHordeP6 25.0 s cast (cactbot 6D21 at 3701.8 = FFL 183.7: 24.2 s); FFL logs no end (both dragons die at 164.5)
+HOT_CAST_S = 5.2                  # Replay 12/12 and BMR: boss cast bar for 27947 / 27949
+HOT_AOE_CAST_S = 6.2              # Replay 12/12 and BMR: helper cast for 27948 / 27950, before the later damage snapshot
+REVENGE_CAST_S = 24.7             # 8/8 DAT casts of 27937. The dragons die before the damage event.
 
 # --- Mortal Vow, Akh Afah (stage 2) ---
 VOW_R = 5.0                       # BM P6MortalVow UniformStackSpread(5, 5, 2, 2): spread 5 on the first holder, stack 5 for exactly 2 players at the passes; AS MortalVowRadius 5
@@ -33,7 +50,7 @@ AKH_MIN = 4                       # BM UniformStackSpread(module, 4, 0, 4): mini
 # --- Hallowed Wings, Plume, Cauterize (stage 2) ---
 WING_HALF = 11.0                  # BM P6HallowedWings rect(50, 11): half-width 11 (the wing covers 22); AS WingsHalfWidth 11
 WING_LEN = 50.0                   # BM rect length 50; AS WingsLength 50
-WING_DELAY_S = 0.9                # BM CastFinishAt(spell, 0.8); FFL 27944 cast 50.88 = cast end 50.01 + 0.87
+WING_DELAY_S = 1.2                # Keep the warning until 8.4 s from cast start, independent of the bar.
 CAUT_START = 34.0                 # BM P6CauterizeN origin (100 +- 11 ; 100 +- 34); FFL corners (89 / 111 ; 66 / 134)
 CAUT_LEN = 80.0                   # BM CauterizeN rect(80, 11); AS CauterizeLength 80, half-width 11
 PLUME_R = 10.0                    # BM P6HallowedPlume circle(10); AS PlumeRadius 10
@@ -60,10 +77,10 @@ TOUCHDOWN_S = 0.89                # FFL 27968 cast 157.34 -> 28903 cast 158.23 (
 # --- Swirling Blizzard, breaths ---
 SWIRL_INNER = 20.0                # BM DSW2.cs P6SwirlingBlizzard AOEShapeDonut(20, 35), 7.0 s cast (FFL 27960 begincast 11.30, cast 18.30, from (100 ; 100)); AS 20 (UNVERIFIED: players stood alive at 19.4 y)
 SWIRL_OUTER = 35.0                # BM 35; AS 60 (UNVERIFIED): BM wins
-SWIRL_CAST_S = 7.0                # BM P6SwirlingBlizzard 7.0 s cast; FFL 27960 begincast 11.30 -> cast 18.30 (7.0)
+SWIRL_CAST_S = 6.7                # [Replay 06/12: bar 6.70 in 2 of 2 casts of 27960] was 7.0 [BM] P6SwirlingBlizzard 7.0 s cast; FFL 27960 begincast 11.30 -> cast 18.30 (7.0)
 BREATH_ANGLE = 12.0               # total angle of a Flame / Ice Breath cone = half-angle 6: FFL (higher rank than BM) bounds it at about 6.8 degrees (hit sets of the 3 pairs 13.7 / 14 degrees apart), AS 6 degrees agrees; BM P6Wyrmsbreath AOEShapeCone(100, 10 deg) is contradicted ("TODO verify" in BM)
 BREATH_R = 100.0                  # BM cone length 100 (AS BreathRange 100)
-TAUT = 21.0                       # [AS BreathTautDistance 21 (UNVERIFIED; its comment says 23 y taut, 22.6 y slack)] a tethered player must be at least this far from his dragon; FFL: every measured player is 23.3 or more away. BM: tether 196 "near" = not stretched [to confirm the distance]
+TAUT = 23.0                      # 84 initial links in the two DATs. 36 short at <=22.98, 48 elemental at >=23.14.
 BOIL_S = 10.96                    # FFL 2898 Boiling / 2899 Freezing applied 138.53, 10.96 s (second Wyrmsbreath); the first breath's leftover: same status, duration [to confirm]
 GLOW_ANGLE = 30.0                 # total angle of the glowing dragon's Dark / Holy Breath cone: BM P6WyrmsbreathCone AOEShapeCone(50, 15 deg) = half-angle 15 ("TODO verify"); AS GlowBreathHalfAngle 15 (UNVERIFIED: a tank at 20 degrees was not hit)
 GLOW_R = 50.0                     # BM cone length 50; AS GlowBreathRange 50

@@ -2,10 +2,20 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <link rel="icon" href="./favicon.svg" type="image/svg+xml" sizes="any">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <title>xivsim</title>
   <style>
     html, body { margin: 0; height: 100%; background: #111; overflow: hidden; overscroll-behavior: none; }
+    /* Put the whole input surface inside the safe area. Padding the canvas
+       itself would displace touch coordinates relative to the rendered HUD. */
+    body {
+      height: 100dvh;
+      box-sizing: border-box;
+      padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px)
+               env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+    }
+    #stage { width: 100%; height: 100%; transform-origin: 0 0; }
     /* touch: the game reads the fingers itself (stick, camera drag, pinch); the browser must not scroll, zoom or select */
     #xivsim { display: block; width: 100%; height: 100%; outline: none; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
     #status { position: fixed; bottom: 8px; left: 8px; color: #ccc; font: 13px monospace; }
@@ -16,9 +26,10 @@
     #boot .fill { height: 100%; width: 0; background: #52c7e8; }
     #boot small { font: 12px ui-monospace, monospace; letter-spacing: 0; text-transform: none; color: #8e99ad; }
   </style>
+  <link rel="stylesheet" href="./library.css">
 </head>
 <body>
-  <div id="stage" style="position:fixed;left:0;top:0;width:100%;height:100%;transform-origin:0 0"><canvas id="xivsim"></canvas></div>
+  <div id="stage"><canvas id="xivsim"></canvas></div>
   <div id="boot"><span id="boot-title"></span><div class="track"><div class="fill" id="boot-fill"></div></div><small id="boot-count"></small></div>
   <div id="status"></div>
   <script>
@@ -41,12 +52,31 @@
       const all = [];
       window.__xs.audio = all;
       const say = (c, what) => console.log(`XIVSIM_AUDIO web: context #${all.indexOf(c)} ${what}, state ${c.state}, ${c.sampleRate} Hz`);
-      const resume = () => all.forEach((c) => c.state === 'suspended' && c.resume().catch(() => {}));
+      // The Web creator covers the lobby instead of leaving it. Keep the
+      // user's mixer settings and only restart contexts we paused ourselves.
+      const paused = new Set();
+      let editing = false;
+      function sync(c) {
+        if (editing && c.state === 'running' && !paused.has(c)) {
+          paused.add(c);
+          c.suspend().catch(() => paused.delete(c));
+        } else if (!editing && c.state === 'suspended' && paused.delete(c)) {
+          c.resume().catch(() => {});
+        } else if (c.state === 'closed') paused.delete(c);
+      }
+      window.xivCreatorAudio = open => {
+        editing = open;
+        all.forEach(sync);
+      };
+      const resume = () => {
+        if (!editing) all.forEach(c => c.state === 'suspended' && c.resume().catch(() => {}));
+      };
       window.AudioContext = class extends Base {
         constructor(...a) {
           super(...a);
           all.push(this);
-          this.addEventListener('statechange', () => say(this, 'changed'));
+          this.addEventListener('statechange', () => { say(this, 'changed'); sync(this); });
+          sync(this);
           say(this, 'created');
         }
       };
@@ -54,13 +84,33 @@
     })();
   </script>
   <script type="module">
+    import { installLibrary, localCombatArchive } from './library.js';
+    let savedUI;
+    try {
+      savedUI = JSON.parse(localStorage.getItem('xivsim.ui'));
+      if (savedUI?.theme === 'ffxiv') document.documentElement.dataset.theme = 'ffxiv';
+    } catch { /* use the default theme */ }
+    import { ArchiveStore, OpfsStore, CacheChunkStore, MemoryStore, fetchArchiveRange, parseRange, retryWaitMs } from './xpkstore.js';
+
+    // Keep the plugin shortcut in the simulator. Ctrl+F5 still reloads the page.
+    window.addEventListener('keydown', e => {
+      if (e.code === 'F5' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && document.querySelector('canvas')) {
+        e.preventDefault();
+      }
+    }, { capture: true });
+
     const status = document.getElementById('status');
     const boot = document.getElementById('boot');
     const params = new URLSearchParams(location.search);
     // page texts (the game's own come from crates/app/locales)
-    const T = (navigator.language || 'en').startsWith('fr')
-      ? { loading: 'Chargement', mb: 'Mo', nogpu: 'WebGPU indisponible dans ce navigateur.', noadapter: 'WebGPU : aucun adaptateur.' }
-      : { loading: 'Loading', mb: 'MB', nogpu: 'WebGPU unavailable in this browser.', noadapter: 'WebGPU: no adapter.' };
+    const PAGE_TEXTS = {
+      en: { loading: 'Loading', mb: 'MB', nogpu: 'WebGPU unavailable in this browser.', noadapter: 'WebGPU: no adapter.' },
+      fr: { loading: 'Chargement', mb: 'Mo', nogpu: 'WebGPU indisponible dans ce navigateur.', noadapter: 'WebGPU : aucun adaptateur.' },
+      de: { loading: 'Lade', mb: 'MB', nogpu: 'WebGPU ist in diesem Browser nicht verfügbar.', noadapter: 'WebGPU: kein Adapter.' },
+      ja: { loading: '読み込み中', mb: 'MB', nogpu: 'このブラウザでは WebGPU を利用できません。', noadapter: 'WebGPU: アダプターがありません。' },
+    };
+    const language = (params.get('lang') || (typeof savedUI?.lang === 'string' && savedUI.lang) || navigator.language || 'en').slice(0, 2).toLowerCase();
+    const T = PAGE_TEXTS[language] || PAGE_TEXTS.en;
     document.getElementById('boot-title').textContent = T.loading;
     const setProgress = (done, total) => {
       document.getElementById('boot-fill').style.width = total ? `${Math.min(100, (100 * done) / total)}%` : '0';
@@ -73,7 +123,9 @@
     // pixels, so the stage is made 1/k of the page (k = real / capped ratio), reports the capped ratio, and is scaled
     // back up by k with CSS: the canvas then renders k times fewer pixels per axis and the browser stretches it.
     const realDpr = window.devicePixelRatio || 1;
-    const maxDpr = parseFloat(params.get('maxdpr') || localStorage.getItem('xivsim.maxdpr')) || Infinity;
+    let cap = params.get('maxdpr');
+    try { cap ||= localStorage.getItem('xivsim.maxdpr'); } catch { /* storage disabled */ }
+    const maxDpr = Number(cap) >= 1 ? Number(cap) : Infinity;
     const dpr = Math.min(realDpr, maxDpr);
     if (dpr < realDpr) {
       const k = realDpr / dpr;
@@ -97,12 +149,15 @@
       if ((r.headers.get('content-type') || '').includes('json')) cfg = await r.json();
     } catch (_) { /* no config: local */ }
     const frag = new URLSearchParams(location.hash.replace(/^#/, ''));
+    let token = '';
     if (frag.has('token')) {
-      localStorage.setItem('xivsim.token', frag.get('token'));
+      token = frag.get('token');
+      try { localStorage.setItem('xivsim.token', token); } catch { /* use just for this tab */ }
       history.replaceState(null, '', location.pathname + location.search);
+    } else {
+      try { token = localStorage.getItem('xivsim.token') || ''; } catch { /* storage disabled */ }
     }
     const privatePrefix = cfg.privatePrefix || '';
-    const token = localStorage.getItem('xivsim.token') || '';
     const isGamePath = (p) => /^\/packs\/[^/]+\/(game|players)\/.+/.test(p) && !/\/game\/index\.toml$/.test(p);
     // where a request for a game file really goes (and with which headers)
     const door = (url, init) => {
@@ -148,12 +203,18 @@
         return r.ok && (r.headers.get('content-type') || '').includes('json') ? await r.json() : null;
       } catch (_) { return null; }
     })();
+    // The catalog request already runs beside the Wasm download. Share only
+    // the fields needed to locate combat and audio archives, never signed URLs.
+    const catalog = site.then(d => Array.isArray(d?.packs) ? JSON.stringify({
+      packs: d.packs.map(p => ({ name:p.name, fight:p.fight, public:p.public, audio:p.audio, url:p.url }))
+    }) : undefined);
+    window.xivSitePackList = () => catalog;
     async function xpkIdent(name) {
       let p = xpkInfo.get(name);
       if (!p) {
         p = site.then((d) => {
           const e = d && Array.isArray(d.packs) ? d.packs.find((x) => x.name === name) : null;
-          return { id: e && e.sha256 ? String(e.sha256) : null, signed: e && e.signed ? e.signed : null };
+          return { id: e && /^[0-9a-f]{64}$/.test(e.sha256 || '') ? String(e.sha256) : null, size: e && e.size > 0 ? Number(e.size) : 0, signed: e && e.signed ? e.signed : null, fight: e ? e.fight : null };
         });
         xpkInfo.set(name, p);
       }
@@ -188,7 +249,78 @@
       } catch (_) { /* the redirecting route below still works */ }
       return href;
     }
+    // The whole archive, once (xpkstore.js): downloaded in big chunks, kept in OPFS (else the Cache API, else memory), and the
+    // sim's `Range` requests are answered from that copy. Started on a fight page for the page's archive and its sound archive;
+    // any other archive is served from a copy kept by an earlier visit, else by ranges (the home board only reads their directory).
+    const combatPage = params.has('phase') || params.has('mech') || params.has('full-pull') || params.has('join');
+    const nameOfXpk = (s) => { const m = /\/([^/?#]+\.xpk)(?:[?#].*)?$/.exec(s || ''); return m ? decodeURIComponent(m[1]) : null; };
+    let pageXpk = nameOfXpk(params.get('pack'));
+    const xpkHref = new Map(); // name -> the URL the sim asks for
+    if (pageXpk) xpkHref.set(pageXpk, new URL(params.get('pack'), location.href).href);
+    const store = new ArchiveStore({
+      fetch: (u, i) => origFetch(u, { ...i, cache: 'no-store' }), // the copy is ours: no second one in the HTTP cache
+      sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
+      ident: xpkIdent,
+      target: async (name) => xpkTarget(name, await xpkIdent(name), xpkHref.get(name) || new URL('/files/' + encodeURIComponent(name), location.origin).href),
+      refresh: (name) => xpkSigned.delete(name),
+      stores: async () => {
+        const list = [];
+        const o = await OpfsStore.open(navigator.storage);
+        if (o) list.push(o);
+        const c = await CacheChunkStore.open(self.caches);
+        if (c) list.push(c);
+        list.push(new MemoryStore());
+        return list;
+      },
+      log: (m) => console.log(m),
+    });
+    window.__xpkStore = store;
+    // The catalog's range reads already check the local archive cache. A preview
+    // uses that copy only after it has been checked against the current release.
+    window.xivPreviewCached = (loc) => {
+      const name = new URL(loc, location.href).pathname.split('/').pop();
+      return name.endsWith('.xpk') && !name.endsWith('-public.xpk') && store.state(name)?.phase === 'ready';
+    };
+    // what the sim shows on its loading screen: one line over every archive being downloaded
+    window.__xpkDl = () => {
+      let active = false, verify = false, failed = false, done = 0, total = 0, persisted = true, any = false;
+      for (const e of store.entries.values()) {
+        any = true;
+        if (e.phase === 'failed') { failed = true; continue; }
+        if (e.phase === 'check' || e.phase === 'download' || e.phase === 'verify') { active = true; verify = verify || e.phase === 'verify'; }
+        done += e.done; total += e.total;
+        if (e.phase === 'ready' && !e.persisted) persisted = false;
+      }
+      return { phase: !any ? 'none' : active ? (verify ? 'verify' : 'download') : failed ? 'failed' : 'ready', done, total, persisted };
+    };
+    // the archive that goes with `name` for the sound (`<fight>-audio.xpk`), when the site lists one
+    async function audioOf(name) {
+      const d = await site;
+      const me = d && Array.isArray(d.packs) ? d.packs.find((x) => x.name === name) : null;
+      const a = me && d.packs.find((x) => x.audio && x.fight === me.fight && x.name !== name);
+      return a ? a.name : null;
+    }
+    function localRange(name, range) {
+      const total = store.total(name);
+      const r = parseRange(range, total);
+      if (!r) return new Response(null, { status: 416, headers: { 'content-range': `bytes */${total}` } });
+      window.__xs.cacheHits++;
+      return new Response(store.slice(name, r.start, r.end), { status: 206, headers: { 'content-range': `bytes ${r.start}-${r.end}/${total}`, 'accept-ranges': 'bytes' } });
+    }
     async function xpkRange(url, init, input, name, range) {
+      xpkHref.set(name, xpkHref.get(name) || url.href);
+      const st = store.state(name);
+      let useStore = st ? st.phase !== 'failed' : false;
+      if (!useStore && combatPage && !window.xivGameReady && (name === pageXpk || /-audio\.xpk$/i.test(name))) useStore = true;
+      if (!useStore && !st) useStore = await store.peek(name);
+      if (useStore) {
+        try {
+          await store.start(name);
+          return localRange(name, range);
+        } catch (e) {
+          console.warn('XIVSIM_XPK_STORE fallback to ranges', name, String(e));
+        }
+      }
       const m = /^bytes=(\d+)-(\d+)$/.exec(range); // a tail request (`bytes=-n`) always goes to the network: it also tells the version
       const info = await xpkIdent(name);
       const id = info.id || xpkValidator.get(name) || null;
@@ -203,13 +335,20 @@
           }
         } catch (_) { /* unreadable entry: ask again */ }
       }
-      const target = await xpkTarget(name, info, url.href);
-      let r = await origFetch(target, init);
-      if (target !== url.href && !(r.status === 206 || r.status === 404 || r.status === 416)) {
-        xpkSigned.delete(name); // an expired or refused signature: back to the redirecting route
-        r = await origFetch(input, init);
+      async function request(start, end) {
+        const headers = new Headers(init.headers);
+        if (start !== undefined) headers.set('Range', `bytes=${start}-${end}`);
+        const opts = { ...init, headers };
+        const target = await xpkTarget(name, info, url.href);
+        let r = await origFetch(target, opts);
+        if (target !== url.href && !(r.status === 206 || r.status === 404 || r.status === 416)) {
+          xpkSigned.delete(name); // an expired or refused signature: back to the redirecting route
+          r = await origFetch(input, opts);
+        }
+        window.__xs.net++;
+        return r;
       }
-      window.__xs.net++;
+      const r = m ? await fetchArchiveRange(Number(m[1]), Number(m[2]), info.size, request) : await request();
       if (!m) {
         // no hosted hash: the validator of this answer names the version (same file, same validator, same bytes)
         const v = r.headers.get('etag') || r.headers.get('last-modified');
@@ -256,7 +395,9 @@
       return r;
     };
     async function loadIndexes() {
-      if (!(params.has('phase') || params.has('mech') || params.has('full-pull') || params.has('join'))) return; // the home board needs no game file
+      // Only loose directories serve manifest.json and game/files.json. An XPK
+      // contains its own index, and a session without a pack resolves it later.
+      if (!combatPage || pageXpk || (params.has('join') && !params.has('pack'))) return;
       const pack = params.get('pack') || '../packs/tea';
       const dirs = [pack.replace(/\/$/, '')];
       try {
@@ -268,7 +409,17 @@
 
     // the wasm, with progress (a gzip-encoded body reports its raw size in X-Raw-Length)
     async function wasmModule() {
-      const r = await origFetch('./pkg/xivsim_bg.wasm');
+      // A cold Worker isolate can spend its first R2 operation on the manifest.
+      // Retry the module request instead of passing the JSON "warming" message to WebAssembly.
+      let r;
+      for (let attempt = 0; ; attempt++) {
+        r = await origFetch('./pkg/xivsim_bg.wasm');
+        if (r.ok) break;
+        const wait = retryWaitMs(r.status, attempt, Number(r.headers.get('retry-after')));
+        await r.body?.cancel();
+        if (wait == null || attempt >= 3) throw new Error(`xivsim_bg.wasm: HTTP ${r.status}`);
+        await new Promise(resolve => setTimeout(resolve, wait));
+      }
       const total = parseInt(r.headers.get('x-raw-length') || (r.headers.get('content-encoding') ? '0' : r.headers.get('content-length')) || '0', 10);
       let done = 0;
       const stream = new ReadableStream({
@@ -306,8 +457,36 @@
         }));
         const [{ default: init }] = await Promise.all([import('./pkg/xivsim.js'), loadIndexes()]);
         try {
-          const module = await wasmModule();
-          window.__xs.marks.wasm_fetched = Math.round(performance.now());
+          // Ask before fetching any combat or audio archive. The WASM can compile
+          // while the player selects a folder; the worker needs it to check EXD.
+          const compiling = wasmModule().then(r => WebAssembly.compileStreaming(r)).then(module => {
+            window.__xs.marks.wasm_fetched = Math.round(performance.now());
+            return module;
+          });
+          // Resolve saved sources before deciding whether to fetch the full pack.
+          const restore = installLibrary(compiling, language);
+          await restore(params.get('local') !== '0' || params.get('creator') === '1');
+          const opened = params.get('creator') === '1' ? window.xivOpenLibrary()
+            : params.get('local') !== '0' && window.xivOpenGameFiles({ firstRun: params.get('local') !== '1' });
+          const closed = opened ? new Promise(resolve => document.querySelector('#library').addEventListener('close', resolve, { once: true })) : null;
+          const [module] = await Promise.all([compiling, closed]);
+          if (pageXpk && params.get('packs') !== 'full') {
+            const requested = params.get('pack');
+            const preferred = localCombatArchive(requested, (await site)?.packs, location.href);
+            if (preferred !== requested) {
+              // A folder can also be added or disconnected later, on the board.
+              // Keep the address bar shareable for players with either source.
+              Object.defineProperty(window, 'xivLaunchPack', {
+                get: () => window.xivLocalCombat ? preferred : requested,
+              });
+              xpkHref.set(nameOfXpk(preferred), new URL(preferred, location.href).href);
+              pageXpk = nameOfXpk(window.xivLaunchPack);
+            }
+          }
+          if (combatPage && pageXpk && !window.xivGameReady) {
+            store.start(pageXpk).catch(() => {}); // a failure is reported by the store; the sim then reads by ranges
+            audioOf(pageXpk).then((a) => a && store.start(a).catch(() => {})).catch(() => {});
+          }
           await init({ module_or_path: module });
           boot.hidden = true;
         } catch (e) {

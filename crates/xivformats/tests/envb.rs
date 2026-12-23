@@ -2,9 +2,10 @@
 //! against the words listed in docs/tech/p4-enrage-stasis-re.md B and ref/apricot_port/constbuf/envb_active_entry_tea.md
 //! section 4. Skipped when the pack's game files are not on this machine.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
-use xivsim_xivformats::envb::EnvbFile;
+use xivsim_extract::sqpack::SqPack;
+use xivsim_xivformats::envb::{EnvbFile, WindLayer};
 
 fn file() -> Option<Vec<u8>> {
     let p = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -17,6 +18,7 @@ fn tea_entries() {
     let Some(d) = file() else { return };
     let f = EnvbFile::parse(&d).unwrap();
     assert_eq!(f.entries.keys().copied().collect::<Vec<_>>(), vec![2, 71, 72, 105, 108, 132]);
+    assert!(f.entries.values().all(|e| e.sky_light == Some((117, 1.0))));
     assert_eq!(f.entries[&105].tone, Some([2.0, 0.27, 1.0, 3.0, 0.95, 0.75]));
     assert_eq!(f.entries[&72].tone, Some([2.0, 0.3, 1.0, 3.0, 0.95, 0.001]));
     // Beyond Time 72: Sat -0.6, Fade 0.1, Contrast 0.05, Tint (255, 211, 127) strength 0.15
@@ -124,6 +126,9 @@ fn dsr_entries() {
     let f = EnvbFile::parse(&d).unwrap();
     let ids = f.entries.keys().copied().collect::<Vec<_>>();
     assert_eq!(ids, vec![1, 2, 3, 44, 45, 46, 47, 59, 66, 67, 105, 146, 170]);
+    for (id, sky) in [(66, 131), (3, 130), (46, 24), (47, 332), (170, 130)] {
+        assert_eq!(f.entries[&id].sky_light, Some((sky, 1.0)));
+    }
     if let Ok(lvb) = std::fs::read(root.join("bg/ffxiv/roc_r1/fld/r1fz/level/r1fz.lvb")) {
         let mut lvb_ids: Vec<u32> = (0..13).map(|i| u32::from(u16::from_le_bytes([lvb[0x13c + 2 * i], lvb[0x13d + 2 * i]]))).collect();
         lvb_ids.sort_unstable();
@@ -214,4 +219,133 @@ fn dsr_cloud_keys() {
     assert_eq!(k.intensity, [0.6, 0.15]);
     let k = f.entries[&2].cloud.unwrap();
     assert_eq!((k.alt, k.main, k.f3, k.f4), (6, 10, 1.0, 2.0));
+}
+
+// Two independent multi-key tracks. Their offsets are relative to the beginning
+// of their own tables, including the non-first entry. No local game data needed.
+#[test]
+fn outdoor_tracks_follow_the_hour_and_cross_midnight() {
+    fn push(bytes: &mut Vec<u8>, words: &[u32]) {
+        for word in words { bytes.extend_from_slice(&word.to_le_bytes()); }
+    }
+    let mut bytes=vec![0;20];
+    push(&mut bytes,&[0,12,1,16,2,2,0]);
+    // Directory at 48. Tone keys at 80 and 108, glare keys at 144 and 164.
+    push(&mut bytes,&[24,2,9,76,2,8]);
+    push(&mut bytes,&[8,36]);
+    for (time,k) in [(21_600_f32,1_f32),(64_800_f32,3_f32)] {
+        push(&mut bytes,&[time.to_bits(),k.to_bits(),0,0,0,0,0]);
+    }
+    push(&mut bytes,&[8,28]);
+    for (time,k) in [(0_f32,1_f32),(43_200_f32,5_f32)] {
+        push(&mut bytes,&[time.to_bits(),0,0,k.to_bits(),0]);
+    }
+    for (time,tone,glare) in [(0.0,2.0,1.0),(21_600.,1.,3.),(43_200.,2.,5.),(64_800.,3.,3.),(86_400.,2.,1.),(-21_600.,3.,3.)] {
+        let f=EnvbFile::parse_at(&bytes,time).unwrap();
+        assert_eq!(f.entries[&2].tone.unwrap()[0],tone);
+        assert_eq!(f.entries[&2].glare.unwrap()[0],glare);
+    }
+    assert_eq!(EnvbFile::parse(&bytes).unwrap().entries[&2].tone.unwrap()[0],1.0);
+    assert!(EnvbFile::parse_at(&bytes,f32::NAN).is_err());
+    bytes[76..80].copy_from_slice(&u32::MAX.to_le_bytes());
+    assert!(EnvbFile::parse_at(&bytes,43_200.).is_err());
+}
+
+#[test]
+fn constant_duty_tracks_keep_their_keys_at_any_time() {
+    let Some(bytes)=file() else { return };
+    let entries=EnvbFile::parse(&bytes).unwrap();
+    // TEA has one key per track. Preserve its exact original values for all requests.
+    for time in [0.,43_200.,79_200.] {
+        assert_eq!(EnvbFile::parse_at(&bytes,time).unwrap(),entries);
+    }
+}
+
+fn wind_entry(keys: &[&[u32]]) -> Vec<u8> {
+    let mut bytes = vec![0; 20];
+    let mut words = vec![0, 12, 1, 16, 1, 2, 0, 12, keys.len() as u32, 6];
+    let mut offset = (keys.len() * 4) as u32;
+    for key in keys {
+        words.push(offset);
+        offset += (key.len() * 4) as u32;
+    }
+    words.extend(keys.iter().flat_map(|key| key.iter()).copied());
+    for word in words {
+        bytes.extend(word.to_le_bytes());
+    }
+    bytes
+}
+
+fn wind_v007(time: f32, primary: (f32, f32), secondary: (f32, f32)) -> [u32; 11] {
+    [
+        time.to_bits(), primary.0.to_bits(), 0, primary.1.to_bits(), 0x5637_3030,
+        secondary.0.to_bits(), 512.0_f32.to_bits(), secondary.1.to_bits(), 128.0_f32.to_bits(), 0, 0,
+    ]
+}
+
+#[test]
+fn clear_coast_wind_uses_both_speeds_in_world_axes() {
+    // Evercold z1c5, weather 2 (fair skies), single noon key. z1c2 and z1c3 carry the same key.
+    let bytes = wind_entry(&[&wind_v007(43_200.0, (90.0, 8.0), (120.0, 1.0))]);
+    let wind = EnvbFile::parse(&bytes).unwrap().entries[&2].wind.unwrap();
+    assert_eq!(wind.time, 43_200.0);
+    assert_eq!(wind.layers, [
+        WindLayer { azimuth: -90.0_f32.to_radians(), elevation: 0.0, speed: 8.0 },
+        WindLayer { azimuth: -60.0_f32.to_radians(), elevation: 0.0, speed: 1.0 },
+    ]);
+    let [x, y, z] = wind.world_velocity();
+    assert!((x - (-7.207336)).abs() < 1e-6 && y == 0.0 && (z + 1.0 / 18.0).abs() < 1e-6);
+    let [cloud_x, cloud_y, cloud_z] = wind.cloud_velocity();
+    assert!((cloud_x - (-0.57719)).abs() < 1e-4 && cloud_y == 0.0 && cloud_z < 0.0);
+
+    let legacy = wind_entry(&[&[0, 90.0_f32.to_bits(), 0, 8.0_f32.to_bits()]]);
+    let old = EnvbFile::parse(&legacy).unwrap().entries[&2].wind.unwrap();
+    assert_eq!(old.layers[0], wind.layers[0]);
+    assert_eq!(old.layers[1], WindLayer::default());
+    assert_eq!(EnvbFile::parse(&wind_entry(&[])).unwrap().entries[&2].wind, None);
+}
+
+#[test]
+fn wind_tracks_cross_midnight_and_hold_the_direction_of_the_active_key() {
+    let first = wind_v007(21_600.0, (350.0, 2.0), (350.0, 1.0));
+    let second = wind_v007(64_800.0, (10.0, 6.0), (10.0, 3.0));
+    let bytes = wind_entry(&[&first, &second]);
+    for time in [0.0, 43_200.0, 86_400.0] {
+        let wind = EnvbFile::parse_at(&bytes, time).unwrap().entries[&2].wind.unwrap();
+        assert_eq!(wind.time, time.rem_euclid(86_400.0));
+        assert_eq!(wind.layers.map(|layer| layer.speed), [4.0, 2.0]);
+        assert!(wind.layers.iter().all(|layer| (layer.azimuth - std::f32::consts::PI).abs() < 1e-6));
+    }
+
+    let calm = wind_v007(64_800.0, (90.0, 0.0), (90.0, 0.0));
+    let bytes = wind_entry(&[&first, &calm]);
+    let wind = EnvbFile::parse_at(&bytes, 43_200.0).unwrap().entries[&2].wind.unwrap();
+    assert_eq!(wind.layers.map(|layer| layer.speed), [1.0, 1.0]);
+    assert!(wind.layers.iter().all(|layer| (layer.azimuth - 170.0_f32.to_radians()).abs() < 1e-6));
+}
+
+#[test]
+fn tea_pack_has_wind_and_a_calm_weather() {
+    let Some(bytes) = file() else { return };
+    let entries = EnvbFile::parse(&bytes).unwrap().entries;
+    for (id, wind) in entries.iter().map(|(id, entry)| (*id, entry.wind.unwrap())) {
+        assert_eq!(wind.layers.map(|layer| layer.azimuth), [-90.0_f32.to_radians(), -60.0_f32.to_radians()]);
+        assert_eq!(wind.layers.map(|layer| layer.speed), if id == 72 { [0.0, 0.0] } else { [3.0, 1.0] });
+    }
+    assert_eq!(entries[&72].wind.unwrap().world_velocity(), [0.0; 3]);
+}
+
+#[test]
+fn evercold_fair_skies_wind_from_sqpack() {
+    let Some(directory) = std::env::var_os("XIVSIM_BENCH_GAME_DIR") else { return };
+    let game = xivsim_extract::locate::game_dir(Path::new(&directory)).expect("Evercold game directory");
+    let sqpack = SqPack::open(&game.join("sqpack"));
+    for zone in ["z1c2", "z1c3", "z1c5"] {
+        let path = format!("bgcommon/env/global/ffxiv_genv/genv_zon_z1/genv_z1_chr/genv_{zone}.envb");
+        let bytes = sqpack.read(&path).unwrap_or_else(|e| panic!("{path}: {e}"));
+        let wind = EnvbFile::parse_at(&bytes, 43_800.0).unwrap().entries[&2].wind.unwrap();
+        assert_eq!(wind.time, 43_200.0, "{zone}");
+        assert_eq!(wind.layers.map(|layer| layer.azimuth), [-90.0_f32.to_radians(), -60.0_f32.to_radians()], "{zone}");
+        assert_eq!(wind.layers.map(|layer| layer.speed), [8.0, 1.0], "{zone}");
+    }
 }

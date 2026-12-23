@@ -50,6 +50,24 @@ pub struct WorldView {
     /// The weather the scripts set (`World::weather`): a display shows that entry of the territory's environment file
     #[serde(default)]
     pub weather: Option<crate::Weather>,
+    /// The level orders the scripts sent (`World::map_orders`): a display merges them with the pack's own orders
+    #[serde(default, deserialize_with = "crate::serde_util::tail")]
+    pub map_orders: Vec<crate::MapOrderRec>,
+    /// The model states the scripts set on NPCs (`World::model_states`), the ones a display still needs (`ModelStateRec::needed`): the
+    /// display takes the state in force at its clock (`ModelStateRec::state_of`). The LAST field of the view.
+    #[serde(default, deserialize_with = "crate::serde_util::tail")]
+    pub model_states: Vec<crate::ModelStateRec>,
+    /// The phase's deaths and last 20 s of actions and hidden helper spawns (`World::recent_actions`), carried by the full state only (the
+    /// frames' deltas leave it as it was): what a display that has just been handed the state builds the hit effects and the
+    /// actions' animations still going from. Appended the same way as `map_orders` and `model_states`.
+    #[serde(default, deserialize_with = "crate::serde_util::tail")]
+    pub recent_actions: Vec<crate::StampedEvent>,
+    /// Current instructions from the strategy, including when taking over a bot.
+    #[serde(default, deserialize_with = "crate::serde_util::tail")]
+    pub tank_cues: Vec<crate::TankCue>,
+    /// Active character jobs, separate from the pack's default seats.
+    #[serde(default, deserialize_with = "crate::serde_util::tail")]
+    pub personal_jobs: BTreeMap<Slot, u8>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -197,6 +215,8 @@ impl WorldView {
                     targetable: n.targetable,
                     label: n.label.clone(),
                     label_tag: n.label_tag.clone(),
+                    // An NPC status ends at its duration in the world (`World::expire_statuses`, step 6 of every tick),
+                    // so the view needs no filter of its own.
                     statuses: n.statuses.clone(),
                     cast: n.cast.clone(),
                     body_of: n.body_of,
@@ -221,6 +241,11 @@ impl WorldView {
             prevented_deaths_bots: w.prevented_deaths_bots,
             time_stops: w.time_stops.iter().filter(|s| s.phase == w.clock.phase).cloned().collect(),
             weather: w.weather,
+            map_orders: w.map_orders.clone(),
+            model_states: crate::ModelStateRec::needed(&w.model_states, w.clock.phase, w.clock.phase_tick),
+            tank_cues: w.tank_cues.clone(),
+            personal_jobs: w.personal_jobs.clone(),
+            recent_actions: if w.recent_actions_phase == w.clock.phase { w.recent_actions.iter().filter(|e| e.is_death() || e.phase_tick + crate::world::RECENT_ACTION_TICKS >= w.clock.phase_tick).cloned().collect() } else { Vec::new() },
         }
     }
 

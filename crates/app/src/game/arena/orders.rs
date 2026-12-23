@@ -65,6 +65,8 @@ pub struct StartDecor {
 pub struct Orders {
     /// by phase index: the level the phase begins in when it is not its own
     pub start_decor: BTreeMap<u8, StartDecor>,
+    /// Ordered room changes by simulation phase. Recomputed from the clock on a direct start or a seek.
+    pub rooms: BTreeMap<u8, BTreeMap<i64, String>>,
     /// groups hidden until an order reaches them
     pub hidden_until: Vec<HiddenUntil>,
     /// order index -> shared-group instance id
@@ -79,11 +81,34 @@ impl Orders {
         self.list.partition_point(|s| (s.phase, s.tick) <= (phase, i64::try_from(tick).unwrap_or(i64::MAX)))
     }
 
-    /// The phase whose level is shown when phase `phase` is at `tick` (the "decor phase"): another phase's id while a
-    /// `[start_decor]` of `phase` holds, `None` = its own. The orders keep the sim's phase ([`Orders::due`]).
+    /// The last explicit room cue holds through the end of the phase. Before it,
+    /// fall back to the opening room or the phase's own level. Orders keep the sim's phase.
     pub fn decor_phase(&self, phase: u8, tick: u64) -> Option<&str> {
+        let tick = i64::try_from(tick).unwrap_or(i64::MAX);
+        if let Some((_, id)) = self.rooms.get(&phase).and_then(|r| r.range(..=tick).next_back()) {
+            return Some(id.as_str());
+        }
         let s = self.start_decor.get(&phase)?;
-        (i64::try_from(tick).unwrap_or(i64::MAX) < s.until).then_some(s.from.as_str())
+        (tick < s.until).then_some(s.from.as_str())
+    }
+
+    pub fn upcoming_room(&self, phase: u8, tick: u64) -> Option<&str> {
+        let next = i64::try_from(tick).ok()?.checked_add(1)?;
+        self.rooms.get(&phase)?.range(next..).next().map(|(_, id)| id.as_str())
+    }
+
+    /// The pack's orders with the ones the scripts sent at run time (`WorldView::map_orders`, `map_order(...)`) merged in
+    /// by (phase, tick); at equal ticks the pack's own come first. The records are the run's own, so a seek back or a
+    /// retry that no longer holds them drops them (`Synced::Rewound` of the animation).
+    pub fn with_runtime(&self, recs: &[xivsim_sim_core::MapOrderRec]) -> Orders {
+        let mut out = self.clone();
+        out.list.extend(recs.iter().map(|r| Scheduled {
+            phase: r.phase,
+            tick: i64::try_from(r.tick).unwrap_or(i64::MAX),
+            order: MapOrder { target: Target::Index(r.index), state: r.state, flag: r.flag },
+        }));
+        out.list.sort_by_key(|s| (s.phase, s.tick)); // stable
+        out
     }
 
     /// The instance a packet index drives.
@@ -115,7 +140,18 @@ impl Orders {
         for ph in &defs.phases {
             let Some(f) = pack.file(&format!("phases/{}/decor.toml", ph.id)) else { continue };
             let entries: Vec<(String, u64)> = ph.entries.iter().map(|e| (e.call.clone(), e.fire_tick)).collect();
-            match std::str::from_utf8(&f.bytes).map_err(|e| e.to_string()).and_then(|t| parse_phase(ph.index, &entries, t).and_then(|v| Ok((v, parse_hidden_until(t)?, parse_start_decor(&entries, t)?)))) {
+            let Ok(t) = std::str::from_utf8(&f.bytes) else {
+                problems.push(format!("phases/{}/decor.toml: invalid UTF-8", ph.id));
+                continue;
+            };
+            match parse_rooms(&entries, t, |id| defs.phases.iter().any(|p| p.id == id)) {
+                Ok(rooms) if !rooms.is_empty() => {
+                    out.rooms.insert(ph.index, rooms);
+                }
+                Ok(_) => {}
+                Err(e) => problems.push(format!("phases/{}/decor.toml: {e}", ph.id)),
+            }
+            match parse_phase(ph.index, &entries, t).and_then(|v| Ok((v, parse_hidden_until(t)?, parse_start_decor(&entries, t)?))) {
                 Ok((v, h, s)) => {
                     out.list.extend(v);
                     out.hidden_until.extend(h);
@@ -230,6 +266,25 @@ fn anchor_tick(o: &toml::Value, at_key: &str, entries: &[(String, u64)], what: &
         Some(v) => v.as_float().or_else(|| v.as_integer().map(|i| i as f64)).filter(|s| s.is_finite()).ok_or_else(|| format!("{what}: `after` is not a number"))?,
     };
     Ok(base as i64 + (after * xivsim_sim_core::TICK_HZ as f64).round() as i64)
+}
+
+/// A room can change several times while the same mechanics and timeline remain active.
+fn parse_rooms(entries: &[(String, u64)], text: &str, exists: impl Fn(&str) -> bool) -> Result<BTreeMap<i64, String>, String> {
+    let root: toml::Table = text.parse().map_err(|e: toml::de::Error| e.to_string())?;
+    let mut rooms = BTreeMap::new();
+    let Some(list) = root.get("room") else { return Ok(rooms) };
+    for (n, cue) in list.as_array().ok_or("room: expected [[room]]")?.iter().enumerate() {
+        let id = cue.get("phase").and_then(|p| p.as_str()).filter(|id| !id.trim().is_empty())
+            .ok_or_else(|| format!("room {n}: missing phase"))?;
+        if !exists(id) {
+            return Err(format!("room {n}: no phase {id:?}"));
+        }
+        let tick = anchor_tick(cue, "at", entries, &format!("room {n}"))?;
+        if rooms.insert(tick, id.to_owned()).is_some() {
+            return Err(format!("room {n}: two room changes at tick {tick}"));
+        }
+    }
+    Ok(rooms)
 }
 
 /// `[start_decor]` of one `decor.toml`: `phase = "<phase id>"` (the level the phase begins in) and `until` (+ `nth`,
@@ -351,6 +406,113 @@ mod tests {
         }
         // the eighth clock (`ckb0`) only gets the enrage order: 1000 / 2000 (clock2_stop_a)
         assert_eq!(of(8150085), vec![(gap(43.1), 0x1000, 0x2000)]);
+    }
+
+    #[test]
+    fn room_changes_follow_the_clock_in_both_directions() {
+        let entries = [("switch".to_owned(), 320), ("switch".to_owned(), 470)];
+        let cues = r#"
+            [[room]]
+            phase = "court"
+            at = "start"
+            [[room]]
+            phase = "bridge"
+            at = "switch"
+            [[room]]
+            phase = "hall"
+            at = "switch"
+            nth = 1
+        "#;
+        let rooms = parse_rooms(&entries, cues, |id| matches!(id, "court" | "bridge" | "hall")).unwrap();
+        let orders = Orders { rooms: [(4, rooms)].into(), ..Orders::default() };
+        assert_eq!(orders.decor_phase(4, 319), Some("court"));
+        assert_eq!(orders.upcoming_room(4, 319), Some("bridge"));
+        assert_eq!(orders.decor_phase(4, 320), Some("bridge"));
+        assert_eq!(orders.upcoming_room(4, 320), Some("hall"));
+        assert_eq!(orders.decor_phase(4, 470), Some("hall"));
+        assert_eq!(orders.upcoming_room(4, 470), None);
+        assert_eq!(orders.decor_phase(4, 0), Some("court"));
+        assert_eq!(orders.decor_phase(5, 0), None);
+        assert!(parse_rooms(&entries, cues, |_| false).is_err());
+        assert!(parse_rooms(&entries, &cues.replace("nth = 1", "nth = 0"), |_| true).is_err());
+        assert!(parse_rooms(&[], cues, |_| true).is_err());
+    }
+
+    #[test]
+    fn dsr_slot_eight_and_rewind_room_follow_the_pack_timeline() {
+        use xivsim_sim_core::{fire_tick, PhaseDef, TICK_HZ};
+
+        let dir = repo().join("packs/dsr");
+        // The extracted index is local. A source-only CI checkout can run the
+        // parser unit tests without it, but a present pack must parse cleanly.
+        if !dir.join("pack.toml").is_file() || !dir.join("game/index.toml").is_file() {
+            return;
+        }
+        let pack = xivsim_pack::mount_dir(dir).unwrap();
+        let defs = pack.run_defs("lpdu").unwrap();
+        let index = pack.file("game/index.toml").unwrap();
+        let index: toml::Table = std::str::from_utf8(&index.bytes).unwrap().parse().unwrap();
+        let (orders, problems) = Orders::build(&index, "968", &pack, &defs);
+        assert!(problems.is_empty(), "{problems:?}");
+
+        let phase = |id: &str| defs.phase(id).unwrap().1;
+        let (p1, p2) = (phase("p1"), phase("p2"));
+        let (p3, p4, rewind, p5) = (phase("p3"), phase("p4"), phase("intermission"), phase("p5"));
+        let call_tick = |phase: &PhaseDef, call: &str| phase.entries.iter().find(|e| e.call == call).unwrap().fire_tick;
+        let start_tick = |phase: &PhaseDef, name: &str| (phase.start(name).unwrap().1.t * f64::from(TICK_HZ)).round() as u64;
+        let target = Target::Index(8);
+        let hreas = 8601603;
+        assert_eq!(orders.resolve(target), Some(hreas));
+
+        let for_hreas = |s: &&Scheduled| orders.resolve(s.order.target) == Some(hreas);
+        let masks = |phase, tick| {
+            orders.list[..orders.due(phase, tick)].iter().filter(for_hreas)
+                .map(|s| (s.order.state, s.order.flag)).collect::<Vec<_>>()
+        };
+        let through_p5: Vec<_> = orders.list.iter().filter(for_hreas).filter(|s| s.phase <= p5.index).collect();
+        let [open, close] = through_p5.as_slice() else { panic!("expected one show and one hide for slot 8: {through_p5:?}") };
+        let (shown, hidden) = ((0x0001, 0x0002), (0x0004, 0x0008));
+        let room_change = |p: &PhaseDef, call: &str, time: f64, from: Option<&str>, to: &str| {
+            let tick = call_tick(p, call);
+            assert_eq!(tick, fire_tick(time), "{call}");
+            assert_eq!(orders.decor_phase(p.index, tick - 1), from, "{call}");
+            assert_eq!(orders.upcoming_room(p.index, tick - 1), Some(to), "{call}");
+            assert_eq!(orders.decor_phase(p.index, tick), Some(to), "{call}");
+            tick
+        };
+        room_change(p1, "weather_thordan", 166.11, None, "p2");
+        let courtyard = room_change(p2, "courtyard", 202.80, None, "p3");
+        let bridge = room_change(rewind, "return_to_bridge", 12.03, Some("p4"), "p1");
+        let incarnation = room_change(rewind, "incarnation_room", 78.42, Some("p1"), "p5");
+        room_change(p5, "wyrms_room", 178.62, None, "p6");
+
+        // The group opens a second after entering the courtyard, then stays on
+        // across both combat phases and the first seconds of Rewind.
+        let show = courtyard + u64::from(TICK_HZ);
+        let hide = bridge - (3.02 * f64::from(TICK_HZ)).round() as u64;
+        assert_eq!((open.phase, open.tick, open.order.state, open.order.flag), (p2.index, show as i64, shown.0, shown.1));
+        assert_eq!((close.phase, close.tick, close.order.state, close.order.flag), (rewind.index, hide as i64, hidden.0, hidden.1));
+        assert!(masks(p2.index, show - 1).is_empty());
+        assert_eq!(masks(p2.index, show), [shown]);
+        assert_eq!(masks(p3.index, 0), [shown]);
+        assert_eq!(masks(p3.index, start_tick(p3, "lance")), [shown]);
+        for tick in [0, start_tick(p4, "dives"), call_tick(p4, "eyes_die")] {
+            assert_eq!(masks(p4.index, tick), [shown]);
+        }
+        assert_eq!(orders.decor_phase(rewind.index, 0), Some("p4"));
+        assert_eq!(masks(rewind.index, hide - 1), [shown]);
+        assert_eq!(masks(rewind.index, hide), [shown, hidden]);
+        assert_eq!(orders.decor_phase(rewind.index, hide), Some("p4"));
+        assert_eq!(orders.decor_phase(rewind.index, start_tick(rewind, "pierce")), Some("p1"));
+        let terminal_rewind_tick = fire_tick(rewind.last_entry_t() + 0.5) + 1;
+        assert_eq!(orders.decor_phase(rewind.index, terminal_rewind_tick), Some("p5"));
+        for tick in [bridge, start_tick(rewind, "pierce"), incarnation, terminal_rewind_tick] {
+            assert_eq!(masks(rewind.index, tick), [shown, hidden]);
+        }
+        for tick in [0, start_tick(p5, "death")] {
+            assert_eq!(orders.decor_phase(p5.index, tick), None);
+            assert_eq!(masks(p5.index, tick), [shown, hidden]);
+        }
     }
 
     /// The clock group `cka0` as the clock orders read it: bit 1 / 5 / 6 / 11 of the flag are `clock1_on_a`, `clock1_on2_a`,

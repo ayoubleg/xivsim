@@ -11,6 +11,7 @@ if (Get-NetTCPConnection -LocalPort 8787 -State Listen -ErrorAction SilentlyCont
 Remove-Item -Recurse -Force "$root\target-ui\appdata" -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force "$root\target-ui\appdata" | Out-Null
 $env:APPDATA = "$root\target-ui\appdata"
+$env:XIVSIM_CONFIG_FILE = "$env:APPDATA\settings.json"
 Remove-Item "$root\target-ui\session.code" -ErrorAction SilentlyContinue
 $server = Start-Process -WorkingDirectory $root -FilePath "$root\target-net\debug\xivsim-server.exe" -PassThru -WindowStyle Hidden `
     -RedirectStandardOutput "$root\target-ui\mserver.out" -RedirectStandardError "$root\target-ui\mserver.err"

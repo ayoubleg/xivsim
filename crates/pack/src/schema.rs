@@ -139,8 +139,33 @@ pub struct ActionSection {
     pub duration: f64,
     /// seconds
     pub recast: f64,
-    /// "knockback_immunity" | "sprint"
+    /// The effect identifier, validated when the pack is loaded.
     pub effect: String,
+    /// Grant this action to seats with one of these party jobs. Appearance overrides are cosmetic.
+    #[serde(default)]
+    pub jobs: Vec<String>,
+    /// Required for a limit break. Times are phase-relative, in seconds.
+    #[serde(default)]
+    pub window: Option<ActionWindow>,
+    #[serde(default)]
+    pub ground: Option<GroundTarget>,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct GroundTarget {
+    pub range: u16,
+    pub radius: u16,
+    /// Measured delay to the action effect. The displayed cast time is `duration`.
+    pub resolve: f64,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct ActionWindow {
+    pub phase: String,
+    pub from: f64,
+    pub until: f64,
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq)]
@@ -197,6 +222,9 @@ pub struct PackSection {
 pub struct PhaseSection {
     pub id: String,
     pub dir: String,
+    /// Names in mechanics/ shared by several phases, in declaration order.
+    #[serde(default)]
+    pub shared_mechanics: Vec<String>,
     pub label: String,
     /// SEQ:42-43 default 0
     #[serde(default)]
@@ -208,9 +236,12 @@ pub struct PhaseSection {
 #[derive(Clone, Debug, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct ArenaToml {
-    /// "circle" (only shape of sim-core ArenaShape)
+    /// "circle" requires radius and "square" requires half_width (yalms).
     pub shape: String,
-    pub radius: f64,
+    #[serde(default)]
+    pub radius: Option<f64>,
+    #[serde(default)]
+    pub half_width: Option<f64>,
     /// "listed_not_counted" | "counted" | "kill" | "off"
     #[serde(default)]
     pub deathwall: Option<String>,
@@ -274,7 +305,8 @@ pub struct NpcToml {
     pub visible: Option<bool>,
     #[serde(default)]
     pub targetable: Option<bool>,
-    /// listed in the enmity list even when it cannot be targeted and is not casting (default false)
+    /// Absent: targetable or casting. True: always listed. False: never in
+    /// the enmity list or hostile tab cycle, even while targetable.
     #[serde(default)]
     pub enemy_list: Option<bool>,
     /// `tools/collect` only: also collect the effects named by the timelines of the model's resident clips (`.pap`
@@ -294,6 +326,8 @@ pub struct NpcToml {
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct PartyToml {
+    #[serde(default)]
+    pub movement: xivsim_sim_core::defs::MovementDef,
     #[serde(default)]
     pub spawn: Option<SpawnToml>,
     #[serde(default)]
@@ -770,6 +804,9 @@ pub struct ActionBeforeToml {
     pub before: u64,
     /// seconds between the two (>= 0)
     pub lead_s: f64,
+    /// Optional earliest valid action time in phase seconds (e.g. the first visible marker).
+    #[serde(default)]
+    pub not_before_s: Option<f64>,
     /// tolerance in seconds (>= 0); default 0.02 (one 60 Hz tick plus journal rounding)
     #[serde(default = "default_action_before_tol")]
     pub tol_s: f64,

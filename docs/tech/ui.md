@@ -152,6 +152,7 @@ L'ancien calque de debug (`game/overlay.rs`) est indépendant : l'interface marc
 | Timeline façon cactbot | **T** affiche / masque, **Maj+T** change d'habillage (thème / classique) | — |
 | Entrer dans l'interface (focus clavier) | **F7** (F6 masque / affiche tout le HUD), puis Tab / flèches, Entrée, Échap pour revenir au combat | croix directionnelle, A, B |
 | Déplacer un panneau | glisser son en-tête (position enregistrée) | — |
+| Réordonner la liste de groupe | **Réglages → Liste de groupe**, ou glisser la poignée d’une ligne dans le HUD Strike | **Réglages → Liste de groupe**, boutons **Monter** et **Descendre** |
 
 Tab cible comme dans le jeu ; c'est pourquoi l'entrée dans l'interface au clavier est F7 (Tab ne déplace le focus
 qu'une fois dedans). Les actions partent en `CommandKind::UseAction { action }` (id de l'action du pack), le même
@@ -185,7 +186,9 @@ chemin que les bots.
 ### Combat (`ui/fight`)
 - **Groupe** : 8 sièges, badge de job (icône du jeu si le pack l'a, sinon l'étiquette de rôle dans le cadre coloré),
   rôle · « vous » / « bot », nom du job (ClassJob du jeu dans la langue choisie), KO, statuts avec icônes et temps
-  restant (secondes entières, comme le jeu). Clic = cibler.
+  restant (secondes entières, comme le jeu). Cliquer sur une ligne cible le membre. La caméra se met à le suivre.
+  Le siège joué reste celui contrôlé localement. Dans le HUD Strike, glisser la poignée d’une ligne modifie le
+  même ordre que le panneau **Liste de groupe**. Une ligne épinglée est fixe et sa poignée est masquée.
 - **Inimitié** : chaque ennemi en combat (visible et ciblable, ou en incantation avec barre), avec qui a son aggro
   (puce de rôle), sa barre d'incantation (nom de l'action du jeu + temps restant) et, quand la vue en donne une, la
   barre de **PV attendus** (R8). **Pas de PV inventés** : ce sim ne modélise pas les dégâts ; la seule barre de vie
@@ -225,8 +228,8 @@ chemin que les bots.
 - **Bande de timeline** (bas, repliable) : la phase entière (blocs de mécaniques, ◆ points de départ, traits
   d'incantations apprises, marques de fail rouges), curseur au temps du sim ; clic sur un bloc / une marque de fail,
   ou glisser sur la bande = `SeekTo` de l'hôte ; ← → sur la bande focalisée = ±5 s ; pause et vitesse ×1/4 à ×4.
-  **Seul l'hôte déplace le temps** : `Shown::is_host` (lu du lobby) ; pour un autre client les contrôles sont
-  désactivés et la bande suit sans se laisser glisser.
+  L’hôte et les joueurs auxquels il a accordé les droits d’administration déplacent le temps (`Shown::moves_time`).
+  Les autres clients voient la frise défiler avec les contrôles désactivés. Les graduations et les boutons restent en place à chaque nouvelle incantation apprise. Les traits de l’historique s’actualisent dans une couche indépendante, et les marques d’échec repartent du nouvel état après une recherche ou un nouvel essai. La phase, les permissions, la langue, le thème et le résumé des choix déterminent quand reconstruire les boutons.
 - **Fenêtre des choix** (`ui/fight/choices.rs`) : sous chaque bloc de mécanique, une seule tuile résumé « n fixés / m »
   (choix de `choices.toml`, cachés exclus). Un clic dessus ouvre la fenêtre modale « Choix : <mécanique> » : une ligne
   par choix (libellé, valeur courante, tirée de cet essai si au hasard), toutes ses valeurs en boutons (liste
@@ -239,7 +242,17 @@ chemin que les bots.
   refait son `--at`, `strip::start_at`), garde les choix fixés / verrouillés et change de graine tant qu'un choix est
   au hasard (`choices::retry`). Le bloc de la bande garde « clic = aller au début » ; la tuile ouvre la fenêtre.
   L'accueil n'expose pas ces choix (seulement phase / mécanique / stratégie / siège / options). Aide de capture :
-  `--ui-choices <clé de mécanique>`.
+  `--ui-choices <clé de mécanique>`, et `--ui-choice-next <choix>=<option>` (verrouille ce choix pour la prochaine
+  tentative, `--choice` fixant celui de la tentative en cours).
+  **Tentative en cours ≠ prochaine.** Un réglage ne touche que la tentative suivante ; le jeton dit donc toujours
+  les deux dès qu'ils divergent : « En cours : Stack — prochaine tentative : Spread (verrouillé) » (`differs`,
+  `running_setting` = la `RunConfig` de la tentative, que chaque client a ; la valeur en cours = le tirage, sinon la
+  valeur fixée, sinon « pas encore tiré »). Un bouton « Réessayer avec ce choix » (hôte seul, `Ctl::Retry` =
+  `choices::retry`) n'apparaît que dans ce cas. Le verrou ne s'applique PAS à la tentative en cours, même si la
+  mécanique n'a pas encore tiré : les réglages entrent dans le monde à sa création (`init_choice_settings`, `RunConfig`),
+  le tirage est paresseux (`draw_key`, au moment de la mécanique) mais rejoué à l'identique par un retour arrière, un
+  rattrapage ou un invité qui arrive en cours de route ; changer le réglage du monde en route donnerait un tirage
+  différent selon que l'on a déjà passé la mécanique ou non (déterminisme, multi), et toucherait sim-core / session.
 - **Débrief** : à la fin du run, carte centrale : propre / N fails, puis chaque fail (temps, puce de qui, texte du
   fail = quoi et pourquoi), boutons « Réessayer » (`Retry`) et « Reprendre 5 s avant » (`SeekTo` 5 s avant le premier fail).
 - **Panneaux déplaçables** (en-tête), disposition enregistrée.
@@ -248,6 +261,16 @@ chemin que les bots.
 Natif : `%APPDATA%\xivsim\ui.json` (ou `$XDG_CONFIG_HOME` / `~/.config/xivsim/ui.json`) ; web : `localStorage`
 (`xivsim.ui`). Contient langue, thème (`theme`, §1b), échelle, disposition, bascules de la timeline, bande repliée, incantations apprises,
 préréglage de couleurs de télégraphes (emplacement réservé, pas appliqué). Rien n'est partagé avec la session.
+
+**Liste de groupe.** **Accueil → Réglages → Liste de groupe** et **Pause → Réglages → Liste de groupe**
+ouvrent le même panneau. **Monter** et **Descendre** déplacent chacun des huit rôles dans l’ordre enregistré
+(`party_order`). **Rétablir l’ordre par défaut** remet T1, T2, H1, H2, M1, M2, R1, R2.
+
+**Toujours m’afficher en haut** (`party_self_first`) est activé par défaut, y compris pour un profil existant
+où la clé est absente. En combat, l’option place le siège local en première ligne sans réécrire l’ordre
+enregistré. En spectateur, la liste suit l’ordre enregistré, même si la caméra suit un membre du groupe.
+Ces préférences d’affichage sont locales, communes aux thèmes Strike et FFXIV et disponibles sur le natif
+comme sur le web.
 
 **Fichiers du jeu (natif seulement ; `ui/gamefiles.rs`, 10/12/2026)** : accueil, carte Réglages, sous Audio ; combat : menu Échap >
 « Fichiers du jeu » (`--ui-menu-files-at <t>` pour la capture). Absent du web (pas d'installation à lire). Trois contrôles, les mêmes
@@ -268,13 +291,20 @@ ressemble pas au manifeste du pack (`docs/tech/game-dir-source.md` section 4). L
 des joueurs, `actors/local_look.rs`) lit encore « option, réglage, environnement » dans cet ordre ; la source des fichiers manquants suit
 « option, environnement, réglage ».
 
-**Vidéo et graphismes** (`ui/video.rs`, accueil : carte Réglages ; combat : menu Échap > Réglages > Vidéo) :
-compteur de FPS (texte discret en haut à droite), limiteur de FPS (0 / 30 / 60 / 120 / 144 / 240 ; veille puis
-attente active en fin de frame), VSync (`PresentMode::AutoVsync` / `AutoNoVsync`), mode fenêtré / plein écran sans
-bordure, taille de fenêtre (1280 x 720 à 2560 x 1440 ; un `--size` en ligne de commande l'emporte au lancement),
-qualité graphique bas / moyen / élevé / personnalisée. Natif seulement pour la limite, le VSync, le mode et la taille (un
-navigateur possède sa boucle d'images et sa fenêtre). Valeurs par défaut = ce que faisaient les fenêtres avant : sans VSync,
-sans limite, qualité élevée.
+### Réglages graphiques du 15 décembre
+
+Les quatre onglets sont disponibles à l’accueil et en combat, dans Échap → Réglages → Réglages graphiques. Le thème Strike et le thème FFXIV partagent les mêmes choix. Le simulateur enregistre les réglages natifs dans `ui.json`. Le simulateur web lit et écrit la clé locale `xivsim.ui` sur l’origine du site.
+
+| Onglet | Commandes |
+| --- | --- |
+| Image | Qualité Basse, Moyenne, Élevée ou Personnalisée. Reflets des personnages, détail des matières, ombres, éblouissement, densité des effets d’impact, anticrénelage et netteté. |
+| Décor | Salle complète ou Arène seule, vue de départ, brouillard, ciel, nuages, rayons, eau, lumières, animations et effets du décor. |
+| Écran | Échelle de rendu 100, 77, 67, 59 ou 50 %, mise à l’échelle bilinéaire ou FSR 1. En natif, mode de fenêtre, résolution du moniteur (4K comprise si disponible), synchronisation verticale, images en file et limite à 30, 60, 120, 144, 240 FPS ou illimitée. |
+| FPS | Affichage du compteur, huit ancrages sur les bords, couleur du thème ou sept couleurs explicites, taille du thème ou 12, 14, 16, 18, 20, 24, 28, 32 px. La position tient compte des panneaux du haut et de la frise. |
+
+Le réglage **Arène seule** (`decor_arena`) retire le décor extérieur et garde le sol jouable. **Vue de départ → Arène entière** (`arena_overview`) initialise la caméra en vue de dessus, nord en haut, y compris pour les salles carrées. Ces deux choix peuvent se combiner. Le raccourci de vue de dessus est V par défaut.
+
+Le compteur (`show_fps`, `fps_position`, `fps_size`, `fps_color`) conserve les choix explicites quand on change de thème. La mise à l’échelle de la 3D préserve la résolution du HUD. Le navigateur détermine lui-même la taille de sa fenêtre et le rythme de présentation. Les préférences du compteur et de la caméra sont indépendantes du préréglage graphique.
 
 **Réglages graphiques fins (09/12)** : la qualité est un **préréglage** qui positionne les réglages ci-dessous ; en changer un
 à la main donne « personnalisée » (sauf s'il retombe sur un préréglage : `video::detect_preset`). Champs `gfx_*` de
@@ -284,7 +314,10 @@ fichier tient lieu des réglages, `UiSettings::migrated`). Communs à tous les t
 
 | réglage (`Vid`) | valeurs | ce qui est réellement coupé |
 |---|---|---|
-| Ombres (`gfx_shadows`) | désactivées / basses (carte 1024, 8 lumières du niveau à ombre) / moyennes (carte 1024, 14 lumières) / hautes (carte 2048, 20 lumières) ; les 8 / 14 / 20 sont les trois crans `ShadowLightValidType` du jeu | carte d'ombres du soleil `Sun` (`video::apply_quality`) et plafond des lumières du niveau à carte (`bg::shadow_lights::ceiling_of`). Valeurs stockées : 0, 1, 2 gardent leur sens d'avant (anciens fichiers lus tels quels), 3 = moyennes, placé entre 1 et 2 dans la liste (`video::SHADOW_STEPS`) ; la carte du soleil prend la basse pour 3. Libellés `ui-vid-shadows-{0..3}` (en / fr / de / ja), commun à tous les thèmes. |
+| Ombres des lumières du niveau, expérimental (`gfx_level_shadows`, `Vid::LevelShadows`) | case à cocher, éteinte par défaut, hors préréglages (un ancien fichier la lit éteinte) ; en / fr / de / ja, commun à tous les thèmes | allumée : les crans 8 / 14 / 20 de `gfx_shadows` s'appliquent aux lumières du niveau (`apply_light_shadow_cap`) ; éteinte : aucune carte de lumière, le décor lit la cascade du soleil comme avant. Raison et conditions pour rallumer par défaut : `render-models.md` 12 sexies. |
+| Reflets des personnages (`gfx_reflections`) | oui / non | Réflexion de l’environnement sur les personnages, les yeux et les équipements. Activée en qualité moyenne et élevée. |
+| Détail des matières (`gfx_detail`) | oui / non | Détail supplémentaire des étoffes, des armures et de la peau. Activé en qualité moyenne et élevée. |
+| Ombres (`gfx_shadows`) | désactivées / basses (carte 1024) / moyennes (carte 1024) / hautes (carte 2048) pour la cascade du soleil ; avec le réglage expérimental des lumières du niveau allumé : 8 / 14 / 20 lumières à ombre, les trois crans `ShadowLightValidType` du jeu | carte d'ombres du soleil `Sun` (`video::apply_quality`) et, réglage expérimental allumé seulement, plafond des lumières du niveau à carte (`bg::shadow_lights::ceiling_of`). Valeurs stockées : 0, 1, 2 gardent leur sens d'avant (anciens fichiers lus tels quels), 3 = moyennes, placé entre 1 et 2 dans la liste (`video::SHADOW_STEPS`) ; la carte du soleil prend la basse pour 3. Libellés `ui-vid-shadows-{0..3}` (en / fr / de / ja), commun à tous les thèmes. |
 | Brouillard (`gfx_fog`) | complet / simple / désactivé | simple : ni copie de profondeur (`DepthFogQuality`), ni passe de brouillard d'écran, ni maillages de brouillard vertical ; désactivé : en plus le brouillard de distance du shader du décor (`fog::update_fog` : plus de clé de brouillard) |
 | Ciel (`gfx_sky`) | oui / non | volume de ciel ENVB (`encode_sky` de `post.wgsl`, via `build_packet`) |
 | Nuages (`gfx_clouds`) | oui / non | `CloudScene` vide : la passe `bg/cloud.rs` ne dessine rien |
@@ -293,6 +326,7 @@ fichier tient lieu des réglages, `UiSettings::migrated`). Communs à tous les t
 | Lumières de la salle (`gfx_lights_reduced`) | toutes / la moitié des plus larges | `LevelLighting::refresh_lights` : la moitié des lumières de plus grande portée (ordre conservé), grille refaite ; **change l'éclairage** |
 | Animations de la salle (`gfx_anim`) | oui / non | `arena::anim::tick` n'écrit plus de transform (la salle reste figée, comme sous `ArenaOnly`) ; les ordres / masquages continuent |
 | Effets de la salle (`gfx_level_fx`) | oui / non | effets de couches de la salle et ciel emprunté (`fx::sync`, `Key::Level` / `Key::Sky`) ; **le bord de l'arène (`[[level_start]]`) reste** |
+| Éblouissement (`gfx_glare`, version 5) | oui / non, défaut oui | passe lumineuse du client : reprend l'option `Glare_DX11` du jeu (valeurs 1 et 2 actives, 0 coupe la chaîne) ; seule l'activation est portée, pas l'étoile ; `DecorGfx::glare` ; préréglage bas = coupé, moyen et haut = actif ; un ancien fichier de préréglage bas le lit coupé (`migrated`) |
 | Effets d'impact conservés (`gfx_density`) | 100 / 75 / 50 / 25 % | voir « Densité » ci-dessous |
 | Anticrénelage (`gfx_aa`, version 3) | aucun / FXAA / SMAA | composant `Fxaa` / `Smaa` de Bevy sur la caméra `GamePostCamera` : voir « Filtres d'image » |
 | Netteté (`gfx_sharpen`, version 3) | désactivée / 30 / 60 / 100 % | `ContrastAdaptiveSharpening` (CAS) de Bevy, force = le pourcentage / 100 |
@@ -363,16 +397,60 @@ Lues à l'exécution dans les dossiers `game/` du pack, comme les modèles et ef
 (`[action."<id>"] icon` si le collecteur l'écrit). `.tex` décodé (mip 0, RGBA8) sur un fil natif / par fetch sur le web.
 Absent = étiquette texte, jamais une image inventée.
 
+### Parcourir (`ui/picker.rs`, natif, 12/12/2026)
+Un bouton « Parcourir... » (`Kit::browse_button`, composant `Browse { field, kind, title_key }`) à côté de chaque champ qui
+demande un chemin ; la saisie à la main reste possible. Clic -> `Picker::start` : la boîte de dialogue du SYSTÈME s'ouvre sur un
+fil à part (`std::thread`, jamais sur le fil de rendu), le résultat est repris par un système `Update` (`answer`) qui remplit le
+champ (`fill` : refus si le chemin dépasse la longueur du champ, contient un caractère refusé ou n'a pas l'extension du filtre).
+Annulation = rien ne change. Un seul dialogue à la fois (`Picker::busy` ; un second clic est ignoré). Le fournisseur est un trait
+(`Provider`) : `SystemDialog` en jeu (crate `rfd` 0.18.0, licence MIT, dernière version à la date), un faux dans les tests.
+Dossier de départ = le dossier tapé, ou le dossier du fichier tapé, ou le plus proche parent existant (`start_dir`).
+Titres et noms de filtre : clés `ui-pick-*` (en / fr / de / ja). Clavier / manette : le bouton est un `Focusable` comme les autres
+(même couche que son champ). Backends : Windows = boîtes Win32 ; macOS = Cocoa (`NSOpenPanel`) ; Linux = portail XDG
+(`xdg-portal`, Rust pur, sans GTK ni zbus ; le build croisé reste sans bibliothèque système de plus). Sans portail sur le poste
+Linux, `pick_*` rend `None` : le bouton ne fait rien, le champ se tape. Pas de fenêtre parente (le dialogue n'est pas lié à celle
+du sim). Web : aucun champ de chemin n'y existe (créateur et « Fichiers du jeu » sont natifs seulement), donc rien à brancher ; le
+module n'est pas compilé en wasm.
+
+| Écran | Champ | Quoi | Filtre |
+|---|---|---|---|
+| Accueil > Réglages > Fichiers du jeu ; menu Échap > Fichiers du jeu | dossier du jeu | dossier | |
+| idem | dossier du benchmark 8.0 | dossier | |
+| Créateur, étape du dossier | dossier du jeu, dossier du benchmark | dossier | |
+| Créateur > Importer | fichier `.chara` | fichier | `chara` |
+| Créateur > Importer | design Glamourer (fichier) | fichier | `json`, `txt` |
+| Créateur > Importer un skin converti | dossier de sortie de la conversion | dossier | |
+
+Les autres champs texte ne sont pas des chemins (pseudo, code et serveur de session, nom d'apparence, recherche, hexadécimal).
+Il n'existe pas de champ de chemin pour un pack `.xpk`, un pack audio, un replay ni un export : les packs sont découverts dans
+`packs/` et à côté de l'exécutable (accueil), le reste se passe en ligne de commande.
+
 ### Créateur de personnage (`ui/creator/`, natif)
 Écran `Screen::Creator`, ouvert par un bouton de l'accueil (masqué sur le web : pas d'accès au dossier du jeu). Trois colonnes
 (liste, aperçu 3D en viewport, onglets) bâties avec le kit ; recherche paginée, jamais un nœud par objet. Détails, mesures et
 manques : `chara-import.md` section 11. Aides : `--creator`, `--creator-do "<s>:<verbe>,..."`, avec `--input-script` pour les captures.
 Mise en page : la page réserve la hauteur de la barre des raccourcis (`theme.hint_height` + 14 px en bas) ; `main` et les corps de colonne ont `flex_basis: 0` (la hauteur est ce que la page laisse, quel que soit le contenu : sans cela, Taffy laissait les colonnes déborder sous la barre) ; chaque colonne défile seule (molette, ou le focus clavier qui ramène le contrôle dans la zone). Les cases à cocher d'une ligne sont centrées sous la colonne des sélecteurs (`check_cell`) : le focus clavier va au contrôle le plus proche dans la direction pressée, une case au bord de la ligne serait sautée. Le journal écrit `XIVSIM_CREATOR focus <contrôle>` à chaque changement de focus (preuve de l'ordre au clavier).
+Largeur : les colonnes latérales ont `flex_shrink: 1` et un `min_width` (190 / 300 px, centre 120) : la page tient jusqu'à `MIN_SIZE` (1280 x 720) aux échelles 100 % et 150 %. Aperçu : un changement de couleur, de taille ou de poitrine ne reconstruit rien (matériaux et os réécrits, ~17 ms), les autres réutilisent textures et images déjà décodées ; teinture grisée sur une pièce sans table (`chara-import.md` 11.7).
 Libellés : en-tête de groupe quand des menus partagent `Control::group` (feuilles 8.0), `†` sur les `unproven` avec une note en bas, listes sans nom ni icône = numéro. Réglages d'affichage : chapeau, arme, visière, oreilles de Viera (race 8 seulement), lunettes (liste de la feuille `Glasses`). Yeux : « les deux identiques » (coché par défaut sauf si l'apparence a deux couleurs), sinon œil droit (octet 9) et gauche (octet 15) séparés.
 Étape du dossier : second champ « dossier du benchmark » (facultatif, vide par défaut, enregistré dans `UiSettings.game_overlay`, `--game-overlay` / `XIVSIM_GAME_OVERLAY` pour préremplir) ; `GameDir::open_layered` le pose par `Game::open_with_overlay` ; un dossier absent ou vide est refusé avec un message.
 Skin converti : section « Importer un skin converti » de la fenêtre d'import (champ de chemin, comme l'étape du dossier du jeu) -> `skinshare::folder::import` puis relecture de la bibliothèque et sélection ; la suppression passe par `skinshare::folder::delete` (retire aussi les fichiers du skin). Verbe `skin:<dossier>`. Appel synchrone (copie de 7 à 9 Mo) ; réussite non essayée à l'écran faute de dossier de skin sous la main (erreur de validation vérifiée).
 Sélecteur RVB (source 8.0) : `colour_cell` / `Modal::Swatches` en mode libre (`Ctl::Chan`, `Fld::Hex`, `Act::Rgb`) ; détail `chara-import.md` 11.3 bis. Verbe `rgb:<champ>:<RRGGBB>`.
 Verbes de `--creator-do` ajoutés : `overlay`, `hat`, `weapon`, `visor`, `ears` (`:0|1`), `glasses:<ligne>`, `eyes:same|apart`, `clip` (import du presse-papiers), champs `features`, `lefteye`, `paintrev`.
+
+Créateur et infobulles, correctifs du 13/12/2026 (captures `captures/ui/ffxiv_tooltip_*.png`, `ffxiv_creator_*.png`) :
+- **Infobulle ffxiv sans fond** : le texte du jeu est une image posée sur son nœud, et un nœud de texte qui porte cette image n'est plus une feuille de mise en page : dans l'infobulle (boîte qui épouse son contenu, `max_width` 320) il mesurait 0 x 0, donc la boîte n'était que son remplissage (petit carré sombre) et le texte une longue ligne sur les contrôles. `widgets::tooltip_width` donne au texte sa largeur (`GameGfx::measure`, plafonnée à ce que laisse la boîte) ; strike n'était pas touché. Test : le fond de l'infobulle est opaque dans les deux thèmes (`plate::tests`).
+- **Flèches des sélecteurs** (ffxiv) : U+25C0 / U+25B6 ne sont dans aucune police du jeu, elles ne s'affichaient pas dans le créateur ; dessinées comme le pictogramme de repli (`gfx::pictogram_covers`).
+- **Onglet Équipement / Armes** : le bouton de la pièce portée avait perdu son rembourrage et son rayon (un `Node` complet l'écrasait), invisible en ffxiv, une fine barre en strike. C'est maintenant un sélecteur (flèches = pièce précédente / suivante dans l'ordre de la recherche, « rien » d'abord, `Cr::step_item` ; la valeur ou Entrée ouvre la fenêtre de recherche), aussi haut que le bouton « Rien ». Le fond du bloc d'emplacement : cadre de liste du jeu (`Look::List`, tranche 9 de `configsystem`) en ffxiv au lieu de la face de bouton étirée.
+- Non corrigé : les pastilles de teinture (`chip`) restent un cadre fin (aucun élément d'atlas déjà utilisé n'en fournit un).
+- Capture : verbe `hover <x> <y>` de `--input-script` ; `XIVSIM_BENCH_UNCAPPED=1` avec `--background` pour que l'image tourne à plein régime hors écran.
+
+Caméra de l'aperçu (`creator/camera.rs`, logique pure testée sans GPU, identique en natif et sur le web ; seul écran à l'utiliser) : orbite autour d'un point sur l'axe du personnage. Gauche glissé = tourner ; droit ou milieu glissé, `PageUp` / `PageDown` (les flèches restent à la navigation du kit), glisser à deux doigts = monter / descendre le point visé, borné du sol (0) au sommet du modèle chargé (hauteur réelle `bounds × scale`, donc Lalafell comme Roegadyn cadrent visage et pieds ; un changement de race garde les fractions) ; molette ou pincement = zoom vers ce point, distance mini 0,25 × la hauteur (le visage remplit la vue), plan proche 0,02 m ; double clic gauche ou `Home` = cadrage d'origine (corps entier). Le tangage garde la caméra au-dessus du sol. Verbe de capture : `aim:<0..1>` (hauteur du point visé), avec `zoom:<facteur>`.
+
+Créateur, correctifs du 11/12/2026 (captures `captures/creator/a-after-*.png`) :
+- **Message du dossier du benchmark** : le repli sur les listes du jeu installé (`items_from_game`, la feuille d'objets du benchmark est incomplète : `chara-import.md` 11.5 et 11.6) est une information, plus une alerte. Le notice est une rangée sous la barre du haut, en encre neutre (`ink_2`), largeur max 92 % de la fenêtre (`vw(92)`, le texte retourne à la ligne même quand les colonnes débordent) ; seules les clés `…-err-…` (`…-err-missing`, `…-err-nogame`, `ui-creator-err-lib`) gardent `fail`. Le temps de mise à jour et l'aide de l'aperçu sont empilés en bas de la colonne centrale (ils se chevauchaient). Verbe de capture `notice:<clé>` (affiche ce message).
+- **Réglages non dessinés** : `Field::drawn(race)` (xivformats) ; un contrôle de ce champ est grisé (`kit::input::Disabled`) avec la mention `ui-creator-not-drawn`. Liste et preuve : `chara-import.md` 11.6.
+- **Taille de pupille** : voir `chara-import.md` 11.6 (`Catalog::shown` / `apply_field`).
+- **Coût d'un changement** : `chara-import.md` 11.6 (cache de fichiers, tables du créateur partagées, regroupement des changements).
 
 ## 5. Coût
 

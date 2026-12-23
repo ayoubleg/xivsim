@@ -36,6 +36,9 @@ pub struct RunDefs {
     /// pack.toml [actions]: role key -> the action keys that seat has (its job's kit for this fight)
     #[serde(default)]
     pub role_actions: BTreeMap<String, Vec<String>>,
+    /// Valid job alternatives for a player who brings their own character.
+    #[serde(default)]
+    pub jobs: JobKits,
     /// hp.toml [curve.*]: the HP an entity should have to clear (user ruling 2026-12-02, R8)
     #[serde(default)]
     pub hp_curves: Vec<HpCurveDef>,
@@ -130,11 +133,13 @@ pub struct PackOptionDef {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum OptionValue {
     Bool(bool),
+    /// ClassJob rows in Slot::ALL order, verified by the pack on the host.
+    Jobs([u8; 8]),
 }
 
 /// A player action (R7): used through `CommandKind::UseAction` (human) or the bot API (`use_action`), same rules for
-/// both: the seat must have it, it must be off recast and the seat alive; it applies a status named `key` to its user
-/// for `duration` s, emits an `ActionEffect` from the seat, and starts its recast. What the rules read is the status.
+/// both. The living seat must own the action and be off recast within its window. Status actions normally affect
+/// the user for `duration` seconds. Tank limit breaks affect all living players and spend a shared charge.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ActionDef {
     /// script key, also the status name ("arms_length")
@@ -167,6 +172,22 @@ pub enum ActionEffectKind {
     /// vulnerability, no fail) and cannot die of damage (`World::kill`). The game differences (Holmgang holds HP at 1,
     /// Superbolide takes half the HP first) are not modelled: the sim has no HP.
     Invulnerability,
+    /// One shared charge for the party, available during a pack-defined phase window.
+    /// The two jobs may use different actions, but consuming either locks both.
+    TankLimitBreak { phase: u8, from: u64, until: u64 },
+    /// A shared charge aimed at a fixed point. Range and radius are in yalms.
+    GroundLimitBreak { phase: u8, from: u64, until: u64, range: u16, radius: u16, resolve_ticks: u64 },
+}
+
+impl ActionEffectKind {
+    /// The HUD and the authoritative simulation use the same half-open interval, in phase ticks.
+    pub fn available_at(self, phase: u8, tick: u64) -> bool {
+        match self {
+            Self::TankLimitBreak { phase: p, from, until }
+            | Self::GroundLimitBreak { phase: p, from, until, .. } => p == phase && (from..until).contains(&tick),
+            _ => true,
+        }
+    }
 }
 
 /// Range of Provoke and Shirk, yalms (Action sheet, `Range` = 25, v2.xivapi.com version a6763f1ad063eb10).
@@ -174,8 +195,8 @@ pub const PROVOKE_RANGE_Y: f64 = 25.0;
 
 /// Chase rule of an NPC that has an aggro holder: it walks at `speed` toward the holder and stops when the
 /// centre-to-centre distance is `npc hitbox + player hitbox + melee_gap` (it does not back off when the holder walks
-/// closer), facing the holder. It does not walk while casting, during a scripted move (`npc_goto` / move tween), or
-/// when `stationary`.
+/// closer), facing the holder. Casting pauses automatic movement and turning. A scripted move (`npc_goto` / move
+/// tween) or `stationary` pauses automatic movement.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct AggroDef {
     /// yalms/s
@@ -191,7 +212,46 @@ impl Default for AggroDef {
     }
 }
 
+/// The host seeds equipped jobs before setup or a direct-start replay. Zero
+/// means that the seat uses its ordinary kit from the selected party.
+pub const EQUIPPED_JOBS: &str = "_equipped_jobs";
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct JobKits {
+    /// Pack defaults including the MT / OT selection of this attempt.
+    pub defaults: BTreeMap<Slot, u8>,
+    /// ClassJob id to ordered action keys, only for compatible seats.
+    pub actions: BTreeMap<Slot, BTreeMap<u8, Vec<String>>>,
+}
+
 impl RunDefs {
+    /// Keep a distinct bot partner when a player's actual tank job occupies
+    /// the other seat's kit. Two human players always retain their own jobs.
+    pub fn job_for(&self, slot: Slot, personal: &BTreeMap<Slot, u8>) -> Option<u8> {
+        if let Some(job) = personal.get(&slot) { return Some(*job); }
+        let default = self.jobs.defaults.get(&slot).copied()?;
+        let other = match slot {
+            Slot::T1 => Slot::T2,
+            Slot::T2 => Slot::T1,
+            _ => return Some(default),
+        };
+        if personal.get(&other) == Some(&default) {
+            return self.jobs.defaults.get(&other).copied();
+        }
+        Some(default)
+    }
+
+    pub fn actions_for(&self, slot: Slot, personal: &BTreeMap<Slot, u8>) -> Option<&Vec<String>> {
+        if !personal.is_empty() {
+            if let Some(job) = self.job_for(slot, personal) {
+                if let Some(keys) = self.jobs.actions.get(&slot).and_then(|m| m.get(&job)) {
+                    return Some(keys);
+                }
+            }
+        }
+        self.role_actions.get(slot.key())
+    }
+
     pub fn phase(&self, id: &str) -> Option<(usize, &PhaseDef)> {
         self.phases.iter().enumerate().find(|(_, p)| p.id == id)
     }
@@ -270,23 +330,37 @@ pub fn delay_ticks(d: f64) -> u64 {
     fire_tick(d).max(1)
 }
 
-/// Number of `process_timers` passes a Godot `SceneTreeTimer` of `d` seconds needs before it times out:
-/// Godot subtracts the frame delta (`1.0 / 60.0` with `--fixed-fps 60`) from `time_left` (f64) once per frame and
-/// fires on `time_left <= 0` (scene_tree.cpp `process_timers`). Reproduced bit for bit, so 0.3 s takes 19 passes
-/// (0.3 - 18/60 stays > 0 in f64), 1.11 s takes 67, 0 s takes 1 (measured, 09-implementation-notes "tea-p1").
-pub fn godot_timer_frames(d: f64) -> u64 {
-    if !d.is_finite() || d <= 0.0 {
+/// Number of countdown passes before a script timer expires. The measured contract is repeated
+/// f64 subtraction of DT until the remaining time is nonpositive (P1/m3: 0.3 s takes 19 passes).
+/// A direct ceil would change pack timings. Batch equal decrements within each binary exponent
+/// so a large script delay cannot stall the simulation, even if DT is below half an ulp.
+pub fn timer_passes(mut left: f64) -> u64 {
+    if !left.is_finite() || left <= 0.0 {
         return 1;
     }
-    let mut left = d;
-    let mut n = 0u64;
-    loop {
-        left -= crate::DT;
-        n += 1;
-        if left <= 0.0 {
-            return n;
+    const FRACTION: u64 = (1 << 52) - 1;
+    let mut passes = 0u64;
+    while left > 0.0 {
+        let next = left - crate::DT;
+        if next == left {
+            return delay_ticks(left).saturating_add(passes);
         }
+        let bits = left.to_bits();
+        if next > 0.0 && bits >> 52 == next.to_bits() >> 52 {
+            // Within one exponent the f64 grid is uniform. Skip only steps strictly above
+            // the lower boundary, where the spacing changes. Take the crossing normally.
+            let stride = bits - next.to_bits();
+            let count = ((bits & FRACTION) - 1) / stride;
+            if count > 1 {
+                left = f64::from_bits(bits - count * stride);
+                passes += count;
+                continue;
+            }
+        }
+        left = next;
+        passes += 1;
     }
+    passes
 }
 
 /// Sort entries by (fire_tick, source, declaration index) (03 §3.5, 01 §2.3).
@@ -412,10 +486,28 @@ impl Default for ArenaDef {
 }
 
 impl ArenaDef {
-    /// `TeaArena.contains` (tea_arena.gd:165-169): `|pos - centre| <= r`.
+    /// The edge itself is playable for both shapes.
     pub fn contains(&self, p: Vec2) -> bool {
+        self.shape.extent_of(p - self.center) <= self.shape.half_extent()
+    }
+
+    /// Nearest point of the playable area. Clamping in the normal direction
+    /// leaves an immortal player free to slide along the side of a square.
+    pub(crate) fn clamp(&self, p: Vec2) -> Vec2 {
+        let v = p - self.center;
         match self.shape {
-            ArenaShape::Circle { r } => p.distance(self.center) <= r,
+            ArenaShape::Circle { r } => {
+                let d = v.length();
+                if d > r { self.center + v / d * r } else { p }
+            }
+            ArenaShape::Square { half_width: h } => self.center + Vec2::new(v.x.clamp(-h, h), v.z.clamp(-h, h)),
+        }
+    }
+
+    pub(crate) fn overlaps_body(&self, p: Vec2, body: f64) -> bool {
+        match self.shape {
+            ArenaShape::Circle { r } => p.distance(self.center) <= r + body,
+            ArenaShape::Square { .. } => self.clamp(p).distance_squared(p) <= body * body,
         }
     }
 }
@@ -423,6 +515,24 @@ impl ArenaDef {
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub enum ArenaShape {
     Circle { r: f64 },
+    Square { half_width: f64 },
+}
+
+impl ArenaShape {
+    /// Half the north-up bounding box width (also the distance to a cardinal edge).
+    pub fn half_extent(self) -> f64 {
+        match self {
+            Self::Circle { r } => r,
+            Self::Square { half_width } => half_width,
+        }
+    }
+
+    pub fn extent_of(self, offset: Vec2) -> f64 {
+        match self {
+            Self::Circle { .. } => offset.length(),
+            Self::Square { .. } => offset.x.abs().max(offset.z.abs()),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -440,6 +550,8 @@ pub enum DeathwallMode {
 /// party.toml `[spawn]` + spawn positions (01 §15.1 step 1).
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct PartyDef {
+    #[serde(default)]
+    pub movement: MovementDef,
     /// Ground position of each seat at creation, ROLE_KEYS order.
     pub spawn: [Vec2; 8],
     /// Spawn height in yalms (party_controller.gd:13-16: y = 1 sim unit).
@@ -462,6 +574,20 @@ fn default_reach() -> [f64; 8] {
     [3.0; 8]
 }
 
+/// Base running speed in yalms per second, before buffs and debuffs.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct MovementDef {
+    pub run_speed: f64,
+    pub sprint_multiplier: f64,
+}
+
+impl Default for MovementDef {
+    fn default() -> Self {
+        Self { run_speed: crate::world::BOT_SPEED, sprint_multiplier: crate::world::consts::SPRINT_MULT }
+    }
+}
+
 impl Default for PartyDef {
     /// `PartyController.SPAWN_POSITIONS` (party_controller.gd:13-16), sim units converted to game yalms.
     fn default() -> PartyDef {
@@ -479,6 +605,6 @@ impl Default for PartyDef {
                 Slot::R2 => sim(5.0, -5.0),
             };
         }
-        PartyDef { spawn, height: 1.0 / YALM, mobility: default_mobility(), reach: default_reach() }
+        PartyDef { movement: MovementDef::default(), spawn, height: 1.0 / YALM, mobility: default_mobility(), reach: default_reach() }
     }
 }

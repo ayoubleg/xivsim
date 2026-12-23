@@ -65,8 +65,10 @@ fn dive_jump(line) {
         let a = this.arrow[r];
         let off = if a == "up" { p::DIVE_OFFSET } else if a == "down" { -p::DIVE_OFFSET } else { 0.0 };
         let tp = at + bearing_dir(face(r)) * off;
+        // A dead diver leaves no tower. All three follow-up casts use the
+        // compact tower index, so a gap in the line must not skip a drake ID.
+        let key = "dv" + line + "_" + this.dtowers[line - 1].len();
         this.dtowers[line - 1].push([tp, r]);
-        let key = "dv" + line + "_" + i;
         rm(key);
         spawn_npc(key, "drake", at, face(r));
         this.dives.push(key);
@@ -157,7 +159,7 @@ fn geir_cast(n) {
         }
         let b = bearing_of(pos(target) - s[1]);
         face_point(s[0], pos(target));
-        this.geir.push([s[0], b, target, s[1]]);
+        this.geir.push([s[0], s[1], b]);
         cast(s[0], ids::AID_GEIRSKOGUL, p::GEIR_CAST_S);
         show_rect(s[1], b, p::GEIR_LEN, p::GEIR_WIDTH, p::GEIR_CAST_S);
     }
@@ -165,21 +167,23 @@ fn geir_cast(n) {
 
 fn geir_hit() {
     let keys = [];
+    let hit_roles = [];
     for g in this.geir {
         keys.push(g[0]);
-        let hit = roles_where(|q| in_rect(q, g[3], g[1], p::GEIR_LEN, p::GEIR_WIDTH));
+        let hit = roles_where(|q| in_rect(q, g[1], g[2], p::GEIR_LEN, p::GEIR_WIDTH));
         let alive_hit = [];
         for r in hit {
             if alive(r) {
                 alive_hit.push(r);
+                if !hit_roles.contains(r) {
+                    hit_roles.push(r);
+                }
             }
         }
         effect(g[0], ids::AID_GEIRSKOGUL, alive_hit);
-        for r in alive_hit {
-            if r != g[2] {
-                fail(t("dsr-p3-fail-geir", #{ who: role_ref(r) }));
-            }
-        }
+    }
+    for r in hit_roles {
+        kill(r, t("dsr-p3-fail-geir", #{ who: role_ref(r) }));
     }
     this.geir = [];
     after(2.1, "rm_keys", [keys]);                      // [AS Sc:DiverWarpsAfterGeirskogul 2.1]
@@ -193,7 +197,14 @@ fn rm_keys(keys) {
 
 // [FFL 26386 / 26387 begincast 22.65 and 44.15, cast 7.58 s] Gnash and Lash: out then in; Lash and Gnash: in then out
 fn wheel_cast(n) {
-    cast("nidhogg", if this.lash_first[n] { ids::AID_LASH_AND_GNASH } else { ids::AID_GNASH_AND_LASH }, p::WHEEL_CAST_S);
+    let aid = if this.lash_first[n] { ids::AID_LASH_AND_GNASH } else { ids::AID_GNASH_AND_LASH };
+    cast("nidhogg", aid, p::WHEEL_CAST_S);
+    // DAT 12/12: the self action at ~7.55 s follows the 7.30 s bar.
+    after(7.55, "wheel_release", [aid]);
+}
+
+fn wheel_release(aid) {
+    effect("nidhogg", aid, ["nidhogg"], pos("nidhogg"));
 }
 
 // [FFL 26389 / 26390] k = 0 first hit, 1 second hit; Gnashing Wheel = circle 8, Lashing Wheel = donut 8 to 40 [BM2 P3GnashAndLash]
@@ -202,21 +213,23 @@ fn wheel_hit(n, k) {
     let o = pos("nidhogg");
     let hit = [];
     if lashing {
-        effect("nidhogg", ids::AID_LASHING_WHEEL, roles());
         for r in roles_where(|q| in_donut(q, o, p::WHEEL_R, p::LASH_OUTER)) {
             if alive(r) {
+                hit.push(r);
                 fail(t("dsr-p3-fail-wheel-in", #{ who: role_ref(r) }));
             }
         }
+        show_donut(o, p::WHEEL_R, p::LASH_OUTER, 0.6);
     } else {
-        effect("nidhogg", ids::AID_GNASHING_WHEEL, roles());
         show_circle(o, p::WHEEL_R, 0.6);
         for r in roles_where(|q| in_circle(q, o, p::WHEEL_R)) {
             if alive(r) {
+                hit.push(r);
                 fail(t("dsr-p3-fail-wheel-out", #{ who: role_ref(r) }));
             }
         }
     }
+    effect("nidhogg", if lashing { ids::AID_LASHING_WHEEL } else { ids::AID_GNASHING_WHEEL }, hit, o);
 }
 
 // [FFL 26388 cast 30.47 / 51.99; BM2 range 6 shared] stack on a player who is not diving; the five others of the round are inside
@@ -228,7 +241,7 @@ fn eye_hit(n) {
     let at = pos(target);
     let inside = alive_in_circle(at, p::EYE_R);
     show_circle(at, p::EYE_R, 0.6);
-    effect("nidhogg", ids::AID_EYE_OF_THE_TYRANT, inside);
+    player_aoe("nidhogg", ids::AID_EYE_OF_THE_TYRANT, target, inside);
     if inside.len() < p::EYE_MIN {
         fail(t("dsr-p3-fail-eye", #{ who: role_ref(target), n: inside.len() }));
     }

@@ -290,8 +290,8 @@ fn alpha_sacrament_fx(k) {
     }
 }
 
-// P4:1564-1586 end of a Fate film. alpha (fall = true): the projections still there are Removed at 92.56 (p4_actlog/alpha.md
-// section 2: `261 Remove` of the 3 NONE + DEF, no collapse clip, no lying time); beta: removed at once.
+// The last four Alpha bodies disappear at 92.56 (p4_actlog/alpha.md section 2).
+// Earlier freezes have already detached their tethers. Beta can still have a live pair.
 fn fate_cast_end(fall) {
     if fall {
         for role in roles() {
@@ -311,12 +311,14 @@ fn fate_cast_end(fall) {
         }
     }
     this.beta_tethers = [];
-    for role in roles() {                                                     // P4:1583-1586
-        untether(role, #{ silent: true });                                    // tether_controller.remove_tether(pc(role))
+    // Never send a second removal with target zero to the script host. Only
+    // a projection still present and bound to this player can lose a tether.
+    for role in roles() {
         let key = "proj_" + role;
-        // TeaEvents.tether_removed.emit(pc(role), npcs.get(key)): a null target when the projection is gone.
-        emit_tether_removed(role, if exists(key) { key } else { () });
-        remove_npc(key);
+        if exists(key) {
+            untether(role, key);
+            remove_npc(key);
+        }
     }
     this.roam = #{};
     this.roam_order = [];

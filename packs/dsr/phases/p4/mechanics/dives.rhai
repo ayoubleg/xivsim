@@ -56,7 +56,7 @@ fn dive_hit(n) {
         spawn_npc(key, "drake", at, bearing_of(center() - at));
         this.dive_keys.push(key);
         let inside = alive_in_circle(at, p::DIVE_R);
-        effect(key, ids::AID_MIRAGE_DIVE_AOE, inside);
+        player_aoe(key, ids::AID_MIRAGE_DIVE_AOE, targets[i], inside);
         show_circle(at, p::DIVE_R, 0.6);
         for r in inside {
             if !hit.contains(r) {

@@ -1,3 +1,0 @@
-"file";"seat";"verdict";"fail_count";"fails_listed";"dead";"lines";"wall_s";"determinism";"draws";"hidden_rolls";"rng_draws";"choices";"sha256"
-"m1_limit_cut__default.jsonl";"t1";"CLEAN";"0";"0";"";"2049";"37,9";"";"18";"7";"17";"p2_lc_player=1 (2) | p2_blaster_axis=3 (E-W)";"3E96AC92DBC3A1DB02D312327916F1AE8D32B4DF23D0BCBD291F72DF1A331002"
-"m3_missiles_enumeration__default.jsonl";"t1";"CLEAN";"0";"0";"";"1265";"29,3";"";"22";"10";"21";"p2_nisi_initial=1 (4 supports) | p2_ice_tank=1 (OT (CC)) | p2_enum=3 (M2+R1)";"74E3E77403CDC61B7616AD285CD35613D50C4C516660A69222C1FA7F36106DDD"

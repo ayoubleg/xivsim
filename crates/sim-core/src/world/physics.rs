@@ -1,12 +1,12 @@
 //! Commands (step 0), tweens (step 1) and character physics (step 3) (01 §6, §14.3, §14.5).
 
 use crate::command::{CommandKind, InputState, PlayerCommand};
-use crate::defs::{ActionEffectKind, RunDefs};
-use crate::geom::{angle_difference_deg, bearing_dir, bearing_of, fposmod, CENTER, YALM};
+use crate::defs::{delay_ticks, ActionEffectKind, RunDefs};
+use crate::geom::{bearing_dir, bearing_of, fposmod, steering_turn_deg, CENTER, YALM};
 use crate::script::ScriptCall;
 use crate::types::{EntityRef, Pilot, Slot, Vec2};
 
-use crate::world::{Ease, Tween, TweenKind, World};
+use crate::world::{Ease, Flee, TweenKind, World};
 use crate::DT;
 
 /// Run speed of every character: `move_speed = 14.3` sim/s (PCH:10, PMC:19) = 6.2174 y/s (journal "speed").
@@ -17,14 +17,7 @@ pub const BOT_GRAVITY: f64 = 25.0 / YALM;
 pub const HUMAN_GRAVITY: f64 = 37.0 / YALM;
 /// Human jump: `jump_force = 13.0` sim/s (PMC:21).
 pub const JUMP_SPEED: f64 = 13.0 / YALM;
-/// Godot's human horizontal acceleration: `acceleration = 20.0` (PMC:20, `lerp(v, target, 20 * delta)` PMC:125-128).
-/// No longer used: user ruling 2026-12-02 (R14), a human seat moves at full speed the tick a direction is held and
-/// stops dead the tick it is released, as in FFXIV. Kept for the record of the Godot rule.
-pub const HUMAN_ACCEL: f64 = 20.0;
-/// Floor contact / rest height of a character (01 §14.3, §21.2), measured: every bot rests at y = -0.0164 in the
-/// oracle (move_and_slide contact of the capsule, ORA p1 all journals), and the falling `player_role` seat touches the
-/// floor on the first frame its fall goes below that height (ORA p1/m1: r1 at -0.0103 y still falls, lands next frame,
-/// turns to the centre the frame after, f = 12). 09-implementation-notes "tea-p1".
+/// Rest height measured for the bots at floor contact in the P1 oracle journals (yalms).
 pub const FLOOR_Y: f64 = -0.0164;
 /// Height of a bot's walk target: `Vector3(x, 0, z)` (PCH:219-221); the 3D direction and the arrival distance of
 /// PCH:178-189 include the `TARGET_Y - y` difference.
@@ -43,7 +36,7 @@ pub const DASH_S: f64 = 0.5;
 /// float32 `Vector3` in sim units (`(target - position).length_squared()`, `real_t` arithmetic), the result compared
 /// with the double literal 0.1. A walk that ends right on the threshold is decided by float32 rounding (ORA p3/m3
 /// `p3_inc_tethers-23`: r1 at 0.1375 y from its target is not arrived in Godot; 09-implementation-notes "tea-p3").
-pub fn godot_arrived(pos: Vec2, y: f64, target: Vec2) -> bool {
+pub fn arrived_at_target(pos: Vec2, y: f64, target: Vec2) -> bool {
     let sim = |v: f64, c: f64| ((v - c) * YALM) as f32;
     let dx = sim(target.x, CENTER.x) - sim(pos.x, CENTER.x);
     let dy = (TARGET_Y * YALM) as f32 - (y * YALM) as f32;
@@ -59,6 +52,21 @@ pub struct SlideDone {
 }
 
 impl World {
+    /// Force a seat to run at base speed until a run-clock deadline. Any knockback already in progress
+    /// keeps control until it lands, without extending the flee duration.
+    pub fn flee(&mut self, slot: Slot, heading_deg: f64, secs: f64) -> bool {
+        if self.seek_protection || !self.alive(slot) || !heading_deg.is_finite() || !secs.is_finite() || secs <= 0.0 {
+            return false;
+        }
+        self.player_mut(slot).flee = Some(Flee {
+            heading_deg: fposmod(heading_deg, 360.0),
+            until_tick: self.clock.run_tick.saturating_add(delay_ticks(secs)),
+        });
+        let subject = EntityRef::Player(slot);
+        self.tweens.retain(|t| t.subject != subject || t.kind != TweenKind::Dash);
+        true
+    }
+
     /// Step 0: applies one command (already in slot order). Commands of a `Bot` seat are ignored except `SetPilot`;
     /// commands are sanitized (01 §6).
     pub fn apply_command(&mut self, defs: &RunDefs, cmd: &PlayerCommand) {
@@ -71,15 +79,27 @@ impl World {
         if self.player(slot).pilot != Pilot::Human {
             return;
         }
+        if let CommandKind::SetJob(job) = kind {
+            match job {
+                Some(id) if defs.jobs.actions.get(&slot).is_some_and(|m| m.contains_key(&id)) => {
+                    self.personal_jobs.insert(slot, id);
+                }
+                None => { self.personal_jobs.remove(&slot); }
+                _ => {}
+            }
+            return;
+        }
         // R11 (user ruling 2026-12-02): a dead seat takes no movement, facing, jump, dash or action command.
         if self.player(slot).dead {
             return;
         }
-        // A time stop (`World::players_locked`): no jump and no dash is taken (none stays queued for the end of the
-        // window); the held direction is kept (the key is still down after it) but `step_physics` does not walk on it.
-        let locked = self.players_locked();
+        // Keep held movement input across a lock. One-shot jumps and dashes cannot interrupt forced movement.
+        let p = self.player(slot);
+        let fleeing = p.fleeing(self.clock.run_tick);
+        let locked = self.players_locked() || p.frozen || p.sliding || fleeing;
         match kind {
             CommandKind::Move { dir } => self.player_mut(slot).input.dir = dir,
+            CommandKind::Face { .. } if fleeing => {}
             CommandKind::Face { bearing } => self.player_mut(slot).face = Some(bearing),
             CommandKind::Jump | CommandKind::Dash { .. } if locked => {}
             CommandKind::Jump => self.player_mut(slot).input.jump_queued = true,
@@ -99,28 +119,14 @@ impl World {
                     let _ = self.use_action_on(defs, slot, &k, target);
                 }
             }
+            CommandKind::UseGroundAction { action, pos } => {
+                self.use_ground_action(defs, slot, action, pos);
+            }
             CommandKind::Dash { bearing } => {
                 let to = self.player(slot).pos + bearing_dir(bearing) * DASH_DIST;
-                let subject = EntityRef::Player(slot);
-                self.tweens.retain(|t| t.subject != subject);
-                let seq = self.next_seq();
-                let owner = self.owner();
-                self.tweens.push(Tween {
-                    seq,
-                    subject,
-                    from: None,
-                    to,
-                    to_y: None,
-                    duration_s: DASH_S,
-                    elapsed_ticks: 0,
-                    ease: Ease::CubicOut,
-                    owner,
-                    kind: TweenKind::Dash,
-                    on_done: None,
-                    from_y: None,
-                });
+                self.start_player_tween(slot, to, None, DASH_S, Ease::CubicOut, TweenKind::Dash, None);
             }
-            CommandKind::SetPilot(_) => unreachable!("handled above"),
+            CommandKind::SetPilot(_) | CommandKind::SetJob(_) => unreachable!("handled above"),
         }
     }
 
@@ -146,6 +152,10 @@ impl World {
             }
         }
         p.pilot = pilot;
+        // A bot piloting the same character for a forward seek keeps its kit.
+        if pilot == Pilot::Bot && !self.seek_protection {
+            self.personal_jobs.remove(&slot);
+        }
     }
 
     /// Step 1 (second half): one `DT` step of every tween (`process_tweens`). Returns the slides that ended.
@@ -154,7 +164,15 @@ impl World {
         let mut tweens = std::mem::take(&mut self.tweens);
         tweens.retain_mut(|tw| {
             let (pos, y) = match tw.subject {
-                EntityRef::Player(s) => (self.player(s).pos, self.player(s).y),
+                EntityRef::Player(s) => {
+                    let p = self.player(s);
+                    // A timeline entry can lock or kill the pilot after input, even mid-dash.
+                    // Scripted movement (forced march, knockback) still follows its own timeline.
+                    if tw.kind == TweenKind::Dash && (p.dead || p.frozen || self.players_locked()) {
+                        return false;
+                    }
+                    (p.pos, p.y)
+                }
                 EntityRef::Npc(id) => match self.npc(id) {
                     Some(n) => (n.pos, n.y),
                     None => return false,
@@ -211,8 +229,28 @@ impl World {
     /// Step 3: character physics, seat order (`_physics_process` of PCH / PMC).
     pub(crate) fn step_physics(&mut self) {
         let run_tick = self.clock.run_tick;
+        let locked = self.players_locked();
         for s in Slot::ALL {
-            match self.player(s).pilot {
+            // velocity() exposes this tick's walk to scripts, even when a seat just stopped.
+            let p = self.player_mut(s);
+            p.vel = Vec2::ZERO;
+            if p.flee.is_some_and(|f| p.dead || run_tick >= f.until_tick) {
+                p.flee = None;
+            }
+            if p.frozen || p.sliding || locked {
+                // A lock may have begun after step 0. Drop the pending impulse and keep vertical
+                // velocity unchanged while physics is suspended, regardless of pilot.
+                p.input.jump_queued = false;
+                continue;
+            }
+            if let Some(flee) = p.flee {
+                p.face = Some(flee.heading_deg);
+                p.vel = bearing_dir(flee.heading_deg) * p.move_speed;
+                p.pos += p.vel * DT;
+                p.input.jump_queued = false;
+                continue;
+            }
+            match p.pilot {
                 Pilot::Bot => self.bot_physics(s, run_tick),
                 Pilot::Human => self.human_physics(s, run_tick),
             }
@@ -221,16 +259,8 @@ impl World {
 
     /// Bot walk (PCH:167-203), formulas of 01 §14.3.
     fn bot_physics(&mut self, s: Slot, run_tick: u64) {
-        // Step 3 runs after the timers of step 2 (Godot `process_timers` of the previous frame): a bot Sprint that a
-        // SceneTreeTimer ends at step 2 of this tick no longer applies (`sprinting` counts `run_tick + 1`, like the
-        // sample; SEQ:435-438, ORA p3/phase__default t1 / t2 at f = 10878). 09-implementation-notes "tea-p3".
-        let speed = self.player(s).speed(run_tick + 1);
-        // The focus seat is Godot's `Player` node (the config's player_role): driven by the bot code in spectate, its
-        // movement controller still adds its own gravity after the bot fall (PMC:109-111 run before the spectate
-        // return of PMC:113, child node after PCH). Measured: ORA p1/m1 r1 y 0.4318, 0.4213, 0.4033 (bots 0.4318,
-        // 0.4257, 0.4167). 09-implementation-notes "sim-core" 6 and "tea-p1".
-        let player_node = self.config.focus == s;
-        let locked = self.players_locked();
+        // Actions use a half-open interval [start, until) for every pilot (R7).
+        let speed = self.player(s).speed(run_tick);
         let p = self.player_mut(s);
         if !p.on_floor {
             p.vy -= BOT_GRAVITY * DT;
@@ -239,13 +269,11 @@ impl World {
                 p.y = FLOOR_Y;
                 p.vy = 0.0;
                 p.on_floor = true;
-            } else if player_node {
-                p.vy -= HUMAN_GRAVITY * DT;
             }
             return;
         }
         // R11: a dead bot does not walk (Godot kept walking)
-        if p.nav.at_target || p.sliding || p.frozen || p.dead || locked {
+        if p.nav.at_target || p.dead {
             return;
         }
         let Some(target) = p.nav.target else {
@@ -263,16 +291,10 @@ impl World {
         if p.vel != Vec2::ZERO {
             let face = p.face.unwrap_or(0.0);
             let goal = bearing_of(p.vel);
-            let turn = angle_difference_deg(face, goal);
-            p.face = Some(if (turn.abs() - 180.0).abs() < 1e-9 {
-                // exact half turn: Godot's way is decided by float32 noise (geom::godot_half_turn_face, ORA p2/m6;
-                // the P4 cases it does not reproduce are listed in 09-implementation-notes "tea-p4")
-                crate::geom::godot_half_turn_face(face, p.vel, FACE_SLERP)
-            } else {
-                fposmod(face + FACE_SLERP * turn, 360.0)
-            });
+            let turn = steering_turn_deg(face, goal);
+            p.face = Some(fposmod(face + FACE_SLERP * turn, 360.0));
         }
-        if godot_arrived(p.pos, p.y, target) {
+        if arrived_at_target(p.pos, p.y, target) {
             p.nav.at_target = true;
             // look_at_direction(look_direction = ZERO = arena centre) (PCH:46, PCH:179, PCH:241-246)
             let to_center = CENTER - p.pos;
@@ -282,21 +304,15 @@ impl World {
         }
     }
 
-    /// Human movement (PMC:80-193): gravity, immediate horizontal speed (R14), jump. Blocked while frozen or sliding
-    /// (PMC:113, the early return also skips `move_and_slide`).
+    /// Human movement: gravity, immediate horizontal speed (R14), jump.
     fn human_physics(&mut self, s: Slot, run_tick: u64) {
         let speed = self.player(s).speed(run_tick);
-        let locked = self.players_locked();
         let p = self.player_mut(s);
         if !p.on_floor {
             p.vy -= HUMAN_GRAVITY * DT;
         }
-        if p.frozen || p.sliding || locked {
-            return;
-        }
         if p.dead {
             // R11: a dead human stops where it died (it can still fall to the floor)
-            p.vel = Vec2::ZERO;
             p.input.jump_queued = false;
             p.y += p.vy * DT;
             if p.y <= FLOOR_Y {

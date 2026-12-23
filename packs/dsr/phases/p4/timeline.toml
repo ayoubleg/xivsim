@@ -62,6 +62,54 @@ call = "eyes_engage"
 t = 3.04                         # AS Sc:GrantSouls 17.49 less 14.45; cactbot Soul of Friendship 3.0
 call = "souls_grant"
 
+# December DATs relative to TeleportEye. Movement ends at +4.33 s in
+# 20 samples. Both 1.7 s spells have about 0.25 s from bar end to impact.
+[[entry]]
+t = 3.05
+call = "alphinaud_approach"
+
+[[entry]]
+t = 4.34
+call = "alphinaud_aim"
+args = [false]
+
+[[entry]]
+repeat = { ts = [6.12, 18.76, 29.10, 42.87, 53.25] }
+call = "alphinaud_cast"
+args = [false, "eye_e"]
+
+[[entry]]
+repeat = { ts = [11.44, 23.94, 34.37, 47.91, 58.42] }
+call = "alphinaud_cast"
+args = [true, "eye_e"]
+
+[[entry]]
+t = 11.87                        # Model state 27, median 11.865 s (20/20).
+call = "estinien_pose"
+
+[[entry]]
+repeat = { ts = [15.61, 39.72] }
+call = "alphinaud_instant"
+args = ["eye_e"]
+
+# The live target switch depends on which eye dies first. In the fixed
+# simulation both eyes die together. Use the observed turn toward the
+# west eye (12/17 at the last 25586 and 12/12 completed final 25584 hits).
+[[entry]]
+t = 62.59
+call = "alphinaud_aim"
+args = [true]
+
+[[entry]]
+t = 63.69
+call = "alphinaud_instant"
+args = ["eye_w"]
+
+[[entry]]
+t = 66.91
+call = "alphinaud_cast"
+args = [false, "eye_w"]
+
 [[entry]]
 t = 4.85                         # AS Sc:fade out of Ysayle and Haurchefant 19.30 less 14.45
 call = "souls_leave"

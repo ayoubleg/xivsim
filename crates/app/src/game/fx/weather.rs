@@ -18,9 +18,32 @@ pub fn env_at(w: &Weather, run_tick: f64) -> Option<EnvTone> {
     }
 }
 
+/// (GPU volume id, preferred path, legacy fallback). Weather ids do not index sky textures.
+/// Keep author overrides, including the manually chosen hour of the DSR opening.
+pub(super) fn sky_plan(weather: u32, sky: Option<u32>, hour: Option<f32>, path: &str) -> (u32, String, Option<String>) {
+    let volume = |id| format!("bgcommon/nature/sky/texture/sky_{id:03}.tex");
+    if let Some(id) = sky.filter(|&id| (1..600).contains(&id) && id != weather && hour.is_none()) {
+        if path == volume(weather) {
+            return (id, volume(id), Some(path.to_owned()));
+        }
+    }
+    let id = path.rsplit('/').next().and_then(|p| p.strip_prefix("sky_")).and_then(|p| p.strip_suffix(".tex")).and_then(|s| s.parse().ok()).unwrap_or(weather);
+    (id, path.to_owned(), None)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sky_id_is_independent_of_weather_and_respects_pinned_paths() {
+        let path = "bgcommon/nature/sky/texture/sky_066.tex";
+        assert_eq!(sky_plan(66, Some(131), None, path), (131, "bgcommon/nature/sky/texture/sky_131.tex".into(), Some(path.into())));
+        assert_eq!(sky_plan(66, Some(131), Some(18.0), path), (66, path.into(), None));
+        assert_eq!(sky_plan(66, Some(131), None, "pack/sky_332.tex"), (332, "pack/sky_332.tex".into(), None));
+        assert_eq!(sky_plan(66, Some(600), None, path), (66, path.into(), None));
+        assert_eq!(sky_plan(66, None, None, path), (66, path.into(), None));
+    }
 
     #[test]
     fn blends_over_the_transition_then_holds() {

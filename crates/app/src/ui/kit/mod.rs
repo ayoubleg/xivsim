@@ -39,8 +39,6 @@ pub use text::{Style, Tr};
 pub use theme::Theme;
 pub use dropdown::{Choices, DropState, PickMsg};
 pub use slider::{CheckMsg, SliderMsg};
-// `Selected` is read by the optional extension panel only (feature `ext`)
-#[allow(unused_imports)]
 pub use widgets::{Hint, Hints, Kit, Selected, ToastMsg, Tooltip};
 
 static UI_NS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -107,6 +105,7 @@ impl Plugin for KitPlugin {
                     plate::apply_looks,
                     widgets::bar_fills,
                     widgets::tooltip,
+                    widgets::tooltip_width,
                     widgets::snaps,
                 )
                     .chain()

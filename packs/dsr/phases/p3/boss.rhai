@@ -69,10 +69,11 @@ fn setup() {
     // ---- state of the running mechanics ----
     this.dtowers = [[], [], []];    // per dive: [[tower centre (Vec2), diver role], ...] (the tower is left where the dive lands)
     this.dives = [];                // dragon keys of the current dive round
-    this.geir = [];                 // [[dragon key, bearing, bait role]] Geirskogul in flight
+    this.geir = [];                 // [[dragon key, origin, bearing]] Geirskogul axes locked at cast start
     this.eye_at = center();
     this.tk4 = [];                  // dragon keys of the four towers
     this.tethers = [];              // [[source key, holder role]]
+    this.soul_inside = [[], []];    // players already inside each Soul Tether beam
     this.lance_b = 0.0;
     this.hit_by = #{};              // role -> number of dive circles on it
 
@@ -131,7 +132,7 @@ fn alive_in_circle(at, r) {
 // [FFL 26377 cast 2.32] Final Chorus raidwide; Nidhogg reappears with it [BM2 P3FinalChorus]
 fn final_chorus_hit() {
     set_visible("nidhogg", true);
-    effect("nidhogg", ids::AID_FINAL_CHORUS_AOE, roles());
+    helper_impact("final_chorus", ids::AID_FINAL_CHORUS_AOE, center(), 180.0, roles());
 }
 
 // [AS Sc:NidhoggEngages 10.00, 4.10 s before the first Attack] Nidhogg turns on the main tank and stays on the spot (the tank stands against his hitbox)
@@ -172,5 +173,22 @@ fn nidhogg_dies() {
     }
     for k in this.tk4 {
         rm(k);
+    }
+}
+
+fn eyes_weather() {
+    weather(p::WEATHER_EYES, 1.0);
+}
+
+fn alphinaud_appears() {
+    spawn_npc("alphinaud", p::ALPHINAUD, 0.0);
+    npc_fx("alphinaud", "timeline", 7756);
+}
+
+fn souls_appear() {
+    spawn_npc("haurchefant", v(97.0, 102.0), 0.0);
+    spawn_npc("ysayle", v(103.0, 102.0), 0.0);
+    for key in ["haurchefant", "ysayle"] {
+        npc_fx(key, "timeline", 7756);
     }
 }

@@ -522,3 +522,15 @@ key = "p4_aj2_order"               # P4:326, read P4:550
 label = "tea-choice-p4-aj2-order"  # "Almighty Judgment 2: trine order"
 options = ["tea-opt-p4-aj-0", "tea-opt-p4-aj-1", "tea-opt-p4-aj-2", "tea-opt-p4-aj-3", "tea-opt-p4-aj-4", "tea-opt-p4-aj-5"]
 default = "random"
+
+[[choice]]
+key = "p4_ig1_target"
+label = "tea-choice-p4-ig1-target"
+options = ["tea-opt-role-t1", "tea-opt-role-t2", "tea-opt-role-h1", "tea-opt-role-h2", "tea-opt-role-m1", "tea-opt-role-m2", "tea-opt-role-r1", "tea-opt-role-r2"]
+default = "random"
+
+[[choice]]
+key = "p4_ig2_target"
+label = "tea-choice-p4-ig2-target"
+options = ["tea-opt-role-t1", "tea-opt-role-t2", "tea-opt-role-h1", "tea-opt-role-h2", "tea-opt-role-m1", "tea-opt-role-m2", "tea-opt-role-r1", "tea-opt-role-r2"]
+default = "random"

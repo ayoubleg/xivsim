@@ -87,7 +87,7 @@ fn end_to_end_mechanic_journal() {
     assert!(has("\"ev\":\"action_effect\""), "wave effect");
     assert!(has("\"ev\":\"status_added\""), "vuln / mark statuses");
     // the strat value names h2: the fail line is rendered from fx-fail-lightning with a role, an INT and a num()
-    // num(1.25, 1) is "1.3": GDScript "%.1f" rounds a tie away from zero (sim-core journal::godot_fixed)
+    // num(1.25, 1) is "1.3": GDScript "%.1f" rounds a tie away from zero (sim-core journal::format_fixed)
     assert!(has("DEATH: Healer 2 took the lightning 2 times (1.3)"), "{j}");
     // script state: pulses from skip_to (-1) only: every repeat entry (1.0 .. 1.75) is before the start point 2.0
     let mech = r.world.script.mech.as_map().unwrap();
@@ -512,6 +512,8 @@ fn act() {
     o.tg = targets(#{ furthest: 1 }, v(100.0, 100.0)); o.tg2 = targets(#{ roles: ["t1"] }, v(0.0, 0.0));
     o.tg3 = targets(#{ all: true }, v(0.0, 0.0)); o.tg4 = targets(#{ choice: "tc", pool: ["t1", "t2"] }, v(0.0, 0.0));
     show_circle(v(0.0, 0.0), 1.0); show_circle(v(0.0, 0.0), 1.0, 2.0); show_circle(v(0.0, 0.0), 1.0, "bait");
+    show_donut(v(0.0, 0.0), 0.0, 2.0); show_donut(v(0.0, 0.0), 2.0, 3.0, 0.5);
+    show_donut(v(0.0, 0.0), 2, 4, 2.0, "aoe"); show_donut(v(0.0, 0.0), 6.0, 12.0, 0.4, "aoe", #{ standin_of: "wave" });
     show_cone(v(0.0, 0.0), 0.0, 1.0, 30.0, 1.0, "aoe", #{ standin_of: "x" }); show_rect(v(0.0, 0.0), 0.0, 4.0, 2.0);
     bait_circle(1.0, "pick", ["t1"], 2.0, "bait"); bait_cone(1.0, "org", [], "pick", ["t2"], 5.0, 45.0);
     move("t1", v(100.0, 95.0)); move_all(#{ t2: v(100.0, 96.0) }); teleport_all(#{ h1: v(100.0, 99.0) });
@@ -547,12 +549,12 @@ fn done(x) {}
     // the entry at 0.5 s of a phase started at t = 0 fires at tick 30 + 1 (sim-core Clock::entry_lag, measured on the
     // Godot oracle: an AnimationPlayer played from 0 without a seek runs one frame late)
     // now() is Godot's accumulated phase_time (EVT:47-49, sim-core Clock::phase_time): 31 additions of 1/60
-    let mut godot_t = 0.0f64;
+    let mut elapsed = 0.0f64;
     for _ in 0..31 {
-        godot_t += 1.0 / 60.0;
+        elapsed += 1.0 / 60.0;
     }
-    assert_eq!(o["now"], Value::Float(godot_t));
-    assert_eq!(o["pt"], Value::Float(godot_t)); // pull_offset 0 + now()
+    assert_eq!(o["now"], Value::Float(elapsed));
+    assert_eq!(o["pt"], Value::Float(elapsed)); // pull_offset 0 + now()
     assert_eq!(o["v2"], Value::Vec2(Vec2::new(4.75, 3.75)));
     assert_eq!(o["strat"], Value::Str("s".into()));
     assert_eq!(o["tg2"], Value::Array(vec![Value::Str("t1".into())]));
@@ -716,6 +718,94 @@ fn compile_errors_are_s001_with_position() {
     assert_eq!(s001.line, 2);
     let e = ScriptHost::load(&pack, "s").unwrap_err();
     assert_eq!(e[0].line, 2);
+}
+
+/// `map_order`: the index is computed in the script from a choice (each value of it), the three packets of the DSR eye come
+/// due 8.25 / 17.73 / 18.64 s after the entry; the view carries them; a restored snapshot forgets what came after it.
+#[test]
+fn map_order_takes_its_index_from_a_choice_and_survives_a_rewind() {
+    let mech = "fn setup() { this.i = choice(\"a\"); }\nfn act() {\n  map_order(this.i, 1, 2, 8.25);\n  map_order(this.i, 1, 16, 17.73);\n  map_order(this.i, 32, 64, 18.64);\n}\n";
+    let mount_it = |mech: &str| {
+        let mut f = mini(mech, STRAT_OK, "");
+        f.insert("choices.toml", "[[choice]]\nkey = \"a\"\nlabel = \"mx-hit\"\noptions = \"roles\"\n");
+        mount(Some(&common_mem() as &dyn PackSource), &f).unwrap_or_else(|d| panic!("{d:#?}"))
+    };
+    let pack = mount_it(mech);
+    assert!(ScriptHost::check(&pack).iter().all(|d| !d.is_error()));
+    for k in 0..8u32 {
+        let mut cfg = RunConfig::new(RunMode::Mechanic { phase: "p1".into(), mechanic: "m".into() }, "s");
+        cfg.choices.insert("a".into(), ChoiceSetting::Fixed(k));
+        let r = run(&pack, cfg);
+        assert!(!r.events.iter().any(|e| matches!(e, SimEvent::ScriptError { .. })), "{:?}", r.events);
+        // the entry at 0.5 s is tick 30
+        let got: Vec<_> = r.world.map_orders.iter().map(|o| (o.index, o.state, o.flag, o.tick)).collect();
+        assert_eq!(got, vec![(k as u8, 1, 2, 30 + 495), (k as u8, 1, 16, 30 + 1064), (k as u8, 32, 64, 30 + 1118)], "choice {k}");
+        assert_eq!(xivsim_sim_core::view::WorldView::of(&r.world).map_orders.len(), 3);
+    }
+    // rewind: the snapshot taken before the call holds no order; running on records them again, identically
+    let defs = Arc::new(pack.run_defs("s").unwrap());
+    let mut host = ScriptHost::load(&pack, "s").unwrap();
+    let mut cfg = RunConfig::new(RunMode::Mechanic { phase: "p1".into(), mechanic: "m".into() }, "s");
+    cfg.choices.insert("a".into(), ChoiceSetting::Fixed(5));
+    let mut sim = Sim::start(defs, cfg, &mut host).unwrap();
+    for _ in 0..10 {
+        sim.step(&[], &mut host);
+    }
+    let snap = sim.world.to_json().unwrap();
+    for _ in 0..60 {
+        sim.step(&[], &mut host);
+    }
+    let first = sim.world.map_orders.clone();
+    assert_eq!(first.len(), 3);
+    sim.restore(World::from_json(&snap).unwrap());
+    assert!(sim.world.map_orders.is_empty());
+    for _ in 0..60 {
+        sim.step(&[], &mut host);
+    }
+    assert_eq!(sim.world.map_orders, first);
+    // out of range values are a script error; an old sim (no such function) only skips the call of a newer pack
+    let bad = mount_it("fn setup() {}\nfn act() { map_order(300, 1, 2, 0.0); }\n");
+    let r = run_mini(&bad);
+    assert!(script_error(&r).message.contains("out of range"));
+}
+
+/// `model_state`: the state of a NPC comes due `after_s` seconds after the entry, the view carries it (only what is still needed), a
+/// restored snapshot forgets what came after it, an unknown key and an out of range state are script errors.
+#[test]
+fn model_state_is_recorded_per_npc_and_survives_a_rewind() {
+    let mech = "fn setup() { spawn_npc(\"boss\", v(0.0, 0.0), 0.0); }\nfn act() {\n  model_state(\"boss\", 5, 0.25);\n  model_state(\"boss\", 0, 30.0);\n}\n";
+    let mount_it = |mech: &str| mount(Some(&common_mem() as &dyn PackSource), &mini(mech, STRAT_OK, "")).unwrap_or_else(|d| panic!("{d:#?}"));
+    let pack = mount_it(mech);
+    assert!(ScriptHost::check(&pack).iter().all(|d| !d.is_error()));
+    let defs = Arc::new(pack.run_defs("s").unwrap());
+    let mut host = ScriptHost::load(&pack, "s").unwrap();
+    let cfg = RunConfig::new(RunMode::Mechanic { phase: "p1".into(), mechanic: "m".into() }, "s");
+    let mut sim = Sim::start(defs, cfg, &mut host).unwrap();
+    for _ in 0..10 {
+        sim.step(&[], &mut host);
+    }
+    let snap = sim.world.to_json().unwrap();
+    assert!(sim.world.model_states.is_empty());
+    for _ in 0..60 {
+        sim.step(&[], &mut host);
+    }
+    let first = sim.world.model_states.clone();
+    // the entry at 0.5 s is tick 30
+    assert_eq!(first.iter().map(|r| (r.state, r.tick)).collect::<Vec<_>>(), vec![(5, 30 + 15), (0, 30 + 1800)]);
+    let npc = first[0].npc;
+    assert_eq!(sim.world.npc_id("boss"), Some(npc), "the record names the spawned NPC");
+    assert_eq!(xivsim_sim_core::ModelStateRec::state_of(&first, npc, first[0].phase, 60), 5);
+    assert_eq!(xivsim_sim_core::view::WorldView::of(&sim.world).model_states.len(), 2, "the pose in force and the return still to come");
+    sim.restore(World::from_json(&snap).unwrap());
+    assert!(sim.world.model_states.is_empty());
+    for _ in 0..60 {
+        sim.step(&[], &mut host);
+    }
+    assert_eq!(sim.world.model_states, first);
+    let bad = mount_it("fn setup() {}\nfn act() { model_state(\"nobody\", 5, 0.0); }\n");
+    assert!(run_mini(&bad).events.iter().any(|e| matches!(e, SimEvent::ScriptError { .. })));
+    let bad = mount_it("fn setup() { spawn_npc(\"boss\", v(0.0, 0.0), 0.0); }\nfn act() { model_state(\"boss\", 70000, 0.0); }\n");
+    assert!(script_error(&run_mini(&bad)).message.contains("out of range"));
 }
 
 #[test]

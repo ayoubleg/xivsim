@@ -1,0 +1,17 @@
+# The co-tank takes Heavenly Heel. WAR provokes back for the three cleaves.
+[run]
+phase = "p2"
+mechanic = "quaga_heel"
+strat = "lpdu"
+pilots = "bots"
+
+[expect]
+clean = true
+fail_count = 0
+dead = []
+
+[[expect.action_before]]
+action = 7533
+before = 25541
+lead_s = 4.32
+tol_s = 1.7

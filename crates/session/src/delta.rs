@@ -145,6 +145,20 @@ pub struct ViewDelta {
     /// R9: the pack options in effect (`WorldView::options`)
     #[serde(default)]
     pub options: Option<ListUpdate<BTreeMap<String, OptionValue>>>,
+    /// `WorldView::map_orders` (the level orders the scripts sent), the LAST field of the frame: a client that does not
+    /// know it stops reading before it (empty in nearly every frame, one byte), a frame of a host that does not send it
+    /// gives the empty list (`tail`, docs/tech/multiplayer.md "Evolution des messages")
+    #[serde(default, deserialize_with = "xivsim_sim_core::serde_util::tail")]
+    pub map_orders: Vec<xivsim_sim_core::MapOrderRec>,
+    /// `WorldView::model_states` (the NPC model states the scripts set), appended the same way as
+    /// `map_orders` (a frame that ends before it gives the empty list)
+    #[serde(default, deserialize_with = "xivsim_sim_core::serde_util::tail")]
+    pub model_states: Vec<xivsim_sim_core::ModelStateRec>,
+    /// Like model states, append at the end so an older sender yields no cues.
+    #[serde(default, deserialize_with = "xivsim_sim_core::serde_util::tail")]
+    pub tank_cues: Vec<xivsim_sim_core::TankCue>,
+    #[serde(default, deserialize_with = "xivsim_sim_core::serde_util::tail")]
+    pub personal_jobs: BTreeMap<Slot, u8>,
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -237,6 +251,10 @@ pub struct Projection {
     pub fails: (Vec<FailRecord>, u32),
     pub choices: BTreeMap<String, u32>,
     pub options: BTreeMap<String, OptionValue>,
+    pub map_orders: Vec<xivsim_sim_core::MapOrderRec>,
+    pub model_states: Vec<xivsim_sim_core::ModelStateRec>,
+    pub tank_cues: Vec<xivsim_sim_core::TankCue>,
+    pub personal_jobs: BTreeMap<Slot, u8>,
 }
 
 pub fn player_meta(p: &PlayerView) -> PlayerMeta {
@@ -315,6 +333,10 @@ impl Projection {
             fails: (v.fails.clone(), v.fail_count),
             choices: v.choices.clone(),
             options: v.options.clone(),
+            map_orders: v.map_orders.clone(),
+            model_states: v.model_states.clone(),
+            tank_cues: v.tank_cues.clone(),
+            personal_jobs: v.personal_jobs.clone(),
         }
     }
 }
@@ -425,6 +447,10 @@ impl Baseline {
                 .then(|| ListUpdate { version: versions.choices, items: p.choices.clone() }),
             options: changed(|v| v.options)
                 .then(|| ListUpdate { version: versions.options, items: p.options.clone() }),
+            map_orders: p.map_orders.clone(),
+            model_states: p.model_states.clone(),
+            tank_cues: p.tank_cues.clone(),
+            personal_jobs: p.personal_jobs.clone(),
         };
         self.versions = Some(versions);
         d
@@ -449,6 +475,10 @@ pub fn apply_delta(view: &mut WorldView, d: &ViewDelta) {
     view.prevented_deaths_bots = d.clock.prevented_deaths_bots;
     view.time_stops.clone_from(&d.clock.time_stops);
     view.weather = d.clock.weather;
+    view.map_orders.clone_from(&d.map_orders);
+    view.model_states.clone_from(&d.model_states);
+    view.tank_cues.clone_from(&d.tank_cues);
+    view.personal_jobs.clone_from(&d.personal_jobs);
     if let Some(u) = &d.players {
         let old = std::mem::take(&mut view.players);
         view.players = u

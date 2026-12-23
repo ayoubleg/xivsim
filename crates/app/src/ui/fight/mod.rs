@@ -10,19 +10,22 @@ mod changing;
 pub mod choices;
 mod debrief;
 mod gamehud;
+pub mod ground;
 mod hud;
 pub mod hudlayout;
 mod loading;
 mod nameplates;
 pub mod pause;
 mod strip;
+mod tank;
+pub(crate) mod target_ring;
 mod targeting;
 mod timeline;
 mod touch;
 
 use bevy::prelude::*;
-use xivsim_sim_core::view::{NpcView, WorldView};
-use xivsim_sim_core::{EntityRef, GameRef, GameSheet, RunMode, Slot, Text as Msg};
+use xivsim_sim_core::view::{NpcView, PlayerView, WorldView};
+use xivsim_sim_core::{ActionDef, ActionEffectKind, EntityRef, GameRef, GameSheet, RunMode, RunState, Slot, Text as Msg};
 
 use super::icons::{self, Icons};
 use super::kit::{self, input::KeyboardOwner};
@@ -31,18 +34,31 @@ use crate::shell::{FightApp, FightEnter};
 
 pub use targeting::Targeting;
 
+/// Optional local sign layer, indexed by party seat. Empty seats carry zero.
+/// The presentation layer draws these signs without touching the
+/// simulation, its boss headmarkers, recorded events or other clients.
+#[derive(Resource, Default)]
+pub struct LocalPartySigns(pub Option<[u8; 8]>);
+
+impl LocalPartySigns {
+    pub fn icon(sign:u8)->Option<u32> { xivsim_plugin_api::LocalPartySigns::icon(sign) }
+}
+
 /// The fight's interface: icons, HUD, targeting, nameplates, timeline, debrief (the kit and the settings are the
 /// app's, `shell`).
 pub struct FightUiPlugin;
 
 impl Plugin for FightUiPlugin {
     fn build(&self, app: &mut App) {
+        // Check after the scene systems enqueue their work, including with --no-ui.
+        app.fight_only_update(|| loading::update.after(crate::game::fx::sync).into_configs());
         // `--no-ui`: the fight without the interface (frame-cost comparison, docs/tech/ui.md "Coût")
         if crate::game::args::raw_args().iter().any(|a| a == "--no-ui") {
             return;
         }
         app.init_resource::<Icons>()
             .init_resource::<Targeting>()
+            .init_resource::<ground::GroundPreview>()
             .init_resource::<CostClockRes>()
             .init_resource::<Memo>()
             .add_plugins(gamehud::GameHudPlugin)
@@ -52,22 +68,24 @@ impl Plugin for FightUiPlugin {
             .init_resource::<choices::ChoiceUi>()
             .init_resource::<crate::game::overlay::DebugOverlay>()
             .add_systems(FightEnter, (setup, loading::spawn))
-            .fight_update(|| loading::update.into_configs())
             .add_plugins(hudlayout::HudLayoutPlugin)
+            .init_resource::<target_ring::Selection>()
+            .fight_only_update(|| target_ring::prepare.after(crate::game::session_step).before(crate::game::fx::sync).into_configs())
+            .fight_only_update(|| target_ring::update.after(crate::game::fx::sync).into_configs())
+            .fight_only_update(|| ground::input.after(crate::game::control::place_camera).before(crate::game::fx::sync).into_configs())
+            .fight_only_update(|| ground::fallback.after(crate::game::fx::sync).into_configs())
+            .fight_post(|| ground::label.after(gamehud::update).into_configs())
             .fight_post(|| (pause::panel_hotkey, pause::panel_live).chain())
-            .fight_post(|| hudlayout::apply.after(gamehud::update).into_configs())
-            .fight_post(|| (touch::build, touch::update, touch::compact_layout).chain().after(hud::build))
+            .fight_post(|| (tank::update, hudlayout::apply).chain().after(gamehud::update).into_configs())
+            .fight_post(|| (touch::build, touch::update, touch::compact_layout).chain().after(hud::build).before(strip::clearance))
             .fight_post(|| {
                 (
                     (cost_begin, icons::boot, icons::drain, hud::build, strip::build, targeting::input, choices::aid, choices::update, choices::scroll, hudlayout::adopt, hudlayout::mode, hudlayout::drag, hudlayout::tighten, hudlayout::aid, hud_toggle, camtool::update, seat_notice).chain(),
                     (
                         hud::info,
-                        hud::party,
-                        hud::party_reorder,
-                        hud::enmity,
-                        hud::target_bars,
-                        hud::statuses,
-                        (hud::actions, gamehud::build, gamehud::hide_replaced, gamehud::update).chain(),
+                        (gamehud::build, gamehud::hide_replaced).chain(),
+                        (hud::party, hud::party_reorder, hud::enmity, hud::target_bars, hud::statuses, hud::actions).chain(),
+                        gamehud::update,
                         timeline::learn,
                         timeline::widget,
                         strip::update,
@@ -93,6 +111,7 @@ impl Plugin for FightUiPlugin {
 pub fn reset(world: &mut World) {
     crate::game::reset_resource::<Icons>(world);
     crate::game::reset_resource::<Targeting>(world);
+    crate::game::reset_resource::<ground::GroundPreview>(world);
     crate::game::reset_resource::<CostClockRes>(world);
     crate::game::reset_resource::<Memo>(world);
     gamehud::reset(world);
@@ -174,18 +193,93 @@ fn cost_end(mut clock: ResMut<CostClockRes>, time: Res<Time<Real>>) {
 #[derive(Resource, Default)]
 struct CostClockRes(CostClock);
 
-fn setup(mut owner: ResMut<KeyboardOwner>) {
+fn setup(mut owner: ResMut<KeyboardOwner>, mut touch: ResMut<kit::touch::TouchMode>) {
+    touch.drag_scroll = false;
+    touch.drag = Vec2::ZERO;
     owner.tab_targets = true;
     owner.menu_screen = false;
 }
 
+/// Both HUDs and their bindings keep the pack's action order across phase windows.
+fn hotbar(st: &Static, seat: Option<Slot>) -> impl Iterator<Item = &ActionDef> {
+    seat.and_then(|s| st.defs.actions_for(s, &st.personal_jobs))
+        .into_iter().flatten()
+        .filter_map(move |k| st.defs.actions.iter().find(|a| &a.key == k))
+}
+
+fn limit_break_blocked(action: &ActionDef, v: &WorldView, me: Option<&PlayerView>) -> bool {
+    if hud::lb_label_key(action.effect).is_none() {
+        return false;
+    }
+    let ground = matches!(action.effect, ActionEffectKind::GroundLimitBreak { .. });
+    v.run_state != RunState::Running
+        || !action.effect.available_at(v.phase, v.phase_tick)
+        || me.is_none_or(|p| {
+            !p.alive
+                || p.recasts.get(&action.key).is_some_and(|&ready| ready > v.run_tick)
+                || (ground && (p.sliding || v.held().is_some()))
+        })
+}
+
+#[cfg(test)]
+mod hotbar_tests {
+    use super::*;
+    use xivsim_sim_core::{RunConfig, World};
+
+    #[test]
+    fn limit_breaks_share_the_window_death_and_recast_gate() {
+        let world = World::new(RunConfig::new(RunMode::FullPull, "lpdu"), &Default::default());
+        for effect in [
+            ActionEffectKind::TankLimitBreak { phase: 3, from: 20, until: 30 },
+            ActionEffectKind::GroundLimitBreak { phase: 3, from: 20, until: 30, range: 25, radius: 10, resolve_ticks: 2 },
+        ] {
+            let action = ActionDef { id: 1, key: "lb".into(), status: 0, duration: 0.0, recast: 0.0, effect };
+            let mut view = WorldView::of(&world);
+            view.phase = 3;
+            view.run_tick = 100;
+            let blocked = |view: &WorldView| limit_break_blocked(&action, view, view.players.first());
+
+            view.phase_tick = 19;
+            assert!(blocked(&view));
+            view.phase_tick = 20;
+            assert!(!blocked(&view));
+            view.players[0].alive = false;
+            assert!(blocked(&view));
+            view.players[0].alive = true;
+            view.players[0].recasts.insert(action.key.clone(), 101);
+            assert!(blocked(&view));
+            view.run_tick = 101;
+            assert!(!blocked(&view));
+            view.phase_tick = 30;
+            assert!(blocked(&view));
+            view.phase_tick = 20;
+            view.phase = 4;
+            assert!(blocked(&view));
+
+            let normal = ActionDef { effect: ActionEffectKind::Sprint, ..action };
+            assert!(!limit_break_blocked(&normal, &view, None));
+        }
+    }
+}
+
 /// The hint bar of the fight, the keys of the current mode first: the menu key, then movement and abilities when a
 /// seat is piloted, the time controls when this window moves time (not a guest), then the camera and interface keys.
-pub fn hints_for(shown: &Shown, free_cam: bool) -> Vec<kit::Hint> {
+pub fn hints_for(shown: &Shown, st: Option<&Static>, free_cam: bool) -> Vec<kit::Hint> {
     use kit::Hint::*;
     let mut h = vec![Home];
-    if shown.seat.is_some() {
+    if let Some(seat) = shown.seat {
         h.extend([Move, Sprint, AntiKb]);
+        if let (Some(st), Some(v)) = (st, &shown.view) {
+            if let Some(me) = v.players.iter().find(|p| p.slot == seat && p.alive) {
+                for (i, action) in hotbar(st, Some(seat)).enumerate() {
+                    if let (Some(label), Some(key)) = (hud::lb_label_key(action.effect), super::keys::Act::slot(i)) {
+                        if !limit_break_blocked(action, v, Some(me)) {
+                            h.push(Hotbar(key, label));
+                        }
+                    }
+                }
+            }
+        }
     }
     h.push(Target);
     if shown.net.is_none() || shown.moves_time() {
@@ -211,9 +305,18 @@ pub fn pack_text(st: &Static, lang: &str, key: &str) -> String {
     st.loc.render(lang, &Msg::key(key))
 }
 
-/// Display name of an NPC (its label, the game's BNpcName, or the pack's name key).
+/// Training hints belong over the actor in assisted modes. Keep the target,
+/// focus and enmity names stable while a hint is active.
+fn npc_label(n: &NpcView, hints: bool) -> Option<&xivsim_sim_core::Text> {
+    n.label.as_ref().filter(|_| hints || n.label_tag.as_deref() != Some("guide"))
+}
+
 pub fn npc_name(st: &Static, lang: &str, n: &NpcView) -> String {
-    match &n.label {
+    npc_name_with_hints(st, lang, n, false)
+}
+
+fn npc_name_with_hints(st: &Static, lang: &str, n: &NpcView, hints: bool) -> String {
+    match npc_label(n, hints) {
         Some(t) => st.loc.render(lang, t),
         None if n.name_id > 0 => game_name(st, lang, GameSheet::BNpcName, n.name_id),
         None => st.defs.npc_defs.get(&n.def).and_then(|d| d.name.clone()).map(|k| pack_text(st, lang, &k)).unwrap_or_else(|| n.def.clone()),
@@ -225,14 +328,19 @@ pub fn role_short(st: &Static, lang: &str, s: Slot) -> String {
     pack_text(st, lang, &format!("role-short-{}", s.key()))
 }
 
-/// ClassJob row of a seat (party.toml `job`), None when the pack does not know it.
+/// A player's equipped class determines the kit on the host. A pack that
+/// doesn't define job-specific actions can use the local appearance directly.
 pub fn seat_job(st: &Static, s: Slot) -> Option<u32> {
-    st.pack.party_roles.get(s.key()).and_then(|r| r.job.as_deref()).and_then(icons::classjob_id)
+    if let Some(job) = st.defs.job_for(s, &st.personal_jobs) {
+        return Some(u32::from(job));
+    }
+    st.seat_jobs.get(s).or_else(|| st.pack.party_roles.get(s.key()).and_then(|r| r.job.as_deref()).and_then(icons::classjob_id))
 }
 
 /// The NPCs the enmity list shows: visible, not a player's body, targetable or casting (a chakram you cannot target
 /// is listed while it casts, so its cast can be read; a def flagged `enemy_list` in the pack's ids.toml stays listed, greyed, in
-/// every phase, R34). Tab only cycles the targetable ones.
+/// every phase, R34). An explicit false keeps friendly targets out of both
+/// this list and hostile Tab cycling. Click targeting remains independent.
 pub fn hostiles<'a>(st: &Static, v: &'a WorldView) -> Vec<&'a NpcView> {
     let mut l: Vec<&NpcView> = v
         .npcs
@@ -240,6 +348,7 @@ pub fn hostiles<'a>(st: &Static, v: &'a WorldView) -> Vec<&'a NpcView> {
         .filter(|n| {
             n.body_of.is_none()
                 && n.visible
+                && !st.pack.ids.off_enemy_list.contains(&n.def)
                 && (n.targetable
                     || st.defs.npc_defs.get(&n.def).is_some_and(|d| d.enemy_list)
                     || n.cast.as_ref().is_some_and(|c| c.cast_s > 0.0))

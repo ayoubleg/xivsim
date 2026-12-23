@@ -10,8 +10,8 @@ use std::io::{BufRead, BufReader, Write};
 use serde::Serialize;
 use serde_json::{json, Value};
 
-/// Events that never exist on the Godot side (05 §4.4, 01 §7).
-pub const ALWAYS_IGNORED: &[&str] = &[
+/// Events missing from the historical reference recordings (05 §4.4, 01 §7).
+const ORACLE_ONLY_EXCLUSIONS: &[&str] = &[
     "status_expired", "script_error", "silent_fail", "status_replaced", "cast_cleared", "npc_rekeyed", "npc_name_id",
     "npc_look", "npc_fx",
     // additions versus Godot (user rulings 2026-12-02): the aggro holder of an NPC (R6), its expected-HP checkpoints (R8)
@@ -617,15 +617,17 @@ fn compare_values(a: &Value, b: &Value, skip: &[&str], opt: &DiffOptions) -> Cmp
 }
 
 /// Keys never compared inside an event line (`f` is the alignment key).
-fn event_skip(ev: &str, opt: &DiffOptions) -> Vec<&'static str> {
+fn event_skip(ev: &str, opt: &DiffOptions, native_pair: bool) -> Vec<&'static str> {
     let mut s = vec!["type"];
     match ev {
         "npc_spawned" if !opt.compare_names => s.extend(["name", "name_id"]),
         // draw indices are offset by one (no cam_mode read on our side) and the call sites are Godot-only
         // `source` (rng | forced | config | replay) says how Godot obtained the value; a replay forces every value
         // the oracle drew, so it is not comparable (kind, key, n and result are)
-        "rng_draw" => s.extend(["i", "via", "site", "callers", "options", "source"]),
-        "config_read" => s.extend(["i", "via", "site", "callers", "stored"]),
+        "rng_draw" if !native_pair => s.extend(["i", "via", "site", "callers", "options", "source"]),
+        // Replaying the same roll changes its provenance from random to forced.
+        "rng_draw" => s.push("source"),
+        "config_read" if !native_pair => s.extend(["i", "via", "site", "callers", "stored"]),
         _ => {}
     }
     s
@@ -643,6 +645,7 @@ struct Pending {
 
 struct Differ<'a> {
     opt: &'a DiffOptions,
+    godot_yells: Option<&'a crate::oracle::GodotYells>,
     rep: Report,
     kept: BTreeMap<&'static str, usize>,
     only_a: Vec<Pending>,
@@ -654,6 +657,7 @@ struct Differ<'a> {
     effect_a: Vec<(i64, Value)>,
     effect_b: Vec<(i64, Value)>,
     compare_draws: bool,
+    native_pair: bool,
     /// approved exceptions applying to this pair of journals (indices in `opt.exceptions`)
     exc: Vec<usize>,
     /// per applicable exception: it covered at least one divergence
@@ -707,7 +711,7 @@ impl<'a> Differ<'a> {
     /// Filter out ignored events; counts them.
     fn keep_event(&mut self, ev: &Value) -> bool {
         let name = evname(ev);
-        if ALWAYS_IGNORED.contains(&name) {
+        if !self.native_pair && ORACLE_ONLY_EXCLUSIONS.contains(&name) {
             *self.rep.ignored.entry(name.to_string()).or_insert(0) += 1;
             return false;
         }
@@ -715,7 +719,7 @@ impl<'a> Differ<'a> {
             *self.rep.ignored.entry(name.to_string()).or_insert(0) += 1;
             return false;
         }
-        if name == "config_read" && ev["logic"] == Value::Bool(false) {
+        if !self.native_pair && name == "config_read" && ev["logic"] == Value::Bool(false) {
             return false;
         }
         // approved additions (R7): the statuses and the action lines of the player actions
@@ -729,7 +733,7 @@ impl<'a> Differ<'a> {
             return false;
         }
         // the oracle's scripted input of a human seat (tea_oracle_input.gd): replayed as commands, not a sim event
-        if name == "input" {
+        if !self.native_pair && name == "input" {
             *self.rep.ignored.entry(name.to_string()).or_insert(0) += 1;
             return false;
         }
@@ -743,9 +747,13 @@ impl<'a> Differ<'a> {
         true
     }
 
-    fn events_equal(&self, a: &Value, b: &Value) -> Cmp {
+    fn events_equal(&self, (line_a, a): (usize, &Value), (_, b): (usize, &Value)) -> Cmp {
         let name = evname(a);
-        compare_values(a, b, &event_skip(name, self.opt), self.opt)
+        let mut compared = compare_values(a, b, &event_skip(name, self.opt, self.native_pair), self.opt);
+        if self.godot_yells.is_some_and(|yells| yells.equivalent(line_a, a, b)) {
+            compared.bad.retain(|difference| difference.field != "text_fr");
+        }
+        compared
     }
 
     fn compare_frame(&mut self, fa: Option<&Frame>, fb: Option<&Frame>) {
@@ -817,10 +825,10 @@ impl<'a> Differ<'a> {
         }
         // matrix of tolerant equality (only when needed)
         let mut pairs: Vec<(Option<usize>, Option<usize>)> = Vec::new();
-        let fast = n == m && (0..n).all(|i| self.events_equal(ea[i].1, eb[i].1).bad.is_empty());
+        let fast = n == m && (0..n).all(|i| self.events_equal(ea[i], eb[i]).bad.is_empty());
         if fast {
             for i in 0..n {
-                let c = self.events_equal(ea[i].1, eb[i].1);
+                let c = self.events_equal(ea[i], eb[i]);
                 self.rep.within_tol_fields += c.within;
             }
             return;
@@ -829,7 +837,7 @@ impl<'a> Differ<'a> {
             let mut eq = vec![false; n * m];
             for i in 0..n {
                 for j in 0..m {
-                    eq[i * m + j] = evname(ea[i].1) == evname(eb[j].1) && self.events_equal(ea[i].1, eb[j].1).bad.is_empty();
+                    eq[i * m + j] = evname(ea[i].1) == evname(eb[j].1) && self.events_equal(ea[i], eb[j]).bad.is_empty();
                 }
             }
             let mut dp = vec![0u32; (n + 1) * (m + 1)];
@@ -868,7 +876,7 @@ impl<'a> Differ<'a> {
         for (x, y) in &pairs {
             match (x, y) {
                 (Some(i), Some(j)) => {
-                    let c = self.events_equal(ea[*i].1, eb[*j].1);
+                    let c = self.events_equal(ea[*i], eb[*j]);
                     if c.bad.is_empty() {
                         self.rep.within_tol_fields += c.within;
                         if !gap_a.is_empty() || !gap_b.is_empty() {
@@ -897,7 +905,7 @@ impl<'a> Differ<'a> {
                     Some(k) => {
                         used[k] = true;
                         let i = ga[k];
-                        let c = self.events_equal(ea[i].1, eb[j].1);
+                        let c = self.events_equal(ea[i], eb[j]);
                         let hint = self.event_hint(ea[i].1, eb[j].1, &c.bad, ta, tb);
                         let ev = evname(ea[i].1).to_string();
                         self.push(Divergence {
@@ -1108,7 +1116,7 @@ impl<'a> Differ<'a> {
         for pa in oa.drain(..) {
             let name = evname(&pa.ev).to_string();
             let skip: Vec<&str> = {
-                let mut s = event_skip(&name, self.opt);
+                let mut s = event_skip(&name, self.opt, self.native_pair);
                 s.extend(["t", "pt"]);
                 s
             };
@@ -1186,7 +1194,7 @@ fn same_identity(a: &Value, b: &Value) -> bool {
 // Entry point
 // ---------------------------------------------------------------------------------------------------------------------
 
-fn header_diffs(a: &Value, b: &Value, ignore: &[IgnoreRule]) -> Vec<FieldDiff> {
+fn header_diffs(a: &Value, b: &Value, ignore: &[IgnoreRule], native_pair: bool) -> Vec<FieldDiff> {
     let mut out = Vec::new();
     let mut cmp = |field: &str, x: Value, y: Value| {
         if x != y {
@@ -1204,7 +1212,7 @@ fn header_diffs(a: &Value, b: &Value, ignore: &[IgnoreRule]) -> Vec<FieldDiff> {
     let keys: std::collections::BTreeSet<&String> = ca.keys().chain(cb.keys()).collect();
     for k in keys {
         // a choice only the pack has (added after the Godot sim, e.g. R23 p1_hand2 / p1_embolus2) cannot be in the oracle header
-        if !cb.contains_key(k) && ca.get(k).is_some_and(|v| !v.is_null()) && !k.starts_with('_') {
+        if !native_pair && !cb.contains_key(k) && ca.get(k).is_some_and(|v| !v.is_null()) && !k.starts_with('_') {
             continue;
         }
         // a choice a declared rule covers by key prefix (the Godot-only keys of a rewritten attribution, and their
@@ -1219,6 +1227,27 @@ fn header_diffs(a: &Value, b: &Value, ignore: &[IgnoreRule]) -> Vec<FieldDiff> {
 
 /// Compares two journals. Err = unreadable input (exit code 2).
 pub fn diff(a: &mut Reader, b: &mut Reader, opt: &DiffOptions) -> Result<Report, String> {
+    compare_journals(a, b, opt, None)
+}
+
+pub(crate) fn diff_with_godot_yells(
+    a: &mut Reader,
+    b: &mut Reader,
+    opt: &DiffOptions,
+    yells: &crate::oracle::GodotYells,
+) -> Result<Report, String> {
+    compare_journals(a, b, opt, Some(yells))
+}
+
+fn compare_journals(
+    a: &mut Reader,
+    b: &mut Reader,
+    opt: &DiffOptions,
+    godot_yells: Option<&crate::oracle::GodotYells>,
+) -> Result<Report, String> {
+    // Older xivsim builds stored the producer in the reference recorder's field.
+    let native = |h: &Value| h["engine"] == "xivsim" || h["godot"] == "xivsim";
+    let native_pair = native(&a.header) && native(&b.header);
     let compare_draws = match opt.compare_draws {
         Some(v) => v,
         None => a.schema() >= 2 && b.schema() >= 2,
@@ -1237,15 +1266,15 @@ pub fn diff(a: &mut Reader, b: &mut Reader, opt: &DiffOptions) -> Result<Report,
         .map(|(i, _)| i)
         .collect();
     let mut d = Differ {
-        opt, rep, kept: BTreeMap::new(), only_a: Vec::new(), only_b: Vec::new(), used_rules: vec![false; opt.ignore.len()],
+        opt, godot_yells, rep, kept: BTreeMap::new(), only_a: Vec::new(), only_b: Vec::new(), used_rules: vec![false; opt.ignore.len()],
         phase: b.header["game_phase"].as_u64().unwrap_or(0) as u8, prev_a: None, prev_b: None, effect_a: Vec::new(), effect_b: Vec::new(),
-        compare_draws, exc_used: vec![false; exc.len()],
+        compare_draws, native_pair, exc_used: vec![false; exc.len()],
         strip_sids: exc.iter().flat_map(|&i| opt.exceptions[i].strip_sids.iter().copied()).collect(),
         strip_aids: exc.iter().flat_map(|&i| opt.exceptions[i].strip_aids.iter().copied()).collect(),
         exc,
     };
     if opt.check_header {
-        let hd = header_diffs(&a.header, &b.header, &opt.ignore);
+        let hd = header_diffs(&a.header, &b.header, &opt.ignore, native_pair);
         if !hd.is_empty() {
             d.push(Divergence {
                 category: "header", kind: "changed", f: -1, t: None, line_a: Some(a.header_line), line_b: Some(b.header_line),

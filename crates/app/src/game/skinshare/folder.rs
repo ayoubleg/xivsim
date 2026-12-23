@@ -19,6 +19,7 @@ use xivsim_skinshare::{announce_allowed, FileSource, Hash, Limits, Manifest, Man
 use xivsim_xivformats::appearance::Appearance;
 
 use crate::game::actors::appearance_store;
+use crate::game::actors::converted::known_class;
 
 /// The key of the library entry's top level that says the appearance is a converted skin: `{"folder": "<16 hex digits>"}`.
 pub const MARK: &str = "XivsimSkin";
@@ -129,6 +130,47 @@ fn valid_folder_id(s: &str) -> bool {
 pub fn skin_dir_of(a: &Appearance) -> Option<PathBuf> {
     let id = a.unknown.get(MARK)?.get("folder")?.as_str().filter(|s| valid_folder_id(s))?;
     Some(skins_dir().join(id))
+}
+
+/// The class (a ClassJob abbreviation) a skin's folder declares: the `job` of its index snippet (`None` without a snippet or a known job).
+/// The default class of a converted skin; the player's own choice (`class_of`) goes over it.
+pub fn snippet_class(dir: &Path) -> Option<String> {
+    let bytes = std::fs::read(dir.join("index-snippet.toml")).ok()?;
+    let table = xivsim_skinshare::skinload::player_table_of(&bytes).ok()?;
+    known_class(table.get("job").and_then(|v| v.as_str()))
+}
+
+/// The class of a converted skin as the player set it (`job` of the library entry, the field a pack also uses to force the job of a
+/// look: an older program keeps it as an unknown key), else the `default` of the skin's own snippet.
+pub fn class_of(a: &Appearance, default: Option<&str>) -> Option<String> {
+    known_class(a.job_override()).or_else(|| known_class(default))
+}
+
+/// Sets (or, with `None`, clears) the player's own class on a converted skin's entry.
+pub fn set_class(a: &mut Appearance, job: Option<&str>) {
+    match known_class(job) {
+        Some(j) => {
+            a.unknown.insert("job".to_string(), Value::String(j));
+        }
+        None => {
+            a.unknown.remove("job");
+        }
+    }
+}
+
+/// A converted skin's entry is not an appearance to edit: everything but its class, name and existence is fixed by its files.
+pub fn is_locked(a: &Appearance) -> bool {
+    a.unknown.get(MARK).is_some()
+}
+
+/// The class the active entry of the library gives its converted skin, when the player chose one (not with `--appearance-skin`, which
+/// plays a folder in place without any entry).
+pub fn chosen_class() -> Option<String> {
+    if crate::game::args::raw_args().iter().any(|a| a == "--appearance-skin") {
+        return None;
+    }
+    let lib = appearance_store::open_default().ok()?;
+    lib.active().and_then(|a| known_class(a.job_override()))
 }
 
 /// Imports a skin output folder into the library: checked, copied under `skins/<id>`, entered under `name` (the glb's name by default,
@@ -249,6 +291,56 @@ mod tests {
         assert!(check_folder(&empty).unwrap_err().contains("no skin"));
         let _ = std::fs::remove_dir_all(&d);
         let _ = std::fs::remove_dir_all(&empty);
+    }
+
+    const SNIPPET: &str = "[player.\"x\"]\nfolder = \"players/x\"\nrace = \"c0201\"\nsource = \"S\"\njob = \"BRD\"\nweapon_sets = [601]\n";
+
+    /// The class of a converted skin: the one of its index snippet by default, the player's own choice over it, and nothing that is not a
+    /// class the program knows.
+    #[test]
+    fn the_default_class_of_a_skin_is_the_one_of_its_snippet() {
+        let d = temp("class");
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        assert_eq!(snippet_class(&d), None, "no snippet");
+        std::fs::write(d.join("index-snippet.toml"), SNIPPET).unwrap();
+        assert_eq!(snippet_class(&d).as_deref(), Some("BRD"));
+        std::fs::write(d.join("index-snippet.toml"), SNIPPET.replace("BRD", "XXX")).unwrap();
+        assert_eq!(snippet_class(&d), None, "a class the program does not know");
+        let _ = std::fs::remove_dir_all(&d);
+
+        let mut a = Appearance::default();
+        a.unknown.insert(MARK.into(), serde_json::json!({"folder": "0123456789abcdef"}));
+        assert_eq!(class_of(&a, Some("BRD")).as_deref(), Some("BRD"), "the snippet's");
+        set_class(&mut a, Some("MCH"));
+        assert_eq!(class_of(&a, Some("BRD")).as_deref(), Some("MCH"), "the player's own choice");
+        set_class(&mut a, Some("nope"));
+        assert_eq!(class_of(&a, Some("BRD")).as_deref(), Some("BRD"), "an unknown class clears the choice");
+        assert_eq!(class_of(&a, None), None);
+        // what the fight mounts: the choice, else the reduced table of the snippet
+        let table = xivsim_skinshare::skinload::player_table_of(SNIPPET.as_bytes()).unwrap();
+        assert_eq!(crate::game::actors::converted::class_of_table(&table, None).as_deref(), Some("BRD"));
+        assert_eq!(crate::game::actors::converted::class_of_table(&table, Some("MCH")).as_deref(), Some("MCH"));
+    }
+
+    /// A library written before the class existed (the skin's entry has the mark and nothing else) reads back without loss, shows the
+    /// snippet's class, and the class written now survives a program that does not know it (unknown fields are kept).
+    #[test]
+    fn an_old_library_entry_is_read_back_and_the_class_is_kept_as_an_unknown_field() {
+        let old = r#"{"format":"xivsim-appearance","version":7,"name":"S","XivsimSkin":{"folder":"0123456789abcdef"},"future":{"k":[1,2]}}"#;
+        let a = Appearance::parse(old).unwrap();
+        assert!(is_locked(&a));
+        assert_eq!(class_of(&a, Some("BRD")).as_deref(), Some("BRD"));
+        let again = Appearance::parse(&a.to_text()).unwrap();
+        assert_eq!(again, a, "nothing lost by a read and a write");
+        let mut b = a.clone();
+        set_class(&mut b, Some("MCH"));
+        let back = Appearance::parse(&b.to_text()).unwrap();
+        assert_eq!(back.unknown.get("job").and_then(|v| v.as_str()), Some("MCH"));
+        assert_eq!(back.unknown.get("future"), a.unknown.get("future"));
+        assert!(back.unknown.contains_key(MARK));
+        // an ordinary appearance is not locked
+        assert!(!is_locked(&Appearance::default()));
     }
 
     #[test]

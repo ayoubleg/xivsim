@@ -3,10 +3,13 @@
 //! version, fight / phase / mechanic ids, the people here, the free seats), lists them, lets the player pick a seat (a
 //! free one, one held by a bot, or spectator) and a nickname, and only then starts the fight window as a guest.
 //!
-//! The screen keeps the middle free (panels at the sides): the fight's 3D scene is drawn behind it (`game::backdrop`).
+//! The desktop client shows the 3D scene. The browser uses that space to show
+//! the announced waymarks without loading a second world (`game::backdrop`).
 //! Its data does not depend on the interface theme. The relay is asked when the screen opens and then every
 //! [`POLL_S`] seconds (the hosted relay bills every request): nothing is pushed to the screen. The questions stop as
 //! soon as the player joins or leaves the screen.
+
+mod map;
 
 use bevy::prelude::*;
 use xivsim_pack::i18n::Localizer;
@@ -47,7 +50,7 @@ pub enum Local {
 pub type Have = (String, String, String, Option<String>);
 
 /// Which of the copies on this machine can play the session's fight. `only` restricts the copies to one location (the
-/// browser reads a pack from one place only, see `net::web_pack_location`).
+/// browser reads a pack from one place only, see `net::session_location`).
 pub fn check_pack(info: &SessionInfo, have: &[Have], only: Option<&str>) -> Local {
     let Some(pack) = &info.pack else { return Local::NoFight };
     let copies: Vec<&Have> = have.iter().filter(|h| h.1 == pack.id && only.is_none_or(|o| h.0 == o)).collect();
@@ -112,8 +115,9 @@ pub struct Lobby {
     joined: bool,
     /// what the player's own click said (nickname refused, pack missing...), shown above the buttons
     local_error: Option<String>,
-    /// signature of what is drawn (a change rebuilds the dynamic parts)
-    sig: String,
+    /// Compare the visible values without formatting the relay's entire
+    /// answer, looking up archives, or re-parsing markers every frame.
+    drawn: Option<Drawn>,
     /// the browser reads the announced pack from here (async load pending / failed for this id)
     #[cfg(target_arch = "wasm32")]
     web_tried: Vec<String>,
@@ -121,7 +125,31 @@ pub struct Lobby {
     web_pending: Vec<String>,
 }
 
+struct Drawn {
+    answer: Option<RelayAnswer>,
+    error: Option<String>,
+    local_error: Option<String>,
+    seat: Option<Slot>,
+    lang: String,
+    catalog: (usize, bool),
+    diameter: u16,
+}
+
 impl Lobby {
+    fn needs_draw(&mut self, lang: &str, catalog: (usize, bool), diameter: u16) -> bool {
+        if self.drawn.as_ref().is_some_and(|d| {
+            d.diameter == diameter && d.catalog == catalog && d.lang == lang && d.seat == self.seat
+                && d.error == self.error && d.local_error == self.local_error && d.answer == self.answer
+        }) {
+            return false;
+        }
+        self.drawn = Some(Drawn {
+            answer: self.answer.clone(), error: self.error.clone(), local_error: self.local_error.clone(),
+            seat: self.seat, lang: lang.into(), catalog, diameter,
+        });
+        true
+    }
+
     /// Opens the screen on session `code` of relay `server`.
     pub fn open(&mut self, code: &str, server: &str, nick: &str, wanted: Option<Slot>) {
         *self = Lobby { open: true, code: net::clean_code(code), server: server.trim().to_string(), nick: nick.trim().to_string(), wanted, next_ask: f64::NEG_INFINITY, ..Default::default() };
@@ -137,6 +165,9 @@ struct LobbyLeft;
 
 #[derive(Component)]
 struct LobbySeats;
+
+#[derive(Component)]
+struct LobbyPreview;
 
 #[derive(Component)]
 struct LobbyNick;
@@ -176,15 +207,18 @@ fn lobby_web_load(mut lobby: ResMut<Lobby>, mut packs: ResMut<Packs>) {
             Ok(p) => packs.add_loaded(dir, p),
             Err(e) => warn!("XIVSIM_HOME {dir}: {e}"),
         }
-        lobby.sig.clear();
+        lobby.drawn = None;
     }
-    let Some(info) = lobby.answer.as_ref().and_then(|a| a.info.clone()) else { return };
-    let Some(loc) = only_location(&info) else { return };
-    if !packs.loaded() || packs.list.iter().any(|(d, _, _)| *d == loc) || lobby.web_tried.contains(&loc) {
+    if !packs.loaded() {
+        return;
+    }
+    let Some(loc) = lobby.answer.as_ref().and_then(|a| a.info.as_ref()).and_then(only_location) else { return };
+    if packs.list.iter().any(|(d, _, _)| *d == loc) || lobby.web_tried.contains(&loc) {
         return;
     }
     lobby.web_tried.push(loc.clone());
     lobby.web_pending.push(loc.clone());
+    lobby.drawn = None;
     wasm_bindgen_futures::spawn_local(async move {
         let r = crate::game::load::load_web(loc.clone()).await;
         WEB_LOADED.with(|c| c.borrow_mut().push((loc, r)));
@@ -227,7 +261,7 @@ fn lobby_poll(time: Res<Time<Real>>, mut lobby: ResMut<Lobby>) {
 fn only_location(info: &SessionInfo) -> Option<String> {
     #[cfg(target_arch = "wasm32")]
     {
-        return info.pack.as_ref().and_then(|p| net::web_pack_location(net::pack_variant(), &p.id));
+        return info.pack.as_ref().and_then(|p| net::session_location(&p.id));
     }
     #[cfg(not(target_arch = "wasm32"))]
     {
@@ -382,6 +416,8 @@ fn lobby_ui(
     roots: Query<Entity, With<LobbyRoot>>,
     left: Query<Entity, With<LobbyLeft>>,
     seats: Query<Entity, With<LobbySeats>>,
+    preview: Query<Entity, With<LobbyPreview>>,
+    (windows, scale): (Query<&Window, With<bevy::window::PrimaryWindow>>, Res<UiScale>),
     children: Query<&Children>,
     mut page: Query<&mut Node, With<home::HomePage>>,
     mut buttons: Query<(Entity, &LobbyBtn, &mut super::kit::input::Interact, Has<Disabled>)>,
@@ -404,21 +440,40 @@ fn lobby_ui(
             n.display = Display::None;
         }
     }
-    let th = kit.theme.clone();
+    let th = &*kit.theme;
     if have_root.is_none() {
         let root = kit
             .commands
             .spawn((
                 LobbyRoot,
-                Node { position_type: PositionType::Absolute, width: percent(100), height: percent(100), flex_direction: FlexDirection::Row, justify_content: JustifyContent::SpaceBetween, align_items: AlignItems::FlexStart, padding: UiRect::all(px(24)), column_gap: px(16), ..default() },
+                home::BoardScroll,
+                ScrollPosition::default(),
+                Node {
+                    position_type: PositionType::Absolute, width: percent(100), height: percent(100),
+                    flex_wrap: FlexWrap::Wrap, justify_content: JustifyContent::SpaceBetween,
+                    align_items: AlignItems::FlexStart, padding: UiRect::all(px(24)),
+                    column_gap: px(16), row_gap: px(16), overflow: Overflow::scroll_y(), ..default()
+                },
             ))
             .id();
-        let col = Node { flex_direction: FlexDirection::Column, row_gap: px(14), width: px(340), flex_shrink: 0.0, ..default() };
+        if cfg!(target_arch = "wasm32") {
+            let glow = Gradient::Radial(RadialGradient::new(
+                UiPosition::CENTER, RadialGradientShape::FarthestCorner,
+                vec![ColorStop::percent(th.bg_glow, 0.), ColorStop::percent(th.bg, 80.)],
+            ));
+            kit.commands.entity(root).insert(BackgroundGradient(vec![glow]));
+        }
+        let th = kit.theme.clone();
+        let col = Node { flex_direction: FlexDirection::Column, row_gap: px(14), width: px(340), max_width: percent(100), flex_shrink: 0.0, ..default() };
         // left: the fight and the people
         let lcol = kit.node(root, col.clone());
         let (_, lbody) = kit.panel(Some(lcol), Some("ui-lobby-panel-session"), Look::Panel, Node { width: percent(100), ..default() });
         let dyn_left = kit.node(lbody, Node { flex_direction: FlexDirection::Column, row_gap: px(6), padding: UiRect::all(px(8)), ..default() });
         kit.commands.entity(dyn_left).insert(LobbyLeft);
+        if cfg!(target_arch = "wasm32") {
+            let middle = kit.node(root, Node { align_self: AlignSelf::Center, ..default() });
+            kit.commands.entity(middle).insert(LobbyPreview);
+        }
         // right: the role, the nickname, the buttons
         let rcol = kit.node(root, col);
         let (_, rbody) = kit.panel(Some(rcol), Some("ui-lobby-panel-role"), Look::Panel, Node { width: percent(100), ..default() });
@@ -436,13 +491,19 @@ fn lobby_ui(
         let back = kit.button(row, "ui-lobby-back", false);
         kit.commands.entity(back).insert(LobbyBtn::Back);
         focus.request = Some(back);
-        lobby.sig.clear();
+        lobby.drawn = None;
         return;
     }
-    // what is drawn, as a string: a change rebuilds the dynamic parts
+    let (Some(l), Some(s)) = (left.iter().next(), seats.iter().next()) else { return };
+    let diagram = preview.iter().next();
+    let diameter = diagram.and_then(|_| windows.single().ok())
+        .map_or(0, |w| map::diameter(w.size() / scale.0.max(0.1)));
+    if !lobby.needs_draw(&tr.lang, (packs.list.len(), packs.loaded()), diameter) {
+        return;
+    }
+    let th = kit.theme.clone();
     let local = local_of(&lobby, &packs);
     let block = blocker(&lobby, &local);
-    let sig = format!("{:?}|{:?}|{:?}|{:?}|{}|{}|{:?}|{:?}", lobby.answer, lobby.error, lobby.seat, local, tr.lang, packs.list.len(), lobby.local_error, lobby.asking && lobby.answer.is_none());
     // the Join button follows the blockers
     for (e, b, mut i, was_off) in &mut buttons {
         if *b == LobbyBtn::Join {
@@ -459,12 +520,7 @@ fn lobby_ui(
             i.set_changed();
         }
     }
-    if sig == lobby.sig {
-        return;
-    }
-    lobby.sig = sig;
-    let (Some(l), Some(s)) = (left.iter().next(), seats.iter().next()) else { return };
-    for p in [l, s] {
+    for p in [l, s].into_iter().chain(diagram) {
         if let Ok(ch) = children.get(p) {
             for c in ch.iter() {
                 commands.entity(c).despawn();
@@ -486,6 +542,9 @@ fn lobby_ui(
             kit.commands.spawn((para(t, Style::Body, color), wrap.clone(), ChildOf(l)));
         }
         Some(info) => {
+            if let (Some(parent), Local::Ready(dir), Some(fight)) = (diagram, &local, &info.fight) {
+                map::draw(&mut kit, parent, &packs, dir, fight, diameter);
+            }
             for (i, line) in phase_line(info, &packs, &tr).into_iter().enumerate() {
                 let style = if i == 0 { Style::H2 } else { Style::Body };
                 kit.commands.spawn((para(line, style, if i == 0 { ink } else { ink2 }), wrap.clone(), ChildOf(l)));
@@ -617,12 +676,11 @@ fn lobby_sync(mut lobby: ResMut<Lobby>) {
     if !lobby.open {
         return;
     }
-    let Some(info) = lobby.answer.as_ref().and_then(|a| a.info.clone()) else { return };
-    let taken = lobby.seat.is_some_and(|s| !info.takable().contains(&s));
+    let Some(info) = lobby.answer.as_ref().and_then(|a| a.info.as_ref()) else { return };
+    let taken = lobby.seat.is_some_and(|s| !matches!(info.seats.get(s.index()), Some(SeatKind::Bot | SeatKind::Empty)));
     if !lobby.seat_set || taken {
-        lobby.seat = default_seat(&info, lobby.wanted);
+        lobby.seat = default_seat(info, lobby.wanted);
         lobby.seat_set = true;
-        lobby.sig.clear();
     }
 }
 
@@ -630,6 +688,22 @@ fn lobby_sync(mut lobby: ResMut<Lobby>) {
 mod tests {
     use super::*;
     use xivsim_session::{PackVersion, PersonInfo, INFO_SCHEMA, PROTOCOL_VERSION};
+
+    #[test]
+    fn only_a_visible_change_redraws_the_lobby() {
+        let mut lobby = Lobby::default();
+        assert!(lobby.needs_draw("fr", (0, false), 0));
+        lobby.asking = true;
+        assert!(!lobby.needs_draw("fr", (0, false), 0));
+        lobby.answer = Some(RelayAnswer { peers: 1, info: Some(info()), unknown_layout: false });
+        assert!(lobby.needs_draw("fr", (0, false), 0));
+        assert!(lobby.needs_draw("fr", (1, true), 0));
+        assert!(lobby.needs_draw("fr", (1, true), 320));
+        assert!(!lobby.needs_draw("fr", (1, true), 320));
+        lobby.local_error = Some("nickname-missing".into());
+        assert!(lobby.needs_draw("fr", (1, true), 320));
+        assert!(lobby.needs_draw("de", (1, true), 320));
+    }
 
     fn info() -> SessionInfo {
         SessionInfo {

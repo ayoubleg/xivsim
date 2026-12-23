@@ -1,5 +1,5 @@
-// P6: Hallowed Wings (Hraesvelgr, two times) + Hallowed Plume + Cauterize (Nidhogg), then Hot Wing / Hot Tail. STAGE 2: the first Wings, Plume and Cauterize are played (shapes, rolls, fails); the second
-// Wings and the Hot Wing / Hot Tail are cast only (stage 3).
+// P6: Hallowed Wings (Hraesvelgr, twice), Plume, Cauterize (Nidhogg) and Hot Wing / Hot Tail.
+// The helper casts for the two Hot variants have their own positions and timers.
 // Sources: FFL 27939 LN / 27940 LF / 27942 RN / 27943 RF begincast 42.53 (first) and 110.51 (second), cast 7.5 s, from Hraesvelgr at (122 ; 100); the variant per kill: first = LF, RF, RN, LF, LN; second = LN, RN, LF, LN, RF.
 // AOE of the wing: 27941 (left) / 27944 (right) at 50.88; Hallowed Plume 27945 at 51.07; Cauterize 27966 begincast 46.09 cast 51.08 from the corner (89 or 111 ; 66 or 134) of the first set (FFL, 5 kills: (89 ; 66),
 // (89 ; 66), (111 ; 66), (89 ; 134), (111 ; 66)). BM P6HallowedWings.cs: wing rect 50 long, half-width 11, origin (122 ; 100 +- 11) towards the west, 0.8 s after the cast; Cauterize rect 80 x half-width 11 from
@@ -77,8 +77,8 @@ fn nid_return() {
 fn wings_cast(n) {
     let k = this.wi_variant[n - 1];
     let aid = if k == 0 { ids::AID_HALLOWED_WINGS_LN } else if k == 1 { ids::AID_HALLOWED_WINGS_LF } else if k == 2 { ids::AID_HALLOWED_WINGS_RN } else { ids::AID_HALLOWED_WINGS_RF };
-    cast("hraesvelgr", aid, p::WINGS_CAST_S);
-    show_rect(this.wi_origin(n), 270.0, p::WING_LEN, 2.0 * p::WING_HALF, p::WINGS_CAST_S + p::WING_DELAY_S);   // [AS: the omen is on the floor for the whole cast]
+    dragon_windup("hra", aid, p::WINGS_CAST_S, 7.48);
+    show_rect(this.wi_origin(n), p::HRAESVELGR_FACING, p::WING_LEN, 2.0 * p::WING_HALF, p::WINGS_CAST_S + p::WING_DELAY_S);   // [AS: the omen is on the floor for the whole cast]
     if n == 1 {
         this.nid_corner();
     }
@@ -93,12 +93,15 @@ fn caut_n_cast() {
 // [FFL 27941 / 27944 cast 50.88 (0.87 after the cast); BM +0.8] the wing lands: nobody may stand in the half
 fn wings_land(n) {
     let o = this.wi_origin(n);
-    effect("hraesvelgr", if this.wi_left(n) { ids::AID_HALLOWED_WINGS_AOE_LEFT } else { ids::AID_HALLOWED_WINGS_AOE_RIGHT });
-    for r in roles_where(|q| in_rect(q, o, 270.0, p::WING_LEN, 2.0 * p::WING_HALF)) {
+    let hit = [];
+    for r in roles_where(|q| in_rect(q, o, p::HRAESVELGR_FACING, p::WING_LEN, 2.0 * p::WING_HALF)) {
+        if alive(r) { hit.push(r); }
         if alive(r) && this.wi_once("w" + n + r) {
             fail(t("dsr-p6-fail-wings", #{ who: role_ref(r) }));
         }
     }
+    let aid = if this.wi_left(n) { ids::AID_HALLOWED_WINGS_AOE_LEFT } else { ids::AID_HALLOWED_WINGS_AOE_RIGHT };
+    helper_impact("wing_" + n, aid, pos("hraesvelgr"), p::HRAESVELGR_FACING, hit);
 }
 
 // [FFL 27966 cast 51.08] the first Cauterize lands
@@ -123,9 +126,10 @@ fn plume(n) {
         }
     }
     let far = this.wi_far(n);
-    let targets = if far { [live[live.len() - 1], live[live.len() - 2]] } else { [live[0], live[1]] };
-    effect("hraesvelgr", ids::AID_HALLOWED_PLUME, targets);
+    let targets = if live.len() < 2 { live } else if far { [live[live.len() - 1], live[live.len() - 2]] } else { [live[0], live[1]] };
     for x in targets {
+        let src = pos("hraesvelgr");
+        helper_at_player("plume_" + n + "_" + x, ids::AID_HALLOWED_PLUME, src, bearing_of(pos(x) - src), x, alive_in_circle(pos(x), p::PLUME_R));
         show_circle(pos(x), p::PLUME_R, 0.6);
         if !is_tank(x) && this.wi_once("pt" + n + x) {
             fail(t("dsr-p6-fail-plume-target", #{ who: role_ref(x) }));
@@ -138,28 +142,64 @@ fn plume(n) {
             }
         }
     }
-    if is_tank(targets[0]) && is_tank(targets[1]) && pos(targets[0]).distance(pos(targets[1])) < p::PLUME_R && this.wi_once("pp" + n) {
+    if targets.len() == 2 && is_tank(targets[0]) && is_tank(targets[1]) && pos(targets[0]).distance(pos(targets[1])) < p::PLUME_R && this.wi_once("pp" + n) {
         fail(t("dsr-p6-fail-plume-shared", #{ a: role_ref(targets[0]), b: role_ref(targets[1]) }));
     }
 }
 
-// [FFL begincast 82.35 / 112.51, cast 5.5 s (BM HotWing / HotTail)]
-fn hot_cast(n) {
-    let aid = if this.wi_hot[n - 1] == 0 { ids::AID_HOT_TAIL } else { ids::AID_HOT_WING };
-    cast("nidhogg", aid, p::HOT_CAST_S);
+fn hot_shape(wing) {
+    if wing {
+        #{ aid: ids::AID_HOT_WING_AOE, width: 2.0 * p::HOT_WING_HALF }
+    } else {
+        #{ aid: ids::AID_HOT_TAIL_AOE, width: 2.0 * p::HOT_TAIL_HALF }
+    }
 }
 
-// [FFL 27948 (two helper casts at (78 ; 85.5) and (78 ; 114.5)) / 27950 (one at (78 ; 100)) cast 88.83 / 119.13; BM HotWingAOE rect 50 x 21, HotTailAOE rect 50 x 16, along Nidhogg's axis] the wings hit the two sides, the tail the middle
-fn hot_land(n) {
+fn hot_boss_aid(n) {
+    if this.wi_hot[n - 1] == 1 { ids::AID_HOT_WING } else { ids::AID_HOT_TAIL }
+}
+
+// The boss and the helpers start together. Hot Wing hits the two outside lanes, Hot Tail the middle.
+fn hot_cast(n) {
     let wing = this.wi_hot[n - 1] == 1;
+    set_bearing("nidhogg", p::NIDHOGG_FACING);
+    cast("nidhogg", this.hot_boss_aid(n), p::HOT_CAST_S);
+
     let src = v(p::NIDHOGG_AT.x, p::NIDHOGG_AT.z);
     let origins = if wing { [src + v(0.0, -p::HOT_WING_OFF), src + v(0.0, p::HOT_WING_OFF)] } else { [src] };
-    let width = 2.0 * (if wing { p::HOT_WING_HALF } else { p::HOT_TAIL_HALF });
-    effect("nidhogg", if wing { ids::AID_HOT_WING_AOE } else { ids::AID_HOT_TAIL_AOE });
-    for o in origins {
-        show_rect(o, p::NIDHOGG_FACING, p::HOT_LEN, width, 0.8);
-        for r in roles_where(|q| in_rect(q, o, p::NIDHOGG_FACING, p::HOT_LEN, width)) {
-            if alive(r) && this.wi_once("hot" + n + r) {
+    let shape = hot_shape(wing);
+    for i in 0..origins.len() {
+        let at = origins[i];
+        let h = "hot_omen_" + i;
+        spawn_npc(h, "helper", at, p::NIDHOGG_FACING);
+        cast(h, shape.aid, p::HOT_AOE_CAST_S, #{ bar: false });
+        show_rect(at, p::NIDHOGG_FACING, p::HOT_LEN, shape.width, p::HOT_AOE_CAST_S);
+    }
+}
+
+fn hot_release(n) {
+    effect("nidhogg", this.hot_boss_aid(n), ["nidhogg"], pos("nidhogg"));
+}
+
+fn hot_land(n) {
+    let wing = this.wi_hot[n - 1] == 1;
+    let shape = hot_shape(wing);
+    let width = shape.width;
+    let count = if wing { 2 } else { 1 };
+    for i in 0..count {
+        let h = "hot_omen_" + i;
+        let at = pos(h);
+        let hit = [];
+        for r in roles_where(|q| in_rect(q, at, p::NIDHOGG_FACING, p::HOT_LEN, width)) {
+            if alive(r) {
+                hit.push(r);
+            }
+        }
+        effect(h, shape.aid, hit, at);
+        remove_npc(h);
+        show_rect(at, p::NIDHOGG_FACING, p::HOT_LEN, width, 0.8);
+        for r in hit {
+            if this.wi_once("hot" + n + r) {
                 fail(t("dsr-p6-fail-hot", #{ who: role_ref(r) }));
             }
         }

@@ -8,7 +8,7 @@
 //
 // WHAT THE BOTS READ THAT A PLAYER WOULD NOT SEE (stated in docs/tech/dsr-p7.md): they call mech_state() for two things. (1) fire: whether the sword of the current Edge is Flames or Ice. A player sees the glow of the
 // swords; this build shows it as a label above the boss (set_label), the bots read the same fact in the state. (2) giga_order: the order in which the three Gigaflare sources blast. A player sees the telegraphs
-// come up one by one (the sim draws them one second apart: AS, UNVERIFIED); the bots read the order from the state. They read the boss facing with face("thordan") (visible), who holds his enmity with
+// come up one by one (the sim draws them one second apart: AS, UNVERIFIED); the bots read the order from the state. They use the visible boss heading at the start of the cast, who holds his enmity with
 // aggro("thordan") (visible to the tanks; the others never use it) and the positions of the players. They do NOT read the headings of the exaflares: the places are safe for all 512 patterns.
 
 fn pt(a) {
@@ -21,22 +21,17 @@ fn sprint_now(r) {
     }
 }
 
-// a spot laid out for a boss facing north, turned to his facing now
+// Keep the cast reference frame for the whole mechanic, even when the actor
+// resumes tracking the tank. The following Edge takes its own heading.
 fn at(o) {
-    let a = face("thordan") * PI() / 180.0;
+    let a = mech_state().turn * PI() / 180.0;
     center() + v(o.x * a.cos() - o.z * a.sin(), o.x * a.sin() + o.z * a.cos())
 }
 
-// slot i of the group of up to 9 round a point
-fn cl(c, i) {
-    c + v(sp::CLUSTER * ((i % 3) - 1), sp::CLUSTER * ((i / 3) - 1))
-}
-
-fn go_all(c) {
-    let i = 0;
-    for r in roles() {
-        move(r, cl(c, i));
-        i += 1;
+// Players can overlap. A stack shares one destination, including both tanks in the rear tower.
+fn go_group(group, dest) {
+    for r in group {
+        move(r, dest);
     }
 }
 
@@ -44,12 +39,21 @@ fn setup() {
     let mp = #{};
     mp["t1"] = center() + v(0.0, -sp::TANK_FACE);              // the tank at the top of the enmity list faces him from the north (AS)
     mp["t2"] = center() + pt(sp::TANK_FR);
-    let i = 0;
+    let behind = center() + pt(sp::BEHIND);
     for r in ["h1", "h2", "m1", "m2", "r1", "r2"] {
-        mp[r] = cl(center() + pt(sp::BEHIND), i);
-        i += 1;
+        mp[r] = behind;
     }
     teleport_all(mp);
+    // P7 starts a new enmity table. The first GCD is approximated at 2.5 s.
+    let gcd = 2.5;
+    tank_cue("t1", "provoke", "thordan", gcd, 2.0);
+    tank_cue("t2", "shirk", "t1", gcd, 2.0);
+    after(gcd, "opening_threat");
+}
+
+fn opening_threat() {
+    use_action("t1", "provoke", "thordan");
+    use_action("t2", "shirk");
 }
 
 // ---- the tanks: who is on top, which side he stands -------------------------------------------------------------------------------
@@ -66,18 +70,46 @@ fn bot_prep(e) {
     }
     let south = e % 3 == 2 && e < 8;
     move(top, center() + v(0.0, if south { sp::TANK_FACE } else { -sp::TANK_FACE }));
+    if e < 8 { swap_cues(top, 1.66); }
 }
 
-// [LPDU video: "the other tank provokes when the cast bar shows"] the tank who is not on top takes the enmity once the cast has started (the boss does not turn: he is locked in the cast)
-fn bot_provoke() {
-    if !exists("thordan") {
-        return;
-    }
-    let top = aggro("thordan");
+fn swap_cues(top, delay) {
     let other = if top == "t1" { "t2" } else { "t1" };
-    if has_action(other, "provoke") && action_ready(other, "provoke") {
+    tank_cue(other, "swap_in", "thordan", delay, 4.0);
+    tank_cue(top, "swap_out", "thordan", delay, 4.0);
+}
+
+// Capture the original holder when the Edge locks facing. A fast human
+// Provoke between cast start and the bot reaction must never be undone.
+fn edge_cast(e) {
+    if e == 0 { return; }
+    let top = aggro("thordan");
+    if top == "" { return; }
+    swap_cues(top, 0.0);
+    after(0.5, "bot_provoke", [top]);
+    if e == 7 {
+        for tank in ["t1", "t2"] {
+            if has_action(tank, "holmgang") { after(2.0, "warn_last_akh", [tank]); }
+        }
+    }
+}
+
+fn bot_provoke(top) {
+    if exists("thordan") && aggro("thordan") == top {
+        let other = if top == "t1" { "t2" } else { "t1" };
         use_action(other, "provoke", "thordan");
     }
+}
+
+// Seven hits from cast +6.68 to +14.21. Keep both tanks in the rear tower.
+fn warn_last_akh(tank) {
+    let delay = 3.6;
+    tank_cue(tank, "invuln", t("dsr-p7-start-akh3"), delay, 1.08);
+    after(delay, "last_akh_protect", [tank]);
+}
+
+fn last_akh_protect(tank) {
+    use_action(tank, "holmgang");
 }
 
 // ---- Trinity ----------------------------------------------------------------------------------------------------------------
@@ -88,11 +120,10 @@ fn bot_trin(n) {
         return;
     }
     let bait = ["m1", "m2", "r1", "r2", "h1", "h2"][((n / 2) % 3) * 2 + n % 2];
-    let i = 0;
+    let behind = at(pt(sp::BEHIND));
     for r in ["h1", "h2", "m1", "m2", "r1", "r2"] {
         if r != bait {
-            move(r, cl(at(pt(sp::BEHIND)), i));
-            i += 1;
+            move(r, behind);
         }
     }
     move(bait, at(v(0.0, 0.0)));
@@ -105,17 +136,17 @@ fn bot_trin(n) {
 // [AS ExaflareStart: rear left between the two exaflares; Ice 7.0 from the centre (inside the 8), Flames 9.3 (outside it)]
 fn bot_exa_start() {
     let fire = mech_state().fire;
-    go_all(at(pt(if fire { sp::EXA_FIRE } else { sp::EXA_ICE })));
+    go_group(roles(), at(pt(if fire { sp::EXA_FIRE } else { sp::EXA_ICE })));
 }
 
 // [LPDU video: "walk to where the first exaflare behind the boss went"; AS firstHit + 0.25] the rear start has just blown up
 fn bot_exa_rear() {
-    go_all(at(pt(sp::EXA_REAR)));
+    go_group(roles(), at(pt(sp::EXA_REAR)));
 }
 
 // [AS StepBackFromTheRearExaflare, firstHit + 1.92 + 0.1]
 fn bot_exa_back() {
-    go_all(at(pt(sp::EXA_BACK)));
+    go_group(roles(), at(pt(sp::EXA_BACK)));
 }
 
 // ---- Akh Morn's Edge -----------------------------------------------------------------------------------------------------------
@@ -125,14 +156,9 @@ fn bot_exa_back() {
 fn bot_akh() {
     let fire = mech_state().fire;
     let f = (if fire { sp::AKH_FIRE_R } else { sp::AKH_ICE_R }) / 8.0;
-    let g1 = ["h1", "m1", "r1"];
-    let g2 = ["h2", "m2", "r2"];
-    for i in 0..3 {
-        move(g1[i], cl(at(pt(sp::EXA_L) * f), i));
-        move(g2[i], cl(at(pt(sp::EXA_R) * f), i));
-    }
-    move("t1", cl(at(pt(sp::EXA_REAR) * f), 0));
-    move("t2", cl(at(pt(sp::EXA_REAR) * f), 1));
+    go_group(["h1", "m1", "r1"], at(pt(sp::EXA_L) * f));
+    go_group(["h2", "m2", "r2"], at(pt(sp::EXA_R) * f));
+    go_group(["t1", "t2"], at(pt(sp::EXA_REAR) * f));
 }
 
 // ---- Gigaflare's Edge -----------------------------------------------------------------------------------------------------------
@@ -149,17 +175,16 @@ fn giga_opp(i) {
 // [LPDU video: "see where the first one appears and go opposite; then towards where the third one showed up; do not run through the middle"; AS OppositeGigaflare, read at cast + 2.5 s, then 0.25 s after each blast]
 fn bot_giga(i) {
     let to = giga_opp(i);
-    let from = if i == 0 { to } else { giga_opp(i - 1) };
-    let k = 0;
+    let mid = if i == 0 { to } else {
+        let from = giga_opp(i - 1);
+        center() + (from + to - center() * 2.0).normalized() * sp::GIGA_R
+    };
     for r in roles() {
-        let dest = cl(to, k);
-        k += 1;
         sprint_now(r);
         if i == 0 {
-            move(r, dest);
+            move(r, to);
         } else {
-            let mid = center() + (from + to - center() * 2.0).normalized() * sp::GIGA_R;
-            move_via(r, [mid, dest]);
+            move_via(r, [mid, to]);
         }
     }
 }
@@ -172,10 +197,7 @@ fn bot_morn() {
     if !exists("thordan") {
         return;
     }
-    let others = ["t2", "m1", "m2", "r1", "r2"];
-    for i in 0..5 {
-        move(others[i], cl(at(pt(sp::MORN_WAIT)), i));
-    }
+    go_group(["t2", "m1", "m2", "r1", "r2"], at(pt(sp::MORN_WAIT)));
     move("t1", at(pt(sp::EXA_L)));
     move("h2", at(pt(sp::EXA_R)));
     move("h1", at(pt(sp::EXA_REAR)));

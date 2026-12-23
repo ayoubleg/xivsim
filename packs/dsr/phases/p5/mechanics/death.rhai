@@ -49,6 +49,16 @@ fn d_first_free(i, banned) {
 
 // ---- rolls (choices.toml) ---------------------------------------------------------------------------------------------------
 
+// [Replay 06/12] The eye on the wall, as the game shows it: three MapEffect packets on the slot = bearing / 45 of the eye (the choice p5_eye), 10.85 / 34.28 /
+// 35.32 s after the begincast of Death of the Heavens (7 occurrences, sd 0.07): the eye appears (1 / 0x0002), glares (1 / 0x0010), closes (0x20 / 0x0040).
+// Its own function, apart from the cast: a sim without `map_order` skips only this call.
+fn death_eye() {
+    let slot = (this.d_eb / 45.0).round().to_int() % 8;
+    map_order(slot, 1, 2, 10.85);
+    map_order(slot, 1, 16, 34.28);
+    map_order(slot, 32, 64, 35.32);
+}
+
 // the Doom holders, the sides of the warrior / Thordan / the eye, and the symbols [AS DsrP5DeathState: WarriorBearing, Dooms, ThordanBearing, EyeBearing, FirstDoomSquare, NonDoomOrder].
 // A drawn cross player who is not a plain player in the end is replaced when the symbols are handed out.
 fn death_init() {
@@ -66,6 +76,13 @@ fn death_init() {
     this.d_tw_on = false;
     this.d_tick_on = false;
     this.d_meteors = [];
+    this.d_enraged = false;
+    this.d_lb_locks = [];
+    this.d_lb_committed = false;
+    this.d_party = 0;
+    this.d_work = 0.0;
+    this.d_work_at = 0.0;
+    this.d_revision = 0;
     this.d_active = false;
 }
 
@@ -77,12 +94,14 @@ fn death_leave() {
     clear_aggro("thordan");
 }
 
-// [AS Death + 7.04 leap, +0.35 landing; FFL 25548 sources: Thordan at radius 25 (117.7 ; 82.3), (82.3 ; 82.3), (100 ; 75)] he is the first gaze source
+// 7747, 1.5 s after 7737. Thordan is the first gaze source.
 fn death_thordan_land() {
     let at = d_ring_abs(this.d_tb, p::DEATH_THORDAN_R);
     teleport("thordan", at);
     face_point("thordan", center());
-    effect("thordan", ids::AID_TELEPORT_P2);
+    set_visible("thordan", true);
+    npc_fx("thordan", "timeline", 7747);
+    // No 25540 action at this landing in any of the ten DAT sequences or the BMR clear.
 }
 
 fn d_ring_abs(bearing, r) {
@@ -92,6 +111,8 @@ fn d_ring_abs(bearing, r) {
 // [AS Death + 8.6: Guerrique, Zephirin, Vedrfolnir, Vidofnir, Darkscale; FFL 27539 / 27531 / 27533 sources, warrior frame: Zephirin (-19.9 ; -11.5), Vedrfolnir (-19.9 ; +11.5), Darkscale (0 ; -23);
 // Guerrique at radius 9 (FFL 25558 source), Vidofnir between the two on the west side (AS Wings bearing 270: not in the logs) [to confirm]]
 fn death_spawn() {
+    // Independent of the fight rolls. Only breaks ties between bots stacked before forming the line.
+    this.d_line_ties = roll_shuffle("p5_line_ties", roles());
     spawn_npc("guerrique", "guerrique", this.d_at(0.0, p::CASTER_R), this.d_wb + 180.0);
     spawn_npc("zephirin", "zephirin", this.d_at(p::DEATH_ZEPHIRIN.x, p::DEATH_ZEPHIRIN.z), 0.0);
     spawn_npc("vedrfolnir", "vedrfolnir", this.d_at(p::DEATH_VEDRFOLNIR.x, p::DEATH_VEDRFOLNIR.z), 0.0);
@@ -103,11 +124,10 @@ fn death_spawn() {
     }
     face_point("guerrique", center());
     set_targetable("guerrique", false);
-    // [LAY: circles of 6, 12, 18 and 24 around Ser Guerrique, drawn for the whole mechanic] the five Heavy Impact rings are 6 wide
-    let w = this.d_at(0.0, p::CASTER_R);
-    for k in 1..5 {
-        show_circle(w, 6.0 * k, 22.0);
-    }
+    npc_fx("vedrfolnir", "timeline", 7747);
+    for k in ["darkscale", "vidofnir"] { npc_fx(k, "timeline", 7748); }
+    // The four persistent guide circles belong to the optional layout.
+    // A filled disk here would mark the safe centre for twenty-two seconds.
 }
 
 // ---- Dooms (FFL 27540 cast 97.08 by Darkscale; Doom status 2976 applied from 97.88, 0.13 s apart, 26 s) ------------------------------------
@@ -147,7 +167,9 @@ fn death_doom_end() {
 // ---- Heavy Impact (FFL 25558 hit 105.29, 25559 / 25560 / 25561 / 25562 hits 107.20 / 109.08 / 110.95 / 112.82; BM HeavyImpact: circle 6 then donuts 6 wide) ----------
 
 fn death_heavy_cast() {
-    cast("guerrique", ids::AID_HEAVY_IMPACT, p::HEAVY_WINDUP_S);
+    windup("guerrique", ids::AID_HEAVY_IMPACT, p::HEAVY_WINDUP_S, 4.31);
+    spawn_npc("heavy", "helper", this.d_at(0.0, p::CASTER_R), 180.0);
+    cast("heavy", ids::AID_HEAVY_IMPACT_HIT1, 5.7, #{ bar: false });
 }
 
 fn death_heavy_hit(k) {
@@ -155,20 +177,24 @@ fn death_heavy_hit(k) {
     let aids = [ids::AID_HEAVY_IMPACT_HIT1, ids::AID_HEAVY_IMPACT_HIT2, ids::AID_HEAVY_IMPACT_HIT3, ids::AID_HEAVY_IMPACT_HIT4, ids::AID_HEAVY_IMPACT_HIT5];
     let inner = k * p::HEAVY_RING_W;
     let outer = inner + p::HEAVY_RING_W;
-    show_circle(w, outer, 0.4);
-    effect("guerrique", aids[k], []);
+    let victims = [];
     for r in roles_where(|q| in_donut(q, w, inner, outer)) {
-        if alive(r) && this.d_once("hi:" + r) {
-            fail(t("dsr-p5-fail-d-heavy", #{ who: role_ref(r) }));
+        if alive(r) {
+            victims.push(r);
+            if this.d_once("hi:" + r) { fail(t("dsr-p5-fail-d-heavy", #{ who: role_ref(r) })); }
         }
     }
+    if k > 0 { spawn_npc("heavy", "helper", w, 180.0); }
+    effect("heavy", aids[k], victims, w);
+    remove_npc("heavy");
+    show_donut(w, inner, outer, 0.4);
 }
 
 // ---- the casts and the dives (FFL: Lightning Storm 25548 cast 106.85, the three dives 107.15 (BM +0.3); BM / FFL 5.7 s cast) ------------------------------
 
 fn death_storm_cast() {
-    cast("thordan", ids::AID_LIGHTNING_STORM, p::DEATH_STORM_CAST_S);
-    cast("vidofnir", ids::AID_WINGS_OF_SALVATION, p::WINGS_CAST_S);
+    windup("thordan", ids::AID_LIGHTNING_STORM, p::DEATH_STORM_CAST_S, 5.70);
+    windup("vidofnir", ids::AID_WINGS_OF_SALVATION, p::WINGS_CAST_S, 5.31);
 }
 
 fn death_dive_cast() {
@@ -208,26 +234,24 @@ fn death_puddles() {
     this.d_pud = [];
     for r in d_alive_list() {
         if !this.d_doom.contains(r) {
-            this.d_pud.push(pos(r));
+            this.d_pud.push([pos(r), "salvation_" + r]);
         }
     }
-    for at in this.d_pud {
-        show_circle(at, p::WINGS_R, p::WINGS_DROP_S);
+    for drop in this.d_pud {
+        show_circle(drop[0], p::WINGS_R, p::WINGS_DROP_S);
     }
 }
 
 // [FFL 25549 x8 107.34; BM UniformStackSpread spread 5; AS: overlapping another player's circle is lethal]
 fn death_storm_hit() {
     let live = d_alive_list();
-    effect("thordan", ids::AID_LIGHTNING_STORM_AOE, live);
+    let bad = lightning_storm(live, p::DEATH_STORM_R);
     for r in live {
         show_circle(pos(r), p::DEATH_STORM_R, 0.6);
     }
-    for r in live {
-        for o in live {
-            if o != r && pos(o).distance(pos(r)) < p::DEATH_STORM_R && this.d_once("ls:" + r) {
-                fail(t("dsr-p5-fail-d-storm", #{ who: role_ref(r) }));
-            }
+    for r in bad {
+        if this.d_once("ls:" + r) {
+            fail(t("dsr-p5-fail-d-storm", #{ who: role_ref(r) }));
         }
     }
 }
@@ -235,8 +259,10 @@ fn death_storm_hit() {
 // ---- twisters (BM: Twisters 1.1 s after the spreads = dive + 1.3, as in Wrath (FFL armed +1.32); AS: spawn +1.09, armed +2.11 UNVERIFIED; gone with ring 5 + 0.6 (BM), AS 113.05) -----------------
 
 fn death_twisters_show() {
-    for at in this.d_twisters {
+    for i in 0..this.d_twisters.len() {
+        let at = this.d_twisters[i];
         show_circle(at, p::TWISTER_R, p::DEATH_TWISTER_LIFE_S);
+        after(0.55, "ground_object", ["death_twister_" + i, "twister", at, 4.90]);
     }
 }
 
@@ -255,6 +281,9 @@ fn death_tick() {
     if !this.d_tick_on {
         return;
     }
+    if this.d_meteors.len() > 0 && !this.d_enraged && d_alive_list().len() != this.d_party {
+        this.meteor_plan();
+    }
     if this.d_tw_on {
         for at in this.d_twisters {
             for r in alive_in_circle(at, p::TWISTER_R) {
@@ -267,7 +296,7 @@ fn death_tick() {
     // a doomed player stands in a puddle: the Doom is gone and the puddle is used up [AS CleanseInPuddles; BM puddle range 4]
     let i = 0;
     while i < this.d_pud.len() {
-        let at = this.d_pud[i];
+        let at = this.d_pud[i][0];
         let used = false;
         if this.d_pud_on {
             for r in alive_in_circle(at, p::WINGS_R) {
@@ -278,6 +307,7 @@ fn death_tick() {
             }
         }
         if used {
+            ground_fade(this.d_pud[i][1]);
             this.d_pud.remove(i);
         } else {
             i += 1;
@@ -300,8 +330,9 @@ fn death_knights() {
 // the puddles open [AS PuddleOpens Death + 31.3 = FFL 117.45; BM voidzones +2.6 after the gaze cast start = 117.95; FFL 27542 cast end 117.23]
 fn death_puddles_open() {
     this.d_pud_on = true;
-    for at in this.d_pud {
-        show_circle(at, p::WINGS_R, p::WINGS_OPEN_S);
+    for drop in this.d_pud {
+        show_circle(drop[0], p::WINGS_R, p::WINGS_OPEN_S);
+        ground_object(drop[1], "voidzone_cleanse", drop[0], 8.5);
     }
 }
 
@@ -402,16 +433,16 @@ fn d_icon(s) {
 }
 
 fn death_flame_cast() {
-    cast("charibert", ids::AID_HEAVENSFLAME, p::FLAME_CAST_S);
+    windup("charibert", ids::AID_HEAVENSFLAME, p::FLAME_CAST_S, 6.98);
 }
 
 fn death_gaze_cast() {
-    cast("thordan", ids::AID_DRAGONS_GAZE, p::GAZE_CAST_S);
+    windup("thordan", ids::AID_DRAGONS_GAZE, p::GAZE_CAST_S, 3.98);
 }
 
 fn death_faith_cast() {
     cast("grinnaux", ids::AID_FAITH_UNMOVING, p::FAITH_CAST_S);
-    cast("noudenet", ids::AID_HOLY_METEOR, p::HOLY_METEOR_CAST_S);                // [BM: Faith Unmoving and Holy Meteor casts start together, 1.1 s after the gaze cast; BM 8.0 s]
+    windup("noudenet", ids::AID_HOLY_METEOR, p::HOLY_METEOR_CAST_S, 8.0);
 }
 
 // the chains: pairs with the same symbol [BM: "chains appear just as the gaze cast ends"; FFL status 769 15 s at 119.27; tether 9 as in P1]
@@ -454,15 +485,28 @@ fn d_gaze_sources() {
     [pos("thordan"), d_ring_abs(this.d_eb, p::DEATH_EYE_R)]
 }
 
-// [AS: a gaze whose source is inside the front 90 degree arc is lethal (UNVERIFIED as lethal: the game gives Hysteria); BM GenericGaze: "face away from the caster"; P2 uses the same test]
+// [AS / BM] Test both sources at the gaze snapshot, even during Faith Unmoving's knockback.
 fn death_gaze() {
-    effect("thordan", ids::AID_DRAGONS_GAZE_AOE, []);
-    for r in d_alive_list() {
-        for s in this.d_gaze_sources() {
-            if faces(r, s, p::GAZE_ARC / 2.0) && this.d_once("gz:" + r) {
-                fail(t("dsr-p5-fail-d-gaze", #{ who: role_ref(r) }));
+    let live = d_alive_list();
+    let sources = this.d_gaze_sources();
+    helper_impact("death_gaze_hit", ids::AID_DRAGONS_GAZE_AOE, pos("thordan"), face("thordan"), live);
+    for r in live {
+        for s in sources {
+            if faces(r, s, p::GAZE_ARC / 2.0) {
+                let heading = roll("death_hysteria:" + r, 360);
+                if flee(r, heading, p::GAZE_HYSTERIA_S) {
+                    add_status(r, "hysteria", p::GAZE_HYSTERIA_S);
+                    after(p::GAZE_HYSTERIA_S, "death_hysteria_end", [r]);
+                }
+                break;
             }
         }
+    }
+}
+
+fn death_hysteria_end(r) {
+    if alive(r) && (pos(r) - center()).length() < p::ARENA_R - 0.0001 {
+        kill(r, t("dsr-p5-fail-d-gaze", #{ who: role_ref(r) }));
     }
 }
 
@@ -485,9 +529,10 @@ fn death_chain_end() {
 // [FFL 25311 x8 at 122.97; BM HeavensflameAOE spread range 10; AS: a player inside two circles takes a lethal hit]
 fn death_flame_hit() {
     let live = d_alive_list();
-    effect("charibert", ids::AID_HEAVENSFLAME_AOE, live);
     for r in live {
-        show_circle(pos(r), p::FLAME_AOE_R, 0.6);
+        let at = pos(r);
+        helper_aoe("death_flame_hit_" + r, ids::AID_HEAVENSFLAME_AOE, r, alive_in_circle(at, p::FLAME_AOE_R));
+        show_circle(at, p::FLAME_AOE_R, 0.6);
         if this.d_sym.contains(r) {
             clear_headmarker(r, this.d_icon(this.d_sym[r]));
         }
@@ -501,25 +546,158 @@ fn death_flame_hit() {
     }
 }
 
-// ---- the meteors (BM HolyMeteor 8.0 s cast: 8 Meteor Circle actors; AS: 8 at radius 14, 45 degrees apart; the sim has no damage: they go with the return of Thordan) -----------------------
+// DAT: visibility toggles are distinct from the last cast and the actor's removal.
+fn death_hide(actor) {
+    set_visible(actor, false);
+}
 
-fn death_meteors() {
-    for i in 0..8 {
-        let key = "meteor" + i;
-        spawn_npc(key, "meteor_circle", d_ring_abs(45.0 * i, p::DEATH_METEOR_R), 0.0);
-        set_targetable(key, false);
-        this.d_meteors.push(key);
+fn death_knights_leave() {
+    for k in ["charibert", "grinnaux", "noudenet"] {
+        set_visible(k, false);
     }
 }
 
-// [cactbot: "Meteors targetable" when the last meteor is dead, then Ancient Quaga; FFL Quaga begincast 138.26: Thordan is back 0.35 s before, as after Wrath (to confirm: the timing depends on the
-// damage of the group, which the sim has not)]
-fn death_back() {
-    for k in this.d_meteors {
-        if exists(k) {
-            remove_npc(k);
+// ---- Holy Meteor: eight targetable meteors on the 14-yalm ring. ----
+
+fn death_meteors() {
+    // Keep the 27543 hook for bot decisions, then let the ground effects
+    // and the eight NPCs enter separately as in the recording.
+    after(0.62, "meteor_lights");
+    after(0.83, "meteor_spawn");
+}
+
+fn meteor_lights() {
+    for i in 0..8 {
+        spawn_npc("meteor" + i + "_light", "meteor_visual", d_ring_abs(45.0 * i, p::DEATH_METEOR_R), 0.0);
+    }
+}
+
+fn meteor_spawn() {
+    for i in 0..8 {
+        let key = "meteor" + i;
+        spawn_npc(key, "meteor_circle", d_ring_abs(45.0 * i, p::DEATH_METEOR_R), 0.0);
+        set_targetable(key, true);
+        this.d_meteors.push(key);
+    }
+    this.d_work_at = now();
+    this.meteor_plan();
+}
+
+// The pack models expected party damage, not player rotations. Work is in
+// seconds at 8/8. Replan only on a change of focus, LB or party strength.
+// HP bars start each segment at their current value, also on remote clients.
+fn meteor_plan() {
+    this.d_work += (now() - this.d_work_at) * this.d_party / 8.0;
+    this.d_work_at = now();
+    this.d_party = d_alive_list().len();
+    this.d_revision += 1;
+    let rev = this.d_revision;
+    let rate = this.d_party / 8.0;
+    // At the usual 204 snapshot (+3.68 after spawn), the five remaining
+    // orbs still had 24/59/69/65/69% HP by KO rank in the ten LB clears.
+    let opening = !this.d_lb_committed && this.d_work < 3.67;
+    let first = [24.43, 58.84, 69.27, 65.02, 69.41, 100.0, 100.0, 100.0];
+    // Median times by rank for the five non-LB targets, relative to their
+    // spawn. Extra targets after a bad aim use the median gap (~1.54 s).
+    // The full non-LB pattern comes from the one recorded clear without 204.
+    let times = if this.d_lb_committed {
+        [5.29, 6.91, 8.69, 8.95, 10.40, 11.94, 13.48, 15.02]
+    } else {
+        [8.10, 8.29, 8.46, 11.11, 11.11, 12.01, 13.30, 13.50]
+    };
+    // No fixed in-game kill order. Use the median directions for practice,
+    // leaving the three northern orbs for the LPDU caster whenever possible.
+    let rank = 0;
+    for i in [2, 4, 5, 6, 3, 7, 0, 1] {
+        let k = this.d_meteors[i];
+        if this.d_lb_locks.contains(k) { continue; }
+        let j = rank;
+        rank += 1;
+        if !exists(k) { continue; }
+        if rate == 0.0 {
+            hp_to(k, hp_pct(k), 0.0);
+        } else if opening {
+            hp_to(k, first[j], (3.68 - this.d_work) / rate);
+        } else {
+            // A late LB can change priorities mid-burn. Never assign a KO
+            // retroactively or drop an almost full bar in a single frame.
+            let delay = max((times[j] - this.d_work) / rate, hp_pct(k) * 0.012);
+            hp_to(k, 0.0, delay);
+            after(delay, "meteor_party_ko", [k, rev]);
         }
     }
+    if opening && rate > 0.0 {
+        after((3.68 - this.d_work) / rate, "meteor_burn", [rev]);
+    }
+}
+
+fn meteor_burn(rev) {
+    if this.d_revision == rev && !this.d_enraged { this.meteor_plan(); }
+}
+
+fn meteor_party_ko(k, rev) {
+    if this.d_revision == rev { this.meteor_impact(k); }
+}
+
+fn ground_limit_break(role, aid, at, radius) {
+    let targets = [];
+    for k in this.d_meteors {
+        if exists(k) && pos(k).distance(at) <= radius + hitbox(k) {
+            targets.push(k);
+        }
+    }
+    effect(role, aid, targets, at);
+    // 36 measured HP/death updates at a median +3.899 s. A targeted
+    // circle is still alive and dangerous until the projectiles land.
+    this.d_lb_locks = targets;
+    this.d_lb_committed = true;
+    for k in targets {
+        hp_to(k, hp_pct(k), 0.0);
+        after(3.90, "meteor_impact", [k]);
+    }
+    this.meteor_plan();
+    if targets.len() < 3 {
+        fail(t("dsr-p5-fail-d-meteor-lb"));
+    }
+}
+
+fn meteor_impact(k) {
+    if this.d_enraged || !exists(k) { return; }
+    ground_fade(k + "_light");
+    remove_npc(k, #{ fx: "die" });
+    for other in this.d_meteors {
+        if exists(other) { return; }
+    }
+    after(0.08, "death_back");
+}
+
+// Each surviving circle fires one instant 27544. All explosions share a
+// single damage check. Five recorded wipes, median death animation +0.42 s.
+fn meteor_enrage() {
+    let live = d_alive_list();
+    for k in this.d_meteors {
+        if exists(k) {
+            this.d_enraged = true;
+            effect(k, ids::AID_METEOR_IMPACT, live);
+        }
+    }
+    if this.d_enraged {
+        after(0.42, "meteor_wipe");
+    }
+}
+
+fn meteor_wipe() {
+    wipe_party(t("dsr-p5-dead-meteor"));
+    this.d_tick_on = false;
+    for k in this.d_meteors {
+        ground_fade(k + "_light");
+        if exists(k) { remove_npc(k); }
+    }
+    // Training immortality and timeline reconstruction can prevent deaths.
+    if d_alive_list().len() > 0 { this.death_back(); }
+}
+
+fn death_back() {
     this.d_meteors = [];
     for k in ["guerrique", "zephirin", "vedrfolnir", "darkscale", "vidofnir", "charibert", "noudenet", "grinnaux"] {
         if exists(k) {
@@ -531,7 +709,13 @@ fn death_back() {
     clear_aggro("thordan");
     teleport("thordan", p::BOSS_AT);
     set_bearing("thordan", 0.0);
+    set_visible("thordan", true);
     set_targetable("thordan", true);
     set_aggro("thordan", this.holder);
     set_stationary("thordan", true);
+    // Keep the 138.26 practice anchor on clean LPDU runs. A late clear
+    // always gets the full return delay and cast before Ancient Quaga.
+    let delay = max(2.09, 138.26 - now());
+    after(delay, "quaga_cast");
+    after(delay + 5.97, "quaga_hit");
 }

@@ -3,31 +3,30 @@
 //! the sim already removes what a mechanic or a phase owned when it ends (01 §10.4, §15.3), so nothing outlives it
 //! here. Static items: arena floor, death wall and waymarks of the current phase.
 //!
-//! Sizes (yalms): player capsule 1.7 high (reference capsule of xvfx_cmp.gd) with the player hitbox 0.5 as radius
+//! Sizes (yalms): player capsule 1.7 high with the player hitbox 0.5 as radius
 //! (SEQ:686); NPC capsule radius = its hitbox, height = its `height` (ids.toml), drawn translucent so a large hitbox
 //! does not hide the ground; telegraphs and previews at their exact shape (01 §10.1: no Waju mesh conversion).
 //!
-//! What the default view shows (docs/night/game-look.md): only what the game shows. Everything here is either a
-//! FALLBACK for a game asset that is missing (capsule without a model, floor without the level, a telegraph that stands
-//! in for a game effect the client does not play, a tether line without its Channeling effect, a waymark disc without
-//! its field-marker effect, the death-wall ring without the level's border effect) or a DEBUG AID ([`DebugAid`]:
-//! compass ticks, hitbox rings, facing marks, labels and cast bars above the entities, bait previews, snapshot flashes,
-//! cast shapes the game draws no omen for, the strat ghost), hidden unless the debug view is on (F3 / `--debug-draw`).
+//! Model, level, tether and waymark placeholders disappear as the game assets load. Ground guides and
+//! snapshot flashes use the selected training preset. `fx::hide_covered` suppresses a guide while its
+//! native omen is playing. Compass ticks, hitboxes, bait previews and the strategy ghost are debug aids.
+
+mod border;
 
 use std::collections::BTreeMap;
 
-use bevy::prelude::*;
+use bevy::{color::ColorToComponents, light::NotShadowCaster, prelude::*};
 use xivsim_sim_core::view::{NpcView, PlayerView, WorldView};
 use xivsim_sim_core::{ArenaShape, DeathwallMode, EntityRef, GameRef, GameSheet, NpcId, Pilot, Shape, Slot, TextArg};
 
-use super::shapes::{bearing_rot, flat_mesh, ring, shape_geometry, to_world};
+use super::shapes::{bearing_rot, flat_mesh, ring, shape_geometry, telegraph_aid_mesh, to_world};
 use super::{Costs, Shown, Static};
+use crate::ui::settings::UiSettings;
 
-/// Player capsule height (xvfx_cmp.gd:78-118 reference capsule 1.7 x 0.3) and radius (player hitbox, SEQ:686).
+/// Player capsule height and radius in yalms.
 const PLAYER_H: f32 = 1.7;
 const PLAYER_R: f32 = 0.5;
-/// Heights above the floor of the flat layers (avoid fighting with the floor; Godot GroundAoEController 0.11 /
-/// BAIT_Y 0.12, SEQ:750).
+/// Separate the flat layers from the floor and each other to avoid depth conflicts.
 const Y_FLOOR_MARK: f32 = 0.01;
 const Y_TELEGRAPH: f32 = 0.11;
 const Y_BAIT: f32 = 0.12;
@@ -97,6 +96,30 @@ struct NpcVis {
     fill: Entity,
 }
 
+// Key the cached geometry by the same f32 dimensions passed to the renderer.
+// The bearing and position belong to the instance transform.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum ShapeKey {
+    Circle(u32),
+    Cone(u32, u32),
+    Rect(u32, u32),
+    Donut(u32, u32),
+}
+
+impl From<Shape> for ShapeKey {
+    fn from(shape: Shape) -> Self {
+        let dim = |v: f64| (v as f32).to_bits();
+        match shape {
+            Shape::Circle { r } => Self::Circle(dim(r)),
+            Shape::Cone { r, angle_deg } => Self::Cone(dim(r), dim(angle_deg)),
+            Shape::Rect { length, width } => Self::Rect(dim(length), dim(width)),
+            Shape::Donut { inner, outer } => Self::Donut(dim(inner), dim(outer)),
+        }
+    }
+}
+
+type AidMeshKey = (ShapeKey, [u32; 4], bool, u8);
+
 #[derive(Resource, Default)]
 pub struct Drawn {
     phase: Option<u8>,
@@ -110,7 +133,10 @@ pub struct Drawn {
     nav: Vec<Entity>,
     ghost: Option<(Entity, Entity)>,
     mats: BTreeMap<String, Handle<StandardMaterial>>,
-    shape_meshes: BTreeMap<String, Handle<Mesh>>,
+    shape_meshes: BTreeMap<ShapeKey, Handle<Mesh>>,
+    aid_meshes: BTreeMap<AidMeshKey, Option<Handle<Mesh>>>,
+    aid_material: Option<Handle<StandardMaterial>>,
+    aid_preset: u8,
     /// theme keys already reported (XIVSIM_GAP / XIVSIM_DEBUG_ONLY log lines)
     gap_logged: std::collections::BTreeSet<String>,
 }
@@ -146,8 +172,22 @@ impl Drawn {
     }
 
     fn shape_mesh(&mut self, meshes: &mut Assets<Mesh>, shape: &Shape) -> Handle<Mesh> {
-        let key = format!("{shape:?}");
+        let key = ShapeKey::from(*shape);
         self.shape_meshes.entry(key).or_insert_with(|| meshes.add(flat_mesh(shape_geometry(shape), 0.0))).clone()
+    }
+
+    fn aid_mesh(&mut self, meshes: &mut Assets<Mesh>, shape: Shape, rgba: [f32; 4], flash: bool) -> Option<Handle<Mesh>> {
+        let key = (ShapeKey::from(shape), rgba.map(f32::to_bits), flash, self.aid_preset);
+        if let Some(mesh) = self.aid_meshes.get(&key) {
+            return mesh.clone();
+        }
+        // The entities hold their own handles, so clearing the cache can only release unused meshes.
+        if self.aid_meshes.len() >= 128 {
+            self.aid_meshes.clear();
+        }
+        let mesh = telegraph_aid_mesh(shape, aid_palette(rgba, flash, self.aid_preset)).map(|mesh| meshes.add(mesh));
+        self.aid_meshes.insert(key, mesh.clone());
+        mesh
     }
 }
 
@@ -166,6 +206,29 @@ fn theme(map: &BTreeMap<String, [f64; 4]>, key: &str, fallback: [f32; 4]) -> [f3
 
 /// Fallback telegraph colour = SEQ:687 AOE_COLOR (also `theme.toml` `aoe`).
 const AOE: [f32; 4] = [1.0, 0.45, 0.15, 0.6];
+
+fn aid_palette([r, g, b, a]: [f32; 4], flash: bool, preset: u8) -> [[f32; 4]; 4] {
+    let rgb = match preset {
+        2 if b > r => [0.20, 0.65, 1.0],
+        2 => [1.0, 0.53, 0.09],
+        _ => [r, g, b],
+    };
+    let (mut opacity, white_mix) = if flash {
+        ([0.28, 0.46, 0.75, 0.94], [0.12, 0.27, 0.56, 0.78])
+    } else {
+        ([0.10, 0.26, 0.61, 0.90], [0.0, 0.07, 0.28, 0.50])
+    };
+    if preset == 1 {
+        opacity = opacity.map(|x: f32| (x * 1.4).min(1.0));
+    } else if preset == 0 {
+        // Preserve a pack's ability to disable the guide with zero alpha.
+        opacity = opacity.map(|x| x * (0.72 + 0.28 * a.clamp(0.0, 1.0)) * (a / 0.1).clamp(0.0, 1.0));
+    }
+    std::array::from_fn(|i| {
+        let [r, g, b] = rgb.map(|x| x + (1.0 - x) * white_mix[i]);
+        Color::srgba(r, g, b, opacity[i]).to_linear().to_f32_array()
+    })
+}
 
 /// A screen text following a world point (centred 260 px box; `offset_y` from the point, px).
 fn spawn_tag(commands: &mut Commands, size: f32, color: Color, text: String, at: Vec3, offset_y: f32) -> Entity {
@@ -200,6 +263,7 @@ pub fn sync(
     mut costs: ResMut<Costs>,
     mut debug: ResMut<DebugDraw>,
     ph: Res<super::placeholders::PhData>,
+    settings: Option<Res<UiSettings>>,
 ) {
     let t0 = bevy::platform::time::Instant::now();
     if !debug.init {
@@ -213,8 +277,9 @@ pub fn sync(
     // fallbacks still drawn by default, docs/night/game-look.md)
     for t in &v.telegraphs {
         if let Some(e) = d.telegraphs.get(&t.seq) {
-            if t.standin_of.is_some() && vis.get(*e).is_ok_and(|x| *x != Visibility::Hidden) && d.gap_logged.insert(t.color.clone()) {
-                info!("XIVSIM_GAP telegraph {:?} ({:?}, stand-in of {:?}): no game effect played, placeholder shape shown", t.color, t.owner, t.standin_of);
+            if vis.get(*e).is_ok_and(|x| *x != Visibility::Hidden) && !d.gap_logged.contains(&t.color) {
+                d.gap_logged.insert(t.color.clone());
+                info!("XIVSIM_GAP telegraph {:?} ({:?}, flash {}, stand-in of {:?}): training aid visible", t.color, t.owner, t.flash, t.standin_of);
             }
         }
     }
@@ -226,8 +291,7 @@ pub fn sync(
         }
         d.phase = Some(v.phase);
         let arena = st.defs.phases.get(v.phase as usize).map(|p| p.arena).unwrap_or(st.defs.arena);
-        let ArenaShape::Circle { r } = arena.shape;
-        let r = r as f32;
+        let r = arena.shape.half_extent() as f32;
         let c = to_world(arena.center, 0.0);
         // outer ground, then the arena disc (game floor colours are not reproduced: placeholder greys)
         let outer = d.mat(&mut mats, [0.09, 0.09, 0.1, 1.0], false);
@@ -245,22 +309,34 @@ pub fn sync(
         d.statics.push(
             commands
                 .spawn((
-                    Mesh3d(meshes.add(flat_mesh(super::shapes::sector(r, 360.0), 0.0))),
+                    Mesh3d(meshes.add(match arena.shape {
+                        ArenaShape::Circle { .. } => flat_mesh(super::shapes::sector(r, 360.0), 0.0),
+                        ArenaShape::Square { .. } => Plane3d::default().mesh().size(2.0 * r, 2.0 * r).build(),
+                    })),
                     MeshMaterial3d(floor),
                     Transform::from_translation(c),
                     super::arena::PlaceholderFloor,
                 ))
                 .id(),
         );
-        // death wall: a ring just outside `contains` (|pos - centre| <= r, tea_arena.gd:165-169)
-        if arena.deathwall != DeathwallMode::Off {
-            let wall = d.mat(&mut mats, [0.85, 0.12, 0.1, 0.85], true);
+        // The visible trim and any crossing penalty are independent. A real level
+        // effect still takes priority when the pack starts one.
+        let tint = st.pack.theme.telegraph.get("arena_edge").copied();
+        if arena.deathwall != DeathwallMode::Off || tint.is_some() {
+            let wall = if tint.is_some() {
+                mats.add(StandardMaterial { unlit: true, alpha_mode: AlphaMode::Blend, cull_mode: None, ..default() })
+            } else {
+                d.mat(&mut mats, [0.85, 0.12, 0.1, 0.85], true)
+            };
             d.statics.push(
                 commands
                     .spawn((
-                        Mesh3d(meshes.add(flat_mesh(ring(r, r + WALL_W, 128), 0.0))),
+                        Mesh3d(meshes.add(border::mesh(arena.shape, WALL_W, tint))),
                         MeshMaterial3d(wall),
-                        Transform::from_translation(c + Vec3::Y * Y_FLOOR_MARK),
+                        // Clear the uneven stones of the square courtyard.
+                        Transform::from_translation(c + Vec3::Y * 0.085),
+                        NotShadowCaster,
+                        bevy::light::NotShadowReceiver,
                         // fx hides it while the level's border effect plays (docs/tech/vfx-in-fight.md)
                         super::fx::DeathWallShape,
                     ))
@@ -274,12 +350,17 @@ pub fn sync(
             let b = i as f64 * 45.0;
             let len = if i == 0 { 2.0 } else { 0.8 };
             let m = meshes.add(flat_mesh(shape_geometry(&Shape::Rect { length: len, width: 0.15 }), 0.0));
-            let at = c + super::shapes::bearing_vec(b) * (r - 0.2);
+            let reach = match arena.shape {
+                ArenaShape::Square { .. } if i % 2 == 1 => r * std::f32::consts::SQRT_2,
+                _ => r,
+            };
+            let at = c + super::shapes::bearing_vec(b) * (reach - 0.2);
             d.statics.push(
                 commands
                     .spawn((
                         Mesh3d(m),
                         MeshMaterial3d(tick_mat.clone()),
+                        NotShadowCaster,
                         Transform::from_translation(at + Vec3::Y * Y_FLOOR_MARK).with_rotation(bearing_rot(b + 180.0)),
                         DebugAid { managed: false },
                         Visibility::Hidden,
@@ -288,7 +369,7 @@ pub fn sync(
             );
         }
         // waymarks (waymarks/<strat>.json): coloured discs with their letter
-        for (wi, w) in st.waymarks.iter().enumerate() {
+        for (wi, w) in st.waymarks(v.phase).iter().enumerate() {
             let rgb = super::load::waymark_rgb(w.label);
             let m = d.mat(&mut mats, [rgb[0], rgb[1], rgb[2], 0.55], true);
             let mesh = if w.label.chars().all(|c| c.is_ascii_digit()) {
@@ -300,7 +381,7 @@ pub fn sync(
             // squares are centred: the rect mesh starts at its origin, shift by half its length
             let p = if w.label.chars().all(|c| c.is_ascii_digit()) { p + Vec3::Z * 1.0 } else { p };
             // fx hides it while the game's field-marker effect plays (docs/tech/vfx-in-fight.md)
-            d.statics.push(commands.spawn((Mesh3d(mesh), MeshMaterial3d(m), Transform::from_translation(p), super::fx::WaymarkShape(wi))).id());
+            d.statics.push(commands.spawn((Mesh3d(mesh), MeshMaterial3d(m), Transform::from_translation(p), NotShadowCaster, super::fx::WaymarkShape(wi))).id());
             // a thin translucent column in the marker's colour, with its letter / number above it: the letter is white on a
             // dark pastille rimmed in the marker's colour (readable whatever the colour, the floor or the light). Column and
             // pastille are part of the placeholder: shown and hidden with the disc by fx (managed, not by place_tags)
@@ -309,6 +390,7 @@ pub fn sync(
                 .spawn((
                     Mesh3d(meshes.add(Cylinder::new(WAYMARK_COLUMN_R, WAYMARK_COLUMN_H))),
                     MeshMaterial3d(col_m),
+                    NotShadowCaster,
                     Transform::from_translation(to_world(w.pos, WAYMARK_COLUMN_H as f64 * 0.5)),
                     super::fx::WaymarkShape(wi),
                 ))
@@ -369,8 +451,9 @@ pub fn sync(
             let pv = &d.players[&p.slot];
             (pv.root, pv.body, pv.dead)
         };
+        let drawn = super::party::drawn_pos(v, p);
         if let Ok(mut tf) = tfs.get_mut(root) {
-            *tf = Transform::from_translation(to_world(p.pos, p.y)).with_rotation(bearing_rot(p.face.unwrap_or(0.0)));
+            *tf = Transform::from_translation(to_world(drawn, p.y)).with_rotation(bearing_rot(p.face.unwrap_or(0.0)));
         }
         if was_dead == p.alive {
             // dead: grey capsule; alive again (rewind): role colour
@@ -381,7 +464,7 @@ pub fn sync(
         }
         let pv = &d.players[&p.slot];
         let label = player_label(&st, v, p, shown.seat);
-        set_tag(&mut texts, &mut tags, pv.tag, label, to_world(p.pos, p.y + PLAYER_H as f64 + 0.3));
+        set_tag(&mut texts, &mut tags, pv.tag, label, to_world(drawn, p.y + PLAYER_H as f64 + 0.3));
     }
 
     // --- NPCs ---------------------------------------------------------------------------------------------------------
@@ -461,6 +544,12 @@ pub fn sync(
     }
 
     // --- telegraphs (casts and resolved hits) -------------------------------------------------------------------------
+    let preset = settings.map_or(0, |s| match s.telegraph_preset {
+        p @ (1 | 2) => p,
+        _ => 0,
+    });
+    let preset_changed = d.aid_preset != preset;
+    d.aid_preset = preset;
     let seqs: Vec<u64> = v.telegraphs.iter().map(|t| t.seq).collect();
     d.telegraphs.retain(|s, e| {
         let keep = seqs.contains(s);
@@ -470,25 +559,31 @@ pub fn sync(
         keep
     });
     for t in &v.telegraphs {
-        if d.telegraphs.contains_key(&t.seq) {
+        let entity = d.telegraphs.get(&t.seq).copied();
+        if entity.is_some() && !preset_changed {
             continue;
         }
-        let rgba = theme(&st.pack.theme.telegraph, &t.color, AOE);
-        let m = d.mat(&mut mats, rgba, true);
-        let mesh = d.shape_mesh(&mut meshes, &t.shape);
+        let mut rgba = theme(&st.pack.theme.telegraph, &t.color, AOE);
+        if t.color == "aoe" && rgba[0] > 2.0 * rgba[1] && rgba[0] > 2.0 * rgba[2] {
+            rgba = [1.0, 0.48, 0.14, rgba[3]];
+        }
+        let Some(mesh) = d.aid_mesh(&mut meshes, t.shape, rgba, t.flash) else { continue };
+        if let Some(e) = entity {
+            commands.entity(e).insert(Mesh3d(mesh));
+            continue;
+        }
+        let m = d.aid_material.get_or_insert_with(|| {
+            mats.add(StandardMaterial { unlit: true, alpha_mode: AlphaMode::Blend, cull_mode: None, ..default() })
+        }).clone();
         let ec = commands.spawn((
             Mesh3d(mesh),
             MeshMaterial3d(m),
+            // Training overlays must stay out of depth-only shadow passes.
+            NotShadowCaster,
             Transform::from_translation(to_world(t.origin, Y_TELEGRAPH as f64)).with_rotation(bearing_rot(t.bearing)),
             // fx hides the shape while the game's omen effect stands for it (docs/tech/vfx-in-fight.md)
             super::fx::TelegraphShape(t.seq),
         ));
-        // Every cast shape and snapshot flash stays drawn in the default view (user feedback 03/12: the AoE telegraphs
-        // and the snapshot of the whole fight were gone since 0bda90f made the ones without a game stand-in debug
-        // aids). `fx::hide_covered` hides the shape whenever the game's omen effect plays for it.
-        if t.standin_of.is_none() && d.gap_logged.insert(format!("shape:{}", t.color)) {
-            info!("XIVSIM_GAP telegraph {:?} ({:?}, flash {}): no game omen, shape drawn", t.color, t.owner, t.flash);
-        }
         let e = ec.id();
         d.telegraphs.insert(t.seq, e);
     }
@@ -509,8 +604,8 @@ pub fn sync(
                 let rgba = theme(&st.pack.theme.telegraph, &b.color, AOE);
                 let m = d.mat(&mut mats, rgba, true);
                 let mesh = d.shape_mesh(&mut meshes, &b.shape);
-                // bait previews are a Godot aid (the game shows nothing before the bait resolves): debug view only
-                let e = commands.spawn((Mesh3d(mesh), MeshMaterial3d(m), Transform::default(), Visibility::Hidden, DebugAid { managed: true })).id();
+                // The game shows nothing before the bait resolves. Keep this preview in the debug view.
+                let e = commands.spawn((Mesh3d(mesh), MeshMaterial3d(m), NotShadowCaster, Transform::default(), Visibility::Hidden, DebugAid { managed: true })).id();
                 d.baits.insert(b.seq, e);
                 e
             }
@@ -535,7 +630,7 @@ pub fn sync(
     // --- tethers -------------------------------------------------------------------------------------------------------
     let pos_of = |r: &EntityRef| -> Option<Vec3> {
         match r {
-            EntityRef::Player(s) => v.players.iter().find(|p| p.slot == *s).map(|p| to_world(p.pos, p.y + TETHER_Y as f64)),
+            EntityRef::Player(s) => v.players.iter().find(|p| p.slot == *s).map(|p| to_world(super::party::drawn_pos(v, p), p.y + TETHER_Y as f64)),
             EntityRef::Npc(id) => v.npcs.iter().find(|n| n.id == *id).map(|n| to_world(n.pos, n.y + TETHER_Y as f64)),
         }
     };
@@ -549,7 +644,7 @@ pub fn sync(
         let m = d.mat(&mut mats, [0.8, 0.8, 0.8, 1.0], true);
         // fx hides the line while the game's Channeling effect of tether i plays (docs/tech/vfx-in-fight.md)
         let e = commands
-            .spawn((Mesh3d(meshes.add(Cuboid::new(TETHER_W, TETHER_W, 1.0))), MeshMaterial3d(m), Transform::default(), super::fx::TetherShape(d.tethers.len())))
+            .spawn((Mesh3d(meshes.add(Cuboid::new(TETHER_W, TETHER_W, 1.0))), MeshMaterial3d(m), NotShadowCaster, Transform::default(), super::fx::TetherShape(d.tethers.len())))
             .id();
         d.tethers.push(e);
         d.tether_ids.push(u32::MAX);
@@ -592,7 +687,7 @@ pub fn sync(
         }
         while d.nav.len() < want.len() {
             let m = d.mat(&mut mats, [1.0, 1.0, 1.0, 0.5], true);
-            let e = commands.spawn((Mesh3d(meshes.add(flat_mesh(ring(0.9, 1.0, 48), 0.0))), MeshMaterial3d(m), Transform::default())).id();
+            let e = commands.spawn((Mesh3d(meshes.add(flat_mesh(ring(0.9, 1.0, 48), 0.0))), MeshMaterial3d(m), NotShadowCaster, Transform::default())).id();
             d.nav.push(e);
         }
         for (i, (at, r)) in want.iter().enumerate() {
@@ -611,6 +706,7 @@ pub fn sync(
                 .spawn((
                     Mesh3d(meshes.add(flat_mesh(ring(0.35, 0.6, 32), 0.0))),
                     MeshMaterial3d(m),
+                    NotShadowCaster,
                     Transform::from_translation(to_world(g, Y_BAIT as f64)),
                     DebugAid { managed: false },
                     Visibility::Hidden,
@@ -823,14 +919,9 @@ pub fn report_fallbacks(
 ) {
     let mut alive = std::collections::BTreeSet::new();
     for (e, vis, ph, tether, waymark, wall, floor, mesh) in &q {
-        let kind = match (ph, tether, waymark && mesh, wall, floor) {
-            (Some(p), ..) => format!("capsule {:?}", p.0),
-            (_, true, ..) => "tether line (no Channeling effect)".to_string(),
-            (_, _, true, ..) => "waymark disc (no field-marker effect)".to_string(),
-            (_, _, _, true, _) => "death-wall ring (no border effect)".to_string(),
-            (_, _, _, _, true) => "placeholder floor (no level)".to_string(),
-            _ => continue,
-        };
+        if ph.is_none() && !tether && !(waymark && mesh) && !wall && !floor {
+            continue;
+        }
         // a capsule hides with its root (the NPC is not visible): only its own and its root's visibility count
         let root_hidden = parents.get(e).ok().and_then(|c| roots.get(c.parent()).ok()).is_some_and(|v| *v == Visibility::Hidden);
         if *vis == Visibility::Hidden || root_hidden {
@@ -839,7 +930,18 @@ pub fn report_fallbacks(
         alive.insert(e);
         let n = seen.entry(e).or_insert(0);
         *n += 1;
-        if *n == FALLBACK_REPORT_FRAMES && logged.insert(kind.clone()) {
+        if *n != FALLBACK_REPORT_FRAMES {
+            continue;
+        }
+        let kind = match (ph, tether, waymark && mesh, wall, floor) {
+            (Some(p), ..) => format!("capsule {:?}", p.0),
+            (_, true, ..) => "tether line (no Channeling effect)".to_string(),
+            (_, _, true, ..) => "waymark disc (no field-marker effect)".to_string(),
+            (_, _, _, true, _) => "death-wall ring (no border effect)".to_string(),
+            (_, _, _, _, true) => "placeholder floor (no level)".to_string(),
+            _ => continue,
+        };
+        if logged.insert(kind.clone()) {
             info!("XIVSIM_GAP fallback shown: {kind}");
         }
     }

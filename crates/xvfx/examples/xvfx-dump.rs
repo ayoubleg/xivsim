@@ -1,9 +1,10 @@
 //! Headless run of one AVFX through the xvfx runtime (no GPU): steps N frames at the AVFX rate (30 fps, `xivsim_xvfx::FPS`,
-//! xiv_curve.gd:18) and prints, per frame, the live particle nodes per particle type, the drawn items, the live Powder /
-//! Line items, the RNG state and a checksum of the draw list; then a per-particle census in the form of the Godot sim's
+//! in the simulation) and prints, per frame, the live particle nodes per particle type, the drawn items, the live Powder /
+//! Line items, the RNG state and a checksum of the draw list, followed by a per-particle census compatible with
 //! `REF/cmp/census/*.md` (spawned, first spawn, alive frames, drawn frames).
 //!
-//! Usage: `cargo run -p xivsim-xvfx --example xvfx-dump -- <pack game dir> <avfx path> [--frames N] [--every K]`
+//! Usage: `cargo run -p xivsim-xvfx --example xvfx-dump -- <pack game dir> <avfx path> [--frames N] [--every K] [--loop] [--stats]`
+//! With `--stats`, the peaks of slot count and live nodes are printed on stderr. These are counts, not process memory.
 //!
 //! The draw list is built with a fixed TEST camera (engine space: eye (0, 10, -25) looking at (0, 1, 0)); it only
 //! exercises the camera-dependent builders, it is not a reference view.
@@ -123,14 +124,18 @@ fn span(s: &mut Option<(f64, f64)>, t: f64) {
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.len() < 2 {
-        eprintln!("usage: xvfx-dump <game dir> <avfx path> [--frames N] [--every K]");
+        eprintln!("usage: xvfx-dump <game dir> <avfx path> [--frames N] [--every K] [--loop] [--stats]");
         std::process::exit(2);
     }
     let mut frames = 200u64;
+    let mut looping = false;
+    let mut stats = false;
     let mut every = 1u64;
     let mut i = 2;
     while i < args.len() {
         match args[i].as_str() {
+            "--loop" => looping = true,
+            "--stats" => stats = true,
             "--frames" => {
                 frames = args[i + 1].parse().expect("--frames N");
                 i += 1;
@@ -148,26 +153,30 @@ fn main() {
     let def = EffectDef::new(file);
     let cam = Camera::look_at(Vec3::new(0.0, 10.0, -25.0), Vec3::new(0.0, 1.0, 0.0));
     let mut rt = Runtime::new();
-    let id = rt.spawn(def.clone(), SpawnParams::default());
+    let id = rt.spawn(def.clone(), SpawnParams { looping, ..Default::default() });
     println!("# {}  ({} particles, {} emitters; step 1/30 s; test camera eye (0,10,-25) -> (0,1,0))", args[1], def.particles.len(), def.emitters.len());
     let mut census: BTreeMap<usize, Census> = def.particles.iter().map(|p| (p.index, Census { kind: p.kind, ..Census::default() })).collect();
     let mut seen = std::collections::BTreeSet::new();
     let mut total: u64 = 0xcbf2_9ce4_8422_2325;
     let mut last_line = String::new();
     let mut created: Vec<(u32, u32)> = Vec::new();
+    let (mut high, mut live_peak) = (0, 0);
     for f in 1..=frames {
         rt.step(1.0 / 30.0);
         let Some(e) = rt.effect(id) else {
             println!("frame {f:4}: effect ended (freed)");
             break;
         };
+        if stats {
+            high = high.max(e.slots.len());
+            live_peak = live_peak.max(e.stats.emitters + e.stats.particles);
+        }
         let t = e.t;
         created = e.created.clone();
         let mut live: BTreeMap<&'static str, usize> = BTreeMap::new();
-        for (si, s) in e.slots.iter().enumerate() {
-            let Some(s) = s else { continue };
+        for s in e.slots.iter().flatten() {
             let Node::Particle(p) = &s.node else { continue };
-            if seen.insert(si) {
+            if seen.insert(s.serial) {
                 let c = census.get_mut(&p.def).expect("def");
                 c.spawned += 1;
                 c.first_spawn.get_or_insert(t);
@@ -209,11 +218,41 @@ fn main() {
             println!("{line}");
             if std::env::var("XVFX_DUMP_COLORS").is_ok() {
                 for it in dl.items.iter().filter(|i| !matches!(i.geometry, Geometry::Default)) {
-                    println!("    p{} {} colour [{:.3}, {:.3}, {:.3}, {:.3}] fade {:.3} blend {}", it.particle, type_name(it.kind), it.color[0], it.color[1], it.color[2], it.color[3], it.fade, it.state.blend);
+                    let tex: Vec<String> = it.textures.iter().filter(|t| t.enabled).map(|t| format!("{}:{}[c2a {} cc {} ca {} uv {}]", t.slot, t.path.as_deref().unwrap_or("-").rsplit('/').next().unwrap_or("-"), t.color_to_alpha as u8, t.calc_color, t.calc_alpha, t.uv_set)).collect();
+                    println!(
+                        "    p{} {} colour [{:.3}, {:.3}, {:.3}, {:.3}] fade {:.3} blend {} ztest {} zwrite {} soft {}({}) dpof {} zb {}/{} cull {} rbdt {} pos [{:.2} {:.2} {:.2}] size [{:.2} {:.2} {:.2}] tex {}",
+                        it.particle,
+                        type_name(it.kind),
+                        it.color[0],
+                        it.color[1],
+                        it.color[2],
+                        it.color[3],
+                        it.fade,
+                        it.state.blend,
+                        it.state.depth_test,
+                        it.state.depth_write,
+                        it.state.soft,
+                        it.state.soft_range,
+                        it.state.depth_offset,
+                        it.state.zbias_scale,
+                        it.state.zbias_distance,
+                        it.state.culling,
+                        it.state.billboard,
+                        it.world.origin.x,
+                        it.world.origin.y,
+                        it.world.origin.z,
+                        it.world.basis.column(0).length(),
+                        it.world.basis.column(1).length(),
+                        it.world.basis.column(2).length(),
+                        tex.join(" ")
+                    );
                 }
             }
         }
         last_line = line;
+    }
+    if stats {
+        eprintln!("peak {high} slots, {live_peak} live, {} bytes/slot", std::mem::size_of::<Option<xivsim_xvfx::instance::Slot>>());
     }
     println!("last: {last_line}");
     println!("run checksum {total:016x}, final rng {:08x} {:08x} {:08x} {:08x}", rt.rng.s[0], rt.rng.s[1], rt.rng.s[2], rt.rng.s[3]);

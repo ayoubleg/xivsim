@@ -1,0 +1,17 @@
+[package]
+name = "xivsim-plugin-lemegeton"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+path = "../app/src/lemegeton/mod.rs"
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+xivsim-sim-core = { path = "../sim-core" }
+xivsim-pack = { path = "../pack" }
+xivsim-plugin-api = { path = "../plugin-api" }

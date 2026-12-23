@@ -9,13 +9,10 @@ fn bearing_pos(bearing, dist_y) {
     center() + bearing_dir(bearing) * dist_y
 }
 
-// P3:614-618: role i at 45° x i around `c`.
-fn ring(c, r_y) {
+// A stack has one destination. Only players with a separate assignment leave it.
+fn party_at(c) {
     let out = #{};
-    let rs = roles();
-    for i in 0..8 {
-        out[rs[i]] = c + bearing_dir(45.0 * i) * r_y;
-    }
+    for r in roles() { out[r] = c; }
     out
 }
 
@@ -71,15 +68,15 @@ fn jump_number(m) {
 
 // P3:877-881
 fn tank_spot_dict() {
-    let out = ring(point("CH_PARTY"), sp::TANK_RING_Y);
+    let out = party_at(point("CH_PARTY"));
     out.t1 = point("CH_MT");
     out.t2 = point("CH_OT");
     out
 }
 
 // P3:1134-1135: the party gathers between Alex and BJ right after the crystals [user 22/11].
-fn inc_north_spots(m) {
-    ring(inc(m, point("INC_GROUP")), sp::NORTH_RING_Y)
+fn inc_north_spot(m) {
+    inc(m, point("INC_GROUP"))
 }
 
 // P3:159-160 crystal box corner i (INC_BOX)
@@ -92,6 +89,7 @@ fn inc_box(i) {
 
 // P3:538 teleport_all(P_START); strat members of P3:1751.
 fn setup() {
+    this.crystal_order = [];
     teleport_all(frame("P_START", 0.0));
     this.ray_baiters = #{};                                                    // P3:1751
     this.ray_baiter_order = [];
@@ -111,15 +109,11 @@ fn skip_to(start) {
     if index == 1 || index == 5 {
         teleport_all(tank_spot_dict());                                       // P3:559
     } else if index == 2 || index == 6 {
-        teleport_all(ring(point("TO_MID"), sp::MID_RING_Y));                  // P3:562
+        teleport_all(party_at(point("TO_MID")));                              // P3:562
     } else if index == 3 {
-        teleport_all(ring(inc(m, point("INC_GROUP")), sp::SKIP3_RING_Y));     // P3:567
-    } else if index == 4 {
-        teleport_all(ring(center(), sp::MID_RING_Y));                         // P3:569
-    } else if index == 7 {
-        teleport_all(ring(center(), sp::IH_RING_Y));                          // P3:574
-    } else if index == 8 {
-        teleport_all(ring(center(), sp::MID_RING_Y));                         // P3:579
+        teleport_all(party_at(inc_north_spot(m)));                             // P3:567
+    } else if index == 4 || index == 7 || index == 8 {
+        teleport_all(party_at(center()));                                     // P3:569,574,579
     }
 }
 
@@ -189,7 +183,7 @@ fn tank_swap() {
 
 // P3:921-922
 fn to_mid() {
-    move_all(ring(point("TO_MID"), sp::MID_RING_Y));
+    move_all(party_at(point("TO_MID")));
 }
 
 // P3:1410-1413 (after robots_leave and the Alex bearing of the mechanics)
@@ -202,11 +196,11 @@ fn alex_return() {
 
 // P3:953 [TB] step 4
 fn inception_formation() {
-    move_all(ring(center(), sp::MID_RING_Y));
+    move_all(party_at(center()));
 }
 
 // P3:970-980: both tethered players of a side first wait together at the "north" spot [user]; the others pre-spread
-// on the crystal box [TB step 5], corners by role order [Déduit]. (P3:975-979 --test-crystal-touch / -off are test
+// on the crystal box [TB step 5], claiming interchangeable corners. (P3:975-979 --test-crystal-touch / -off are test
 // flags of the Godot command line, never passed by the oracle.)
 fn spheres_spawn() {
     let m = mech_state();
@@ -214,8 +208,26 @@ fn spheres_spawn() {
         let s = m.inc_sphere_of[role];
         move(role, inc_a(m, spot("INC_TETHER_SPOTS", s.sub_string(0, 1))[1]));
     }
-    for i in 0..m.inc_crystals.len() {
-        move(m.inc_crystals[i], inc_a(m, inc_box(i)));
+    // The four visible sphere tethers leave exactly four free players.
+    let free = [];
+    for r in roles() {
+        if !m.inc_tethered.contains(r) { free.push(r); }
+    }
+    let corners = [];
+    for i in 0..free.len() { corners.push(inc_a(m, inc_box(i))); }
+    this.crystal_order = bot_claims("p3_crystal_corners", free, corners, 3.0);
+    for (r, i) in this.crystal_order { move(r, corners[i]); }
+}
+
+// Players have had time to claim a corner since the tethers. Keep the others
+// in place, and allow five seconds to finish a swap before the puddles drop.
+fn crystal_icons() {
+    let m = mech_state();
+    let corners = [];
+    for i in 0..this.crystal_order.len() { corners.push(inc_a(m, inc_box(i))); }
+    let order = bot_reclaim(this.crystal_order, corners, 3.0);
+    for (r, i) in order {
+        if r != this.crystal_order[i] { move(r, corners[i]); }
     }
 }
 
@@ -241,7 +253,7 @@ fn sphere_moves() {
     while this.sphere_moved < m.sphere_done.len() {
         let role = m.sphere_done[this.sphere_moved];
         this.sphere_moved += 1;
-        move(role, inc_north_spots(m)[role]);
+        move(role, inc_north_spot(m));
     }
 }
 
@@ -257,9 +269,9 @@ fn spheres_force() {
 // P3:1140-1143: the 4 crystal bearers leave their puddles straight for Alex.
 fn inc_north() {
     let m = mech_state();
-    let spots = inc_north_spots(m);
+    let group = inc_north_spot(m);
     for role in m.inc_crystals {
-        move(role, spots[role]);
+        move(role, group);
     }
 }
 
@@ -271,9 +283,9 @@ fn flare_gather(who) {
     } else if who == "mt" {
         move("t1", inc(m, point("INC_MT_WAIT")));
     } else {
-        let group = ring(inc(m, point("INC_GROUP")), sp::FLARE_RING_Y);
+        let group = inc_north_spot(m);
         for role in roles() {
-            if role != "t1" && role != "t2" { move(role, group[role]); }
+            if role != "t1" && role != "t2" { move(role, group); }
         }
     }
 }
@@ -291,7 +303,7 @@ fn flare_step(i) {
 
 // P3:1200-1201 [TB] step 13
 fn inception_mid() {
-    move_all(ring(center(), sp::MID_RING_Y));
+    move_all(party_at(center()));
 }
 
 // P3:1243-1244: direction the heart travels (start point to exit), the "new relative north" of the split.
@@ -300,25 +312,21 @@ fn heart_travel_bearing(m) {
     bearing_of(exit - inc_a(m, p::INC_HEART_START))
 }
 
-// P3:1247-1263: looking at the heart's destination, tanks + Shared Sentence right, the rest left [LPDU].
+// The six players coming from the last Flarethrower need another half second
+// to finish stacking at centre before the party splits for Sacrament.
 fn inception_split() {
+    after(0.5, "inception_leave_mid");
+}
+
+// P3:1247-1263: looking at the heart's destination, tanks + Shared Sentence right, the rest left [LPDU].
+fn inception_leave_mid() {
     let m = mech_state();
     let north = heart_travel_bearing(m);
     let right = bearing_pos(north + 90.0, sp::SPLIT_Y);
     let left = bearing_pos(north - 90.0, sp::SPLIT_Y);
-    let r_group = [];
-    let l_group = [];
     for role in roles() {
         let ss = role in m.inc_debuff && m.inc_debuff[role] == "ss";
-        if role == "t1" || role == "t2" || ss { r_group.push(role); } else { l_group.push(role); }
-    }
-    for g in [[r_group, right], [l_group, left]] {
-        let rs = g[0];
-        let c = g[1];
-        for i in 0..rs.len() {
-            let off = if i == 0 { v(0.0, 0.0) } else { bearing_dir(north + sp::SPLIT_SPREAD_TURN * i) * sp::SPLIT_SPREAD_Y };
-            move(rs[i], c + off);
-        }
+        move(role, if role == "t1" || role == "t2" || ss { right } else { left });
     }
 }
 
@@ -330,7 +338,7 @@ fn post_sacrament() {
     for r in p::DPS {
         if r in m.inc_debuff && m.inc_debuff[r] == "ro" { ro_dps = r; }
     }
-    let others = [];
+    let group = inc_b(m, point("INC_GROUP_E"));
     for role in roles() {
         if role == "t2" {
             move(role, inc_b(m, point("INC_OT_JUMP")));
@@ -341,14 +349,8 @@ fn post_sacrament() {
         } else if role == ro_dps {
             move(role, inc_b(m, point("INC_TETHER_W")));
         } else {
-            others.push(role);
+            move(role, group);
         }
-    }
-    let ge = point("INC_GROUP_E");
-    for i in 0..others.len() {
-        let y = sp::POST_SAC_Y0 + sp::POST_SAC_DY * (i % 3);
-        let x = ge.x - (if i >= 3 { sp::POST_SAC_BACK_X } else { 0.0 });
-        move(others[i], inc_b(m, v(x, y)));
     }
 }
 
@@ -356,7 +358,7 @@ fn post_sacrament() {
 
 // P3:1435 [TB] steps 1-2: everyone baits the chakrams in the middle.
 fn wormhole_formation() {
-    move_all(ring(center(), sp::WH_RING_Y));
+    move_all(party_at(center()));
 }
 
 // P3:1508-1517
@@ -503,7 +505,7 @@ fn after_repentance(i) {
 
 // P3:1905 [TB] step 15
 fn ih_positions() {
-    move_all(ring(center(), sp::IH_RING_Y));
+    move_all(party_at(center()));
 }
 
 // P3:1929-1940: true north, tanks right (east), healers left (west), DPS without Enumeration out [TB, user]; the
@@ -515,27 +517,22 @@ fn enum_positions() {
     let w = point("ENUM_W");
     let e = point("ENUM_E");
     move(w_dps, w);
-    move("h1", w + v(0.0, -sp::ENUM_STACK_DZ));
-    move("h2", w + v(0.0, sp::ENUM_STACK_DZ));
+    move("h1", w);
+    move("h2", w);
     move(e_dps, e);
-    move("t1", e + v(0.0, -sp::ENUM_STACK_DZ));
-    move("t2", e + v(0.0, sp::ENUM_STACK_DZ));
-    let out = [];
+    move("t1", e);
+    move("t2", e);
     for r in p::DPS {
-        if !(r in m.enum_holders) { out.push(r); }
-    }
-    let spots = points("ENUM_OUT");
-    for i in 0..out.len() {
-        move(out[i], spots[i]);
+        if !(r in m.enum_holders) { move(r, point("ENUM_OUT")); }
     }
 }
 
 // P3:1957-1958
 fn uptime() {
-    move_all(ring(center(), sp::MID_RING_Y));
+    move_all(party_at(center()));
 }
 
 // P3:1974
 fn summon() {
-    move_all(ring(point("SUMMON_STACK"), sp::MID_RING_Y));
+    move_all(party_at(point("SUMMON_STACK")));
 }

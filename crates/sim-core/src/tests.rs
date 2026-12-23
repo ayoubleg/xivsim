@@ -58,6 +58,7 @@ pub(crate) fn defs() -> RunDefs {
         aggro: AggroDef::default(),
         actions: Vec::new(),
         role_actions: BTreeMap::new(),
+        jobs: Default::default(),
         hp_curves: Vec::new(),
         hp_gaps: Vec::new(),
         options: Vec::new(),
@@ -93,13 +94,13 @@ fn fire_tick_matches_oracle_measurements() {
 }
 
 #[test]
-fn godot_timer_passes_match_oracle() {
+fn timer_passes_match_oracle() {
     // SceneTreeTimer: `time_left -= 1/60` per process_timers pass, fires on <= 0 (f64). ORA p1/m4: Splash timers
     // `i * 1.11` s (P1:640) created by the entry at f = 262 fire at f = 262, 328, 395, 461, 528, 595.
-    let passes: Vec<u64> = (0..6).map(|i| godot_timer_frames(i as f64 * 1.11)).collect();
+    let passes: Vec<u64> = (0..6).map(|i| timer_passes(i as f64 * 1.11)).collect();
     assert_eq!(passes, vec![1, 67, 134, 200, 267, 334]);
-    assert_eq!(godot_timer_frames(0.3), 19); // 0.3 - 18/60 > 0 in f64: ORA m3 bots move at f = 184 + 18
-    assert_eq!(godot_timer_frames(1.2), 72); // ORA m6: series 2 spread at f = 136 + 71 = 207
+    assert_eq!(timer_passes(0.3), 19); // 0.3 - 18/60 > 0 in f64: ORA m3 bots move at f = 184 + 18
+    assert_eq!(timer_passes(1.2), 72); // ORA m6: series 2 spread at f = 136 + 71 = 207
     let mut w = world();
     w.clock.phase_tick = 4822; // m4 `splash` entry (80.36 s, start 76.0)
     for i in 0..6 {
@@ -115,6 +116,36 @@ fn godot_timer_passes_match_oracle() {
     w.after(crate::ScriptTarget::Mechanics, 0.3, "b", vec![]);
     let ticks: Vec<u64> = w.timers.iter().map(|t| t.fire_tick).collect();
     assert_eq!(ticks, vec![101, 119]);
+}
+
+#[test]
+fn countdown_batching_matches_the_stepwise_reference() {
+    // Include exact tick boundaries, their direct neighbours, and crossings of powers of two.
+    for n in 1..=600 {
+        let seconds = n as f64 * crate::DT;
+        for d in [seconds.next_down(), seconds, seconds.next_up(), n as f64 * 0.137] {
+            let mut left = d;
+            let mut expected = 0;
+            while left > 0.0 {
+                left -= crate::DT;
+                expected += 1;
+            }
+            assert_eq!(timer_passes(d), expected, "{d}");
+        }
+    }
+}
+
+#[test]
+fn distant_timer_does_not_wrap_or_block_the_queue() {
+    let mut w = world();
+    w.clock.phase_tick = 123;
+    w.after(crate::ScriptTarget::Mechanics, f64::MAX, "distant", vec![]);
+    w.after(crate::ScriptTarget::Mechanics, 0.0, "now", vec![]);
+    w.rebase_created_since(0, 123, 456);
+    w.clock.phase_tick = 456;
+    assert_eq!(w.pop_due_timer().unwrap().seq, 1);
+    assert_eq!(w.timers[0].fire_tick, u64::MAX);
+    assert!(w.pop_due_timer().is_none());
 }
 
 #[test]
@@ -257,6 +288,27 @@ fn status_freed_this_tick_is_still_found_by_name() {
 }
 
 #[test]
+fn a_seek_retains_the_heading_of_a_same_tick_hidden_caster() {
+    use crate::{view::WorldView, SimEvent};
+    let mut d = defs();
+    let mut w = world();
+    w.spawn_npc(&d, "visible", "liquid", CENTER, 0.0, &SpawnOpts::default()).unwrap();
+    let helper = d.npc_defs.get_mut("liquid").unwrap();
+    helper.visible = false;
+    helper.targetable = false;
+    let id = w.spawn_npc(&d, "cone", "liquid", CENTER, 167.5, &SpawnOpts::default()).unwrap();
+    w.effect(EntityRef::Npc(id), 25369, vec![], Some(CENTER));
+    w.remove_npc_id(id);
+    let view = WorldView::of(&w);
+    assert!(view.npcs.iter().all(|n| n.id != id));
+    assert_eq!(view.recent_actions.len(), 2);
+    assert!(matches!(view.recent_actions[0].ev, SimEvent::NpcSpawned { id: who, face, .. } if who == id && face == 167.5));
+    assert!(matches!(view.recent_actions[1].ev, SimEvent::ActionEffect { src: EntityRef::Npc(who), .. } if who == id));
+    w.clock.phase_tick += RECENT_ACTION_TICKS + 1;
+    assert!(WorldView::of(&w).recent_actions.is_empty());
+}
+
+#[test]
 fn npc_status_param_and_replace_by_sid() {
     let d = defs();
     let mut w = world();
@@ -268,7 +320,16 @@ fn npc_status_param_and_replace_by_sid() {
     w.add_status(&d, e, "water_res_down", 5.0, 1, 0).unwrap();
     assert_eq!(w.statuses(e).len(), 1); // REC keeps NPC statuses per SID
     assert_eq!(w.statuses(e)[0].param, None);
-    // NPC statuses never expire on their own (oracle README §3)
+    // an NPC status ends at its duration like a player's (replay: status 2195, 4.000 s, ref/p4_actlog/beta.md:22);
+    // a duration of 0 never ends
+    w.add_status(&d, e, "water_res_down", 4.0, 1, 0).unwrap();
+    w.clock.run_tick += 239;
+    w.expire_statuses();
+    assert_eq!(w.statuses(e).len(), 1);
+    w.clock.run_tick += 1;
+    w.expire_statuses();
+    assert!(w.statuses(e).is_empty());
+    w.add_status(&d, e, "water_res_down", 0.0, 1, 0).unwrap();
     w.clock.run_tick += 100_000;
     w.expire_statuses();
     assert_eq!(w.statuses(e).len(), 1);
@@ -429,30 +490,21 @@ fn deathwall_listed_not_counted_two_ticks_later() {
 fn spawn_fall_matches_oracle() {
     // ORA p1 m1 (t1, f = 0..4): y = 0.4318, 0.4257, 0.4167, 0.4046, 0.3895 from y = 1/2.3 with gravity 25/2.3
     // (PCH:12, party_controller.gd:13-16), semi-implicit Euler.
-    // t2 is a plain bot (the test world's focus seat is t1).
-    let mut w = world();
-    let expect = ["0.4318", "0.4257", "0.4167", "0.4046", "0.3895"];
-    for e in expect {
-        w.step_physics();
-        assert_eq!(fmt_float(w.player(Slot::T2).y), e);
-    }
-    // The focus seat (Godot `Player` node, player_role r1 in the oracle) adds the PMC gravity 37 after each bot
-    // fall step (PMC:109-111): ORA p1 m1 r1, f = 0..4.
     let mut w = world();
     w.config.focus = Slot::R1;
-    let expect = ["0.4318", "0.4213", "0.4033", "0.3778", "0.3448"];
-    for e in expect {
+    // Focus selects player-dependent choices, never an additional physics controller.
+    for expected in ["0.4318", "0.4257", "0.4167", "0.4046", "0.3895"] {
         w.step_physics();
-        assert_eq!(fmt_float(w.player(Slot::R1).y), e);
+        for p in &w.players {
+            assert_eq!(fmt_float(p.y), expected);
+        }
     }
-    // ... and lands at the measured rest height -0.0164 on f = 11 (ORA m1: f = 10 still falling)
-    for _ in 5..11 {
+    for _ in 5..16 {
         w.step_physics();
     }
-    assert!(!w.player(Slot::R1).on_floor);
+    assert!(w.players.iter().all(|p| !p.on_floor));
     w.step_physics();
-    assert!(w.player(Slot::R1).on_floor);
-    assert_eq!(fmt_float(w.player(Slot::R1).y), "-0.0164");
+    assert!(w.players.iter().all(|p| p.on_floor && p.y == FLOOR_Y && p.vy == 0.0));
     // spawn facing: t1 at (100, 100 - 5/2.3) faces south (180), h1 faces east (90) (ORA m1 f = 0)
     let w = world();
     assert_eq!(w.player(Slot::T1).face.map(snap), Some(180.0));
@@ -491,7 +543,9 @@ fn bot_walk_step_and_arrival() {
     let p = w.player(Slot::T1);
     assert!(p.nav.at_target);
     assert!(close(p.face.unwrap(), 270.0, 1e-6));
-    // airborne bots do not walk; frozen bots do not walk
+    w.step_physics();
+    assert_eq!(w.player(Slot::T1).vel, Vec2::ZERO);
+    // airborne bots do not walk
     let mut w = world();
     w.move_to(Slot::T1, CENTER);
     let before = w.player(Slot::T1).pos;
@@ -551,9 +605,9 @@ fn bot_arrival_is_tested_in_float32_sim_units() {
     // PCH:178 `global_position.distance_squared_to(target) < 0.1` (Vector3 float32, sim units).
     let target = Vec2::new(86.1, 112.0);
     // ORA p3/m3 p3_inc_tethers-23: r1 at 0.1375 y, d2 = 0.0999886 sim² in float32 (arrived in our model)
-    assert!(godot_arrived(Vec2::new(85.9651947, 111.9785541), -0.0164, target));
-    assert!(!godot_arrived(Vec2::new(85.9, 111.9785541), -0.0164, target));
-    assert!(godot_arrived(target, -0.0164, target));
+    assert!(arrived_at_target(Vec2::new(85.9651947, 111.9785541), -0.0164, target));
+    assert!(!arrived_at_target(Vec2::new(85.9, 111.9785541), -0.0164, target));
+    assert!(arrived_at_target(target, -0.0164, target));
 }
 
 #[test]
@@ -575,6 +629,24 @@ fn float32_chase_step_and_distance() {
 }
 
 #[test]
+fn party_speed_combines_with_sprint_and_a_named_slow() {
+    let mut d = defs_with_actions();
+    d.party.movement.run_speed = 6.0;
+    d.party.movement.sprint_multiplier = 1.3;
+    let cfg = RunConfig::new(RunMode::Phase { phase: "p1".into(), start: "pull".into() }, "lpdu");
+    let mut w = World::new(cfg, &d.party);
+    for seat in Slot::ALL {
+        assert_eq!(w.move_speed(seat), 6.0);
+    }
+    w.set_speed_factor(Slot::T1, "heavy", 0.9);
+    assert!(close(w.move_speed(Slot::T1), 5.4, 1e-12));
+    w.clear_speed_factor(Slot::T1, "heavy");
+    w.use_action(&d, Slot::T1, "sprint").unwrap();
+    assert!(close(w.move_speed(Slot::T1), 7.8, 1e-12));
+    assert_eq!(w.move_speed(Slot::H1), 6.0);
+}
+
+#[test]
 fn sprint_multiplies_speed_for_ten_seconds() {
     // SEQ:424-438: x1.25 for 10 s, through the Sprint action (R7).
     let d = defs_with_actions();
@@ -590,6 +662,75 @@ fn sprint_multiplies_speed_for_ten_seconds() {
     assert!(close(w.move_speed(Slot::T2), 14.3 / 2.3 * 0.5, 1e-12));
     w.clear_speed_factor(Slot::T2, "slow");
     assert!(close(w.move_speed(Slot::T2), 14.3 / 2.3, 1e-12));
+}
+
+#[test]
+fn sprint_applies_to_the_same_last_step_for_both_pilots() {
+    let d = defs_with_actions();
+    let mut w = world();
+    w.set_pilot(Slot::T2, Pilot::Human);
+    for slot in [Slot::T1, Slot::T2] {
+        let p = w.player_mut(slot);
+        p.on_floor = true;
+        p.y = 0.0;
+        p.pos = CENTER;
+        assert!(w.use_action(&d, slot, "sprint").unwrap());
+    }
+    w.move_to(Slot::T1, CENTER + Vec2::new(10.0, 0.0));
+    w.player_mut(Slot::T2).input.dir = Vec2::new(1.0, 0.0);
+    w.clock.run_tick += 599;
+    for speed in [BOT_SPEED * 1.25, BOT_SPEED] {
+        w.step_physics();
+        for slot in [Slot::T1, Slot::T2] {
+            assert!(close(w.player(slot).vel.x, speed, 1e-12));
+        }
+        w.clock.run_tick += 1;
+    }
+}
+
+#[test]
+fn forced_movement_cannot_be_cancelled_by_a_dash_or_queue_a_jump() {
+    let d = defs();
+    let mut w = world();
+    let slot = Slot::R1;
+    w.set_pilot(slot, Pilot::Human);
+    let dest = Vec2::new(110.0, 100.0);
+    w.slide_to(slot, dest, crate::DT, None);
+    for kind in [CommandKind::Dash { bearing: 90.0 }, CommandKind::Jump] {
+        w.apply_command(&d, &PlayerCommand { slot, kind });
+    }
+    assert!(!w.player(slot).input.jump_queued);
+    assert_eq!(w.step_tweens(), vec![SlideDone { slot, on_done: None }]);
+    assert_eq!(w.player(slot).pos, dest);
+    assert!(!w.player(slot).sliding);
+    w.hold_moves(slot, false);
+    w.knockback(&d, slot, 5.0, CENTER, crate::DT);
+    w.apply_command(&d, &PlayerCommand { slot, kind: CommandKind::Dash { bearing: 270.0 } });
+    w.step_tweens();
+    assert_eq!(w.player(slot).pos, Vec2::new(115.0, 100.0));
+    assert!(!w.player(slot).sliding);
+}
+
+#[test]
+fn freeze_between_input_and_physics_discards_jump_and_suspends_fall() {
+    let mut w = world();
+    let slot = Slot::R1;
+    w.set_pilot(slot, Pilot::Human);
+    w.apply_command(&defs(), &PlayerCommand { slot, kind: CommandKind::Jump });
+    let y = w.player(slot).y;
+    let pos = w.player(slot).pos;
+    let dash = PlayerCommand { slot, kind: CommandKind::Dash { bearing: 90.0 } };
+    w.apply_command(&defs(), &dash);
+    assert_eq!(w.tweens.len(), 1);
+    w.freeze(slot, true);
+    w.step_tweens();
+    assert!(w.tweens.is_empty());
+    assert_eq!(w.player(slot).pos, pos);
+    w.apply_command(&defs(), &dash);
+    w.step_physics();
+    let p = w.player(slot);
+    assert!(!p.input.jump_queued && w.tweens.is_empty());
+    assert_eq!((p.y, p.vy), (y, 0.0));
 }
 
 #[test]
@@ -652,6 +793,64 @@ fn slide_to_holds_moves_and_reports_the_end() {
 }
 
 #[test]
+fn flee_keeps_the_knockback_and_resumes_player_control_at_the_deadline() {
+    let d = defs_with_actions();
+    let mut w = world();
+    let slot = Slot::T1;
+    let start = CENTER + Vec2::new(1.0, 0.0);
+    w.set_pilot(slot, Pilot::Human);
+    w.player_mut(slot).pos = start;
+    w.player_mut(slot).on_floor = true;
+
+    w.seek_protection = true;
+    assert!(!w.flee(slot, 0.0, 4.0 * crate::DT));
+    w.seek_protection = false;
+    w.player_mut(Slot::T2).dead = true;
+    assert!(!w.flee(Slot::T2, 0.0, 4.0 * crate::DT));
+
+    w.knockback(&d, slot, 2.0, CENTER, 2.0 * crate::DT);
+    assert!(w.flee(slot, 0.0, 4.0 * crate::DT));
+    assert!(w.flee(Slot::M1, 0.0, 4.0 * crate::DT));
+    assert!(!w.use_action(&d, Slot::M1, "arms_length").unwrap());
+    w.apply_command(&d, &PlayerCommand { slot, kind: CommandKind::ArmsLength });
+    assert!(!w.kb_immune(&d, slot));
+    w.apply_command(&d, &PlayerCommand { slot, kind: CommandKind::Move { dir: Vec2::new(-1.0, 0.0) } });
+
+    w.step_tweens();
+    w.step_physics();
+    assert_eq!(w.player(slot).pos, start + Vec2::new(1.75, 0.0));
+    assert_eq!(w.player(slot).vel, Vec2::ZERO);
+    w.clock.run_tick += 1;
+
+    // The pending direction and deadline survive a checkpoint taken during the knockback.
+    w = World::from_json(&w.to_json().unwrap()).unwrap();
+    let step = w.player(slot).move_speed * crate::DT;
+    for _ in 1..4 {
+        w.step_tweens();
+        let face = w.player(slot).face;
+        w.apply_command(&d, &PlayerCommand { slot, kind: CommandKind::Face { bearing: 90.0 } });
+        w.apply_command(&d, &PlayerCommand { slot, kind: CommandKind::Dash { bearing: 270.0 } });
+        w.apply_command(&d, &PlayerCommand { slot, kind: CommandKind::Jump });
+        assert_eq!(w.player(slot).face, face);
+        assert!(w.tweens.is_empty());
+        assert!(!w.player(slot).input.jump_queued);
+        w.step_physics();
+        assert_eq!(w.player(slot).face, Some(0.0));
+        assert_eq!(w.player(slot).vel, Vec2::new(0.0, -w.player(slot).move_speed));
+        w.clock.run_tick += 1;
+    }
+    assert!(close(w.player(slot).pos.x, start.x + 2.0, 1e-12));
+    assert!(close(w.player(slot).pos.z, start.z - 3.0 * step, 1e-12));
+
+    w.step_physics();
+    assert!(close(w.player(slot).pos.x, start.x + 2.0 - step, 1e-12));
+    assert_eq!(w.player(slot).vel, Vec2::new(-w.player(slot).move_speed, 0.0));
+    w.apply_command(&d, &PlayerCommand { slot, kind: CommandKind::ArmsLength });
+    assert!(w.kb_immune(&d, slot));
+    assert!(w.use_action(&d, Slot::M1, "arms_length").unwrap());
+}
+
+#[test]
 fn npc_goto_is_linear_at_six_yalms_per_second() {
     // SEQ:677-681: duration max(dist / 6, 0.05).
     let d = defs();
@@ -694,6 +893,7 @@ fn human_input_is_immediate_and_blocked_when_frozen() {
     let p = w.player(Slot::R1).pos;
     w.step_physics();
     assert_eq!(w.player(Slot::R1).pos, p);
+    assert_eq!(w.player(Slot::R1).vel, Vec2::ZERO);
     // commands of a bot seat are ignored
     w.apply_command(&defs(), &PlayerCommand { slot: Slot::T1, kind: CommandKind::Move { dir: Vec2::new(1.0, 0.0) } });
     assert_eq!(w.player(Slot::T1).input.dir, Vec2::ZERO);
@@ -852,7 +1052,7 @@ fn never_rolled_options_only_come_from_a_fixed_setting() {
 #[test]
 fn provoke_and_shirk_move_the_aggro_head() {
     // R24: Provoke takes the nearest held, targetable NPC in range (25 y edge to edge), recast 30 s; Shirk gives what the
-    // user holds to the other tank; both refused without effect (no recast) when there is nothing to move.
+    // user holds to the other tank. Both can also reinforce the current holder's lead.
     let mut d = defs();
     let act = |key: &str, id, recast, effect| ActionDef { key: key.into(), id, status: 0, duration: 0.0, recast, effect };
     d.actions = vec![act("provoke", 7533, 30.0, ActionEffectKind::Provoke), act("shirk", 7537, 120.0, ActionEffectKind::Shirk)];
@@ -881,6 +1081,13 @@ fn provoke_and_shirk_move_the_aggro_head() {
     w.set_aggro(id, Some(Slot::T1));
     w.clock.run_tick += 30 * crate::TICK_HZ as u64;
     assert!(!w.use_action(&d, Slot::T2, "provoke").unwrap());
+    w.clock.run_tick += 90 * crate::TICK_HZ as u64;
+    assert!(!w.use_action(&d, Slot::T2, "shirk").unwrap(), "co-tank out of range");
+    w.player_mut(Slot::T2).pos = Vec2::new(100.0, 90.0);
+    assert!(w.use_action(&d, Slot::T2, "shirk").unwrap(), "reinforce the MT");
+    assert!(w.use_action_on(&d, Slot::T1, "provoke", Some(EntityRef::Npc(id))).unwrap());
+    assert_eq!(w.npc(id).unwrap().aggro, Some(Slot::T1));
+    assert!(!w.use_action(&d, Slot::T2, "shirk").unwrap(), "Shirk on recast");
 }
 
 #[test]
@@ -915,6 +1122,43 @@ fn provoke_takes_the_target_the_player_sent() {
     assert!(matches!(serde_json::from_str::<CommandKind>(&j).unwrap(), CommandKind::UseAction { target: Some(_), .. }));
     // an old client's command (no `target`) still parses
     assert!(matches!(serde_json::from_str::<CommandKind>(r#"{"UseAction":{"action":3}}"#).unwrap(), CommandKind::UseAction { target: None, .. }));
+}
+
+#[test]
+fn tank_limit_break_has_one_party_charge_within_its_phase_window() {
+    let mut d = defs();
+    let effect = ActionEffectKind::TankLimitBreak { phase: 1, from: 100, until: 220 };
+    for (slot, key, id) in [(Slot::T1, "lb_mt", 900), (Slot::T2, "lb_ot", 901)] {
+        d.actions.push(ActionDef { key: key.into(), id, status: id, duration: 8., recast: 1., effect });
+        d.role_actions.insert(slot.key().into(), vec![key.into()]);
+        d.status_defs.insert(key.into(), crate::StatusDef { ids: vec![id], stackable: false });
+    }
+    let mut w = world();
+    for (phase, tick) in [(0, 100), (1, 99), (1, 220), (2, 101)] {
+        w.clock.phase = phase;
+        w.clock.phase_tick = tick;
+        assert!(!w.use_action(&d, Slot::T1, "lb_mt").unwrap());
+    }
+    w.clock.phase = 1;
+    w.clock.phase_tick = 100;
+    w.clock.run_tick = 1_000;
+    w.player_mut(Slot::M1).dead = true;
+    w.player_mut(Slot::T2).dead = true;
+    assert!(!w.use_action(&d, Slot::T2, "lb_ot").unwrap());
+    w.player_mut(Slot::T2).dead = false;
+    assert!(!w.use_action(&d, Slot::T2, "lb_mt").unwrap());
+    assert!(w.use_action(&d, Slot::T2, "lb_ot").unwrap());
+    assert!(!w.use_action(&d, Slot::T1, "lb_mt").unwrap());
+    for s in Slot::ALL {
+        assert_eq!(w.has_status(EntityRef::Player(s), "lb_ot"), s != Slot::M1);
+        assert!(!w.has_status(EntityRef::Player(s), "lb_mt"));
+        assert!(!w.invulnerable(s));
+    }
+    // Even a shorter job recast must not restore the shared charge.
+    w.clock.phase_tick = 219;
+    w.clock.run_tick += 119;
+    w.player_mut(Slot::T2).dead = true;
+    assert!(!w.use_action(&d, Slot::T1, "lb_mt").unwrap());
 }
 
 #[test]
@@ -973,15 +1217,98 @@ fn npc_chases_its_aggro_holder_and_stops_at_melee_range() {
     w.player_mut(Slot::T1).pos = Vec2::new(100.0, 97.0);
     w.update_aggro_chase(&d);
     assert!((w.npc(id).unwrap().pos.z - 94.0).abs() < 1e-9);
-    // stationary, then casting: it does not walk
+    // Being stationary prevents movement while an explicit facing lock also prevents turning.
     w.player_mut(Slot::T1).pos = Vec2::new(100.0, 110.0);
     w.set_stationary(id, true);
+    w.lock_facing(id, true);
+    w.set_npc_bearing(id, 0.0);
     w.update_aggro_chase(&d);
     assert!((w.npc(id).unwrap().pos.z - 94.0).abs() < 1e-9);
+    assert_eq!(w.npc(id).unwrap().face, 0.0);
     w.set_stationary(id, false);
+    w.lock_facing(id, false);
+
+    // A cast holds position and bearing even through an aggro swap. An explicit script can still turn the boss.
+    let before_cast = w.npc(id).unwrap().pos;
     w.cast(crate::types::EntityRef::Npc(id), 1, 3.0, None, true);
+    w.player_mut(Slot::T2).pos = before_cast + Vec2::new(12.0, 0.0);
+    w.set_aggro(id, Some(Slot::T2));
     w.update_aggro_chase(&d);
-    assert!((w.npc(id).unwrap().pos.z - 94.0).abs() < 1e-9);
+    assert_eq!(w.npc(id).unwrap().pos, before_cast);
+    assert_eq!(w.npc(id).unwrap().face, 0.0);
+    w.set_npc_bearing(id, 45.0);
+    w.clock.phase_tick += 3 * crate::TICK_HZ as u64 - 1;
+    w.update_aggro_chase(&d);
+    assert_eq!(w.npc(id).unwrap().pos, before_cast);
+    assert_eq!(w.npc(id).unwrap().face, 45.0);
+
+    // On the expiry tick the chase resumes toward the new holder, even before cast cleanup.
+    w.clock.phase_tick += 1;
+    w.update_aggro_chase(&d);
+    assert!((w.npc(id).unwrap().pos.x - (before_cast.x + 9.0 / 60.0)).abs() < 1e-9);
+    assert_eq!(w.npc(id).unwrap().pos.z, before_cast.z);
+    assert!((w.npc(id).unwrap().face - 90.0).abs() < 1e-6);
+}
+
+#[test]
+fn hp_rate_changes_remain_continuous_and_reject_invalid_targets() {
+    let mut d = defs();
+    d.hp_curves = vec![HpCurveDef {
+        key: "meteor".into(),
+        npc: None,
+        phase: None,
+        npc_key: None,
+        max_hp: Some(116948),
+        points: vec![HpPointDef { at: HpAt::T(0.), hp: 100. }],
+        require: vec![],
+    }];
+    let mut w = world();
+    let id = w.spawn_npc_from(&NpcDef::builtin_helper(), "m", "helper", CENTER, 0., &Default::default());
+    assert!(w.hp_to(id, 0., 10.).is_err());
+    w.set_hp_curve(&d, id, "meteor", vec![]).unwrap();
+    w.hp_to(id, 0., 10.).unwrap();
+    w.clock.phase_tick = 300;
+    assert_eq!(w.hp_pct(id), Some(50.));
+    w.hp_to(id, 0., 2.).unwrap();
+    assert_eq!(w.hp_pct(id), Some(50.));
+    for (pct, seconds) in [(f64::NAN, 1.), (101., 1.), (-1., 1.), (0., -1.), (0., f64::INFINITY)] {
+        assert!(w.hp_to(id, pct, seconds).is_err());
+    }
+    w.clock.phase_tick += 60;
+    assert_eq!(w.hp_pct(id), Some(25.));
+    w.hp_to(id, 0., 0.).unwrap();
+    assert_eq!(w.hp_pct(id), Some(0.));
+    w.pending_events.clear();
+    w.update_hp();
+    w.update_hp();
+    assert_eq!(w.pending_events.iter().filter(|e| matches!(e.ev, crate::SimEvent::HpCheckpoint { .. })).count(), 1);
+}
+
+#[test]
+fn party_wipe_respects_seek_and_training_but_bypasses_tank_mitigation() {
+    let mut w = world();
+    w.player_mut(Slot::T1).invuln_until = Some(100);
+    w.player_mut(Slot::R1).dead = true;
+    w.clock.end = Some(EndMarker { tick: 1000, kind: EndKind::Phase });
+    w.seek_protection = true;
+    w.wipe_party(Text::key("enrage"));
+    assert!(w.fails.is_empty());
+    assert_eq!(w.clock.end.unwrap().kind, EndKind::Phase);
+    assert_eq!(w.players.iter().filter(|p| p.dead).count(), 1);
+    w.seek_protection = false;
+    w.wipe_party(Text::key("enrage"));
+    w.wipe_party(Text::key("enrage"));
+    assert!(w.players.iter().all(|p| p.dead));
+    assert_eq!(w.fails.len(), 7);
+    assert_eq!(w.clock.end.unwrap().kind, EndKind::Mechanic);
+    assert_eq!(w.clock.end.unwrap().tick, 120);
+    let mut practice = world();
+    practice.config.immortal_bots = true;
+    practice.config.immortal_players = true;
+    practice.wipe_party(Text::key("enrage"));
+    assert!(practice.players.iter().all(|p| !p.dead));
+    assert!(practice.clock.end.is_none());
+    assert_eq!(practice.fails.len(), 8);
 }
 
 #[test]
@@ -1069,6 +1396,43 @@ fn hp_gap_requirement_fails_only_above_its_limit_on_the_entry_tick() {
     assert_eq!(w.fails[0].phase_tick, 900);
     assert_eq!(w.fails[0].text.key, "gap");
     assert!(w.fails[0].text.arg("gap").is_some());
+}
+
+#[test]
+fn square_arena_corners_clamp_and_rearm_on_the_nearest_side() {
+    let a = ArenaDef { shape: ArenaShape::Square { half_width: 21.0 }, deathwall: DeathwallMode::Kill, ..Default::default() };
+    let mut d = defs();
+    d.arena = a;
+    for p in &mut d.phases {
+        p.arena = a;
+    }
+    let mut w = world();
+    let seat = Slot::T1;
+    let corner = Vec2::new(121.0, 79.0);
+    assert!(a.contains(corner));
+    assert!(!a.contains(Vec2::new(121.001, 79.0)));
+    assert!(a.overlaps_body(Vec2::new(121.3, 78.7), 0.5));
+    assert!(!a.overlaps_body(Vec2::new(121.4, 78.6), 0.5));
+    w.player_mut(seat).pos = corner;
+    w.deathwall_detect(&d);
+    assert!(!w.player(seat).dead);
+    w.config.immortal_bots = true;
+    w.player_mut(seat).pos = Vec2::new(122.0, 81.0);
+    w.deathwall_detect(&d);
+    assert_eq!(w.player(seat).pos, Vec2::new(121.0, 81.0));
+    w.player_mut(seat).pos = Vec2::new(122.0, 78.0);
+    w.deathwall_detect(&d);
+    assert_eq!(w.player(seat).pos, corner);
+    assert_eq!(w.prevented_deaths(), 1);
+    w.player_mut(seat).pos = Vec2::new(120.0, 80.0);
+    w.deathwall_detect(&d);
+    w.player_mut(seat).pos = Vec2::new(120.0, 78.0);
+    w.deathwall_detect(&d);
+    assert_eq!(w.prevented_deaths(), 2);
+    w.config.immortal_bots = false;
+    w.player_mut(Slot::M1).pos = Vec2::new(100.0, 78.0);
+    w.deathwall_detect(&d);
+    assert!(w.player(Slot::M1).dead && w.player(Slot::M1).frozen);
 }
 
 #[test]
@@ -1300,6 +1664,8 @@ fn npc_journal_ids_and_key_overwrite() {
     let h = w.helper_cast(&d, Vec2::new(90.0, 90.0), 18865, 3.0);
     assert_eq!(w.npc(h).unwrap().journal_id, "233C#0");
     assert!(!w.npc(h).unwrap().visible);
+    let c = w.npc(h).unwrap().cast.as_ref().expect("a helper's omen is part of the view");
+    assert_eq!((c.aid, c.start_tick, c.cast_s, c.bar), (18865, w.clock.phase_tick, 3.0, false));
     assert!(w.remove_npc("liquid"));
     assert!(w.npc(b).is_none() && w.npc(a).is_some());
     assert!(!w.remove_npc("liquid"));
@@ -1357,19 +1723,19 @@ fn journal_number_format() {
 }
 
 #[test]
-fn godot_fixed_rounds_ties_away_from_zero() {
+fn format_fixed_rounds_ties_away_from_zero() {
     // P2:1414 "%.0f" % 22.5 -> "23" in the oracle (ORA p2/m4 shield fail); Rust's "{:.0}" gives "22".
-    assert_eq!(crate::journal::godot_fixed(22.5, 0), "23");
-    assert_eq!(crate::journal::godot_fixed(-22.5, 0), "-23");
-    assert_eq!(crate::journal::godot_fixed(35.0, 0), "35");
-    assert_eq!(crate::journal::godot_fixed(1.25, 1), "1.3");
-    assert_eq!(crate::journal::godot_fixed(7.04, 1), "7.0");
+    assert_eq!(crate::journal::format_fixed(22.5, 0), "23");
+    assert_eq!(crate::journal::format_fixed(-22.5, 0), "-23");
+    assert_eq!(crate::journal::format_fixed(35.0, 0), "35");
+    assert_eq!(crate::journal::format_fixed(1.25, 1), "1.3");
+    assert_eq!(crate::journal::format_fixed(7.04, 1), "7.0");
 }
 
 // --- phase clock ------------------------------------------------------------------------------------------------------
 
 #[test]
-fn phase_time_accumulates_like_godot() {
+fn phase_time_accumulates_fixed_steps() {
     // EVT:47-49 phase_time += delta: from a start at 104.0 s, 78 frames later Godot reads 105.29999999999993, below a
     // Nisi end of 69.3 + 36 = 105.3 (ORA p2/m4: still held, r2 and h2 not pushed apart in that sample).
     let mut w = world();

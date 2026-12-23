@@ -146,12 +146,18 @@ impl HostBook {
                 }
             }
             SkinMsg::Resend { manifest_id, hashes } => {
-                // goes to the owner of that appearance
-                let owner = self.players.iter().find(|(_, p)| p.manifest.as_ref().is_some_and(|m| m.id() == manifest_id)).map(|(id, _)| *id);
-                match owner {
-                    Some(o) if self.speaks(o) && hashes.len() <= self.lim.max_files => vec![Out { to: Some(o), msg: SkinMsg::Resend { manifest_id, hashes } }],
-                    _ => Vec::new(),
+                // A viewer can request files from another player only, even when two looks are identical.
+                for (&owner, p) in &self.players {
+                    if owner == from { continue; }
+                    let Some(m) = p.manifest.as_ref().filter(|m| m.id() == manifest_id) else { continue };
+                    if hashes.is_empty() || hashes.len() > m.files.len().max(self.lim.max_files) {
+                        return Vec::new();
+                    }
+                    let hashes = m.requested(hashes, &p.sourced);
+                    if hashes.is_empty() { return Vec::new(); }
+                    return vec![Out { to: Some(owner), msg: SkinMsg::Resend { manifest_id, hashes: hashes.into_iter().collect() } }];
                 }
+                Vec::new()
             }
             SkinMsg::Flag { player, manifest_id, reason } => {
                 // only the appearance the host holds for that player, once per reporter and appearance (a lying reporter can
@@ -274,7 +280,11 @@ mod tests {
         b.join(2, "skin/1");
         b.on_message(1, SkinMsg::Announce { manifest: m(1), kind: None });
         let r = SkinMsg::Resend { manifest_id: m(1).id(), hashes: vec![Hash::of(&[1])] };
-        assert_eq!(b.on_message(2, r.clone()), vec![Out { to: Some(1), msg: r }]);
+        assert!(b.on_message(1, r.clone()).is_empty());
+        let mixed = SkinMsg::Resend { manifest_id: m(1).id(), hashes: vec![Hash::of(&[1]), Hash::of(&[1]), Hash::of(&[2])] };
+        assert_eq!(b.on_message(2, mixed), vec![Out { to: Some(1), msg: r.clone() }]);
+        b.on_message(1, SkinMsg::Uploaded { manifest_id: m(1).id(), sourced: vec![Hash::of(&[1])] });
+        assert!(b.on_message(2, r).is_empty());
         assert!(b.on_message(2, SkinMsg::Resend { manifest_id: Hash::of(b"nobody"), hashes: vec![] }).is_empty());
         assert!(b.on_message(2, SkinMsg::Cleared { player: 1 }).is_empty(), "a client cannot clear somebody else");
     }

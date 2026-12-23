@@ -29,8 +29,32 @@ fn chara_table_rows_used_by_the_players() {
     let hair = p.row("CHARA", 3).unwrap();
     assert_eq!(hair.lighting_type, LightingType::Hair);
     assert_eq!(hair.sub_surface_profile_id, 5);
+    let long = p.row("CHARA", 4).unwrap();
+    assert_eq!((long.lighting_type, long.fur_length, long.back_scatter_power, long.sub_surface_profile_id),
+               (LightingType::Default, 3.0, 0.5, 5));
+    let tail = p.row("CHARA", 5).unwrap();
+    assert_eq!(tail.sub_surface_profile_id, 5);
+    assert_eq!((tail.lighting_type, tail.fur_length, tail.back_scatter_power), (LightingType::Default, 0.6, 0.5));
     assert!((hair.hair_specular_primary_shift - 13f32.to_radians()).abs() < 1e-6);
     // default row: nothing
     let d = p.row("CHARA", 0).unwrap();
     assert_eq!((d.sub_surface_width, d.back_scatter_power, d.use_sub_surface_rate), (0.0, 0.0, 0.0));
+}
+
+#[test]
+fn directional_hair_transmission_kernel() {
+    use xivsim_xivformats::tex::{TexFile, TexFormat};
+    let Some(game) = std::env::var_os("XIVSIM_GAME_DIR") else { return };
+    let Some(root) = xivsim_extract::locate::game_dir(Path::new(&game)) else { return };
+    let b = SqPack::open(&root.join("sqpack")).read("common/graphics/texture/-sss_kernel_ssst.tex").unwrap();
+    let t = TexFile::parse(&b).unwrap();
+    assert_eq!((t.header.format, t.header.width, t.header.height), (TexFormat::R16G16B16A16F, 32, 64));
+    // PS 1, column origins 0.875, 0.90625, 0.9375 and row 5 / 64.
+    // These are the three scalar RGB weights in hair_transmission, stored as binary16.
+    for (x, expected) in [(28, 0x3699), (29, 0x3648), (30, 0x31ff)] {
+        for c in 0..3 {
+            let at = (5 * 32 + x) * 8 + c * 2;
+            assert_eq!(u16::from_le_bytes(t.mips[0].data[at..at + 2].try_into().unwrap()), expected);
+        }
+    }
 }

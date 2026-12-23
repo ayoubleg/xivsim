@@ -1,5 +1,71 @@
 # Version navigateur (WASM + WebGPU)
 
+## Fichiers locaux et apparence
+
+Sur `/play/`, **Fichiers du jeu** s’ouvre à la première visite, y compris depuis
+un lien de combat. Le module WASM peut se compiler pendant le choix. Le
+téléchargement des archives du combat et de l’audio attend la fermeture du panneau.
+
+1. Choisir le dossier `game` ou `sqpack`. Le dossier du benchmark est facultatif.
+2. Laisser **Lire dans le jeu ce qui manque au pack** coché et continuer.
+   Pour jouer sans installation, choisir **Continuer avec les fichiers du site**.
+3. Pour changer de source, rouvrir **Fichiers du jeu** depuis l’accueil ou le menu
+   de pause. Une lecture déjà lancée peut se terminer après le changement.
+
+Le navigateur peut appeler son bouton de sélection « Envoyer ». Les archives
+restent sur l’appareil. Après un rechargement, il faut autoriser de nouveau le
+dossier. Si le joueur choisit de continuer avec les fichiers du site, ce choix
+est mémorisé. Le paramètre `local=1` rouvre le panneau, `local=0` saute la
+question initiale et `creator=1` ouvre le créateur. L’apparence validée reste dans
+`xivsim.webAppearance` sur cette origine. « Revenir au personnage du pack »
+l’efface. Le modèle prend effet au combat suivant.
+
+Le navigateur partage le module compilé avec un worker local, qui vérifie
+`exd/root.exl`, lit les index et accède aux plages nécessaires. Si le dossier du
+jeu couvre les catégories de combat, le navigateur préfère la variante publique
+du catalogue pour la logique et les données de l’installation pour le rendu.
+L’audio utilise le dossier s’il contient les ressources nécessaires. Un benchmark
+seul ne suffit pas à sélectionner la variante publique d’un combat. Le paramètre
+`packs=full` conserve le pack complet. Les URL personnalisées ne sont pas réécrites.
+
+Avec le thème automatique, l’interface passe à FFXIV dès que les ressources
+sont disponibles dans le jeu ou le pack complet. Les catégories 00 et 06
+doivent chacune contenir un couple index et données du même segment.
+Strike reste disponible en l’absence de ces ressources. Si **Strike** a déjà
+été choisi manuellement, sélectionner **FFXIV** dans **Réglages → Thème**.
+Le choix explicite survit aux déconnexions du dossier.
+
+En natif, si le pack sélectionné est incomplet, la lecture locale activée et le
+dossier encore à confirmer, l’accueil présente aussi **Fichiers du jeu**.
+Un chemin valide enregistré permet de réutiliser l’installation au lancement
+suivant. Les polices et atlas se lisent à la demande.
+
+## Sessions sur le site
+
+Le salon utilise le catalogue d’archives déjà lu par la page. Pour un lien
+vers `/files/tea-public.xpk`, la copie publique est cette archive. La même
+sélection s’applique si l’invité arrive par un code seul ou si l’hôte change
+de combat. Les dossiers `../packs/<id>` restent utilisables sur le serveur de
+développement. Un invité qui fournit un pseudo ouvre le salon, choisit un siège
+ou Spectateur, puis confirme avec **Rejoindre**. Les restrictions d’accès
+et les contrôles de version restent en vigueur.
+
+Le lien « Jouer » mène à `/play/`. Il conserve le relais WebSocket, le mode
+hôte ou le code invité, le pseudo et les archives du même site. Le lien du logo
+ramène à l’accueil simple. La racine ouvre directement le simulateur pour les
+anciennes invitations et les liens de création de groupe. Les liens d’entraînement
+des guides utilisent le catalogue de ce serveur pour choisir l’archive du combat.
+Les paramètres d’analyse et le fragment privé ne sont pas recopiés.
+
+La construction via `tools/build-web.ps1` adapte l’appel WebGPU généré par
+wasm-bindgen. Le compilateur Dawn refuse les alias de textures et de samplers
+dans les variables locales du shader PBR de Bevy. `web/wgsl.js` remplace ces
+alias par les références globales du même bloc. Cette adaptation ne modifie
+aucun prototype du navigateur. Les tests se lancent avec
+`node --test site/tests/*.test.mjs web/*.test.mjs`.
+
+## Mesures antérieures
+
 Mesuré le 03/12/2026, Chromium du panneau intégré de l'outil (WebGPU, NVIDIA Ampere, DX12 via Dawn).
 
 ## Construire et lancer
@@ -13,35 +79,51 @@ Ouvrir `http://127.0.0.1:8765/web/` : l'accueil. « Start » recharge la page av
 (`?pack=..%2Fpacks%2Ftea&phase=1&start=pull&strat=lpdu&...`) ; sans paramètre `phase`/`mech`, c'est l'accueil.
 `-Profile dev` construit en dev (plus gros, plus rapide à compiler). Prérequis : cible `wasm32-unknown-unknown`,
 `wasm-bindgen` CLI 0.2.130 (= `Cargo.lock`). Trunk n'est pas utilisé ni installé. Rien n'a été installé pour cette tâche.
-Exécutable Linux x86_64 (compilation croisée, Zig 0.17.1 + cargo-zigbuild 0.24.1, sans extension optionnelle, ni son ni manette ; X11 et Wayland chargés à l'exécution ; glibc ≥ 2.31) :
-`cargo zigbuild --release -p xivsim-app --target x86_64-unknown-linux-gnu.2.31 --target-dir target-linux`, puis copier `target-linux\x86_64-unknown-linux-gnu\release\xivsim` vers `dist\release\xivsim`. Jamais exécuté.
+Exécutable Linux x86_64 (compilation croisée, Zig 0.17.1 + cargo-zigbuild 0.24.1, son compilé (jamais écouté) via une bibliothèque `libasound` factice pour l'éditeur de liens, sans manette ; X11 et Wayland chargés à l'exécution ; glibc ≥ 2.31) :
+`. tools/linux-audio/env.ps1` (dans le même shell, après `tools/env.ps1` ; voir `tools/linux-audio/README.md`), puis `cargo zigbuild --release -p xivsim-app --target x86_64-unknown-linux-gnu.2.31 --target-dir target-linux`, puis copier `target-linux\x86_64-unknown-linux-gnu\release\xivsim` vers `dist\release\xivsim`. Jamais exécuté.
 `web/index.html` affiche un message si `navigator.gpu` ou l'adaptateur manque (build WebGPU seul, pas de WebGL2).
 `.gitignore` : `/target-*/`, `web/pkg/`, `packs/*/manifest.json`, `packs/*/game/**` (sauf `index.toml`).
 
-## Ce qui marche (vérifié)
+## Comparer les combats en solo
 
-- `cargo check -p xivsim-app --target wasm32-unknown-unknown` : 0 erreur (le travail de `cfg` existait déjà).
-- Build `wasm-release` complet : 5 min 41 s à froid. `xivsim_bg.wasm` : 48 481 143 o (15 952 891 o en gzip -9).
-- Accueil dans le navigateur : carte TEA (4 phases, 28 mécaniques, strats LPDU...), paramètres, hôte/rejoindre
-  (affichés). Capture `captures/web/home.jpg`.
-- Start -> combat : pack téléchargé en HTTP (`packs/tea` puis `packs/common`), sessions solo, groupe de 8 bots, HUD,
-  chronologie, arène, boss. Capture `captures/web/fight.jpg` (premières secondes ; modèles encore en chargement, capsules
-  à l'écran). Le pack est lu par `xivsim_pack::remote` (manifest.json puis fichiers) et les fichiers du jeu par une source
-  HTTP asynchrone dans `game/load.rs` ; les 404 de la console sont les essais de la couche `packs/tea/game` avant
-  `packs/common/game` (attendus).
+L’exécutable et le navigateur utilisent le même moteur de simulation. Pour
+comparer des parcours, fixer la même version du pack, la phase, le point de
+départ, la stratégie, la graine et le siège. Le nombre d’images par seconde
+et la durée de chargement ne permettent pas de comparer les décisions des bots.
 
-## Ce qui manque pour jouer dans le navigateur
+Sur le bureau, passer `--journal <chemin.jsonl> --exit-on-end 1`. Sur le Web,
+ajouter `journal=1&exit-on-end=1` à l’URL d’un combat solo. À la fin du combat,
+`window.xivsimJournal` contient le journal JSONL dans l’onglet.
+`web/game_check.mjs` le sauvegarde dans `journal.jsonl` si la collecte a été
+demandée. Le navigateur ne le transmet pas au site.
 
-| Point | Fichier | Raison |
-|---|---|---|
-| Hôte/rejoindre (multi) | `crates/session/src/ws_web.rs`, `game/net.rs` | fait : `web_sys::WebSocket`, `?join=CODE&nick=&server=`, Ctrl+V ; voir `multiplayer.md` et `cloudflare.md` (hébergement) |
-| Relance entre accueil et combat | `ui/home.rs` | native : nouveau processus ; web : navigation de la page (recharge tout le wasm et le pack) |
-| Captures, `--shot` | `game/mod.rs`, `main.rs` | `save_to_disk` natif ; web : ligne console `XIVSIM_SHOT`, capture par le testeur |
-| Fichiers locaux (journal, `session-code-file`, `--input-script`, presse-papier PowerShell) | `game/mod.rs`, `args.rs` | pas de système de fichiers ; Ctrl+V du code de session à brancher sur l'API Clipboard |
-| Réglages | `ui/settings.rs` | `localStorage` seulement (déjà fait) ; pas de profil de joueur persistant (`players/`) |
-| Pas de fichiers du jeu dans le dépôt | `packs/*/game` | non publiables ; la version hébergée devra servir des fichiers convertis, droits à régler |
-| Démarrage | `web/index.html` | 48 Mo de wasm (16 Mo gzip) et plusieurs milliers de requêtes de fichiers du jeu au lancement ; pas de zip, pas de cache (Cache API / IndexedDB) |
-| Extension optionnelle | feature de compilation | hors build diffusé ; non testée en wasm |
+Contrôle de la v0.1.9 sous Windows et WebGPU, en spectateur LPDU avec huit bots
+et un départ au pull. Les trois paires de journaux sont identiques octet par
+octet, choix aléatoires et verdict compris.
+
+| Phase entière | Graine | Pas de simulation | Source Web |
+|---|---:|---:|---|
+| DSR P1 | 42 | 9 997 | Pack complet |
+| DSR P2 | 8 | 11 955 | Jeu et pack public |
+| TEA P1 | 8 | 8 439 | Jeu et pack public |
+
+Les résultats portent sur ces trois parcours. Les commandes du navigateur,
+les permissions d’accès aux fichiers et le démarrage de l’audio sont propres à
+la plateforme. En caméra libre avec un siège occupé, maintenir **X** sur le
+Web et **Ctrl** sur le bureau pour déplacer la caméra. Le raccourci Web évite
+de fermer l’onglet avec **Ctrl + W**. Les raccourcis personnalisés restent prioritaires.
+
+### Chargement de DSR P1 en v0.1.9
+
+Lors d’une lecture partielle du pack, le Worker limite chaque réponse à 8 Mio.
+Une demande de 9 132 843 octets laissait six textures de l’arène absentes.
+`web/xpkstore.js` découpe désormais la lecture et vérifie chaque plage avant de
+l’assembler. Le rendu ignore un effet lumineux si sa texture déclarée manque.
+
+Sur un lancement direct, sans cache, la sélection du jeu a réduit les données
+XPK reçues du serveur à 450 822 octets du pack public. Sans dossier, ce même
+test a téléchargé le pack complet de 419 651 489 octets et le pack audio de
+84 229 030 octets. Ces volumes excluent le WASM et la page.
 
 ## Chargement (mesuré le 03/12/2026, serveur local, Chromium du panneau, TEA phase 1 « pull », spectateur, 8 bots)
 
@@ -93,6 +175,63 @@ Reste à faire :
 - Décodage zstd : `ruzstd` (même crate natif et web), fenêtre lue jusqu'à 100 Mo ; `crates/pack/tests/xpk_read_all.rs` relit toutes les entrées d'une archive
   (`XPK_READ_ALL=<fichier>`) : `dsr.xpk` (niveau 19, fenêtre 2^23) 5 047 entrées, `tea.xpk` (2^22) 4 423 entrées, aucune refusée.
 
+## Une archive, un téléchargement ; cache persistant ; pas de combat pendant le chargement (12/12/2026)
+
+Constat sur le site hébergé : deux rechargements = deux fois des centaines de requêtes `Range` (une par fichier du jeu), des rectangles blancs
+opaques à la place des effets d'armes, et un combat qui tournait déjà (musique, saccades) derrière l'écran de chargement.
+
+**Archive entière (`web/xpkstore.js`, importé par `web/index.html`).** Sur une page de combat, la page télécharge `?pack=<archive>.xpk` et son
+`<combat>-audio.xpk` (liste de `/api/site`) en morceaux de 8 Mio (= `FILES_MAX_RANGE_B` du Worker : une requête par morceau ; un serveur qui répond moins
+ou plus est lu selon son `Content-Range`), 3 requêtes en parallèle au total, démarrage à côté du téléchargement du wasm. Un morceau qui échoue (réseau, 429,
+5xx, `Retry-After` suivi) est redemandé 6 fois, attentes 0,5 / 1 / 2 / 4 / 8 s ; un corps tronqué, un `Content-Range` qui n'est pas celui demandé, un autre statut ne
+sont jamais pris pour un morceau valide (`coverage`, testé). Les lectures `Range` du sim (`xpk_remote.rs`, inchangé) sont ensuite servies LOCALEMENT par le wrapper
+`fetch` de la page ; `RemoteArchive::open` attend donc la fin du téléchargement. Les archives ouvertes sans combat (accueil) restent lues par plages
+(l'ancien mode, avec son cache par plage) tant qu'aucune copie entière n'est stockée. Si le téléchargement entier échoue, le sim retombe sur ce mode.
+Requêtes au Worker pour TEA : environ 43 (35 morceaux + 8 pour le son) au lieu de 390 ; 0 au second chargement (`/api/site` seulement).
+
+**Cache persistant.** Clé = `<archive>@<SHA-256>` (celui de `/api/site` ; sans lui, l'ETag de la première réponse + la taille ; sans rien : mémoire seulement).
+Stockage, par ordre : OPFS (un fichier par morceau, écrit entier puis `close()` : jamais de morceau à moitié visible ; plus un `.json` d'état) ; Cache API
+(un enregistrement par morceau) quand `createWritable` manque ; mémoire (Blob, que le navigateur peut garder sur disque) si tout est refusé ou plein, alors un message
+traduit (`ui-loading-nocache`) et un téléchargement à chaque visite. Intégrité : taille de chaque morceau, puis SHA-256 de l'archive relu en flux (JS, `Sha256`) à la fin
+du téléchargement et comparé à celui du serveur ; différent = copie supprimée, échec, repli par plages. Les visites suivantes ne revérifient que les tailles (290 Mo
+relus à chaque fois coûteraient plus que le gain). Une nouvelle version supprime l'ancienne (et les caches par plage `xivsim-xpk-<nom>-*` de l'ancienne page, qui
+dupliquent les mêmes octets). Un téléchargement interrompu reprend aux morceaux entiers déjà écrits. Les requêtes de morceaux partent en `cache: 'no-store'`
+(pas de seconde copie dans le cache HTTP). Navigateurs : Chrome et Edge (OPFS, `createWritable`) vérifiés (Edge, mode sans tête) ; Firefox : OPFS est lisible mais
+`createWritable` y est récent, la détection de fonctionnalité bascule sur la Cache API si absent, non vérifié ; Safari : non testé, même logique (OPFS
+inscriptible seulement depuis Safari 26 à ma connaissance, sinon Cache API puis mémoire).
+
+**Pas de combat pendant le chargement.** `Solo::hold_start` (web seulement) envoie `Pause` dans le même lot que `StartRun` : zéro tick joué (mesuré : le journal dit
+« the fight starts at phase tick 0 ») ; la pause arrête aussi la musique et les sons de combat (`shown.time.paused`). `ui/fight/loading.rs` affiche octets téléchargés / total
+(`ui-loading-download`), « vérification » (`ui-loading-verify`), « préparation » (`ui-loading-prepare`), puis les fichiers de la phase, et envoie `Resume`
+(`LoadHold`) quand les effets, les modèles, l'arène ET les envois de textures au GPU sont finis (ou après 180 s). Textes en / fr / de / ja ; le natif ne pose aucun
+crochet. La page lit l'état par `window.__xpkDl()`.
+
+**Rectangles blancs : cause (mesurée).** Deux mécanismes, tous deux dans le dessin des effets :
+1. `render/src/frame.rs` (`push_item`) : une couche de texture activée dont le fichier n'est pas dans le monde (lecture échouée, tronquée, absente) était liée à la
+   texture blanche 1x1 (`tex = None`), d'alpha 1 : le quad sortait en rectangle blanc opaque. Reproduit avant correction (Edge, `perm503:4` = 4 % des plages en 503
+   définitifs ; `trunc:4` = 4 % des plages tronquées de 7 octets) : 19 / 18 fichiers en échec dont aucun n'est redemandé (0 nouvel essai sur une réponse tronquée : l'erreur
+   n'est pas un statut HTTP), et `textures_seen` (`fx/assets.rs`) marquait la texture « vue » avant sa lecture : un échec n'était jamais retenté par l'effet suivant.
+2. `render/src/gpu.rs` : le groupe de liaison des textures est gardé par clé `[LayerBinding; 5]` ; une texture connue du monde mais pas encore envoyée au GPU (le web étale
+   les envois, 6 Mio par image) était liée au blanc et CE groupe restait en cache pour toujours : blanc même sans aucune erreur réseau.
+Correction : une couche dont la texture manque ne dessine rien (`push_item` ne produit pas la commande), un groupe n'est créé que quand toutes ses textures sont sur le GPU,
+la lecture web d'un fichier est redemandée 3 fois (hors 404) et une texture non lue reste « non vue ». Test : `frame::tests::an_effect_whose_textures_are_missing_draws_no_white_layer`
+(arme H2 `vw0001.avfx`, avec et sans ses textures). Reste (non traité) : le blanc de repli des textures d'arène (`bg/mod.rs`, « colour map not loaded (white used) ») et des modèles
+(`sanity.rs`) : autres fichiers, même principe à appliquer.
+
+Mesure (Edge sans tête, WebGPU, serveur local `site/serve.py` avec profil temporaire, TEA phase 1 « pull », spectateur, 8 bots ; loopback : les durées ne disent rien du réseau réel) :
+
+| | avant (HEAD) | après |
+|---|---|---|
+| requêtes `/files/` au 1er chargement | 389 (386 `Range`) | 46 (43 `Range`) |
+| octets `/files/` | 80 Mo (partie lue) | 356 Mo (TEA + son entiers) |
+| 1er combat affiché (marqueur `ARENA shown`) | 20,4 s | 30,8 s (l'archive entière puis la vérification SHA-256 sont comptées) |
+| 2e chargement : requêtes `/files/` / octets | 29 / 2,5 Mo | 3 / 8 Ko |
+| 2e chargement : 1er combat | 7,9 s | 13,1 s (le combat ne démarre qu'une fois tout prêt) |
+| ticks joués avant la fin du chargement | oui | 0 |
+| morceaux en 429 / 503 ou tronqués au premier essai (40 % des départs, deux essais) | fichiers perdus (`perm503` / `trunc` : 19 / 18 échecs, 0 relance sur une réponse tronquée) | 10 relances à chaque essai, archive complète, SHA-256 vérifié |
+
+Reste : navigateurs Firefox / Safari non essayés ; `Content-Length` des réponses chunkées derrière HTTP/2 non mesuré sur l'hébergé ; mesurer un vrai réseau.
+
 ## Chargement sans tâche longue : décodage par tranches (09/12/2026)
 
 Problème : le wasm est monothread, une tâche `async` qui décode (PNG, zstd, mips, TEX, MDL) garde le fil jusqu'à son prochain `await` réel, et
@@ -129,28 +268,29 @@ Coût : le pic mémoire wasm monte de ~480-560 Mio à ~650-750 Mio (plus de mod�
 
 ## Pour le téléphone
 
-### Tactile (fait le 03/12/2026, vérifié dans le panneau intégré en 812x375 et 375x812, un doigt simulé par événements `pointer` de type `touch`)
+### Commandes tactiles en v0.1.9
 
-- `ui/kit/touch.rs` (natif et web, aucune dépendance au clavier) : un doigt hors joystick = bouton gauche de la souris (toucher =
-  clic sur les contrôles / cibler, glisser = tourner la caméra) ; deux doigts = pincer (distance -> molette, zoom) ; un doigt
-  qui commence dans la zone du joystick pilote `TouchAxes` (`game/control.rs`), lu comme ZQSD : mêmes commandes `Move` / `Face`
-  / `Jump`, direction arrondie à 15 degrés. Sur l'accueil (`drag_scroll`) un glisser fait défiler la page, sans clic.
-  Le mode tactile s'allume au premier toucher, avec `?touch=1` / `--touch`, ou si le navigateur annonce un pointeur grossier ;
-  la barre des touches est alors masquée.
-- `ui/fight/touch.rs` : joystick (siège pris seulement), bouton Saut, bouton Menu (= Échap, ouvre la pause) ; les emplacements
-  de la barre d'actions (58 px) se touchent déjà. Jetons `stick_*`, `knob_*`, `touch_min` (44), `stick_radius` dans `theme.rs` ;
-  textes `ui-touch-*` (en/fr).
-- Mise en page étroite (`Compact` : fenêtre logique < 900 de large ou < 520 de haut, `kit/touch.rs`) : échelle de référence
-  680x340 (paysage) / 340x680 (portrait), le réglage d'échelle existant la réduit toujours (100 % = 1 unité par pixel CSS).
-  Le HUD garde infos, cible, barre d'actions, plaques ; groupe, inimitié, cible focalisée, chronologie et bande sont retirés
-  (`fight/touch.rs::compact_layout`). Accueil : marges réduites, cartes bornées à la fenêtre, sélecteurs sous leur libellé,
-  contrôles d'au moins 44 px de haut (`touch_targets`).
-- Navigateur : `web/index.html` bloque défilement et zoom (`touch-action: none`, viewport sans zoom). Le build web garde le
-  vrai rapport de pixels de l'écran (`ui::resolution`) : 1 unité d'interface = 1 pixel CSS ; natif inchangé (facteur forcé à 1).
-- Reste à faire : prendre un siège au toucher en spectateur (aucune liste du groupe en mode étroit : `?seat=` ou l'accueil) ;
-  groupe / cible focalisée / chronologie en mode étroit ; joystick flottant ; test sur un vrai téléphone (les doigts de la vérification sont
-  simulés par des événements `pointer`) ; plafonner le rapport de pixels (un écran à 3 dessine 9 fois
-  plus de pixels) ; clavier virtuel pour les champs de texte de l'accueil (pseudo, code) ; chargement initial : voir « Chargement ».
+Le mode tactile s’active au premier toucher, si le navigateur annonce un
+pointeur grossier ou via `?touch=1`. En mode compact, l’accueil et les
+réglages défilent au doigt. La barre du bas reste accessible en combat.
+
+- **−5** et **+5** déplacent la lecture de cinq secondes. Les autres touches
+  pilotent la pause, la vitesse et l’ouverture de la frise.
+- **Équipe** ouvre la liste des huit rôles. **Menu** donne accès aux réglages
+  et à la reprise du combat. La frise dépliée masque les commandes qui la recouvriraient.
+- Avec un siège, poser le doigt dans le cercle du joystick pour le piloter.
+  Le mouvement continue si le doigt sort ensuite du cercle. Un autre doigt
+  peut déclencher une action ou **Saut**. Fermer le panneau d’équipe pour
+  retrouver le joystick.
+- Hors des commandes, toucher pour cibler, glisser pour tourner la caméra,
+  pincer pour zoomer.
+
+En émulation tactile Chromium, les essais couvrent l’accueil à 320 × 568
+puis 568 × 320 (rapport de pixels 3), ainsi que le combat à 390 × 844 puis
+844 × 390 (rapport 2), en spectateur et avec un siège. Le rendu sur téléphone
+physique reste à vérifier. Pour tester WebGPU sous Windows avec Playwright,
+utiliser le canal `chromium` complet. Le shell allégé testé n’embarque pas
+`dxcompiler.dll` et échoue à la création du périphérique graphique.
 
 ### Autres points
 
@@ -206,3 +346,18 @@ Gain de temps d'image : non mesurable sur le web (le CPU est pris par le rendu 3
 Apparence : captures natives au même état (`--cam-pitch -89`, `--shot 18`, interface seule visible, sim à temps de phase fixe) avec et sans réordonnancement : 0 pixel de différence (strike P1, ffxiv P1) ; strike P2 : ~1300 pixels,
 tous dans la scène 3D animée et les chiffres de minuterie (mêmes écarts que deux runs sans réordonnancement entre eux).
 Reste : atlas d'icônes (8 textures de plaques de nom, ~7 dessins) et des textures du thème ffxiv ; fusionner les dégradés (17 dessins, 1 par barre) demande un pipeline à nous.
+
+## Décembre 2026 — coût des entrées WebAssembly
+
+Le profil CPU du navigateur sur TEA P2 pointait la fonction d'initialisation des constructeurs et ses appels directs (environ 35 % des échantillons, instrumentation active). Le module optimisé comportait 665 inscriptions indirectes et réappelait cette liste à l'entrée de 18 fonctions exportées. Le `main` wasm appelle maintenant explicitement `__wasm_call_ctors`, suivant la section WebAssembly de la documentation locale d'`inventory` 0.3.25. L'édition de liens laisse alors l'initialisation au programme. L'appel précède le test de `window` afin que le lecteur local SqPack dans le worker initialise sa propre instance. L'inspection du module reconstruit retrouve la séquence à un seul emplacement au démarrage.
+
+Mesure isolée avec la même page et le même pack. Edge headless, adaptateur matériel NVIDIA Ampere, WebGPU 1280 × 720, TEA P2, vitesse ×2, spectateur, thème FFXIV. Seul le couple JS / Wasm varie dans chaque série ABBA. Cadence d'acquisition du canvas sur 22 secondes à partir de la huitième seconde après le signal de disponibilité. Le profilage CPU est désactivé pour ce tableau. Les nouvelles pages relisent les données locales. La durée de chargement exclut le débit d'une connexion Internet.
+
+| Rust et initialisation | FPS, deux passages | 1 % bas | Arrivée en combat (s) | Wasm gzip (Mo) |
+| --- | --- | --- | --- | --- |
+| `s`, avant | 49,37 / 50,12 | 31,83 / 34,21 | 14,05 / 13,89 | 17,91 |
+| `s`, une fois par instance | 99,08 / 103,14 | 58,31 / 60,15 | 12,81 / 12,17 | 17,91 |
+| `s`, deuxième série | 101,97 / 102,74 | 56,43 / 60,49 | 12,36 / 12,61 | 17,91 |
+| `3`, deuxième série | 109,60 / 104,71 | 59,54 / 58,84 | 12,93 / 12,32 | 20,77 |
+
+Le profil de diffusion garde `opt-level = "s"`. Le gain moyen avec `3` est de 4,7 % pour 2,87 Mo compressés supplémentaires (+16 %), avec recouvrement des mesures du 1 % bas. Les quatre versions passent par le même `wasm-opt -Oz`. Ce test isole le coût des constructeurs sur la version de travail du 15 décembre et diffère de la comparaison des deux livraisons complètes, qui inclut aussi les changements du rendu.

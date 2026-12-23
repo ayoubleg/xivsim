@@ -2,7 +2,8 @@
 # CLOCK: phase time = FF Logs phase 5 (docs/tech/dsr-fflogs.md "Intermission (Rewind)" and the cached 5 kills ref/dsr_fflogs/pulls/full_*.json; medians). t = 0 is the end of P4 (the phase starts when the eyes die).
 # cactbot's own clock (Planar Prison 2000.0, Spear 2010.0, Pure of Heart 2036.3, Pierce 2052.0) is this clock + 1982.4 for the prison. BM's clock runs 1.85 s later at the Pure of Heart begincast (BM 19.9 + 0.1 against FFL 18.15): FFL wins.
 # Same sequence as the end of P1 (phases/p1/timeline.toml "Pure of Heart"), with the times of the logs. Each entry names its source. Trust order: LPDU > FFL > BM = BMR = [LAY] > AS > cactbot.
-# Nothing is logged between 0 and 17.58 (no enemy cast), so nothing is played there [to confirm]. Not played, in the logs: the 88 PlanarPrisonAOE 25580 helper casts (the prison wall: engine gap) and the tank LB3 (no limit break in the engine).
+# Planar Prison shares the 25580 boundary checks with P1. Only a crossing has a hit target.
+# Tank LB3 during Haurchefant's entrance selects the mitigated Shockwave variant.
 
 [[start]]
 key = "pull"
@@ -30,7 +31,21 @@ label = "dsr-inter-mech-intermission"
 start = "pull"
 choices = ["inter_enrage"]
 
+# ---- The courtyard after the eyes, then the bridge ----
+[[entry]]
+t = 7.97                           # C094 ends at frame 239 of Estinien's 4580.
+call = "estinien_hidden"
+[[entry]]
+t = 9.23                           # Both 805 records at layout 0x14 minus 4.819 s, 17/17.
+call = "witnesses_leave"
+[[entry]]
+t = 12.03                          # Weather 2 at layout 0x14 minus 2.019 s.
+call = "return_to_bridge"
+
 # ---- Planar Prison, Spear of the Fury, Pure of Heart ----
+[[entry]]
+t = 15.38                          # 4562 and 7747, about 2.24 s before 25313.
+call = "pure_appear"
 [[entry]]
 t = 17.62                          # FFL 25313 Planar Prison cast (median of 5; 17.58 to 17.65)
 call = "planar_prison"
@@ -40,11 +55,23 @@ call = "spear_cast"
 [[entry]]
 t = 18.15                          # FFL 25316 Pure of Heart begincast (median; 18.12 to 18.18), 0.53 s after the prison as in P1
 call = "pure_cast"
+[[entry]]
+t = 18.37                          # [Replay 06/12] Pure of Heart begincast + 0.22 s (7 pulls, sd 0.08): Adelphel SetModelState 5 (idle_sp_2)
+call = "adelphel_pose"
+[[entry]]
+t = 50.59                          # [Replay 06/12] Pure of Heart begincast + 32.44 s (7 pulls, sd 0.05): Adelphel back to state 0
+call = "adelphel_rest"
 
 # ---- Haurchefant, the spear ----
 [[entry]]
 t = 24.75                          # BM Pure of Heart begincast + 6.6 s ("Tank LB3", Haurchefant appears); LPDU: he appears south and runs to block the spear
 call = "haurchefant_appears"
+[[entry]]
+t = 24.75                          # [Replay 06/12] Pure of Heart begincast + 6.50 s (7 pulls, sd 0.07; the pack makes him appear 0.1 s later, at the BM instant): Haurchefant SetModelState 27 (idle_sp_1, loop)
+call = "haurchefant_pose"
+[[entry]]
+t = 26.72                          # [Replays 12/12] 10 Rewind sequences. ActorControl 0x36=1, 8.57 s after Pure of Heart begins.
+call = "haurchefant_targetable"
 [[entry]]
 t = 27.58                          # FFL 25314 Spear of the Fury cast (median; 27.55 to 27.63)
 call = "spear_end"
@@ -81,14 +108,31 @@ call = "pure_hit"
 t = 55.63                          # BM Phase4Intermission: "Spear appears" 2.0 s after the raidwide
 call = "spear_targetable"
 [[entry]]
+t = 55.82                          # Charibert departs 38.2 s after 25313.
+call = "rewind_charibert_out"
+[[entry]]
 t = 58.29                          # FFL 26971 Pierce begincast (median of 5; 58.21 to 58.33); BM 11.0 s cast
 call = "pierce_cast"
 [[entry]]
-t = 69.19                          # not in any source: the last instant the spear can die (Pierce cast end - 0.1 s, rule R23 of the pack); only if choice inter_enrage = 0
+t = 69.19                          # Simulated kill at Pierce cast end - 0.1 s (R23); only on success, schedules Haurchefant's recovery pose.
 call = "spear_dies"
 [[entry]]
 t = 69.29                          # FFL 58.29 + BM 11.0 s: Pierce lands on Haurchefant when the spear lives (choice inter_enrage = 1)
 call = "pierce_lands"
+
+# ---- Arrival in the hall before Incarnation ----
+[[entry]]
+t = 73.60                          # Haurchefant's 805 at layout 0x64 minus 4.818 s, 17/17.
+call = "haurchefant_leaves"
+[[entry]]
+t = 78.42                          # Layout 0x64 and weather 46, 4.241 s before Incarnation.
+call = "incarnation_room"
+[[entry]]
+t = 78.75                          # 12647 and 12648 spawn at layout +0.330 s, 17/17.
+call = "incarnation_dragons"
+[[entry]]
+t = 80.61                          # Thordan's 7747 at layout +2.190 s, 17/17.
+call = "incarnation_arrival"
 
 # ---- end of the phase ----
 [[entry]]

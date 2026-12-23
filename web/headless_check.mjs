@@ -10,6 +10,11 @@ const require = createRequire(path.join(process.env.PLAYWRIGHT_DIR || process.cw
 const { chromium } = require('playwright');
 
 const [url, shot, secsArg, modeArg, sizeArg] = process.argv.slice(2);
+const target = new URL(url);
+// Default captures show the sim. Explicit local and creator URLs still open their dialog.
+if (!target.searchParams.has('local') && target.searchParams.get('creator') !== '1') {
+  target.search += `${target.search ? '&' : '?'}local=0`;
+}
 const seconds = Number(secsArg || 15);
 // Modes:
 //   headless   full Chromium in new headless mode (channel "chromium"). The default.
@@ -41,7 +46,7 @@ page.on('console', (msg) => console.log(`[console.${msg.type()}] ${msg.text()}`)
 page.on('pageerror', (err) => console.log(`[pageerror] ${err}`));
 
 console.log(`XIVSIM_BROWSER ${browser.version()} headless=${headless} viewport=${width}x${height}`);
-await page.goto(url);
+await page.goto(target.href);
 const gpu = await page.evaluate(async () => {
   if (!navigator.gpu) return 'navigator.gpu undefined';
   const a = await navigator.gpu.requestAdapter();

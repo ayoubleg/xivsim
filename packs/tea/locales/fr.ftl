@@ -143,7 +143,7 @@ tea-opt-p2-ot-cleave-dodge = Esquive
 tea-opt-p2-ot-cleave-fail = Rate (reste devant)
 tea-opt-p2-ot-shield-middle = Au milieu
 tea-opt-p2-ot-shield-10 = 10° d'écart (OK)
-tea-opt-p2-ot-shield-35 = 35° d'écart (raté)
+tea-opt-p2-ot-shield-35 = 50° d'écart (raté)
 tea-opt-p2-ice-mt = MT (BJ)
 tea-opt-p2-ice-ot = OT (CC)
 tea-opt-p2-enum-m1-m2 = M1+M2
@@ -162,7 +162,7 @@ tea-npc-plasma-shield = Bouclier plasma
 
 ## Répliques de boss
 # P2:1336 yell(npcs["cc"], "Initiating new combat protocol... Commence final judgment!", "Mode Justice ultime")
-tea-p2-yell-final-judgment = Mode Justice ultime
+tea-p2-yell-final-judgment = Unités de combat... Mode “Justice ultime” !
 
 ## Lettres des Nisi
 tea-p2-letter-0 = α
@@ -282,7 +282,7 @@ tea-npc-plasmasphere-zone = Zone de sphère de plasma
 
 ## Répliques de boss
 # P3:700-701 yell(npcs["alex"], "I am Alexander...the Creator. ...", "Le Créateur mécanique")
-tea-p3-yell-creator = Le Créateur mécanique
+tea-p3-yell-creator = Je suis Alexander... Le Créateur mécanique... Que mon jugement vous conduise vers l'utopie !
 
 ## Noms de sorts utilisés dans les lignes d'erreur
 tea-p3-alpha-sword = Épée alpha
@@ -461,3 +461,7 @@ tea-option-lc-numbers-aid = Numéros de Limit Cut persistants (aide)
 tea-option-lc-numbers-aid-desc = Garde les numéros de Limit Cut du sim au-dessus des têtes pendant toute la mécanique (Limit Cut de P2, Wormhole de P3), même quand les effets de numéro du jeu sont affichés.
 tea-option-show-clone-text = Texte au-dessus des clones P4 (aide)
 tea-option-show-clone-text-desc = Affiche au-dessus de chaque projection de Fate en P4 ce que demande son clone (les mots au fur et à mesure).
+
+tea-choice-p4-ig1-target = Peines interdépendantes 1 : cible du partage
+tea-choice-p4-ig2-target = Peines interdépendantes 2 : cible du partage
+tea-p4-fail-ig-no-target = Peines interdépendantes { $n } : aucune cible vivante.

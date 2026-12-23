@@ -31,7 +31,7 @@ JJUMP_R = 10.0                  # P4:124 [BM]
 DONUT_IN = 8.0                  # P4:125 Radiant Sacrament donut 8-60 [BM]
 AJ_R = 6.0                      # P4:126 [BM]
 IG_R = 6.0                      # P4:127 Irresistible Grace stack [BM]
-PRISON_R = 1.5                  # P4:128 drawn prison size [Déduit, no source]. Replay 22.46.25: the seven caged players stood 0.41 to 1.90 y from their point, so the real radius is >= 1.90 (not read; the ring of `b1723had02_u` is 4.11) [open]
+PRISON_R = 4.0                  # user ruling 2026-12-12: AsuMech's value (TeaP4PerfectAlexanderScenario.cs JailRadius = 4, itself "UNVERIFIED"), close to the gear ring below and above the replay's bound. Was 1.5, inherited from the old sim and wrong by the replay below. Replay 22.46.25: the seven caged players stood 0.41 to 1.90 y from their point, so the real radius is >= 1.90 y. No source gives the value: BossMod has none (P4TemporalPrison.cs), the tea_spec_p3_p4.md section 5.7 says "about 10 (approximate)", the gear ring of `b1723had02_u` is r = 4.11 (docs/tech/p4-enrage-stasis-re.md A.4) but is a VFX, not the capture shape. Candidates to ask the user: 1.90 (replay lower bound) or 4.11 (gear ring) [open]
 # The seven prison circles, in order: the ground point of clocks 8150078..8150084 = centre + 12 y along the clock's yaw in bg.lgb
 # (docs/tech/p4-enrage-stasis-re.md A.0, R25 "l'anneau tombe pile sur le cercle au sol"): NE, E, SE, S, SW, W, NW (12 / sqrt 2 = 8.49).
 # Godot had LPDU's spots at 10 y (P4:251-252).
@@ -52,8 +52,8 @@ CAGE_FINAL_PARAM = 149          # StatusLoopVFX row 149 (m0598_stlp5c0c), Tempor
 PLAYER_HITBOX_Y = 0.5           # SEQ:686 (P4:658 in_cross half-width + hitbox, P4:2148 donut inner radius - hitbox)
 # P4:2302 had the statuses last until 352.3 (tp_enrage) and the phase end at 352.5. Replay `2026.12.02 22.46.25` (the enrage run, user ruling R17): Temporal Prison starts at 2440.45 (= 310.3 here), the seven statuses (sid 2165, op 373 category 0x14) arrive at +9.91, +14.96, +19.91, +24.96, +29.96, +34.97, +39.97, the enrage cast lasts 41.7 s and the decor orders come at +43.10, and the statuses are removed from all eight seats at +55.07 (= 365.37), 0.67 s before the instance resets.
 PRISON_END_S = 365.37
-HOUSE_ARREST_S = 7.0            # P4:2028 House Arrest / Restraining Order statuses of Fate beta
-FCB_STATUS_S = 30.0             # P4:1745 status 2195 on the projections
+HOUSE_ARREST_S = 7.0            # replay: statuses 463/464 last 7.0 s (ref/p4_actlog/beta.md:49 and :112) [verified] House Arrest / Restraining Order statuses of Fate beta
+FCB_STATUS_S = 4.0              # status 2195 on the projections: 4.000 s (float 40800000 on the 8 apply lines, applied at cast+10.0 and expired at cast+14.02, replay ref p4_actlog/beta.md section 1; the loop effect ends with it). P4:1745 had 30.0
 FCB_PARAM_LIGHT = 0x84          # P4:1744 [BM] light
 FCB_PARAM_DARK = 0x85           # P4:1744 [BM] dark
 
@@ -102,8 +102,8 @@ BETA_PROJ_MARCH_Y = 24.0            # P4:195 BETA_PROJ_MARCH_S 4.0 * 6.0
 BETA_ARENA_R_Y = 18.99              # P4:231 rim radius; a march end beyond it is cut short on the circle
 BETA_MARCH_AWAY_MIN_Y = 0.01        # P4:1095 away.length() > yl(0.01)
 BETA_BEACON_RUN_S = 0.94            # P4:222
-BETA_HP0_DELAY_S = 0.6              # P4:219
-BETA_HP0_BEACON_DELAY_S = 0.36      # P4:220
+BETA_HP0_DELAY_S = 0.6              # replay: hit points zero 0.6 s after the kill snapshot, ref/p4_actlog/beta.md:51 [verified]
+BETA_HP0_BEACON_DELAY_S = 0.36      # replay: beacons hp 0 = kill + 0.36 s, ref/p4_actlog/beta.md:46 [verified]
 # A killed projection plays its death clip at hit points zero (kill + BETA_HP0_*_DELAY_S), then lies on the ground until its
 # `261 Remove` (beta.md section 1: "corpses stay ~10 s"); the user finds 9.85 s long but no other lying time exists in the engine
 # or the replay, so the body lies, it no longer stands. Remove: 9.85 s after the kill snapshot (ACT log beta.md
@@ -128,7 +128,8 @@ AJ_GRID = ["14S41", "SS414", "4111S", "S1S44", "1S4S1"]
 AJ_ORDERS = [["1", "4", "S"], ["1", "S", "4"], ["4", "1", "S"], ["4", "S", "1"], ["S", "1", "4"], ["S", "4", "1"]]
 AJ_CELL0 = 84.0                 # P4:2155 xv(84.0 + 8.0 * col, 84.0 + 8.0 * row)
 AJ_CELL_STEP = 8.0              # P4:2155
-AJ_VISUAL_S = 1.5               # P4:2179 helper cast of the visual
+AJ_VISUAL_S = 1.2               # 550 ActorCast 18575 durations
+AJ_VISUAL_EFFECT_S = 1.5        # 18575 action median +1.477 s
 
 # --- Casts (seconds) ---
 FW_CAST_S = 4.0                 # P4:827
@@ -138,10 +139,11 @@ FP_ALPHA_CAST_S = 4.7           # P4:992 ACT log alpha.md section 2 + 7
 FC_ALPHA_CAST_S = 21.7          # P4:996
 CLONE_CAST_S = 0.7              # P4:1358
 FP_BETA_CAST_S = 5.0            # P4:1720
-FC_BETA_CAST_S = 35.0           # P4:1724
+FC_BETA_CAST_S = 34.7           # cast 4B14, 34.7 s: ref/p4_actlog/beta.md:3 and :33, ends at +34.7 (:48)
 RADIANT_CAST_S = 4.85           # P4:2137 [Déduit]
-AJ_CAST_S = 3.0                 # P4:2167
-IG_CAST_S = 5.0                 # P4:2264
+AJ_CAST_S = 2.7                 # 22 ActorCast 18574 durations
+AJ_EFFECT_S = 3.0               # 18574 action median +2.993 s
+IG_CAST_S = 4.7                 # 22 ActorCast 18580 durations, effect remains at +5 s
 TI_CAST_S = 5.0                 # P4:2287
 # P4:2291 and BossMod say 42.0. Replay `2026.12.02 22.46.25`: op 804 gives 41.7 for Temporal Prison (action 18583, start 2440.45), and the
 # same field gives 3.7 for Cascade whose effect lands 3.96 s after its start (ref/tea_spec_p1_p2.md line 15: the packet field is the

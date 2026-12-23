@@ -212,7 +212,7 @@ impl Kit<'_, '_> {
     /// the cell is the one of the selectors above and below, so the arrows' spatial navigation (nearest centre) goes from a
     /// row to the next. Returns the check box.
     pub fn toggle_cell(&mut self, parent: Entity, on: bool, layer: u8, width: f32) -> Entity {
-        let cell = self.node(parent, Node { width: px(width), justify_content: JustifyContent::Center, ..default() });
+        let cell = self.node(parent, Node { width: px(width), max_width: percent(50), justify_content: JustifyContent::Center, ..default() });
         self.checkbox(cell, on, layer)
     }
 

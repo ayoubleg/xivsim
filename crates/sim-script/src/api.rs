@@ -11,7 +11,7 @@ use xivsim_sim_core::rules::{self, AimedHit, TargetRule};
 use xivsim_sim_core::world::consts;
 use xivsim_sim_core::{
     EntityRef, GameRef, NpcId, ScriptCall, ScriptTarget, Shape, Slot, SpawnOpts, Text, TextArg, Value, Vec2, VulnSpec,
-    World,
+    TankCue, TankOrder, World,
 };
 
 use crate::convert::*;
@@ -179,6 +179,7 @@ pub fn register(e: &mut Engine) {
     register_reads(e);
     register_npcs(e);
     register_combat(e);
+    register_tanks(e);
     register_fails(e);
     register_drawing(e);
     register_bots(e);
@@ -718,6 +719,12 @@ fn register_npcs(e: &mut Engine) {
             sim(w.set_hp_curve(defs, id, &c, a))
         })
     });
+    e.register_fn("hp_to", |k: Dynamic, pct: Dynamic, seconds: Dynamic| -> NativeResult<()> {
+        mech_mut("hp_to")?;
+        let pct = num(&pct, "hp_to")?;
+        let seconds = num(&seconds, "hp_to")?;
+        npc_op(&k, "hp_to", |w, id| sim(w.hp_to(id, pct, seconds)))
+    });
     e.register_fn("hp_pct", |k: Dynamic| -> NativeResult<f64> {
         with_world(|w, _, _, _| {
             let id = npc_id(w, &k, "hp_pct")?;
@@ -729,7 +736,7 @@ fn register_npcs(e: &mut Engine) {
         let id = string(&id, "option")?;
         with_world(|w, _, _, _| match w.options.get(&id) {
             Some(xivsim_sim_core::OptionValue::Bool(b)) => Ok(Dynamic::from(*b)),
-            None => Err(format!("option: unknown pack option {id:?}").into()),
+            _ => Err(format!("option: unknown pack option {id:?}").into()),
         })
     });
     e.register_fn("set_stationary", |k: Dynamic, b: Dynamic| -> NativeResult<()> {
@@ -921,6 +928,57 @@ fn ent_op(who: &Dynamic, what: &str, f: impl FnOnce(&mut World, EntityRef) -> Na
     })
 }
 
+fn register_tanks(e: &mut Engine) {
+    e.register_fn("invuln_action", |r: Dynamic| -> NativeResult<String> {
+        let r = slot(&r, "invuln_action")?;
+        with_world(|w, defs, _, _| {
+            Ok(w.action_with_effect(defs, r, xivsim_sim_core::ActionEffectKind::Invulnerability).unwrap_or_default())
+        })
+    });
+    // Reset at a fight checkpoint only when the encounter requests it.
+    // Ordinary phase changes keep recasts, including those of both tanks.
+    e.register_fn("reset_recasts", || -> NativeResult<()> {
+        mech_mut("reset_recasts")?;
+        with_world(|w, _, _, _| {
+            for player in &mut w.players {
+                player.recasts.clear();
+            }
+            Ok(())
+        })
+    });
+    e.register_fn("tank_cue", |r: Dynamic, kind: Dynamic, target: Dynamic, delay: Dynamic, window: Dynamic| -> NativeResult<()> {
+        let name = "tank_cue";
+        mutating(name)?;
+        let slot = slot(&r, name)?;
+        let kind = string(&kind, name)?;
+        let delay = num(&delay, name)?;
+        let window = num(&window, name)?;
+        if !(0.0..=60.0).contains(&delay) || !(0.0 < window && window <= 60.0) {
+            return err("tank_cue: expected delay 0..60 and positive window up to 60 s");
+        }
+        with_world(|w, _, _, _| {
+            let order = match kind.as_str() {
+                "aggro" => TankOrder::Aggro(npc_id(w, &target, name)?),
+                "swap_in" => TankOrder::SwapIn(npc_id(w, &target, name)?),
+                "swap_out" => TankOrder::SwapOut(npc_id(w, &target, name)?),
+                "provoke" => TankOrder::Provoke(npc_id(w, &target, name)?),
+                "shirk" => TankOrder::Shirk(crate::convert::slot(&target, name)?),
+                "invuln" => TankOrder::Invuln(text(&target, name)?),
+                "tether" => TankOrder::Tether(text(&target, name)?),
+                "lb" => TankOrder::LimitBreak(text(&target, name)?),
+                _ => return err(format!("tank_cue: unknown order {kind:?}")),
+            };
+            // Same countdown passes as after(). Only one current instruction per seat.
+            let passes = xivsim_sim_core::defs::timer_passes(delay);
+            let at = w.clock.run_tick + passes - u64::from(!w.timer_late);
+            let until = at + ((window * f64::from(xivsim_sim_core::TICK_HZ)).round() as u64).max(1);
+            w.tank_cues.retain(|c| c.slot != slot);
+            w.tank_cues.push(TankCue { slot, order, at, until });
+            Ok(())
+        })
+    });
+}
+
 fn register_combat(e: &mut Engine) {
     e.register_fn("cast", |s: Dynamic, a: Dynamic, t: Dynamic| cast_impl(s, a, t, None));
     e.register_fn("cast", |s: Dynamic, a: Dynamic, t: Dynamic, o: Dynamic| cast_impl(s, a, t, Some(o)));
@@ -954,6 +1012,18 @@ fn register_combat(e: &mut Engine) {
     });
     e.register_fn("add_status", |w: Dynamic, s: Dynamic, t: Dynamic| add_status_impl(w, s, t, None));
     e.register_fn("add_status", |w: Dynamic, s: Dynamic, t: Dynamic, o: Dynamic| add_status_impl(w, s, t, Some(o)));
+    e.register_fn("stack_status", |who: Dynamic, st: Dynamic, secs: Dynamic, count: Dynamic| -> NativeResult<INT> {
+        let w_ = "stack_status";
+        mech_mut(w_)?;
+        let (st, secs, count) = (string(&st, w_)?, num(&secs, w_)?, uint(&count, w_)?);
+        if count == 0 {
+            return err("stack_status: count must be positive");
+        }
+        with_world(|w, d, _, _| {
+            let e = ent(w, &who, w_)?;
+            Ok(INT::from(sim(w.stack_status(d, e, &st, secs, count))?))
+        })
+    });
     e.register_fn("remove_status", |who: Dynamic, st: Dynamic| -> NativeResult<()> {
         mech_mut("remove_status")?;
         let st = string(&st, "remove_status")?;
@@ -1123,21 +1193,48 @@ fn register_combat(e: &mut Engine) {
     });
     e.register_fn("knockback", |r: Dynamic, d: Dynamic, f: Dynamic| knockback_impl(r, d, f, None));
     e.register_fn("knockback", |r: Dynamic, d: Dynamic, f: Dynamic, s: Dynamic| knockback_impl(r, d, f, Some(s)));
+    e.register_fn("flee", |r: Dynamic, heading: Dynamic, secs: Dynamic| -> NativeResult<bool> {
+        mech_mut("flee")?;
+        let (r, heading, secs) = (slot(&r, "flee")?, num(&heading, "flee")?, num(&secs, "flee")?);
+        with_world(|w, _, _, _| Ok(w.flee(r, heading, secs)))
+    });
     // R7 (user ruling 2026-12-02: a bot is a player): no script grants knockback immunity or speed any more
     // (`set_kb_resist` / `bot_sprint` are gone); a bot uses the player actions of its seat, with their recast and
-    // status, through the same `World::use_action` as a human's command.
+    // status, through the same `World::use_action` as a human's command. Scripts also
+    // plan routes for humans, but only real inputs can spend their actions.
     e.register_fn("use_action", |r: Dynamic, k: Dynamic| -> NativeResult<bool> {
         mutating("use_action")?;
         let (r, k) = (slot(&r, "use_action")?, string(&k, "use_action")?);
-        with_world(|w, defs, _, _| sim(w.use_action(defs, r, &k)))
+        with_world(|w, defs, _, _| {
+            if w.is_human(r) {
+                return Ok(false);
+            }
+            sim(w.use_action(defs, r, &k))
+        })
     });
     // `use_action(role, key, target)` (R26): Provoke on the live NPC `target` (an NPC key, "hand"), like a human's click.
     e.register_fn("use_action", |r: Dynamic, k: Dynamic, t: Dynamic| -> NativeResult<bool> {
         mutating("use_action")?;
         let (r, k) = (slot(&r, "use_action")?, string(&k, "use_action")?);
         with_world(|w, defs, _, _| {
+            if w.is_human(r) {
+                return Ok(false);
+            }
             let t = EntityRef::Npc(npc_id(w, &t, "use_action")?);
             sim(w.use_action_on(defs, r, &k, Some(t)))
+        })
+    });
+    e.register_fn("use_ground_action", |r: Dynamic, k: Dynamic, p: Dynamic| -> NativeResult<bool> {
+        mutating("use_ground_action")?;
+        let role = slot(&r, "use_ground_action")?;
+        let key = string(&k, "use_ground_action")?;
+        let at = vec2(&p, "use_ground_action")?;
+        with_world(|w, defs, _, _| {
+            if w.is_human(role) {
+                return Ok(false);
+            }
+            let Some(action) = defs.actions.iter().find(|a| a.key == key) else { return Ok(false) };
+            Ok(w.use_ground_action(defs, role, action.id, at))
         })
     });
     e.register_fn("action_ready", |r: Dynamic, k: Dynamic| -> NativeResult<bool> {
@@ -1181,6 +1278,40 @@ fn register_combat(e: &mut Engine) {
         let (id, tr) = (uint(&id, "weather")?, num(&tr, "weather")?);
         with_world(|w, _, _, _| {
             w.set_weather(id, tr);
+            Ok(())
+        })
+    });
+    // map_order(index, state, flag, after_s): the level order (MapEffect packet) the server sends `after_s` seconds after the
+    // timeline entry that calls it, for the managed group `index`; the packet's raw values, as a `decor.toml` `[[order]]`, but
+    // the index (and the values) can be computed here, e.g. from a choice. Display only, no rule reads it (world/map_order.rs)
+    e.register_fn("map_order", |index: Dynamic, state: Dynamic, flag: Dynamic, after: Dynamic| -> NativeResult<()> {
+        mech_mut("map_order")?;
+        let small = |d: &Dynamic, what: &str, max: u32| -> NativeResult<u32> {
+            let v = uint(d, what)?;
+            if v > max {
+                return err(format!("map_order: {what} {v} out of range (0..={max})"));
+            }
+            Ok(v)
+        };
+        let (index, state, flag) = (small(&index, "index", 255)?, small(&state, "state", 0xFFFF)?, small(&flag, "flag", 0xFFFF)?);
+        let after = num(&after, "map_order")?;
+        with_world(|w, _, _, _| {
+            w.add_map_order(index as u8, state as u16, flag as u16, after);
+            Ok(())
+        })
+    });
+    // model_state(key, state, after_s): the game's `SetModelState` for an NPC (the number is a `ModelState` row: 0 = the normal rest, 4 / 5
+    // = a resting pose of the `idle_sp` clips), `after_s` seconds after the timeline entry that calls it. Display only, no rule reads it
+    // (world/model_state.rs); an unknown key is an error like the other NPC functions
+    e.register_fn("model_state", |k: Dynamic, state: Dynamic, after: Dynamic| -> NativeResult<()> {
+        mech_mut("model_state")?;
+        let state = uint(&state, "state")?;
+        if state > 0xFFFF {
+            return err(format!("model_state: state {state} out of range (0..=65535)"));
+        }
+        let after = num(&after, "model_state")?;
+        npc_op(&k, "model_state", |w, id| {
+            w.add_model_state(id, state as u16, after);
             Ok(())
         })
     });
@@ -1283,6 +1414,14 @@ fn register_fails(e: &mut Engine) {
             Ok(())
         })
     });
+    e.register_fn("wipe_party", |t: Dynamic| -> NativeResult<()> {
+        mech_mut("wipe_party")?;
+        let reason = text(&t, "wipe_party")?;
+        with_world(|w, _, _, _| {
+            w.wipe_party(reason);
+            Ok(())
+        })
+    });
     e.register_fn("count_death", |r: Dynamic, t: Dynamic| -> NativeResult<()> {
         mech_mut("count_death")?;
         let (s, t) = (slot(&r, "count_death")?, text(&t, "count_death")?);
@@ -1362,6 +1501,20 @@ fn register_drawing(e: &mut Engine) {
     e.register_fn("show_circle", |c: Dynamic, r: Dynamic, a: Dynamic| circle(&c, &r, &[a]));
     e.register_fn("show_circle", |c: Dynamic, r: Dynamic, a: Dynamic, b: Dynamic| circle(&c, &r, &[a, b]));
     e.register_fn("show_circle", |c: Dynamic, r: Dynamic, a: Dynamic, b: Dynamic, o: Dynamic| circle(&c, &r, &[a, b, o]));
+    fn donut(c: &Dynamic, i: &Dynamic, o: &Dynamic, tail: &[Dynamic]) -> NativeResult<()> {
+        let w = "show_donut";
+        let (inner, outer) = (num(i, w)?, num(o, w)?);
+        if !(inner.is_finite() && outer.is_finite() && 0.0 <= inner && inner < outer) {
+            return err("show_donut: expected finite radii with 0 <= inner < outer");
+        }
+        show(Shape::Donut { inner, outer }, vec2(c, w)?, 0.0, tail, w)
+    }
+    e.register_fn("show_donut", |c: Dynamic, i: Dynamic, o: Dynamic| donut(&c, &i, &o, &[]));
+    e.register_fn("show_donut", |c: Dynamic, i: Dynamic, o: Dynamic, a: Dynamic| donut(&c, &i, &o, &[a]));
+    e.register_fn("show_donut", |c: Dynamic, i: Dynamic, o: Dynamic, a: Dynamic, b: Dynamic| donut(&c, &i, &o, &[a, b]));
+    e.register_fn("show_donut", |c: Dynamic, i: Dynamic, o: Dynamic, a: Dynamic, b: Dynamic, opt: Dynamic| {
+        donut(&c, &i, &o, &[a, b, opt])
+    });
     fn cone(o: &Dynamic, b: &Dynamic, r: &Dynamic, a: &Dynamic, tail: &[Dynamic]) -> NativeResult<()> {
         let w_ = "show_cone";
         show(Shape::Cone { r: num(r, w_)?, angle_deg: num(a, w_)? }, vec2(o, w_)?, num(b, w_)?, tail, w_)
@@ -1401,7 +1554,70 @@ fn register_drawing(e: &mut Engine) {
 
 // --- 5.8 bots and strat ----------------------------------------------------------------------------------------------
 
+// A free spot belongs to the player who has actually moved there. Keep each
+// other assignment unless it is displaced. No encounter draw is read or made.
+fn claim_spots(
+    w: &World, key: Option<&str>, mut order: Vec<Slot>, spots: &[Vec2], radius: f64,
+) -> NativeResult<Array> {
+    if order.len() != spots.len() || order.len() > Slot::ALL.len()
+        || order.iter().enumerate().any(|(i, r)| order[..i].contains(r))
+    {
+        return err("bot claims require one distinct player per spot");
+    }
+    if !radius.is_finite() || radius < 0.0 {
+        return err("bot claim radius must be finite and non-negative");
+    }
+    if let Some(key) = key {
+        // The incoming list can be in marker application order. Do not let
+        // that order (or any forced mechanic choice) determine the shuffle.
+        order.sort_by_key(|s| s.index());
+        for i in (1..order.len()).rev() {
+            let j = xivsim_sim_core::rng::draw_index(w.config.seed, &format!("bot.claim.{key}.{i}"), i as u32 + 1);
+            order.swap(i, j as usize);
+        }
+    }
+    let mut claims = Vec::new();
+    for &slot in &order {
+        let player = w.player(slot);
+        if !w.is_human(slot) || player.dead {
+            continue;
+        }
+        for (i, &spot) in spots.iter().enumerate() {
+            let d = player.pos.distance(spot);
+            if d <= radius {
+                claims.push((d, slot, i));
+            }
+        }
+    }
+    claims.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let mut taken = [false; 8];
+    let mut placed = [false; 8];
+    for (_, slot, i) in claims {
+        if !taken[i] && !placed[slot.index()] {
+            let from = order.iter().position(|&s| s == slot).expect("claimant in assignment");
+            order.swap(from, i);
+            taken[i] = true;
+            placed[slot.index()] = true;
+        }
+    }
+    Ok(roles_array(&order))
+}
+
+fn bot_spots(key: Option<&str>, list: Dynamic, points: Dynamic, radius: Dynamic) -> NativeResult<Array> {
+    let name = if key.is_some() { "bot_claims" } else { "bot_reclaim" };
+    let order = slots(&list, name)?;
+    let spots = array(&points, name)?.iter().map(|p| vec2(p, name)).collect::<NativeResult<Vec<_>>>()?;
+    let radius = num(&radius, name)?;
+    with_world(|w, _, _, _| claim_spots(w, key, order, &spots, radius))
+}
+
 fn register_bots(e: &mut Engine) {
+    e.register_fn("bot_claims", |key: ImmutableString, players: Dynamic, points: Dynamic, radius: Dynamic| {
+        bot_spots(Some(key.as_str()), players, points, radius)
+    });
+    e.register_fn("bot_reclaim", |order: Dynamic, points: Dynamic, radius: Dynamic| {
+        bot_spots(None, order, points, radius)
+    });
     e.register_fn("move", |r: Dynamic, p: Dynamic| -> NativeResult<()> {
         mutating("move")?;
         let (s, p) = (slot(&r, "move")?, vec2(&p, "move")?);
@@ -1594,8 +1810,8 @@ pub const MECH_ONLY: &[&str] = &[
     "choice", "roll", "roll_shuffle", "two_random_roles", "spawn_npc", "remove_npc", "rename_npc", "set_name_id",
     "npc_fx", "npc_move", "npc_step", "set_bearing", "face_point", "follow", "stop_follow", "lock_facing", "set_label",
     "clear_label", "set_visible", "set_targetable", "npc_tint", "npc_rim", "cast", "effect", "helper_cast", "yell",
-    "add_status", "remove_status", "status_param", "tether", "untether", "untether_all", "headmarker",
-    "clear_headmarker", "marker", "clear_marker", "vfx", "director_update", "knockback", "freeze", "time_stop", "weather", "slide_to",
-    "set_speed_factor", "clear_speed_factor", "fail", "kill", "count_death", "hit", "has_vuln", "check_overlaps",
-    "resolve", "targets", "show_circle", "show_cone", "show_rect", "bait_circle", "bait_cone", "strat_value",
+    "add_status", "stack_status", "remove_status", "status_param", "tether", "untether", "untether_all", "headmarker",
+    "clear_headmarker", "marker", "clear_marker", "vfx", "director_update", "knockback", "flee", "freeze", "time_stop", "weather", "map_order", "model_state", "slide_to",
+    "set_speed_factor", "clear_speed_factor", "hp_to", "fail", "kill", "wipe_party", "count_death", "hit", "has_vuln", "check_overlaps",
+    "resolve", "targets", "show_circle", "show_donut", "show_cone", "show_rect", "bait_circle", "bait_cone", "strat_value", "reset_recasts",
 ];

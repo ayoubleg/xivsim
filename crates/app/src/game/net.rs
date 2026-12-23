@@ -242,7 +242,7 @@ pub fn default_server() -> String {
     {
         if let Some(l) = web_sys::window().map(|w| w.location()) {
             let secure = l.protocol().is_ok_and(|p| p == "https:");
-            if let Ok(h) = l.hostname() {
+            if let Ok(h) = if secure { l.host() } else { l.hostname() } {
                 if !h.is_empty() {
                     return if secure { format!("wss://{h}") } else { format!("ws://{h}:8787") };
                 }
@@ -467,8 +467,8 @@ pub fn take_info() -> Option<(String, InfoResult)> {
 }
 
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
-/// Which copy of the packs the browser reads next to the page (`packs=full|public`): `Full` = the archive
-/// `/files/<id>.xpk` of the page's own origin (game files included), `Public` = the folder `../packs/<id>`.
+/// Layout on a plain server with no catalog. On a hosted page the archive
+/// selected by the board is authoritative, also for public packs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PackVariant {
     Full,
@@ -476,21 +476,49 @@ pub enum PackVariant {
 }
 
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
-/// The variant of this page: `--packs full|public` (the page's `?packs=`), else the one the page was opened with (an
-/// archive in `?pack=` = full), else public. Natively there is no variant (packs are looked up on the disk).
-pub fn pack_variant() -> PackVariant {
-    let raw = super::args::raw_args();
-    match raw.iter().position(|a| a == "--packs").and_then(|i| raw.get(i + 1)).map(|v| v.to_ascii_lowercase()).as_deref() {
-        Some("full") => PackVariant::Full,
-        Some("public") => PackVariant::Public,
-        _ => {
-            #[cfg(target_arch = "wasm32")]
-            if super::load::page_archive().is_some() {
-                return PackVariant::Full;
-            }
-            PackVariant::Public
-        }
+fn requested_variant(raw: &[String]) -> Option<PackVariant> {
+    match raw.windows(2).find(|a| a[0] == "--packs").map(|a| a[1].to_ascii_lowercase()).as_deref() {
+        Some("full") => Some(PackVariant::Full),
+        Some("public") => Some(PackVariant::Public),
+        _ => super::load::archive_arg(raw).map(|p| {
+            let path = p.split(['?', '#']).next().unwrap_or(&p);
+            if path.to_ascii_lowercase().ends_with("-public.xpk") { PackVariant::Public } else { PackVariant::Full }
+        }),
     }
+}
+
+/// A plain join code requests the public copy. Opening the normal home board
+/// without an invitation keeps its preference for the full archive.
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+pub fn prefers_public(raw: &[String]) -> bool {
+    requested_variant(raw).map_or_else(|| raw.iter().any(|a| a == "--join"), |v| v == PackVariant::Public)
+}
+
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+fn session_archives(site: &[(String, String)], page: Option<(&str, &str)>, origin: &str) -> Vec<(String, String)> {
+    // Only the site and the already mounted pack can name a location. A relay
+    // message supplies an id, never an address. The page wins for its own id.
+    page.into_iter().map(|(loc, id)| (id.to_string(), loc.to_string()))
+        .chain(site.iter().cloned())
+        .filter(|(_, loc)| !loc.contains('\\') && invite_pack_param(loc, origin).is_some())
+        .collect()
+}
+
+#[cfg(target_arch = "wasm32")]
+thread_local! {
+    static PAGE_PACKS: std::cell::RefCell<Vec<(String, String)>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+#[cfg(target_arch = "wasm32")]
+pub fn remember_archives(site: &[(String, String)], page: Option<(&str, &str)>) {
+    let Some(origin) = web_sys::window().and_then(|w| w.location().origin().ok()) else { return };
+    PAGE_PACKS.with(|c| *c.borrow_mut() = session_archives(site, page, &origin));
+}
+
+#[cfg(target_arch = "wasm32")]
+pub fn session_location(id: &str) -> Option<String> {
+    let mounted = PAGE_PACKS.with(|c| c.borrow().iter().find(|(k, _)| k == id).map(|(_, url)| url.clone()));
+    mounted.or_else(|| web_pack_location(requested_variant(&super::args::raw_args()).unwrap_or(PackVariant::Public), id))
 }
 
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
@@ -510,7 +538,7 @@ pub fn web_pack_location(variant: PackVariant, id: &str) -> Option<String> {
 /// guest connected on the "you need this pack" window.
 pub fn announced_pack_location(current: &str, id: &str) -> String {
     #[cfg(target_arch = "wasm32")]
-    if let Some(l) = web_pack_location(pack_variant(), id) {
+    if let Some(l) = session_location(id) {
         return l;
     }
     super::sibling_pack_dir(current, id)
@@ -680,6 +708,25 @@ mod tests {
         for bad in ["", "../x", "a/b", "http://evil.test/x", "a b", "x.xpk"] {
             assert_eq!(web_pack_location(PackVariant::Full, bad), None, "{bad}");
             assert_eq!(web_pack_location(PackVariant::Public, bad), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn public_archives_and_code_only_invites_use_the_catalog() {
+        let args = |s: &str| s.split_whitespace().map(str::to_string).collect::<Vec<_>>();
+        assert!(prefers_public(&args("xivsim --join A12345")));
+        assert!(prefers_public(&args("xivsim --pack /files/tea-public.xpk --join A12345")));
+        assert!(prefers_public(&args("xivsim --pack /files/tea.xpk --packs public")));
+        assert!(!prefers_public(&args("xivsim --join A12345 --packs full")));
+        assert!(!prefers_public(&args("xivsim --pack /files/tea.xpk")));
+        assert!(!prefers_public(&args("xivsim")));
+        let site = vec![("tea".into(), "/files/tea-public.xpk".into()), ("dsr".into(), "/files/dsr-public.xpk".into())];
+        let origin = "https://sim.test";
+        assert_eq!(session_archives(&site, None, origin), site);
+        let explicit = session_archives(&site, Some(("/files/event.xpk", "dsr")), origin);
+        assert_eq!(explicit.iter().find(|(id, _)| id == "dsr").unwrap().1, "/files/event.xpk");
+        for bad in ["https://else.test/tea.xpk", "//else.test/tea.xpk", "/\\else.test/tea.xpk", "../packs/tea"] {
+            assert_eq!(session_archives(&site, Some((bad, "tea")), origin), site);
         }
     }
 

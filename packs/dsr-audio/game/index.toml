@@ -30,6 +30,11 @@ size = 2985152
 via = ["essb"]
 
 [[file]]
+path = "bgcommon/sound/fst/placednpc_boss_wall_end.scd"
+size = 39232
+via = ["ambience"]
+
+[[file]]
 path = "bgcommon/sound/fst/placednpc_dra_eye_flash.scd"
 size = 71632
 via = ["ambience"]
@@ -45,6 +50,16 @@ size = 101168
 via = ["ambience"]
 
 [[file]]
+path = "bgcommon/sound/fst/placednpc_fire_area_loop.scd"
+size = 107168
+via = ["ambience"]
+
+[[file]]
+path = "bgcommon/sound/fst/placednpc_ice_df.scd"
+size = 216240
+via = ["ambience"]
+
+[[file]]
 path = "bgcommon/sound/fst/placednpc_start_wall_off.scd"
 size = 37872
 via = ["ambience"]
@@ -52,6 +67,41 @@ via = ["ambience"]
 [[file]]
 path = "bgcommon/sound/fst/placednpc_start_wall_on_loop.scd"
 size = 95712
+via = ["ambience"]
+
+[[file]]
+path = "bgcommon/sound/fst/placednpc_tornado_trap.scd"
+size = 187056
+via = ["ambience"]
+
+[[file]]
+path = "bgcommon/sound/fst/placednpc_w_btl_b0403.scd"
+size = 128608
+via = ["ambience"]
+
+[[file]]
+path = "bgcommon/sound/lak/lak_spot_l1r2_d2_mete2_cloud.scd"
+size = 77312
+via = ["ambience"]
+
+[[file]]
+path = "bgcommon/sound/lak/lak_spot_l1r2_d2_mete2_falling_loop.scd"
+size = 157696
+via = ["ambience"]
+
+[[file]]
+path = "bgcommon/sound/mgc_chm/mgc_chm_onloop_m12_elec_02.scd"
+size = 109312
+via = ["ambience"]
+
+[[file]]
+path = "bgcommon/sound/mgc_oth/mgc_oth_floor_onloop_sahuagin.scd"
+size = 220528
+via = ["ambience"]
+
+[[file]]
+path = "bgcommon/sound/mgc_oth/mgc_oth_loop_chain_black.scd"
+size = 185472
 via = ["ambience"]
 
 [[file]]
@@ -97,6 +147,11 @@ via = ["ambience"]
 [[file]]
 path = "bgcommon/sound/spot_fir/spot_fir_burn_tree03.scd"
 size = 121408
+via = ["ambience"]
+
+[[file]]
+path = "bgcommon/sound/spot_stn/spot_stn_meteo_new01_break.scd"
+size = 87824
 via = ["ambience"]
 
 [[file]]
@@ -178,6 +233,11 @@ via = ["tmb"]
 path = "sound/vfx/ability/se_vfx_abi_energydrain_t.scd"
 size = 52800
 via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/ability/se_vfx_abi_pld_defense_loop_c.scd"
+size = 152192
+via = ["avfx"]
 
 [[file]]
 path = "sound/vfx/lbk/se_vfx_lbk_melee_hatsudo.scd"
@@ -1085,6 +1145,11 @@ size = 129168
 via = ["avfx"]
 
 [[file]]
+path = "sound/vfx/monster4/se_vfx_monster_hraesvelgr_warpend_c.scd"
+size = 132528
+via = ["avfx"]
+
+[[file]]
 path = "sound/vfx/monster4/se_vfx_monster_nidhogg_cauterize_c.scd"
 size = 215408
 via = ["avfx"]
@@ -1505,6 +1570,11 @@ size = 118816
 via = ["avfx"]
 
 [[file]]
+path = "sound/vfx/monster8/se_vfx_monster_c0501_hide_sp08.scd"
+size = 320128
+via = ["tmb"]
+
+[[file]]
 path = "sound/vfx/monster8/se_vfx_monster_c0501_sp130.scd"
 size = 141488
 via = ["tmb"]
@@ -1513,6 +1583,21 @@ via = ["tmb"]
 path = "sound/vfx/monster8/se_vfx_monster_c0501_sp131.scd"
 size = 154512
 via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_c0501_sp143.scd"
+size = 159552
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_c0501_stlp01.scd"
+size = 355040
+via = ["avfx"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_c0501_stlp02.scd"
+size = 28784
+via = ["avfx"]
 
 [[file]]
 path = "sound/vfx/monster8/se_vfx_monster_d1053_gim10.scd"
@@ -1563,6 +1648,16 @@ via = ["tmb"]
 path = "sound/vfx/monster8/se_vfx_monster_d1053_sp18.scd"
 size = 151984
 via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_d1053_wrp03.scd"
+size = 206080
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_d1053_wrp2.scd"
+size = 94032
+via = ["avfx"]
 
 [[file]]
 path = "sound/vfx/monster8/se_vfx_monster_d1054_gim01.scd"
@@ -1628,6 +1723,11 @@ via = ["tmb"]
 path = "sound/vfx/monster8/se_vfx_monster_d1054_gim33.scd"
 size = 39072
 via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_d1054_hide_sp01.scd"
+size = 68752
+via = ["avfx"]
 
 [[file]]
 path = "sound/vfx/monster8/se_vfx_monster_d1054_hide_sp02.scd"
@@ -1760,6 +1860,11 @@ size = 149616
 via = ["tmb"]
 
 [[file]]
+path = "sound/vfx/monster8/se_vfx_monster_d1054_wrp03.scd"
+size = 36032
+via = ["avfx"]
+
+[[file]]
 path = "sound/vfx/monster8/se_vfx_monster_etc_if_deathsentence.scd"
 size = 112576
 via = ["avfx"]
@@ -1827,6 +1932,11 @@ via = ["tmb"]
 [[file]]
 path = "sound/vfx/monster8/se_vfx_monster_m0063_sp30.scd"
 size = 88352
+via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_m0063_wrp03.scd"
+size = 135744
 via = ["tmb"]
 
 [[file]]
@@ -2013,6 +2123,21 @@ via = ["tmb"]
 path = "sound/vfx/monster8/se_vfx_monster_m0678_sp05.scd"
 size = 203088
 via = ["tmb"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_m0678_stlp01.scd"
+size = 307392
+via = ["avfx"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_m0678_stlp02.scd"
+size = 218352
+via = ["avfx"]
+
+[[file]]
+path = "sound/vfx/monster8/se_vfx_monster_m0678_wrp03.scd"
+size = 138416
+via = ["avfx"]
 
 [[file]]
 path = "sound/vfx/monster8/se_vfx_monster_m0708_hide_sp16.scd"
@@ -2314,6 +2439,14 @@ scd = "sound/vfx/monster8/se_vfx_monster_c0501_sp131.scd"
 raw_u32_28 = 18181
 
 [[tmb]]
+path = "chara/action/human_sp/c0501/human_sp143.tmb"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster8/se_vfx_monster_c0501_sp143.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
 path = "chara/action/magic/swl_summon/fieryblast.tmb"
 
 [[tmb.c063]]
@@ -2346,6 +2479,14 @@ path = "chara/action/magic/thm_black/blizzard.tmb"
 delay = 1
 scd = "sound/vfx/magic/se_vfx_magic_brizard_lv1_t.scd"
 raw_u32_28 = 1
+
+[[tmb]]
+path = "chara/action/mon_sp/c0501/hide/mon_sp008.tmb"
+
+[[tmb.c063]]
+delay = 60
+scd = "sound/vfx/monster8/se_vfx_monster_c0501_hide_sp08.scd"
+raw_u32_28 = 18181
 
 [[tmb]]
 path = "chara/action/mon_sp/d1053/hide/mon_sp003.tmb"
@@ -4796,6 +4937,22 @@ delay = 0
 scd = "sound/vfx/monster/se_vfx_monster_kuroshyogun_jyuujigiri_c.scd"
 raw_u32_28 = 1
 
+[[tmb]]
+path = "chara/demihuman/d1053/animation/a0001/bt_common/warp/warp_end.pap"
+
+[[tmb.c063]]
+delay = 1
+scd = "sound/vfx/monster8/se_vfx_monster_d1053_wrp03.scd"
+raw_u32_28 = 18181
+
+[[tmb]]
+path = "chara/monster/m0163/animation/a0001/bt_common/warp/warp_end2.pap"
+
+[[tmb.c063]]
+delay = 0
+scd = "sound/vfx/monster8/se_vfx_monster_m0063_wrp03.scd"
+raw_u32_28 = 18181
+
 [[avfx]]
 path = "bg/ffxiv/roc_r1/common/vfx/eff/r1fe_thud1_y.avfx"
 
@@ -4882,6 +5039,26 @@ path = "vfx/channeling/eff/chn_m0733_0c.avfx"
 [[avfx.emitter]]
 index = 0
 scd = "sound/vfx/monster8/se_vfx_monster_m0733_ch01.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/common/eff/c0501_shield_hibi_stlp01x.avfx"
+
+[[avfx.emitter]]
+index = 2
+scd = "sound/vfx/monster8/se_vfx_monster_c0501_stlp02.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/common/eff/c0501_shield_impact_stlp01x.avfx"
+
+[[avfx.emitter]]
+index = 15
+scd = "sound/vfx/monster8/se_vfx_monster_c0501_stlp01.scd"
 sound_no = 0
 lp_st_raw = 0
 lp_ed_raw = 0
@@ -4979,6 +5156,16 @@ path = "vfx/common/eff/d1054_cast_spear_c0x.avfx"
 [[avfx.emitter]]
 index = 0
 scd = "sound/vfx/monster4/se_vfx_monster_rounds_piercinglasercast_c.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/common/eff/d1054_hoa_stlp_c0x.avfx"
+
+[[avfx.emitter]]
+index = 3
+scd = "sound/vfx/ability/se_vfx_abi_pld_defense_loop_c.scd"
 sound_no = 0
 lp_st_raw = 0
 lp_ed_raw = 0
@@ -5129,6 +5316,26 @@ path = "vfx/common/eff/m0653_sp16cast_c0x.avfx"
 [[avfx.emitter]]
 index = 2
 scd = "sound/vfx/monster4/se_vfx_monster_nidhogg_fball2xlaseromen_c.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/common/eff/m0678_firesword_stlp_c0x.avfx"
+
+[[avfx.emitter]]
+index = 5
+scd = "sound/vfx/monster8/se_vfx_monster_m0678_stlp01.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/common/eff/m0678_icesword_stlp_c0x.avfx"
+
+[[avfx.emitter]]
+index = 8
+scd = "sound/vfx/monster8/se_vfx_monster_m0678_stlp02.scd"
 sound_no = 0
 lp_st_raw = 0
 lp_ed_raw = 0
@@ -5594,6 +5801,16 @@ lp_st_raw = 0
 lp_ed_raw = 0
 
 [[avfx]]
+path = "vfx/monster/d1053/eff/d1053_warp_2_1c0x.avfx"
+
+[[avfx.emitter]]
+index = 3
+scd = "sound/vfx/monster8/se_vfx_monster_d1053_wrp2.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
 path = "vfx/monster/d1053/eff/d1053sp_12c1x.avfx"
 
 [[avfx.emitter]]
@@ -5604,11 +5821,31 @@ lp_st_raw = 0
 lp_ed_raw = 0
 
 [[avfx]]
+path = "vfx/monster/d1054/eff/d1054_hide_sp01c0x.avfx"
+
+[[avfx.emitter]]
+index = 3
+scd = "sound/vfx/monster8/se_vfx_monster_d1054_hide_sp01.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
 path = "vfx/monster/d1054/eff/d1054_hide_sp03c0x.avfx"
 
 [[avfx.emitter]]
 index = 2
 scd = "sound/vfx/monster8/se_vfx_monster_d1054_hide_sp03.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/monster/d1054/eff/d1054_warp_3c0g.avfx"
+
+[[avfx.emitter]]
+index = 1
+scd = "sound/vfx/monster8/se_vfx_monster_d1054_wrp03.scd"
 sound_no = 0
 lp_st_raw = 0
 lp_ed_raw = 0
@@ -5911,6 +6148,16 @@ lp_st_raw = 0
 lp_ed_raw = 0
 
 [[avfx]]
+path = "vfx/monster/m0678/eff/m0678_warp_3_c0x.avfx"
+
+[[avfx.emitter]]
+index = 4
+scd = "sound/vfx/monster8/se_vfx_monster_m0678_wrp03.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
 path = "vfx/monster/m0678/eff/m0678sp_02c0x.avfx"
 
 [[avfx.emitter]]
@@ -5946,6 +6193,16 @@ path = "vfx/monster/m0711/eff/m0711sp_09c1x.avfx"
 [[avfx.emitter]]
 index = 5
 scd = "sound/vfx/monster8/se_vfx_monster_m0711_sp09.scd"
+sound_no = 0
+lp_st_raw = 0
+lp_ed_raw = 0
+
+[[avfx]]
+path = "vfx/monster/m0755/eff/m0755_warp_3c0x.avfx"
+
+[[avfx.emitter]]
+index = 3
+scd = "sound/vfx/monster4/se_vfx_monster_hraesvelgr_warpend_c.scd"
 sound_no = 0
 lp_st_raw = 0
 lp_ed_raw = 0
@@ -6389,13 +6646,14 @@ scale = [40.0, 10.0, 40.0]
 # [[ambience.object]]: a Sound instance (layout asset type 7) of an LGB layer, or inside a shared group the layer places (`chain` = path#instance id of each group, outermost first).
 # `position` = world position (local transform composed with the chain, same convention as crates/xivformats/src/layer.rs); `local_*` = the instance's own transform; `effect_type` = SEParam.SoundEffectType
 # (3 point, 4 point + direction, 5 line, 6 poly line, 7 surface, 8 to 12 obstruction, 13 line controller, 14 polygon; Lumina names); `param_hex` = SEParam.Binaries RAW (range / volume meaning NOT proven).
-# `phases` = phases of the pack whose layer list holds the layer (empty = always present).
+# `phases` = phases of the pack whose layer list holds the layer (empty = no explicit assignment).
 [ambience]
-objects = 33
+objects = 46
+phase_bound_layers = ["sound.lgb:Spot"]
 
 [[ambience.object]]
 layer = "bg.lgb:c00_knights_ultimate___gmc02"
-phases = ["p2"]
+phases = ["p2", "p5"]
 chain = ["bg/ffxiv/roc_r1/shared/for_bg/sgbg_r1fz_a2_gimk2.sgb#8600160"]
 instance_id = 11
 name = ""
@@ -6412,7 +6670,7 @@ param_hex = "800003010400000000000000000000000000803f0000803f0000803f0000803f000
 
 [[ambience.object]]
 layer = "bg.lgb:c00_knights_ultimate___gmc02"
-phases = ["p2"]
+phases = ["p2", "p5"]
 chain = ["bg/ffxiv/roc_r1/shared/for_bg/sgbg_r1fz_a2_gimk2.sgb#8600160"]
 instance_id = 12
 name = ""
@@ -6429,7 +6687,7 @@ param_hex = "800003010400000000000000000000000000803f0000803f0000803f0000803f000
 
 [[ambience.object]]
 layer = "bg.lgb:c00_knights_ultimate___gmc02"
-phases = ["p2"]
+phases = ["p2", "p5"]
 chain = ["bg/ffxiv/roc_r1/shared/for_bg/sgbg_r1fz_a2_gimk2.sgb#8600160"]
 instance_id = 13
 name = ""
@@ -6446,7 +6704,7 @@ param_hex = "800003010400000000000000000000000000803f0000803f0000803f0000803f000
 
 [[ambience.object]]
 layer = "bg.lgb:c00_knights_ultimate___gmc02"
-phases = ["p2"]
+phases = ["p2", "p5"]
 chain = ["bg/ffxiv/roc_r1/shared/for_bg/sgbg_r1fz_a2_gimk2.sgb#8600161"]
 instance_id = 11
 name = ""
@@ -6463,7 +6721,7 @@ param_hex = "800003010400000000000000000000000000803f0000803f0000803f0000803f000
 
 [[ambience.object]]
 layer = "bg.lgb:c00_knights_ultimate___gmc02"
-phases = ["p2"]
+phases = ["p2", "p5"]
 chain = ["bg/ffxiv/roc_r1/shared/for_bg/sgbg_r1fz_a2_gimk2.sgb#8600161"]
 instance_id = 12
 name = ""
@@ -6480,7 +6738,7 @@ param_hex = "800003010400000000000000000000000000803f0000803f0000803f0000803f000
 
 [[ambience.object]]
 layer = "bg.lgb:c00_knights_ultimate___gmc02"
-phases = ["p2"]
+phases = ["p2", "p5"]
 chain = ["bg/ffxiv/roc_r1/shared/for_bg/sgbg_r1fz_a2_gimk2.sgb#8600161"]
 instance_id = 13
 name = ""
@@ -6497,7 +6755,7 @@ param_hex = "800003010400000000000000000000000000803f0000803f0000803f0000803f000
 
 [[ambience.object]]
 layer = "bg.lgb:c00_knights_ultimate___gmc02"
-phases = ["p2"]
+phases = ["p2", "p5"]
 chain = ["bg/ffxiv/roc_r1/shared/for_bg/sgbg_r1fz_a2_gimk2.sgb#8600162"]
 instance_id = 11
 name = ""
@@ -6514,7 +6772,7 @@ param_hex = "800003010400000000000000000000000000803f0000803f0000803f0000803f000
 
 [[ambience.object]]
 layer = "bg.lgb:c00_knights_ultimate___gmc02"
-phases = ["p2"]
+phases = ["p2", "p5"]
 chain = ["bg/ffxiv/roc_r1/shared/for_bg/sgbg_r1fz_a2_gimk2.sgb#8600162"]
 instance_id = 12
 name = ""
@@ -6531,7 +6789,7 @@ param_hex = "800003010400000000000000000000000000803f0000803f0000803f0000803f000
 
 [[ambience.object]]
 layer = "bg.lgb:c00_knights_ultimate___gmc02"
-phases = ["p2"]
+phases = ["p2", "p5"]
 chain = ["bg/ffxiv/roc_r1/shared/for_bg/sgbg_r1fz_a2_gimk2.sgb#8600162"]
 instance_id = 13
 name = ""
@@ -6548,7 +6806,7 @@ param_hex = "800003010400000000000000000000000000803f0000803f0000803f0000803f000
 
 [[ambience.object]]
 layer = "bg.lgb:c00_knights_ultimate___gmc02"
-phases = ["p2"]
+phases = ["p2", "p5"]
 chain = ["bg/ffxiv/roc_r1/shared/for_bg/sgbg_r1fz_a2_gimk2.sgb#8600163"]
 instance_id = 11
 name = ""
@@ -6565,7 +6823,7 @@ param_hex = "800003010400000000000000000000000000803f0000803f0000803f0000803f000
 
 [[ambience.object]]
 layer = "bg.lgb:c00_knights_ultimate___gmc02"
-phases = ["p2"]
+phases = ["p2", "p5"]
 chain = ["bg/ffxiv/roc_r1/shared/for_bg/sgbg_r1fz_a2_gimk2.sgb#8600163"]
 instance_id = 12
 name = ""
@@ -6582,7 +6840,7 @@ param_hex = "800003010400000000000000000000000000803f0000803f0000803f0000803f000
 
 [[ambience.object]]
 layer = "bg.lgb:c00_knights_ultimate___gmc02"
-phases = ["p2"]
+phases = ["p2", "p5"]
 chain = ["bg/ffxiv/roc_r1/shared/for_bg/sgbg_r1fz_a2_gimk2.sgb#8600163"]
 instance_id = 13
 name = ""
@@ -6599,7 +6857,7 @@ param_hex = "800003010400000000000000000000000000803f0000803f0000803f0000803f000
 
 [[ambience.object]]
 layer = "bg.lgb:c00_knights_ultimate___gmc02"
-phases = ["p2"]
+phases = ["p2", "p5"]
 chain = ["bg/ffxiv/roc_r1/shared/for_bg/sgbg_r1fz_a2_gimk2.sgb#8600164"]
 instance_id = 11
 name = ""
@@ -6616,7 +6874,7 @@ param_hex = "800003010400000000000000000000000000803f0000803f0000803f0000803f000
 
 [[ambience.object]]
 layer = "bg.lgb:c00_knights_ultimate___gmc02"
-phases = ["p2"]
+phases = ["p2", "p5"]
 chain = ["bg/ffxiv/roc_r1/shared/for_bg/sgbg_r1fz_a2_gimk2.sgb#8600164"]
 instance_id = 12
 name = ""
@@ -6633,7 +6891,7 @@ param_hex = "800003010400000000000000000000000000803f0000803f0000803f0000803f000
 
 [[ambience.object]]
 layer = "bg.lgb:c00_knights_ultimate___gmc02"
-phases = ["p2"]
+phases = ["p2", "p5"]
 chain = ["bg/ffxiv/roc_r1/shared/for_bg/sgbg_r1fz_a2_gimk2.sgb#8600164"]
 instance_id = 13
 name = ""
@@ -6650,7 +6908,7 @@ param_hex = "800003010400000000000000000000000000803f0000803f0000803f0000803f000
 
 [[ambience.object]]
 layer = "bg.lgb:c00_knights_ultimate___gmc02"
-phases = ["p2"]
+phases = ["p2", "p5"]
 chain = ["bg/ffxiv/roc_r1/shared/for_bg/sgbg_r1fz_a2_gimk2.sgb#8600165"]
 instance_id = 11
 name = ""
@@ -6667,7 +6925,7 @@ param_hex = "800003010400000000000000000000000000803f0000803f0000803f0000803f000
 
 [[ambience.object]]
 layer = "bg.lgb:c00_knights_ultimate___gmc02"
-phases = ["p2"]
+phases = ["p2", "p5"]
 chain = ["bg/ffxiv/roc_r1/shared/for_bg/sgbg_r1fz_a2_gimk2.sgb#8600165"]
 instance_id = 12
 name = ""
@@ -6684,7 +6942,7 @@ param_hex = "800003010400000000000000000000000000803f0000803f0000803f0000803f000
 
 [[ambience.object]]
 layer = "bg.lgb:c00_knights_ultimate___gmc02"
-phases = ["p2"]
+phases = ["p2", "p5"]
 chain = ["bg/ffxiv/roc_r1/shared/for_bg/sgbg_r1fz_a2_gimk2.sgb#8600165"]
 instance_id = 13
 name = ""
@@ -6701,7 +6959,7 @@ param_hex = "800003010400000000000000000000000000803f0000803f0000803f0000803f000
 
 [[ambience.object]]
 layer = "bg.lgb:c00_knights_ultimate___gmc02"
-phases = ["p2"]
+phases = ["p2", "p5"]
 chain = ["bg/ffxiv/roc_r1/shared/for_bg/sgbg_r1fz_a2_gimk2.sgb#8600166"]
 instance_id = 11
 name = ""
@@ -6718,7 +6976,7 @@ param_hex = "800003010400000000000000000000000000803f0000803f0000803f0000803f000
 
 [[ambience.object]]
 layer = "bg.lgb:c00_knights_ultimate___gmc02"
-phases = ["p2"]
+phases = ["p2", "p5"]
 chain = ["bg/ffxiv/roc_r1/shared/for_bg/sgbg_r1fz_a2_gimk2.sgb#8600166"]
 instance_id = 12
 name = ""
@@ -6735,7 +6993,7 @@ param_hex = "800003010400000000000000000000000000803f0000803f0000803f0000803f000
 
 [[ambience.object]]
 layer = "bg.lgb:c00_knights_ultimate___gmc02"
-phases = ["p2"]
+phases = ["p2", "p5"]
 chain = ["bg/ffxiv/roc_r1/shared/for_bg/sgbg_r1fz_a2_gimk2.sgb#8600166"]
 instance_id = 13
 name = ""
@@ -6752,7 +7010,7 @@ param_hex = "800003010400000000000000000000000000803f0000803f0000803f0000803f000
 
 [[ambience.object]]
 layer = "bg.lgb:c00_knights_ultimate___gmc02"
-phases = ["p2"]
+phases = ["p2", "p5"]
 chain = ["bg/ffxiv/roc_r1/shared/for_bg/sgbg_r1fz_a2_gimk2.sgb#8600159"]
 instance_id = 11
 name = ""
@@ -6769,7 +7027,7 @@ param_hex = "800003010400000000000000000000000000803f0000803f0000803f0000803f000
 
 [[ambience.object]]
 layer = "bg.lgb:c00_knights_ultimate___gmc02"
-phases = ["p2"]
+phases = ["p2", "p5"]
 chain = ["bg/ffxiv/roc_r1/shared/for_bg/sgbg_r1fz_a2_gimk2.sgb#8600159"]
 instance_id = 12
 name = ""
@@ -6786,7 +7044,7 @@ param_hex = "800003010400000000000000000000000000803f0000803f0000803f0000803f000
 
 [[ambience.object]]
 layer = "bg.lgb:c00_knights_ultimate___gmc02"
-phases = ["p2"]
+phases = ["p2", "p5"]
 chain = ["bg/ffxiv/roc_r1/shared/for_bg/sgbg_r1fz_a2_gimk2.sgb#8600159"]
 instance_id = 13
 name = ""
@@ -6953,6 +7211,227 @@ auto_play = 1
 no_far_clip = 0
 point_selection_raw = 0
 param_hex = "a00007010400000000000000000000000000803f0000803f0000803f0000803f00009c42ffff7fb60000f4420000803f00009c42ffff7fb600009c420000803f0000f442ffff7fb600009c420000803f0000f442ffff7fb60000f4420000803f00002041000070420000a0400000a0400000803f48e13a3f0000803f0000803f000000000000803f000000000000000000000000000000000000000000000000"
+
+[[ambience.object]]
+layer = "eobj:2001168"
+phases = []
+chain = ["bgcommon/world/btl/shared/for_vfx/sgvf_w_btl_b0222.sgb#eobj"]
+instance_id = 2
+name = ""
+scd = "bgcommon/sound/fst/placednpc_tornado_trap.scd"
+position = [0.0, 0.0, 0.0]
+local_position = [0.0, 0.0, 0.0]
+local_rotation = [0.0, 0.0, 0.0]
+local_scale = [5.0, 5.0, 30.0]
+effect_type = 3
+auto_play = 0
+no_far_clip = 0
+point_selection_raw = 0
+param_hex = "800003010400000000000000000000000000803f0000803f0000803f0000803f0000000000000000000000000000803f0000a0400000f0410000a0400000a0400000803fcdcc4c3f0000803f0000803f00000000000000000000803f000000000000000000000000000000000000000000000000000000000000000000000000"
+
+[[ambience.object]]
+layer = "eobj:2012801"
+phases = []
+chain = ["bg/ffxiv/roc_r1/shared/for_vfx/sgvf_r1fz_b2417.sgb#eobj"]
+instance_id = 6
+name = ""
+scd = "bgcommon/sound/mgc_oth/mgc_oth_loop_chain_black.scd"
+position = [0.0, 0.0, 0.0]
+local_position = [0.0, 0.0, 0.0]
+local_rotation = [0.0, -0.0, 0.0]
+local_scale = [9.0, 5.0, 40.0]
+effect_type = 3
+auto_play = 0
+no_far_clip = 0
+point_selection_raw = 0
+param_hex = "800003010400000000000000000000000000803f0000803f0000803f0000803f0000000000000000000000000000803f00001041000020420000a0400000a0400000803fe17a143f3333333f0000803f00000000000000000000403f000000000000000000000000000000000000000000000000000000000000000000000000"
+
+[[ambience.object]]
+layer = "eobj:2012801"
+phases = []
+chain = ["bg/ffxiv/roc_r1/shared/for_vfx/sgvf_r1fz_b2417.sgb#eobj"]
+instance_id = 7
+name = ""
+scd = "bgcommon/sound/mgc_oth/mgc_oth_floor_onloop_sahuagin.scd"
+position = [0.0, 0.0, 0.0]
+local_position = [0.0, 0.0, 0.0]
+local_rotation = [0.0, 0.0, 0.0]
+local_scale = [12.0, 5.0, 65.0]
+effect_type = 3
+auto_play = 0
+no_far_clip = 0
+point_selection_raw = 0
+param_hex = "800003010400000000000000000000000000803f0000803f0000803f0000803f0000000000000000000000000000803f00004041000082420000a0400000a0400000803f9a99593f3333733f0000803f00000000000000000000003f000000000000000000000000000000000000000000000000000000000000000000000000"
+
+[[ambience.object]]
+layer = "eobj:2012802"
+phases = []
+chain = ["bg/ffxiv/roc_r1/shared/for_vfx/sgvf_r1fz_b2419.sgb#eobj"]
+instance_id = 2
+name = ""
+scd = "bgcommon/sound/fst/placednpc_ice_df.scd"
+position = [0.0, 0.9446218, 0.0]
+local_position = [0.0, 0.9446218, 0.0]
+local_rotation = [0.0, -0.0, 0.0]
+local_scale = [10.0, 5.0, 60.0]
+effect_type = 3
+auto_play = 0
+no_far_clip = 0
+point_selection_raw = 0
+param_hex = "800003010400000000000000000000000000803f0000803f0000803f0000803f00000000bcd2713f000000000000803f00002041000070420000a0400000a0400000803f0000803f0000803f0000803f00000000000000000000803f000000000000000000000000000000000000000000000000000000000000000000000000"
+
+[[ambience.object]]
+layer = "eobj:2012803"
+phases = []
+chain = ["bg/ffxiv/roc_r1/shared/for_vfx/sgvf_r1fz_b2422.sgb#eobj"]
+instance_id = 4
+name = ""
+scd = "bgcommon/sound/mgc_chm/mgc_chm_onloop_m12_elec_02.scd"
+position = [0.0, 0.0, 0.0]
+local_position = [0.0, 0.0, 0.0]
+local_rotation = [0.0, 0.0, 0.0]
+local_scale = [8.0, 5.0, 40.0]
+effect_type = 3
+auto_play = 0
+no_far_clip = 0
+point_selection_raw = 0
+param_hex = "800003010400000000000000000000000000803f0000803f0000803f0000803f0000000000000000000000000000803f00000041000020420000a0400000a0400000803f6666663f0000803f0000803f00000000000000000000803f000000000000000000000000000000000000000000000000000000000000000000000000"
+
+[[ambience.object]]
+layer = "eobj:2012804"
+phases = []
+chain = ["bg/ffxiv/roc_r1/shared/for_vfx/sgvf_r1fz_b2424.sgb#eobj"]
+instance_id = 7
+name = ""
+scd = "bgcommon/sound/fst/placednpc_boss_wall_end.scd"
+position = [0.0, 0.0, -0.01286067]
+local_position = [0.0, 0.0, -0.01286067]
+local_rotation = [0.0, -0.0, 0.0]
+local_scale = [8.0, 5.0, 35.0]
+effect_type = 3
+auto_play = 0
+no_far_clip = 0
+point_selection_raw = 0
+param_hex = "800003010400000000000000000000000000803f0000803f0000803f0000803f00000000000000008fb552bc0000803f0000004100000c420000a0400000a0400000803f1f852b3f3333333f0000803f00000000000000000000803f000000000000000000000000000000000000000000000000000000000000000000000000"
+
+[[ambience.object]]
+layer = "eobj:2012804"
+phases = []
+chain = ["bg/ffxiv/roc_r1/shared/for_vfx/sgvf_r1fz_b2424.sgb#eobj"]
+instance_id = 9
+name = ""
+scd = "bgcommon/sound/fst/placednpc_fire_area_loop.scd"
+position = [0.0, 0.0, 0.0]
+local_position = [0.0, 0.0, 0.0]
+local_rotation = [0.0, -0.0, 0.0]
+local_scale = [8.0, 5.0, 35.0]
+effect_type = 3
+auto_play = 0
+no_far_clip = 0
+point_selection_raw = 0
+param_hex = "800003010400000000000000000000000000803f0000803f0000803f0000803f0000000000000000000000000000803f0000004100000c420000a0400000a0400000803fe17a543f0000803f0000803f00000000000000000000803f000000000000000000000000000000000000000000000000000000000000000000000000"
+
+[[ambience.object]]
+layer = "eobj:2012805"
+phases = []
+chain = ["bgcommon/world/btl/shared/for_vfx/sgvf_w_btl_b0403.sgb#eobj"]
+instance_id = 4
+name = ""
+scd = "bgcommon/sound/fst/placednpc_w_btl_b0403.scd"
+position = [0.0, 1.861515, 0.0]
+local_position = [0.0, 1.861515, 0.0]
+local_rotation = [0.0, -0.0, 0.0]
+local_scale = [5.0, 5.0, 40.0]
+effect_type = 3
+auto_play = 0
+no_far_clip = 0
+point_selection_raw = 0
+param_hex = "800003010400000000000000000000000000803f0000803f0000803f0000803f000000002046ee3f000000000000803f0000a040000020420000a0400000a0400000803f3333333f0000803f0000803f00000000000000000000803f000000000000000000000000000000000000000000000000000000000000000000000000"
+
+[[ambience.object]]
+layer = "eobj:2012806"
+phases = []
+chain = ["bg/ffxiv/roc_r1/shared/for_vfx/sgvf_r1fz_b2420.sgb#eobj"]
+instance_id = 7
+name = ""
+scd = "bgcommon/sound/fst/placednpc_boss_wall_end.scd"
+position = [0.0, 0.0, -0.01286067]
+local_position = [0.0, 0.0, -0.01286067]
+local_rotation = [0.0, -0.0, 0.0]
+local_scale = [8.0, 5.0, 35.0]
+effect_type = 3
+auto_play = 0
+no_far_clip = 0
+point_selection_raw = 0
+param_hex = "800003010400000000000000000000000000803f0000803f0000803f0000803f00000000000000008fb552bc0000803f0000004100000c420000a0400000a0400000803f3333333f3333333f0000803f00000000000000000000803f000000000000000000000000000000000000000000000000000000000000000000000000"
+
+[[ambience.object]]
+layer = "eobj:2012806"
+phases = []
+chain = ["bg/ffxiv/roc_r1/shared/for_vfx/sgvf_r1fz_b2420.sgb#eobj"]
+instance_id = 9
+name = ""
+scd = "bgcommon/sound/fst/placednpc_fire_area_loop.scd"
+position = [0.0, 0.0, 0.0]
+local_position = [0.0, 0.0, 0.0]
+local_rotation = [0.0, -0.0, 0.0]
+local_scale = [8.0, 5.0, 35.0]
+effect_type = 3
+auto_play = 0
+no_far_clip = 0
+point_selection_raw = 0
+param_hex = "800003010400000000000000000000000000803f0000803f0000803f0000803f0000000000000000000000000000803f0000004100000c420000a0400000a0400000803fae47613f0000803f0000803f00000000000000000000803f000000000000000000000000000000000000000000000000000000000000000000000000"
+
+[[ambience.object]]
+layer = "eobj:2012807"
+phases = []
+chain = ["bg/ffxiv/roc_r1/shared/for_bg/sgbg_r1fz_d0_mete2.sgb#eobj"]
+instance_id = 14
+name = ""
+scd = "bgcommon/sound/lak/lak_spot_l1r2_d2_mete2_cloud.scd"
+position = [0.0, 28.87001, 0.0]
+local_position = [0.0, 28.87001, 0.0]
+local_rotation = [0.0, -0.0, 0.0]
+local_scale = [10.0, 5.0, 100.0]
+effect_type = 3
+auto_play = 0
+no_far_clip = 0
+point_selection_raw = 0
+param_hex = "800003010400000000000000000000000000803f0000803f0000803f0000803f00000000c8f5e641000000000000803f000020410000c8420000a0400000a0400000803f48e13a3f0000803f0000803f00000000000000000000803f000000000000000000000000000000000000000000000000000000000000000000000000"
+
+[[ambience.object]]
+layer = "eobj:2012807"
+phases = []
+chain = ["bg/ffxiv/roc_r1/shared/for_bg/sgbg_r1fz_d0_mete2.sgb#eobj", "bg/ffxiv/roc_r1/shared/for_bg/sgbg_r1fz_d0_mete4.sgb#11"]
+instance_id = 15
+name = ""
+scd = "bgcommon/sound/spot_stn/spot_stn_meteo_new01_break.scd"
+position = [0.0, 31.303432, 0.0]
+local_position = [0.0, 1.303432, 0.0]
+local_rotation = [0.0, -0.0, 0.0]
+local_scale = [5.0, 5.0, 120.0]
+effect_type = 3
+auto_play = 0
+no_far_clip = 0
+point_selection_raw = 0
+param_hex = "800003010400000000000000000000000000803f0000803f0000803f0000803f00000000dcd6a63f000000000000803f0000a0400000f0420000a0400000a0400000803f0000803f0000803f0000803f00000000000000000000803f000000000000000000000000000000000000000000000000000000000000000000000000"
+
+[[ambience.object]]
+layer = "eobj:2012807"
+phases = []
+chain = ["bg/ffxiv/roc_r1/shared/for_bg/sgbg_r1fz_d0_mete2.sgb#eobj", "bg/ffxiv/roc_r1/shared/for_bg/sgbg_r1fz_d0_mete4.sgb#11"]
+instance_id = 13
+name = ""
+scd = "bgcommon/sound/lak/lak_spot_l1r2_d2_mete2_falling_loop.scd"
+position = [0.0, 31.303432, 0.0]
+local_position = [0.0, 1.303432, 0.0]
+local_rotation = [0.0, -0.0, 0.0]
+local_scale = [5.0, 5.0, 40.0]
+effect_type = 3
+auto_play = 0
+no_far_clip = 0
+point_selection_raw = 0
+param_hex = "800003010400000000000000000000000000803f0000803f0000803f0000803f00000000dcd6a63f000000000000803f0000a040000020420000a0400000a0400000803f9a99593f9a99593f0000803f00000000000000000000803f000000000000000000000000000000000000000000000000000000000000000000000000"
 
 # ESSB of the territory (named by the LVB): one entry per weather id, 5 sound slots (strings; empty = unused). The slot meaning and the 3 floats (86400.0 = seconds of a day?, 0, 1) are NOT proven;
 # `pair_raw` = the 2 raw words of the entry's record header. Written as read.

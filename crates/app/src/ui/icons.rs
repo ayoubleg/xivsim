@@ -27,10 +27,14 @@ type Done = (String, Result<(u32, u32, Vec<u8>), String>);
 pub struct Icons {
     /// status id -> icon path; marker number -> ui icon path; action id -> icon path
     status: HashMap<u32, String>,
+    /// Additional game textures, keyed by (status id, number of stacks). The base texture is stack 1.
+    stack_icons: HashMap<(u32, u32), String>,
     /// status ids the game's table lists with icon 0 (no `icon` in the index): invisible statuses, not shown in the strips
     iconless: std::collections::HashSet<u32>,
     marker: HashMap<u32, String>,
     action: HashMap<u32, String>,
+    ui_paths: HashMap<u32, String>,
+    premultiplied: HashMap<u32,Handle<Image>>,
     /// path -> image (None = requested, not there yet / missing)
     images: HashMap<String, Option<Handle<Image>>>,
     inbox: Arc<Mutex<Vec<Done>>>,
@@ -40,45 +44,54 @@ pub struct Icons {
     tx: Option<std::sync::mpsc::Sender<String>>,
 }
 
+/// The abbreviations [`classjob_id`] knows, in the game's row order (the class list of a converted skin in the creator).
+#[cfg(not(target_arch = "wasm32"))]
+pub const CLASSJOBS: [&str; 22] = [
+    "PLD", "MNK", "WAR", "DRG", "BRD", "WHM", "BLM", "SMN", "SCH", "NIN", "MCH", "DRK", "AST", "SAM", "RDM", "BLU", "GNB", "DNC", "RPR", "SGE", "VPR", "PCT",
+];
+
 /// Job abbreviation of `party.toml` -> ClassJob row id (the game's ids, data not display text).
 pub fn classjob_id(abbr: &str) -> Option<u32> {
-    Some(match abbr {
-        "PLD" => 19,
-        "MNK" => 20,
-        "WAR" => 21,
-        "DRG" => 22,
-        "BRD" => 23,
-        "WHM" => 24,
-        "BLM" => 25,
-        "SMN" => 27,
-        "SCH" => 28,
-        "NIN" => 30,
-        "MCH" => 31,
-        "DRK" => 32,
-        "AST" => 33,
-        "SAM" => 34,
-        "RDM" => 35,
-        "BLU" => 36,
-        "GNB" => 37,
-        "DNC" => 38,
-        "RPR" => 39,
-        "SGE" => 40,
-        "VPR" => 41,
-        "PCT" => 42,
-        _ => return None,
-    })
-}
-
-/// The game's job icon of a ClassJob row: `062100 + id` (the framed job icons of the party list), high resolution.
-pub fn job_icon_path(classjob: u32) -> String {
-    let icon = 62100 + classjob;
-    format!("ui/icon/{:06}/{:06}_hr1.tex", icon / 1000 * 1000, icon)
+    xivsim_pack::jobs::id(abbr).map(u32::from)
 }
 
 impl Icons {
-    pub fn status(&mut self, sid: u32) -> Option<Handle<Image>> {
-        let p = self.status.get(&sid)?.clone();
-        self.get(&p)
+    fn read_status_icons(&mut self, id: u32, row: &toml::Table) {
+        self.stack_icons.retain(|(sid, _), _| *sid != id);
+        self.iconless.remove(&id);
+        if let Some(path) = row.get("icon").and_then(|v| v.as_str()) {
+            self.status.insert(id, path.into());
+        } else if row.get("icon_id").and_then(|v| v.as_integer()) == Some(0) {
+            self.iconless.insert(id);
+            self.status.remove(&id);
+        }
+        if let Some(paths) = row.get("stack_icons").and_then(|v| v.as_array()) {
+            for (i, path) in paths.iter().enumerate() {
+                if let Some(path) = path.as_str().filter(|s| !s.is_empty()) {
+                    self.stack_icons.insert((id, i as u32 + 2), path.into());
+                }
+            }
+        }
+    }
+
+    /// Return the level actually depicted, so a pending or absent texture can use a text counter.
+    pub fn status(&mut self, sid: u32, stacks: u32) -> Option<(u32, Handle<Image>)> {
+        if stacks >= 2 {
+            if let Some(path) = self.stack_icons.get(&(sid, stacks)) {
+                if let Some(Some(h)) = self.images.get(path) {
+                    return Some((stacks, h.clone()));
+                }
+                if !self.images.contains_key(path) {
+                    self.get(&path.clone());
+                }
+            }
+        }
+        let p = self.status.get(&sid)?;
+        if let Some(h) = self.images.get(p) {
+            return h.clone().map(|img| (1, img));
+        }
+        let path = p.clone();
+        self.get(&path).map(|img| (1, img))
     }
 
     /// Whether the strips list this status: the game's table gives it an icon (icon 0 = invisible status, never displayed;
@@ -88,12 +101,32 @@ impl Icons {
     }
 
     pub fn action(&mut self, aid: u32) -> Option<Handle<Image>> {
-        let p = self.action.get(&aid)?.clone();
-        self.get(&p)
+        let p = self.action.get(&aid)?;
+        if let Some(h) = self.images.get(p) {
+            return h.clone();
+        }
+        let path = p.clone();
+        self.get(&path)
     }
 
     pub fn job(&mut self, classjob: u32) -> Option<Handle<Image>> {
-        self.get(&job_icon_path(classjob))
+        self.ui_icon(62100 + classjob)
+    }
+
+    /// These textures are sampled by the premultiplied-alpha window renderer.
+    pub fn plugin_icon(&mut self, id:u32)->Option<Handle<Image>> {
+        self.ui_icon(id)?;
+        self.premultiplied.get(&id).cloned()
+    }
+
+    /// Framed job icons and party signs share the same high-resolution icon directory.
+    pub fn ui_icon(&mut self, id: u32) -> Option<Handle<Image>> {
+        let p = self.ui_paths.entry(id).or_insert_with(|| game_icon_path(id, true));
+        if let Some(h) = self.images.get(p.as_str()) {
+            return h.clone();
+        }
+        let path = p.clone();
+        self.get(&path)
     }
 
     /// The image of a game path once loaded (requests it on first call).
@@ -137,7 +170,7 @@ fn decode(bytes: &[u8]) -> Result<(u32, u32, Vec<u8>), String> {
 }
 
 /// Reads the icon tables of every layer's `game/index.toml` and starts the loader, once the pack is mounted.
-pub fn boot(st: Option<Res<Static>>, opts: Res<Opts>, mut icons: ResMut<Icons>, #[cfg(not(target_arch = "wasm32"))] mut gfx: ResMut<super::kit::gfx::GameGfx>) {
+pub fn boot(st: Option<Res<Static>>, opts: Res<Opts>, mut icons: ResMut<Icons>) {
     let Some(st) = st else { return };
     if icons.started {
         return;
@@ -159,14 +192,11 @@ pub fn boot(st: Option<Res<Static>>, opts: Res<Opts>, mut icons: ResMut<Icons>, 
                 }
             }
         };
-        let (mut s, mut m, mut a) = (std::mem::take(&mut icons.status), std::mem::take(&mut icons.marker), std::mem::take(&mut icons.action));
-        read("status", "icon", &mut s);
+        let (mut m, mut a) = (std::mem::take(&mut icons.marker), std::mem::take(&mut icons.action));
         if let Some(tab) = t.get("status").and_then(|v| v.as_table()) {
             for (k, v) in tab {
                 if let (Ok(id), Some(row)) = (k.parse::<u32>(), v.as_table()) {
-                    if row.get("icon").is_none() && row.get("icon_id").and_then(|x| x.as_integer()) == Some(0) {
-                        icons.iconless.insert(id);
-                    }
+                    icons.read_status_icons(id, row);
                 }
             }
         }
@@ -180,15 +210,12 @@ pub fn boot(st: Option<Res<Static>>, opts: Res<Opts>, mut icons: ResMut<Icons>, 
                 }
             }
         }
-        icons.status = s;
         icons.marker = m;
         icons.action = a;
     }
     let dir = opts.0.pack.trim_end_matches('/').to_string();
     // layer roots, fight first: folders, or the two virtual layers of an .xpk
     let roots = xivsim_pack::xpk::layer_roots(&dir, st.pack.base_id.as_deref());
-    #[cfg(not(target_arch = "wasm32"))]
-    gfx.files.use_pack(&dir, st.pack.base_id.as_deref());
     let dirs: Vec<String> = roots.iter().map(|r| format!("{r}/game")).collect();
     info!("XIVSIM_UI icons: {} status, {} marker, {} action icons in the index; layers {:?}", icons.status.len(), icons.marker.len(), icons.action.len(), dirs);
     icons.dirs = dirs.clone();
@@ -240,6 +267,7 @@ enum GameIcon {
 #[derive(Resource, Default)]
 pub struct GameIcons {
     icons: HashMap<u32, GameIcon>,
+    premultiplied: HashMap<u32,Handle<Image>>,
     inbox: Arc<Mutex<Vec<(u32, Option<(u32, u32, Vec<u8>)>)>>>,
     tx: Option<std::sync::mpsc::Sender<u32>>,
     /// address of the source the loader reads (a new source starts a new loader and forgets the icons)
@@ -247,13 +275,17 @@ pub struct GameIcons {
 }
 
 /// The game path of an icon id (`ui/icon/044000/044123.tex`; `hr` = the high-resolution file).
-#[cfg(not(target_arch = "wasm32"))]
 pub fn game_icon_path(id: u32, hr: bool) -> String {
     format!("ui/icon/{:06}/{:06}{}.tex", id / 1000 * 1000, id, if hr { "_hr1" } else { "" })
 }
 
 #[cfg(not(target_arch = "wasm32"))]
 impl GameIcons {
+    pub fn plugin_icon(&mut self,id:u32)->Option<Handle<Image>> {
+        self.get(id)?;
+        self.premultiplied.get(&id).cloned()
+    }
+
     /// Reads the icons from this source from now on (a no-op for the source already in use).
     pub fn bind(&mut self, source: Arc<dyn xivsim_xivformats::source::GameSource + Send + Sync>) {
         let at = Arc::as_ptr(&source) as *const () as usize;
@@ -262,6 +294,7 @@ impl GameIcons {
         }
         self.bound = at;
         self.icons.clear();
+        self.premultiplied.clear();
         let (tx, rx) = std::sync::mpsc::channel::<u32>();
         self.inbox = Arc::default();
         let out = self.inbox.clone();
@@ -297,19 +330,35 @@ impl GameIcons {
     }
 }
 
+// Keep the game HUD's straight-alpha image intact. Only prepare the small set
+// of icons used by the overlay, once on decode. Neither copy retains CPU pixels.
+fn for_windows(id:u32,w:u32,h:u32,rgba:&[u8],cache:&mut HashMap<u32,Handle<Image>>,images:&mut Assets<Image>){
+    if !matches!(id,33237|60496|61201..=61234|62019..=62042|62581..=62587|63937..=63939|91113|91613) {return}
+    let mut px=rgba.to_vec();
+    for color in px.chunks_exact_mut(4){
+        let a=u16::from(color[3]);
+        for channel in &mut color[..3] {*channel=((u16::from(*channel)*a+127)/255) as u8;}
+    }
+    cache.insert(id,images.add(Image::new(
+        Extent3d{width:w,height:h,depth_or_array_layers:1},TextureDimension::D2,px,
+        TextureFormat::Rgba8UnormSrgb,RenderAssetUsages::RENDER_WORLD)));
+}
+
 /// Turns the icons the loader read into images ([`GameIcons`]).
 #[cfg(not(target_arch = "wasm32"))]
 pub fn drain_game(mut icons: ResMut<GameIcons>, mut images: ResMut<Assets<Image>>) {
     let done = std::mem::take(&mut *icons.inbox.lock().unwrap());
     for (id, r) in done {
         let state = match r {
-            Some((w, h, rgba)) => GameIcon::Ready(images.add(Image::new(
+            Some((w, h, rgba)) => {
+                for_windows(id,w,h,&rgba,&mut icons.premultiplied,&mut images);
+                GameIcon::Ready(images.add(Image::new(
                 Extent3d { width: w, height: h, depth_or_array_layers: 1 },
                 TextureDimension::D2,
                 rgba,
                 TextureFormat::Rgba8UnormSrgb,
                 RenderAssetUsages::RENDER_WORLD,
-            ))),
+            )))},
             None => GameIcon::Missing,
         };
         icons.icons.insert(id, state);
@@ -322,6 +371,9 @@ pub fn drain(mut icons: ResMut<Icons>, mut images: ResMut<Assets<Image>>) {
     for (path, r) in done {
         match r {
             Ok((w, h, rgba)) => {
+                if let Some(id)=path.rsplit('/').next().and_then(|n|n.get(..6)).and_then(|id|id.parse().ok()) {
+                    for_windows(id,w,h,&rgba,&mut icons.premultiplied,&mut images);
+                }
                 let img = Image::new(
                     Extent3d { width: w, height: h, depth_or_array_layers: 1 },
                     TextureDimension::D2,
@@ -334,5 +386,28 @@ pub fn drain(mut icons: ResMut<Icons>, mut images: ResMut<Assets<Image>>) {
             }
             Err(e) => warn!("XIVSIM_UI icon {path}: {e}"),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn stacked_statuses_use_the_base_icon_until_the_requested_level_is_ready() {
+        let mut icons = Icons::default();
+        let row: toml::Table = toml::from_str(r#"icon = "one.tex"
+            stack_icons = ["two.tex", "three.tex"]"#).unwrap();
+        icons.read_status_icons(7, &row);
+        icons.images.insert("one.tex".into(), Some(Handle::default()));
+        icons.images.insert("two.tex".into(), None);
+        icons.images.insert("three.tex".into(), Some(Handle::default()));
+        assert_eq!(icons.status(7, 0).unwrap().0, 1);
+        assert_eq!(icons.status(7, 1).unwrap().0, 1);
+        assert_eq!(icons.status(7, 2).unwrap().0, 1);
+        assert_eq!(icons.status(7, 3).unwrap().0, 3);
+        icons.images.insert("two.tex".into(), Some(Handle::default()));
+        assert_eq!(icons.status(7, 2).unwrap().0, 2);
+        assert_eq!(icons.status(7, 4).unwrap().0, 1);
     }
 }

@@ -102,7 +102,14 @@ fn v4(v: Option<Vec<f32>>, default: Vec4) -> Vec4 {
     }
 }
 
-pub async fn load(reader: &dyn FileReader, spec: PlayerSpec) -> Result<CpuModel, String> {
+pub(super) async fn load(
+    reader: &dyn FileReader,
+    spec: PlayerSpec,
+    progress: Option<&crate::progress::LoadProgress>,
+) -> Result<CpuModel, String> {
+    use crate::progress::LoadStep;
+    use super::load::{begin_batch, LoadUnit};
+
     let folder = spec.folder.trim_end_matches('/').to_string();
     // the export's file stem: the first name whose blob exists
     let mut found = None;
@@ -130,14 +137,16 @@ pub async fn load(reader: &dyn FileReader, spec: PlayerSpec) -> Result<CpuModel,
         .and_then(|s| s.transform.as_ref())
         .and_then(|t| t.scale.first().copied())
         .unwrap_or(1.0);
-    let mut model = CpuModel { name: format!("{folder} ({name})"), scale, casts_light_shadow: true, ..Default::default() };
+    let mut model = CpuModel { name: format!("{folder} ({name})"), scale, ..Default::default() };
     let blob_mats: Vec<&BlobMaterial> = blob.all_materials();
     let custom = |k: &str| blob.customize(k).map(|v| v.to_vec());
 
     // textures, read once each (cache path of the extras, backslashes in the export)
     let mut tex_of: BTreeMap<String, Option<usize>> = BTreeMap::new();
     let mut tex_need: Vec<(String, bool)> = Vec::new();
+    begin_batch(progress, LoadStep::Materials, gltf.materials().len());
     for m in gltf.materials() {
+        let _unit = LoadUnit(progress);
         let Some(ex) = m.get("extras") else { continue };
         for (k, nearest) in [
             ("g_SamplerDiffuse_PngCachePath", false),
@@ -152,11 +161,13 @@ pub async fn load(reader: &dyn FileReader, spec: PlayerSpec) -> Result<CpuModel,
             }
         }
     }
+    begin_batch(progress, LoadStep::Textures, tex_need.len());
     let tex_paths: Vec<String> = tex_need.iter().map(|(p, _)| format!("{folder}/cache/{p}")).collect();
     let tex_bytes = super::load::read_many(reader, &tex_paths).await;
     super::load::probe(&format!("player {name}: {} PNG read ({:.1} MB raw)", tex_bytes.len(), tex_bytes.iter().map(|b| b.as_ref().map_or(0, |b| b.len())).sum::<usize>() as f64 / 1048576.0));
     let mut slicer = super::load::Slicer::new();
     for ((p, nearest), bytes) in tex_need.into_iter().zip(tex_bytes) {
+        let _unit = LoadUnit(progress);
         let r = match bytes {
             Ok(b) => decode_png_sliced(&p, &b, &mut slicer).await,
             Err(e) => Err(e),
@@ -181,6 +192,9 @@ pub async fn load(reader: &dyn FileReader, spec: PlayerSpec) -> Result<CpuModel,
     // node transforms = the skeleton's reference pose, ref/players_meddle_facts.md); joint matrix = world(joint) x
     // inverseBindMatrix (glTF 2.0 spec, "Skins"), done on the GPU by Bevy's skinning (joint entities).
     let nodes = gltf.nodes().to_vec();
+    let mesh_count = nodes.iter().filter(|n| n.get("mesh").and_then(Value::as_u64).is_some()).count();
+    // Exported skins are already in the GLB and supply the joint indices used by mesh construction.
+    begin_batch(progress, LoadStep::Geometry, mesh_count + gltf.skins().len());
     let world = node_world_matrices(&nodes);
     let mut parent = vec![usize::MAX; nodes.len()];
     for (i, n) in nodes.iter().enumerate() {
@@ -194,6 +208,7 @@ pub async fn load(reader: &dyn FileReader, spec: PlayerSpec) -> Result<CpuModel,
     let mut slot_of_node: BTreeMap<usize, usize> = BTreeMap::new();
     let mut skin_lists: Vec<Vec<(usize, Mat4)>> = Vec::new();
     for (si, skin) in gltf.skins().iter().enumerate() {
+        let _unit = LoadUnit(progress);
         let joints: Vec<usize> = skin.get("joints").and_then(Value::as_array).map(|a| a.iter().filter_map(|x| x.as_u64().map(|v| v as usize)).collect()).unwrap_or_default();
         let ibm: Vec<Mat4> = match skin.get("inverseBindMatrices").and_then(Value::as_u64) {
             Some(a) => match gltf.accessor(a as usize) {
@@ -235,6 +250,7 @@ pub async fn load(reader: &dyn FileReader, spec: PlayerSpec) -> Result<CpuModel,
     // meshes: every node with a mesh (bind pose, model space; the skin's joints are kept for the animation step)
     for node in &nodes {
         let Some(mesh_i) = node.get("mesh").and_then(Value::as_u64).map(|x| x as usize) else { continue };
+        let _unit = LoadUnit(progress);
         let skin = node.get("skin").and_then(Value::as_u64).and_then(|s| skin_lists.get(s as usize).cloned()).unwrap_or_default();
         let prims = gltf.primitives(mesh_i).map_err(|e| e.to_string())?;
         for (pi, p) in prims.iter().enumerate() {
@@ -376,7 +392,7 @@ fn material(
     let mut u = XivMaterialUniform::default();
     let mut hidden = false;
     let mut alpha = AlphaKind::Opaque;
-    let thr = ex_num(ex, "g_AlphaThreshold", 0, 0.0);
+    let mut thr = ex_num(ex, "g_AlphaThreshold", 0, 0.0);
     let normal_alpha = |f: fn(&[u8]) -> f32| textures_i[1].and_then(|i| textures.get(i)).map(|t| f(&t.mips[0]));
     let max_a = |px: &[u8]| px.chunks_exact(4).map(|c| c[3]).max().unwrap_or(0) as f32 / 255.0;
     let min_b = |px: &[u8]| px.chunks_exact(4).map(|c| c[2]).min().unwrap_or(255) as f32 / 255.0;
@@ -514,8 +530,14 @@ fn material(
         ex_num(ex, "g_IrisOptionColorRate", 0, 0.0),
         ex_num(ex, "g_IrisThickness", 0, 0.0),
     );
+    let mut alpha_param = ex_num(ex, "0xAD94E254", 0, 0.0);
+    if kind == ShaderKind::SkinFace {
+        thr = ex_num(ex, "g_AlphaThreshold", 0, super::human::FACE_ALPHA_THRESHOLD);
+        alpha_param = ex_num(ex, "g_ShadowAlphaThreshold", 0, super::human::FACE_ALPHA_THRESHOLD);
+        alpha = super::human::face_alpha_kind(textures_i[0].and_then(|i| textures.get(i)), thr.max(alpha_param));
+    }
     let has_table = blob.and_then(|b| b.color_table.as_ref()).is_some();
-    u.mode = Vec4::new(kind as u32 as f32, alpha as u32 as f32, generic_cutoff.unwrap_or(thr), ex_num(ex, "0xAD94E254", 0, 0.0));
+    u.mode = Vec4::new(kind as u32 as f32, alpha as u32 as f32, generic_cutoff.unwrap_or(thr), alpha_param);
     u.has = Vec4::new(
         textures_i[0].is_some() as u32 as f32,
         textures_i[1].is_some() as u32 as f32,
@@ -523,6 +545,9 @@ fn material(
         (textures_i[3].is_some() && has_table) as u32 as f32,
     );
     u.misc = Vec4::new(textures_i[4].is_some() as u32 as f32, 1.0, ex_num(ex, "0x15B70E35", 0, 0.0), ex_num(ex, "g_NormalScale", 0, 1.0));
+    if kind == ShaderKind::SkinFace {
+        u.misc.z = ex_num(ex, "g_TextureMipBias", 0, 0.0);
+    }
     let render_backfaces = ex.get("RenderBackfaces").and_then(Value::as_bool).unwrap_or(false);
     CpuMaterial { name, kind, params: u, textures: textures_i, cull_back: !render_backfaces, alpha, hidden }
 }
@@ -530,6 +555,7 @@ fn material(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::progress::{LoadProgress, LoadStep};
 
     fn encode(w: u32, h: u32, ct: png::ColorType, data: &[u8]) -> Vec<u8> {
         let mut out = Vec::new();
@@ -538,6 +564,69 @@ mod tests {
         e.set_depth(png::BitDepth::Eight);
         e.write_header().unwrap().write_image_data(data).unwrap();
         out
+    }
+
+    #[test]
+    fn exported_texture_progress_counts_each_unique_attempt() {
+        #[derive(Default)]
+        struct Export(LoadProgress);
+
+        impl FileReader for Export {
+            fn read(&self, path: &str) -> bevy::tasks::BoxedFuture<'static, Result<Vec<u8>, String>> {
+                let result = match path {
+                    "test/look_blob.json" => Ok(b"{}".to_vec()),
+                    "test/look.glb" => {
+                        // A material-only export isolates texture decoding from geometry and skinning.
+                        let mut json = br#"{
+                            "asset": {"version": "2.0"},
+                            "materials": [
+                                {"extras": {"g_SamplerDiffuse_PngCachePath": "color.png",
+                                            "g_SamplerNormal_PngCachePath": "missing.png"}},
+                                {"extras": {"g_SamplerDiffuse_PngCachePath": "color.png"}}
+                            ]
+                        }"#.to_vec();
+                        while json.len() % 4 != 0 {
+                            json.push(b' ');
+                        }
+                        let mut glb = b"glTF".to_vec();
+                        glb.extend(2u32.to_le_bytes());
+                        glb.extend(((20 + json.len()) as u32).to_le_bytes());
+                        glb.extend((json.len() as u32).to_le_bytes());
+                        glb.extend(b"JSON");
+                        glb.extend(json);
+                        Ok(glb)
+                    }
+                    "test/cache/color.png" | "test/cache/missing.png" => {
+                        let state = self.0.snapshot();
+                        assert_eq!(
+                            (state.step, state.done, state.total),
+                            (LoadStep::Textures, 0, 2)
+                        );
+                        if path.ends_with("color.png") {
+                            Ok(encode(2, 2, png::ColorType::Rgba, &[255; 16]))
+                        } else {
+                            Err("missing texture".into())
+                        }
+                    }
+                    _ => panic!("unexpected read of {path}"),
+                };
+                Box::pin(async move { result })
+            }
+        }
+
+        let files = Export::default();
+        let spec = PlayerSpec {
+            folder: "test".into(),
+            names: vec!["look".into()],
+            anim: None,
+        };
+        let model = bevy::tasks::block_on(load(&files, spec, Some(&files.0))).unwrap();
+        assert_eq!(model.textures.len(), 1);
+        assert_eq!(model.textures[0].path, "color.png");
+        assert_eq!(model.textures[0].mips.len(), 2);
+        assert!(model.notes.iter().any(|note| note.contains("missing texture")));
+        let state = files.0.snapshot();
+        assert_eq!((state.step, state.done, state.total), (LoadStep::Textures, 2, 2));
     }
 
     /// The sliced decoder (hook set: slices on, yielding at once) returns the very texels of [`decode_png`], for each colour type.

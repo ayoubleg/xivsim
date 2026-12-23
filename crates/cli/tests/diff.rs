@@ -52,6 +52,23 @@ fn run(a: &[String], b: &[String]) -> Report {
     diff_texts(&join(a), &join(b), &DiffOptions::default()).unwrap()
 }
 
+#[test]
+fn native_diffs_detect_script_errors_and_missing_choices_in_either_direction() {
+    let mut before = synthetic();
+    let mut after = before.clone();
+    edit(&mut before, 0, |h| h["godot"] = json!("xivsim"));
+    edit(&mut after, 0, |h| h["engine"] = json!("xivsim"));
+    assert!(run(&before, &after).divergences.is_empty());
+    after.insert(1, json!({"type":"event","f":0,"t":63.0,"pt":63.0,"ev":"script_error","text":"failed"}).to_string());
+    for r in [run(&before, &after), run(&after, &before)] {
+        assert!(r.divergences.iter().any(|d| d.ev.as_deref() == Some("script_error")));
+    }
+    edit(&mut after, 0, |h| h["choices"] = json!([]));
+    for r in [run(&before, &after), run(&after, &before)] {
+        assert_eq!(r.status, "config_mismatch");
+    }
+}
+
 /// Index of the first line matching `pred`.
 fn find(l: &[String], pred: impl Fn(&Value) -> bool) -> usize {
     l.iter().position(|s| pred(&serde_json::from_str::<Value>(s).unwrap())).expect("line")

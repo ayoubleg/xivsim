@@ -10,7 +10,7 @@
 //! system FUNCTIONS (`.after(main_transparent_pass_3d).before(tonemapping)`), see docs/tech/bevy-0.20-notes.md section 4
 //! (weak set ordering).
 
-use crate::frame::{BlendClass, Cull, DrawCmd, FramePacket, GeomRef, LayerBinding, PipelineKey, SamplerKey, Vertex};
+use crate::frame::{BlendClass, Cull, DrawCmd, FramePacket, GeomRef, LayerBinding, PipelineKey, SamplerKey, Vertex, VfxWorldId};
 use crate::GamePostCamera;
 use bevy::{
     asset::load_embedded_asset,
@@ -31,7 +31,7 @@ use bevy::{
             ComputePassDescriptor, ComputePipelineDescriptor, DepthStencilState, Extent3d, Face, FilterMode,
             FragmentState, FrontFace, IndexFormat, LoadOp, MipmapFilterMode, Operations, PipelineCache,
             PrimitiveState, PrimitiveTopology, RenderPassColorAttachment, RenderPassDepthStencilAttachment,
-            RenderPassDescriptor, RenderPipelineDescriptor, Sampler, SamplerBindingType, SamplerDescriptor,
+            RenderPassDescriptor, RenderPipeline, RenderPipelineDescriptor, Sampler, SamplerBindingType, SamplerDescriptor,
             ShaderStages, StoreOp, TextureDataOrder, TextureDescriptor, TextureDimension, TextureFormat,
             TextureSampleType, TextureUsages, TextureView, TextureViewDescriptor, TextureViewId, VertexAttribute,
             VertexFormat, VertexState, VertexStepMode,
@@ -68,18 +68,20 @@ struct PostUniform {
     tint: [f32; 4],
 }
 
-/// `Sky` of post.wgsl (`encode_sky`): world_from_clip, eye, cSkyParam c21..c25 (160 bytes).
+/// `Sky` of sky.wgsl: world_from_clip, eye, cSkyParam c21..c25 and cSunParam c0..c4 (240 bytes).
 #[derive(Clone, Copy, Pod, Zeroable)]
 #[repr(C)]
 struct SkyUniform {
     world_from_clip: [f32; 16],
     eye: [f32; 4],
     c: [[f32; 4]; 5],
+    sun: [[f32; 4]; 5],
 }
 
-/// The packet of the frame being rendered (taken from the main world in `ExtractSchedule`).
+/// The packet being rendered and whether its geometry still needs uploading.
+/// Keep the upload pending while there is no camera or render device.
 #[derive(Resource, Default)]
-pub struct CurrentPacket(pub FramePacket);
+pub struct CurrentPacket(pub FramePacket, pub(crate) bool);
 
 struct GpuTexture {
     view: TextureView,
@@ -90,28 +92,30 @@ struct GpuModel {
     indices: Buffer,
 }
 
-/// Ids of the resources a view / post bind group binds: draws, view, post, adapt and partial buffers, scene depth copy.
-type GroupsKey = (BufferId, BufferId, BufferId, BufferId, BufferId, TextureViewId);
+/// Ids of the resources a view / post bind group binds: draws, view, post, adapt and partial buffers, scene depth copy and level prepass.
+type GroupsKey = (BufferId, BufferId, BufferId, BufferId, BufferId, TextureViewId, TextureViewId, TextureViewId);
 
 /// Everything the passes need, created once and grown on demand.
 #[derive(Resource)]
 pub struct VfxGpu {
     vfx_shader: Handle<Shader>,
     post_shader: Handle<Shader>,
+    sky_shader: Handle<Shader>,
     view_layout: BindGroupLayoutDescriptor,
     tex_layout: BindGroupLayoutDescriptor,
     post_layout: BindGroupLayoutDescriptor,
     sky_layout: BindGroupLayoutDescriptor,
     vfx_pipelines: HashMap<(PipelineKey, TextureFormat), CachedRenderPipelineId>,
     encode_pipeline: HashMap<TextureFormat, CachedRenderPipelineId>,
-    encode_sky_pipeline: HashMap<TextureFormat, CachedRenderPipelineId>,
+    sky_pipeline: HashMap<TextureFormat, CachedRenderPipelineId>,
     tonemap_pipeline: HashMap<TextureFormat, CachedRenderPipelineId>,
     measure_pipeline: Option<CachedComputePipelineId>,
     adapt_pipeline: Option<CachedComputePipelineId>,
+    world_id: VfxWorldId,
     textures: HashMap<u32, GpuTexture>,
     white: Option<GpuTexture>,
     samplers: HashMap<SamplerKey, Sampler>,
-    tex_bind_groups: HashMap<[LayerBinding; 5], BindGroup>,
+    tex_bind_groups: HashMap<[LayerBinding; 6], BindGroup>,
     models: HashMap<u32, GpuModel>,
     vertex_buffer: Option<(Buffer, u64)>,
     index_buffer: Option<(Buffer, u64)>,
@@ -126,13 +130,19 @@ pub struct VfxGpu {
     groups_key: Option<GroupsKey>,
     /// Post bind groups by source view (the target's two ping-pong views, the main view), valid for `groups_key`.
     post_groups: HashMap<TextureViewId, BindGroup>,
-    depth_copy: Option<(bevy::render::render_resource::Texture, TextureView, (u32, u32))>,
+    pub(crate) depth_copy: Option<(bevy::render::render_resource::Texture, TextureView, (u32, u32))>,
     /// sky volumes by weather id (None: the file did not parse / is not an uploadable volume), with their (w, h, d)
     sky_textures: HashMap<u32, Option<(bevy::render::render_resource::Texture, TextureView, (u32, u32, u32))>>,
     sky_buffer: Option<Buffer>,
     sky_sampler: Option<Sampler>,
     /// the sky bind group of this frame (None: no sky to draw)
-    sky_bind_group: Option<BindGroup>,
+    sky_bind_group: Option<(u32, BindGroup)>,
+    flare_shader: Handle<Shader>,
+    flare_layout: BindGroupLayoutDescriptor,
+    flare_pipeline: HashMap<TextureFormat, CachedRenderPipelineId>,
+    flare_buffer: Option<Buffer>,
+    flare_group: Option<BindGroup>,
+    flare_visible: bool,
     /// Measure grid of the current frame (groups x, y).
     groups: (u32, u32),
     /// Diagnostics: draws skipped because their pipeline was still compiling.
@@ -157,6 +167,8 @@ pub fn init_gpu(mut commands: Commands, asset_server: Res<AssetServer>) {
                 storage_buffer_read_only_sized(false, None),
                 storage_buffer_read_only_sized(false, NonZeroU64::new(16)),
                 texture_depth_2d(),
+                texture_depth_2d(),
+                texture_depth_2d(),
             ),
         ),
     );
@@ -175,6 +187,9 @@ pub fn init_gpu(mut commands: Commands, asset_server: Res<AssetServer>) {
                 texture_2d(f),
                 sampler(SamplerBindingType::Filtering),
                 // TD distortion slot
+                texture_2d(f),
+                sampler(SamplerBindingType::Filtering),
+                // TP colour and opacity ramp
                 texture_2d(f),
                 sampler(SamplerBindingType::Filtering),
             ),
@@ -200,23 +215,36 @@ pub fn init_gpu(mut commands: Commands, asset_server: Res<AssetServer>) {
                 uniform_buffer_sized(false, NonZeroU64::new(size_of::<SkyUniform>() as u64)),
                 texture_3d(f),
                 sampler(SamplerBindingType::Filtering),
-                texture_depth_2d(),
             ),
         ),
     );
     commands.insert_resource(VfxGpu {
         vfx_shader: load_embedded_asset!(asset_server.as_ref(), "vfx.wgsl"),
         post_shader: load_embedded_asset!(asset_server.as_ref(), "post.wgsl"),
+        sky_shader: load_embedded_asset!(asset_server.as_ref(), "sky.wgsl"),
+        flare_shader: load_embedded_asset!(asset_server.as_ref(), "sky/flare.wgsl"),
+        flare_layout: BindGroupLayoutDescriptor::new(
+            "xivsim_flare_layout",
+            &BindGroupLayoutEntries::sequential(
+                ShaderStages::VERTEX,
+                (uniform_buffer_sized(false, NonZeroU64::new(size_of::<FlareUniform>() as u64)), texture_depth_2d()),
+            ),
+        ),
+        flare_pipeline: HashMap::default(),
+        flare_buffer: None,
+        flare_group: None,
+        flare_visible: false,
         view_layout,
         tex_layout,
         post_layout,
         sky_layout,
         vfx_pipelines: HashMap::default(),
         encode_pipeline: HashMap::default(),
-        encode_sky_pipeline: HashMap::default(),
+        sky_pipeline: HashMap::default(),
         tonemap_pipeline: HashMap::default(),
         measure_pipeline: None,
         adapt_pipeline: None,
+        world_id: VfxWorldId::default(),
         textures: HashMap::default(),
         white: None,
         samplers: HashMap::default(),
@@ -275,6 +303,12 @@ fn vfx_descriptor(gpu: &VfxGpu, key: PipelineKey, format: TextureFormat) -> Rend
             shader: gpu.vfx_shader.clone(),
             shader_defs: defs.clone(),
             entry_point: Some("vertex".into()),
+            // Only interpolate the texture coordinates this variant samples.
+            // A decal reconstructs all of its coordinates in fragment_decal.
+            constants: vec![
+                ("LAYERS".into(), if key.decal { 0.0 } else { f64::from(key.layers.min(4)) }),
+                ("HAS_TD".into(), if key.td && !key.decal { 1.0 } else { 0.0 }),
+            ],
             buffers: vec![VertexBufferLayout {
                 array_stride: size_of::<Vertex>() as u64,
                 step_mode: VertexStepMode::Vertex,
@@ -283,6 +317,10 @@ fn vfx_descriptor(gpu: &VfxGpu, key: PipelineKey, format: TextureFormat) -> Rend
                     VertexAttribute { format: VertexFormat::Float32x3, offset: 12, shader_location: 1 },
                     VertexAttribute { format: VertexFormat::Float32x2, offset: 24, shader_location: 2 },
                     VertexAttribute { format: VertexFormat::Float32x4, offset: 32, shader_location: 3 },
+                    // Model UV sets 2..4 (f16 pairs): (uv2, uv3), uv4
+                    VertexAttribute { format: VertexFormat::Float16x4, offset: 48, shader_location: 4 },
+                    VertexAttribute { format: VertexFormat::Float16x2, offset: 56, shader_location: 5 },
+                    VertexAttribute { format: VertexFormat::Uint32, offset: 60, shader_location: 6 },
                 ],
             }],
             ..default()
@@ -315,6 +353,60 @@ fn vfx_descriptor(gpu: &VfxGpu, key: PipelineKey, format: TextureFormat) -> Rend
             shader_defs: defs,
             entry_point: Some(fs_entry.into()),
             targets: vec![Some(ColorTargetState { format, blend: blend_state(key.blend), write_mask: ColorWrites::ALL })],
+            // `override LAYERS` / `HAS_TD` of vfx.wgsl: the texture reads the draw makes, folded at pipeline creation
+            constants: vec![
+                ("LAYERS".into(), f64::from(key.layers.min(4))),
+                ("HAS_TD".into(), if key.td { 1.0 } else { 0.0 }),
+                ("HAS_TP".into(), if key.tp { 1.0 } else { 0.0 }),
+                ("OWNER_LIGHT".into(), if key.owner_light { 1.0 } else { 0.0 }),
+            ],
+            ..default()
+        }),
+        ..default()
+    }
+}
+
+fn sky_descriptor(gpu: &VfxGpu, format: TextureFormat) -> RenderPipelineDescriptor {
+    RenderPipelineDescriptor {
+        label: Some("xivsim_sky".into()),
+        layout: vec![gpu.sky_layout.clone()],
+        vertex: VertexState { shader: gpu.sky_shader.clone(), entry_point: Some("fullscreen".into()), ..default() },
+        depth_stencil: Some(DepthStencilState {
+            format: CORE_3D_DEPTH_FORMAT,
+            depth_write_enabled: Some(false),
+            depth_compare: Some(CompareFunction::Equal),
+            stencil: default(),
+            bias: default(),
+        }),
+        fragment: Some(FragmentState {
+            shader: gpu.sky_shader.clone(),
+            entry_point: Some("background".into()),
+            targets: vec![Some(ColorTargetState { format, blend: None, write_mask: ColorWrites::ALL })],
+            ..default()
+        }),
+        ..default()
+    }
+}
+
+/// c0..c3 and the depth crop of sky/flare.wgsl.
+type FlareUniform = [[f32; 4]; 5];
+
+fn flare_descriptor(gpu: &VfxGpu, format: TextureFormat) -> RenderPipelineDescriptor {
+    // Ghost RGB already includes visibility and the circular mask. Preserve the scene alpha.
+    let add = BlendComponent { src_factor: BlendFactor::One, dst_factor: BlendFactor::One, operation: BlendOperation::Add };
+    RenderPipelineDescriptor {
+        label: Some("xivsim_flare".into()),
+        layout: vec![gpu.flare_layout.clone()],
+        vertex: VertexState { shader: gpu.flare_shader.clone(), entry_point: Some("flare_vs".into()), ..default() },
+        primitive: PrimitiveState { topology: PrimitiveTopology::TriangleStrip, cull_mode: None, ..default() },
+        fragment: Some(FragmentState {
+            shader: gpu.flare_shader.clone(),
+            entry_point: Some("flare_fs".into()),
+            targets: vec![Some(ColorTargetState {
+                format,
+                blend: Some(BlendState { color: add, alpha: add }),
+                write_mask: ColorWrites::COLOR,
+            })],
             ..default()
         }),
         ..default()
@@ -322,10 +414,7 @@ fn vfx_descriptor(gpu: &VfxGpu, key: PipelineKey, format: TextureFormat) -> Rend
 }
 
 fn post_descriptor(gpu: &VfxGpu, entry: &'static str, format: TextureFormat) -> RenderPipelineDescriptor {
-    let mut layout = vec![gpu.post_layout.clone()];
-    if entry == "encode_sky" {
-        layout.push(gpu.sky_layout.clone());
-    }
+    let layout = vec![gpu.post_layout.clone()];
     RenderPipelineDescriptor {
         label: Some(format!("xivsim_post_{entry}").into()),
         layout,
@@ -383,12 +472,23 @@ pub fn prepare_gpu(
     pipeline_cache: Res<PipelineCache>,
     device: Res<RenderDevice>,
     queue: Res<RenderQueue>,
-    views: Query<(&ExtractedView, &ViewTarget, &ViewDepthStencilTexture), With<GamePostCamera>>,
+    views: Query<(&ExtractedView, &ViewTarget, &ViewDepthStencilTexture, Option<&bevy::core_pipeline::prepass::ViewPrepassTextures>), With<GamePostCamera>>,
+    water: Option<Res<crate::bg::water::WaterActive>>,
+    opaque: Option<Res<crate::bg::depth::SceneDepth>>,
+    images: Res<bevy::render::render_asset::RenderAssets<bevy::render::texture::GpuImage>>,
     ready: Res<crate::PipelinesReady>,
 ) {
     let Some(mut gpu) = gpu else { return };
     let gpu = gpu.as_mut();
-    let packet = &mut packet.0;
+    let CurrentPacket(packet, upload) = &mut *packet;
+
+    if gpu.world_id != packet.world_id {
+        gpu.world_id = packet.world_id;
+        gpu.idle_frames = 0;
+        gpu.tex_bind_groups.clear();
+        gpu.textures.clear();
+        gpu.models.clear();
+    }
 
     if gpu.white.is_none() {
         let t = device.create_texture_with_data(
@@ -430,6 +530,7 @@ pub fn prepare_gpu(
     }
     for up in packet.model_uploads.drain(..) {
         use bevy::render::render_resource::BufferInitDescriptor;
+        crate::vfx_probe::model_uploaded(&up);
         let vertices = device.create_buffer_with_data(&BufferInitDescriptor {
             label: Some("xivsim_vfx_model_vertices"),
             contents: bytemuck::cast_slice(&up.vertices),
@@ -443,21 +544,12 @@ pub fn prepare_gpu(
         gpu.models.insert(up.id, GpuModel { vertices, indices });
     }
 
-    for (view, target, depth) in &views {
+    for (view, target, depth, prepass) in &views {
         let format = target.main_texture_format();
-        for key in packet.warm_keys.iter().chain(packet.cmds.iter().map(|c| &c.key)) {
-            if !gpu.vfx_pipelines.contains_key(&(*key, format)) {
-                let id = pipeline_cache.queue_render_pipeline(vfx_descriptor(gpu, *key, format));
-                gpu.vfx_pipelines.insert((*key, format), id);
-            }
-        }
-        for cmd in &packet.cmds {
-            for l in cmd.layers {
-                if !gpu.samplers.contains_key(&l.sampler) {
-                    let s = sampler_for(&device, l.sampler);
-                    gpu.samplers.insert(l.sampler, s);
-                }
-                let _ = l;
+        for key in packet.warm_keys.iter().copied().chain(packet.cmds.iter().flat_map(|c| [c.key.generic(), c.key])) {
+            if !gpu.vfx_pipelines.contains_key(&(key, format)) {
+                let id = pipeline_cache.queue_render_pipeline(vfx_descriptor(gpu, key, format));
+                gpu.vfx_pipelines.insert((key, format), id);
             }
         }
         if !gpu.encode_pipeline.contains_key(&format) {
@@ -466,9 +558,9 @@ pub fn prepare_gpu(
             let id = pipeline_cache.queue_render_pipeline(post_descriptor(gpu, "tonemap", format));
             gpu.tonemap_pipeline.insert(format, id);
         }
-        if packet.sky.is_some() && !gpu.encode_sky_pipeline.contains_key(&format) {
-            let id = pipeline_cache.queue_render_pipeline(post_descriptor(gpu, "encode_sky", format));
-            gpu.encode_sky_pipeline.insert(format, id);
+        if packet.sky.is_some() && !gpu.sky_pipeline.contains_key(&format) {
+            let id = pipeline_cache.queue_render_pipeline(sky_descriptor(gpu, format));
+            gpu.sky_pipeline.insert(format, id);
         }
         if gpu.measure_pipeline.is_none() {
             for (entry, slot) in [("measure", 0), ("adapt_step", 1)] {
@@ -494,32 +586,36 @@ pub fn prepare_gpu(
             .iter()
             .all(|id| id.and_then(|id| pipeline_cache.get_render_pipeline(*id)).is_some())
             && [gpu.measure_pipeline, gpu.adapt_pipeline].iter().all(|id| id.and_then(|id| pipeline_cache.get_compute_pipeline(id)).is_some())
-            && (packet.sky.is_none() || gpu.encode_sky_pipeline.get(&format).and_then(|id| pipeline_cache.get_render_pipeline(*id)).is_some());
-        if pipeline_cache.waiting_pipelines().next().is_none() {
+            && (packet.sky.is_none() || gpu.sky_pipeline.get(&format).and_then(|id| pipeline_cache.get_render_pipeline(*id)).is_some());
+        let waiting = pipeline_cache.waiting_pipelines().count();
+        if waiting == 0 {
             gpu.idle_frames = gpu.idle_frames.saturating_add(1);
         } else {
             gpu.idle_frames = 0;
         }
         let stage_ready = gpu.idle_frames >= IDLE_FRAMES_READY;
-        ready.0.store(vfx_ready && post_ready && stage_ready && !packet.warm_keys.is_empty(), std::sync::atomic::Ordering::Release);
+        ready.publish(packet.world_id, (!(vfx_ready && post_ready && stage_ready)).then_some(waiting));
 
-        // per-frame buffers
+        // Geometry is immutable between extractions, including during pause.
+        // View, adaptation, target and post-process bindings still update below.
+        let write = *upload || gpu.vertex_buffer.is_none() || gpu.index_buffer.is_none() || gpu.draw_buffer.is_none();
         let vbytes = (packet.vertices.len() * size_of::<Vertex>()) as u64;
         grow(&device, &mut gpu.vertex_buffer, vbytes, BufferUsages::VERTEX | BufferUsages::COPY_DST, "xivsim_vfx_vertices");
-        if vbytes > 0 {
+        if write && vbytes > 0 {
             queue.write_buffer(&gpu.vertex_buffer.as_ref().unwrap().0, 0, bytemuck::cast_slice(&packet.vertices));
         }
         let ibytes = (packet.indices.len() * 4) as u64;
         grow(&device, &mut gpu.index_buffer, ibytes, BufferUsages::INDEX | BufferUsages::COPY_DST, "xivsim_vfx_indices");
-        if ibytes > 0 {
+        if write && ibytes > 0 {
             queue.write_buffer(&gpu.index_buffer.as_ref().unwrap().0, 0, bytemuck::cast_slice(&packet.indices));
         }
         let dbytes = (packet.draws.len() * size_of::<crate::frame::GpuDraw>()) as u64;
         let old_draw = gpu.draw_buffer.as_ref().map(|b| b.1);
         grow(&device, &mut gpu.draw_buffer, dbytes, BufferUsages::STORAGE | BufferUsages::COPY_DST, "xivsim_vfx_draws");
-        if dbytes > 0 {
+        if write && dbytes > 0 {
             queue.write_buffer(&gpu.draw_buffer.as_ref().unwrap().0, 0, bytemuck::cast_slice(&packet.draws));
         }
+        *upload = false;
         if gpu.view_buffer.is_none() {
             gpu.view_buffer = Some(device.create_buffer(&BufferDescriptor {
                 label: Some("xivsim_vfx_view"),
@@ -554,9 +650,12 @@ pub fn prepare_gpu(
             clip_from_engine: clip_from_engine.to_cols_array(),
             engine_from_clip: clip_from_engine.inverse().to_cols_array(),
             eye: [eye.x, eye.y, -eye.z, 1.0],
-            misc: [size.0 as f32, size.1 as f32, env.k[5], 0.0],
+            // w = near plane of the reverse-Z infinite projection (`clip_from_view.w_axis.z`, the clip z of every point):
+            // the depth offset of the particles is a view-space distance, it needs the projection to be written as a clip z
+            misc: [size.0 as f32, size.1 as f32, env.k[5], view.clip_from_view.w_axis.z],
         };
         queue.write_buffer(gpu.view_buffer.as_ref().unwrap(), 0, bytemuck::bytes_of(&vu));
+        crate::vfx_probe::frame(packet, clip_from_engine, size);
         let groups = (size.0.div_ceil(32), size.1.div_ceil(32));
         gpu.groups = groups;
         let pu = PostUniform {
@@ -588,17 +687,30 @@ pub fn prepare_gpu(
             });
             let v = t.create_view(&TextureViewDescriptor::default());
             gpu.depth_copy = Some((t, v, (dsize.width, dsize.height)));
+            gpu.flare_group = None;
         }
 
         // view bind group: rebuilt only when a buffer it binds (the draw buffer may have grown) or the depth copy was replaced
         let _ = old_draw;
+        // BgMaterial participates in the depth prepass, XivMaterial only in the main pass.
+        // Without a prepass (e.g. diagnostic override), retain the scene-only projection.
+        let scene_depth = &gpu.depth_copy.as_ref().unwrap().1;
+        let level_depth = prepass.and_then(|p| p.depth_only_view()).unwrap_or(scene_depth);
+        // The water material already requires a copy made before transparent geometry.
+        let opaque_depth = opaque.as_ref()
+            .filter(|_| water.as_ref().is_some_and(|w| w.0))
+            .and_then(|d| images.get(&d.image))
+            .filter(|img| img.texture.size() == dsize)
+            .map_or(scene_depth, |img| &img.texture_view);
         let key: GroupsKey = (
             gpu.view_buffer.as_ref().unwrap().id(),
             gpu.draw_buffer.as_ref().unwrap().0.id(),
             gpu.adapt_buffer.as_ref().unwrap().id(),
             gpu.post_buffer.as_ref().unwrap().id(),
             gpu.partial_buffer.as_ref().unwrap().0.id(),
-            gpu.depth_copy.as_ref().unwrap().1.id(),
+            scene_depth.id(),
+            level_depth.id(),
+            opaque_depth.id(),
         );
         if gpu.groups_key != Some(key) || gpu.view_bind_group.is_none() {
             let layout = pipeline_cache.get_bind_group_layout(&gpu.view_layout);
@@ -609,22 +721,27 @@ pub fn prepare_gpu(
                     gpu.view_buffer.as_ref().unwrap().as_entire_binding(),
                     gpu.draw_buffer.as_ref().unwrap().0.as_entire_binding(),
                     gpu.adapt_buffer.as_ref().unwrap().as_entire_binding(),
-                    &gpu.depth_copy.as_ref().unwrap().1,
+                    scene_depth,
+                    level_depth,
+                    opaque_depth,
                 )),
             ));
             gpu.post_groups.clear();
             gpu.groups_key = Some(key);
         }
 
-        // sky behind the level: volume texture, cSkyParam (sky.rs `sky_params`), bind group for the encode pass
-        gpu.sky_bind_group = None;
+        // sky behind the level: volume texture, cSkyParam (sky.rs `sky_params`), bind group for the far plane
+        if gpu.sky_bind_group.as_ref().map(|(id, _)| *id) != packet.sky.as_ref().map(|s| s.src.id) {
+            gpu.sky_bind_group = None;
+        }
+        gpu.flare_visible = false;
         if let Some(sky) = &packet.sky {
             if !gpu.sky_textures.contains_key(&sky.src.id) {
                 let up = xivsim_xivformats::tex::TexFile::parse(&sky.src.bytes)
                     .map_err(|e| e.to_string())
                     .and_then(|t| crate::sky::sky_volume_texture(&device, &queue, &t).map(|g| (g, (t.width(), t.height(), t.depth()))));
                 if let Err(e) = &up {
-                    warn!("XIVSIM_SKY sky volume of weather {}: {e}", sky.src.id);
+                    warn!("XIVSIM_SKY volume {}: {e}", sky.src.id);
                 }
                 let up = up.ok().map(|(t, dims)| {
                     let v = t.create_view(&TextureViewDescriptor::default());
@@ -653,23 +770,65 @@ pub fn prepare_gpu(
                 }));
             }
             if let (Some(Some((_, tv, dims))), Some(smp), Some(buf)) = (gpu.sky_textures.get(&sky.src.id), gpu.sky_sampler.as_ref(), gpu.sky_buffer.as_ref()) {
-                let c = crate::sky::sky_params(sky.src.id, sky.time, *dims, crate::bg::fog::SUN_DIR, sky.mix);
-                let su = SkyUniform { world_from_clip: clip_from_world.inverse().to_cols_array(), eye: [eye.x, eye.y, eye.z, 1.0], c };
+                let direction = crate::bg::sun::sky_toward(sky.time, sky.tilt);
+                let c = crate::sky::sky_params(sky.src.id, sky.time, *dims, direction, sky.mix);
+                let visibility = packet.env.and_then(|e| e.fog).map_or(0.0, |f| f.v[9]);
+                let sun = crate::sky::solar::project(direction, visibility, clip_from_world, view.clip_from_view);
+                let su = SkyUniform { world_from_clip: clip_from_world.inverse().to_cols_array(), eye: [eye.x, eye.y, eye.z, 1.0], c, sun };
                 queue.write_buffer(buf, 0, bytemuck::bytes_of(&su));
-                let layout = pipeline_cache.get_bind_group_layout(&gpu.sky_layout);
-                gpu.sky_bind_group = Some(device.create_bind_group(
-                    "xivsim_sky_bind_group",
-                    &layout,
-                    &BindGroupEntries::sequential((buf.as_entire_binding(), tv, smp, &gpu.depth_copy.as_ref().unwrap().1)),
-                ));
+                if gpu.sky_bind_group.is_none() {
+                    let layout = pipeline_cache.get_bind_group_layout(&gpu.sky_layout);
+                    let group = device.create_bind_group(
+                        "xivsim_sky_bind_group",
+                        &layout,
+                        &BindGroupEntries::sequential((buf.as_entire_binding(), tv, smp)),
+                    );
+                    gpu.sky_bind_group = Some((sky.src.id, group));
+                }
+                // First visible frame only: compile and allocate. Keep the group across camera turns.
+                if packet.glare && sun[0][0] > 0.0 {
+                    let fov = 2.0 * view.clip_from_view.y_axis.y.abs().recip().atan();
+                    if let Some(flare) = crate::sky::solar::flare(&sun, direction[1], fov, size) {
+                        if !gpu.flare_pipeline.contains_key(&format) {
+                            let id = pipeline_cache.queue_render_pipeline(flare_descriptor(gpu, format));
+                            gpu.flare_pipeline.insert(format, id);
+                        }
+                        let buf = gpu.flare_buffer.get_or_insert_with(|| device.create_buffer(&BufferDescriptor {
+                            label: Some("xivsim_flare"),
+                            size: size_of::<FlareUniform>() as u64,
+                            usage: BufferUsages::UNIFORM | BufferUsages::COPY_DST,
+                            mapped_at_creation: false,
+                        }));
+                        queue.write_buffer(buf, 0, bytemuck::bytes_of(&flare));
+                        if gpu.flare_group.is_none() {
+                            let depth = &gpu.depth_copy.as_ref().unwrap().1;
+                            gpu.flare_group = Some(device.create_bind_group(
+                                "xivsim_flare_bind_group",
+                                &pipeline_cache.get_bind_group_layout(&gpu.flare_layout),
+                                &BindGroupEntries::sequential((buf.as_entire_binding(), depth)),
+                            ));
+                        }
+                        gpu.flare_visible = true;
+                    }
+                }
             }
         }
 
-        // texture bind groups of this frame
+        // A cached group already owns its six samplers. Resolve them only
+        // while building a new group. Adjacent particles often share one.
         let tex_layout = pipeline_cache.get_bind_group_layout(&gpu.tex_layout);
+        let mut last = None;
         for cmd in &packet.cmds {
-            if gpu.tex_bind_groups.contains_key(&cmd.layers) {
+            if last.replace(&cmd.layers) == Some(&cmd.layers) || gpu.tex_bind_groups.contains_key(&cmd.layers) {
                 continue;
+            }
+            // A texture known to the world but not uploaded yet (the web build spreads uploads over frames): no bind group, so the
+            // draw is skipped this frame. Binding white here would be cached under this key for good (`tex_bind_groups`).
+            if cmd.layers.iter().any(|l| l.tex.is_some_and(|id| !gpu.textures.contains_key(&id))) {
+                continue;
+            }
+            for l in &cmd.layers {
+                gpu.samplers.entry(l.sampler).or_insert_with(|| sampler_for(&device, l.sampler));
             }
             let white = &gpu.white.as_ref().unwrap().view;
             let tv = |l: &LayerBinding| l.tex.and_then(|id| gpu.textures.get(&id)).map(|t| &t.view).unwrap_or(white);
@@ -689,6 +848,8 @@ pub fn prepare_gpu(
                     sm(&l[3]),
                     tv(&l[4]),
                     sm(&l[4]),
+                    tv(&l[5]),
+                    sm(&l[5]),
                 )),
             );
             gpu.tex_bind_groups.insert(cmd.layers, bg);
@@ -721,7 +882,14 @@ fn post_bind_group(gpu: &mut VfxGpu, cache: &PipelineCache, device: &RenderDevic
     Some(bg)
 }
 
-fn fullscreen(ctx: &mut RenderContext, label: &'static str, pipeline: &bevy::render::render_resource::RenderPipeline, groups: &[Option<&BindGroup>], dst: &TextureView) {
+fn fullscreen(
+    ctx: &mut RenderContext,
+    label: &'static str,
+    pipeline: &RenderPipeline,
+    group: &BindGroup,
+    dst: &TextureView,
+    flare: Option<(&RenderPipeline, &BindGroup)>,
+) {
     let mut pass = ctx.command_encoder().begin_render_pass(&RenderPassDescriptor {
         label: Some(label),
         color_attachments: &[Some(RenderPassColorAttachment {
@@ -736,12 +904,53 @@ fn fullscreen(ctx: &mut RenderContext, label: &'static str, pipeline: &bevy::ren
         multiview_mask: None,
     });
     pass.set_pipeline(pipeline);
-    for (i, g) in groups.iter().enumerate() {
-        if let Some(g) = g {
-            pass.set_bind_group(i as u32, *g, &[]);
-        }
-    }
+    pass.set_bind_group(0, group, &[]);
     pass.draw(0..3, 0..1);
+    // Same attachment, now in gamma-2. One quad per ghost pair, before the glare source.
+    if let Some((pipe, group)) = flare {
+        pass.set_pipeline(pipe);
+        pass.set_bind_group(0, group, &[]);
+        pass.draw(0..4, 0..200);
+    }
+}
+
+/// Paint only the far plane, before alpha blending. A translucent hair card
+/// does not write depth. Adding the sky at encode time therefore added a full
+/// sky pixel even at 99% coverage, leaving a bright blue fringe.
+pub fn sky_pass(
+    view: ViewQuery<(&ViewTarget, &ViewDepthStencilTexture), With<GamePostCamera>>,
+    gpu: Option<Res<VfxGpu>>,
+    cache: Res<PipelineCache>,
+    mut ctx: RenderContext,
+) {
+    let Some(gpu) = gpu else { return };
+    let Some((_, group)) = &gpu.sky_bind_group else { return };
+    let (target, depth) = view.into_inner();
+    let Some(pipe) = gpu.sky_pipeline.get(&target.main_texture_format()).and_then(|id| cache.get_render_pipeline(*id)) else { return };
+    let diagnostics = ctx.diagnostic_recorder();
+    let diagnostics = diagnostics.as_deref();
+    let span = diagnostics.time_span(ctx.command_encoder(), "xivsim_sky");
+    {
+        let mut pass = ctx.command_encoder().begin_render_pass(&RenderPassDescriptor {
+            label: Some("xivsim_sky"),
+            color_attachments: &[Some(RenderPassColorAttachment {
+                view: target.main_texture_view(),
+                depth_slice: None,
+                resolve_target: None,
+                ops: Operations { load: LoadOp::Load, store: StoreOp::Store },
+            })],
+            depth_stencil_attachment: Some(RenderPassDepthStencilAttachment {
+                view: &depth.attachment.texture.default_view, depth_ops: None, stencil_ops: None,
+            }),
+            timestamp_writes: None,
+            occlusion_query_set: None,
+            multiview_mask: None,
+        });
+        pass.set_pipeline(pipe);
+        pass.set_bind_group(0, group, &[]);
+        pass.draw(0..3, 0..1);
+    }
+    span.end(ctx.command_encoder());
 }
 
 /// ENCODE: lit scene (linear) -> stored gamma-2 value.
@@ -753,16 +962,16 @@ pub fn encode_pass(
 ) {
     let Some(mut gpu) = gpu else { return };
     let (target, depth) = view.into_inner();
+    let mut copied_depth = false;
     if let Some((copy, _, (w, h))) = &gpu.depth_copy {
         let s = depth.texture().size();
         if (s.width, s.height) == (*w, *h) && depth.texture().format() == CORE_3D_DEPTH_FORMAT {
             ctx.command_encoder().copy_texture_to_texture(depth.texture().as_image_copy(), copy.as_image_copy(), s);
+            copied_depth = true;
         }
     }
     let format = target.main_texture_format();
-    // with a sky: the encode that also paints the sky where the level wrote no depth (post.wgsl `encode_sky`)
-    let sky = gpu.sky_bind_group.clone().zip(gpu.encode_sky_pipeline.get(&format).and_then(|id| pipeline_cache.get_render_pipeline(*id)));
-    let Some(pipeline) = sky.as_ref().map(|(_, p)| *p).or_else(|| gpu.encode_pipeline.get(&format).and_then(|id| pipeline_cache.get_render_pipeline(*id))) else {
+    let Some(pipeline) = gpu.encode_pipeline.get(&format).and_then(|id| pipeline_cache.get_render_pipeline(*id)) else {
         return;
     };
     let pp = target.post_process_write();
@@ -770,12 +979,19 @@ pub fn encode_pass(
     let diagnostics = ctx.diagnostic_recorder();
     let diagnostics = diagnostics.as_deref();
     let span = diagnostics.time_span(ctx.command_encoder(), "xivsim_encode");
-    fullscreen(&mut ctx, "xivsim_encode", pipeline, &[Some(&bg), sky.as_ref().map(|(b, _)| b)], pp.destination);
+    let flare = if copied_depth && gpu.flare_visible && gpu.sky_pipeline.get(&format).and_then(|id| pipeline_cache.get_render_pipeline(*id)).is_some() {
+        gpu.flare_pipeline.get(&format).and_then(|id| pipeline_cache.get_render_pipeline(*id)).zip(gpu.flare_group.as_ref())
+    } else {
+        None
+    };
+    fullscreen(&mut ctx, "xivsim_encode", pipeline, &bg, pp.destination, flare);
     span.end(ctx.command_encoder());
 }
 
-/// The effect layers, blended into the stored scene, depth-tested against the scene depth.
-pub fn vfx_pass(
+/// The effect layers, blended into the stored scene, depth-tested against the scene depth. Two passes: the layers 7 to 1 (`LATE`
+/// false), then the layer 0 and the ones after it (`LATE` true): the `sGeometry` chain of the glare runs between them (the game's
+/// order, glare-exe.md section 7.1).
+pub fn vfx_pass<const LATE: bool>(
     view: ViewQuery<(&ViewTarget, &ViewDepthStencilTexture), With<GamePostCamera>>,
     gpu: Option<ResMut<VfxGpu>>,
     packet: Res<CurrentPacket>,
@@ -785,7 +1001,9 @@ pub fn vfx_pass(
     let Some(mut gpu) = gpu else { return };
     let (target, depth) = view.into_inner();
     let packet = &packet.0;
-    if packet.cmds.is_empty() || depth.texture().format() != CORE_3D_DEPTH_FORMAT {
+    let split = (packet.layers_before_0 as usize).min(packet.cmds.len());
+    let cmds = if LATE { &packet.cmds[split..] } else { &packet.cmds[..split] };
+    if cmds.is_empty() || depth.texture().format() != CORE_3D_DEPTH_FORMAT {
         return;
     }
     let format = target.main_texture_format();
@@ -818,38 +1036,40 @@ pub fn vfx_pass(
         });
         pass.set_bind_group(0, &view_bg, &[]);
         let mut last_pipe = None;
-        let mut last_tex: Option<[LayerBinding; 5]> = None;
+        let mut last_tex: Option<[LayerBinding; 6]> = None;
         let mut last_vb: Option<i64> = None;
-        for cmd in &packet.cmds {
-            let DrawCmd { key, layers, geom, draw } = *cmd;
-            let Some(pid) = gpu.vfx_pipelines.get(&(key, format)) else { skipped += 1; continue };
-            let Some(pipe) = pipeline_cache.get_render_pipeline(*pid) else { skipped += 1; continue };
-            if last_pipe != Some(*pid) {
+        static BATCH: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        let enabled = *BATCH.get_or_init(|| std::env::var("XIVSIM_VFX_BATCH").map_or(true, |s| s != "0"));
+        for (DrawCmd { key, layers, geom, draw }, count) in crate::frame::batches(cmds, enabled) {
+            // the specialised pipeline of the draw, else (still compiling) the generic one: same pixels, only slower
+            let ready = |k: PipelineKey| gpu.vfx_pipelines.get(&(k, format)).and_then(|id| pipeline_cache.get_render_pipeline(*id).map(|p| (*id, p)));
+            let Some((pid, pipe)) = ready(key).or_else(|| ready(key.generic())) else { skipped += count; continue };
+            if last_pipe != Some(pid) {
                 pass.set_pipeline(pipe);
-                last_pipe = Some(*pid);
+                last_pipe = Some(pid);
             }
             if last_tex != Some(layers) {
-                let Some(bg) = gpu.tex_bind_groups.get(&layers) else { skipped += 1; continue };
+                let Some(bg) = gpu.tex_bind_groups.get(&layers) else { skipped += count; continue };
                 pass.set_bind_group(1, bg, &[]);
                 last_tex = Some(layers);
             }
             match geom {
                 GeomRef::Static { model, first_index, index_count } => {
-                    let Some(m) = gpu.models.get(&model) else { skipped += 1; continue };
+                    let Some(m) = gpu.models.get(&model) else { skipped += count; continue };
                     if last_vb != Some(i64::from(model)) {
                         pass.set_vertex_buffer(0, *m.vertices.slice(..));
                         pass.set_index_buffer(*m.indices.slice(..), IndexFormat::Uint32);
                         last_vb = Some(i64::from(model));
                     }
-                    pass.draw_indexed(first_index..first_index + index_count, 0, draw..draw + 1);
+                    pass.draw_indexed(first_index..first_index + index_count, 0, draw..draw + count);
                 }
-                GeomRef::Dynamic { first_index, index_count, base_vertex } => {
+                GeomRef::Dynamic { first_index, index_count } => {
                     if last_vb != Some(-1) {
                         pass.set_vertex_buffer(0, *vb.slice(..));
                         pass.set_index_buffer(*ib.slice(..), IndexFormat::Uint32);
                         last_vb = Some(-1);
                     }
-                    pass.draw_indexed(first_index..first_index + index_count, base_vertex, draw..draw + 1);
+                    pass.draw_indexed(first_index..first_index + index_count, 0, 0..1);
                 }
                 GeomRef::DynamicLines { first_vertex, vertex_count } => {
                     if last_vb != Some(-1) {
@@ -857,13 +1077,13 @@ pub fn vfx_pass(
                         pass.set_index_buffer(*ib.slice(..), IndexFormat::Uint32);
                         last_vb = Some(-1);
                     }
-                    pass.draw(first_vertex..first_vertex + vertex_count, draw..draw + 1);
+                    pass.draw(first_vertex..first_vertex + vertex_count, 0..1);
                 }
             }
         }
     }
     span.end(ctx.command_encoder());
-    gpu.skipped = skipped;
+    gpu.skipped = if LATE { gpu.skipped + skipped } else { skipped };
 }
 
 /// Luminance measure + AdaptLum (compute), on the stored image after the effects.
@@ -909,6 +1129,6 @@ pub fn tonemap_pass(
     let diagnostics = ctx.diagnostic_recorder();
     let diagnostics = diagnostics.as_deref();
     let span = diagnostics.time_span(ctx.command_encoder(), "xivsim_tonemap");
-    fullscreen(&mut ctx, "xivsim_tonemap", pipeline, &[Some(&bg)], pp.destination);
+    fullscreen(&mut ctx, "xivsim_tonemap", pipeline, &bg, pp.destination, None);
     span.end(ctx.command_encoder());
 }

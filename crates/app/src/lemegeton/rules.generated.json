@@ -1,0 +1,873 @@
+{
+  "format": 1,
+  "revision": "f20fb7fb6905b0c9a5a8ae03ec4a02b4f661a053",
+  "license": "MIT License\n\nCopyright (c) 2019 Paissa Heavy Industries\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the \"Software\"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all\ncopies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\nSOFTWARE.\n",
+  "catalog": {
+    "version": "1.0.8.7",
+    "modules": [
+      {
+        "id": "MeteorAM",
+        "fight": "dsr",
+        "name": "(P2) Meteor automarker",
+        "priority": "Job",
+        "fields": [
+          {
+            "id": "Meteor1",
+            "sign": 9,
+            "label": "Meteor 1"
+          },
+          {
+            "id": "Meteor2",
+            "sign": 10,
+            "label": "Meteor 2"
+          },
+          {
+            "id": "MeteorRole1",
+            "sign": 6,
+            "label": "Meteor role 1"
+          },
+          {
+            "id": "MeteorRole2",
+            "sign": 7,
+            "label": "Meteor role 2"
+          },
+          {
+            "id": "NonMeteor1",
+            "sign": 1,
+            "label": "Non-Meteor 1"
+          },
+          {
+            "id": "NonMeteor2",
+            "sign": 2,
+            "label": "Non-Meteor 2"
+          },
+          {
+            "id": "NonMeteor3",
+            "sign": 3,
+            "label": "Non-Meteor 3"
+          },
+          {
+            "id": "NonMeteor4",
+            "sign": 4,
+            "label": "Non-Meteor 4"
+          }
+        ],
+        "presets": {}
+      },
+      {
+        "id": "ChainLightningAm",
+        "fight": "dsr",
+        "name": "(P5) Chain Lightning automarker",
+        "priority": "",
+        "fields": [
+          {
+            "id": "Lightning1",
+            "sign": 9,
+            "label": "Lightning 1"
+          },
+          {
+            "id": "Lightning2",
+            "sign": 10,
+            "label": "Lightning 2"
+          }
+        ],
+        "presets": {}
+      },
+      {
+        "id": "DothAM",
+        "fight": "dsr",
+        "name": "(P5) Death of the Heavens automarker",
+        "priority": "CongaX",
+        "fields": [
+          {
+            "id": "Doom1",
+            "sign": 9,
+            "label": "Doom 1"
+          },
+          {
+            "id": "Doom2",
+            "sign": 6,
+            "label": "Doom 2"
+          },
+          {
+            "id": "Doom3",
+            "sign": 7,
+            "label": "Doom 3"
+          },
+          {
+            "id": "Doom4",
+            "sign": 10,
+            "label": "Doom 4"
+          },
+          {
+            "id": "NonDoom1",
+            "sign": 1,
+            "label": "Non-Doom 1"
+          },
+          {
+            "id": "NonDoom2",
+            "sign": 2,
+            "label": "Non-Doom 2"
+          },
+          {
+            "id": "NonDoom3",
+            "sign": 3,
+            "label": "Non-Doom 3"
+          },
+          {
+            "id": "NonDoom4",
+            "sign": 4,
+            "label": "Non-Doom 4"
+          }
+        ],
+        "presets": {}
+      },
+      {
+        "id": "WrothAM",
+        "fight": "dsr",
+        "name": "(P6) Wroth Flames automarker",
+        "priority": "Role",
+        "fields": [
+          {
+            "id": "Stack1_1",
+            "sign": 6,
+            "label": "Stack 1 (Marked)"
+          },
+          {
+            "id": "Stack1_2",
+            "sign": 7,
+            "label": "Stack 1 (Unmarked)"
+          },
+          {
+            "id": "Stack2_1",
+            "sign": 9,
+            "label": "Stack 2 (Marked)"
+          },
+          {
+            "id": "Stack2_2",
+            "sign": 10,
+            "label": "Stack 2 (Unmarked)"
+          },
+          {
+            "id": "Spread1",
+            "sign": 4,
+            "label": "Spread 1"
+          },
+          {
+            "id": "Spread2",
+            "sign": 3,
+            "label": "Spread 2"
+          },
+          {
+            "id": "Spread3",
+            "sign": 2,
+            "label": "Spread 3"
+          },
+          {
+            "id": "Spread4",
+            "sign": 1,
+            "label": "Spread 4"
+          }
+        ],
+        "presets": {
+          "LPDU": [
+            6,
+            7,
+            9,
+            10,
+            4,
+            3,
+            2,
+            1
+          ],
+          "ElementalDC": [
+            9,
+            10,
+            6,
+            7,
+            4,
+            3,
+            2,
+            1
+          ]
+        }
+      },
+      {
+        "id": "DoubleDragons",
+        "fight": "dsr",
+        "name": "(P6) Dragon HP difference indicator",
+        "priority": "",
+        "fields": [],
+        "presets": {}
+      },
+      {
+        "id": "LimitCutAM",
+        "fight": "tea",
+        "name": "Limit Cut automarker",
+        "priority": "",
+        "fields": [
+          {
+            "id": "One",
+            "sign": 1,
+            "label": "One"
+          },
+          {
+            "id": "Two",
+            "sign": 2,
+            "label": "Two"
+          },
+          {
+            "id": "Three",
+            "sign": 3,
+            "label": "Three"
+          },
+          {
+            "id": "Four",
+            "sign": 4,
+            "label": "Four"
+          },
+          {
+            "id": "Five",
+            "sign": 5,
+            "label": "Five"
+          },
+          {
+            "id": "Six",
+            "sign": 15,
+            "label": "Six"
+          },
+          {
+            "id": "Seven",
+            "sign": 16,
+            "label": "Seven"
+          },
+          {
+            "id": "Eight",
+            "sign": 17,
+            "label": "Eight"
+          }
+        ],
+        "presets": {}
+      },
+      {
+        "id": "WaterLightningAM",
+        "fight": "tea",
+        "name": "Compressed Water/Lightning automarker",
+        "priority": "",
+        "fields": [
+          {
+            "id": "Water",
+            "sign": 12,
+            "label": "Compressed Water"
+          },
+          {
+            "id": "Lightning",
+            "sign": 13,
+            "label": "Compressed Lightning"
+          }
+        ],
+        "presets": {}
+      },
+      {
+        "id": "TemporalAM",
+        "fight": "tea",
+        "name": "Temporal Stasis automarker",
+        "priority": "Role",
+        "fields": [
+          {
+            "id": "House1",
+            "sign": 6,
+            "label": "House Arrest 1"
+          },
+          {
+            "id": "House2",
+            "sign": 7,
+            "label": "House Arrest 2"
+          },
+          {
+            "id": "Restraining1",
+            "sign": 9,
+            "label": "Restraining Order 1"
+          },
+          {
+            "id": "Restraining2",
+            "sign": 10,
+            "label": "Restraining Order 2"
+          },
+          {
+            "id": "Aggravated1",
+            "sign": 12,
+            "label": "Aggravated Assault 1"
+          },
+          {
+            "id": "Aggravated2",
+            "sign": 11,
+            "label": "Aggravated Assault 2"
+          },
+          {
+            "id": "Nothing1",
+            "sign": 1,
+            "label": "Nothing 1"
+          },
+          {
+            "id": "Nothing2",
+            "sign": 2,
+            "label": "Nothing 2"
+          }
+        ],
+        "presets": {}
+      },
+      {
+        "id": "CrystalAM",
+        "fight": "tea",
+        "name": "Inception Crystal automarker",
+        "priority": "Role",
+        "fields": [
+          {
+            "id": "Crystal1",
+            "sign": 1,
+            "label": "Crystal 1"
+          },
+          {
+            "id": "Crystal2",
+            "sign": 2,
+            "label": "Crystal 2"
+          },
+          {
+            "id": "Crystal3",
+            "sign": 3,
+            "label": "Crystal 3"
+          },
+          {
+            "id": "Crystal4",
+            "sign": 4,
+            "label": "Crystal 4"
+          }
+        ],
+        "presets": {}
+      },
+      {
+        "id": "InceptionAM",
+        "fight": "tea",
+        "name": "Inception Formation automarker",
+        "priority": "Role",
+        "fields": [
+          {
+            "id": "SharedSentence",
+            "sign": 12,
+            "label": "Shared Sentence"
+          },
+          {
+            "id": "Restraining1",
+            "sign": 9,
+            "label": "Restraining Order 1"
+          },
+          {
+            "id": "Restraining2",
+            "sign": 10,
+            "label": "Restraining Order 2"
+          },
+          {
+            "id": "Aggravated1",
+            "sign": 6,
+            "label": "Aggravated Assault 1"
+          },
+          {
+            "id": "Aggravated2",
+            "sign": 7,
+            "label": "Aggravated Assault 2"
+          },
+          {
+            "id": "Nothing1",
+            "sign": 1,
+            "label": "Nothing 1"
+          },
+          {
+            "id": "Nothing2",
+            "sign": 2,
+            "label": "Nothing 2"
+          },
+          {
+            "id": "Nothing3",
+            "sign": 3,
+            "label": "Nothing 3"
+          }
+        ],
+        "presets": {}
+      },
+      {
+        "id": "WormholeAM",
+        "fight": "tea",
+        "name": "Wormhole automarker",
+        "priority": "",
+        "fields": [
+          {
+            "id": "One",
+            "sign": 1,
+            "label": "One"
+          },
+          {
+            "id": "Two",
+            "sign": 2,
+            "label": "Two"
+          },
+          {
+            "id": "Three",
+            "sign": 3,
+            "label": "Three"
+          },
+          {
+            "id": "Four",
+            "sign": 4,
+            "label": "Four"
+          },
+          {
+            "id": "Five",
+            "sign": 5,
+            "label": "Five"
+          },
+          {
+            "id": "Six",
+            "sign": 15,
+            "label": "Six"
+          },
+          {
+            "id": "Seven",
+            "sign": 16,
+            "label": "Seven"
+          },
+          {
+            "id": "Eight",
+            "sign": 17,
+            "label": "Eight"
+          }
+        ],
+        "presets": {}
+      },
+      {
+        "id": "FinalWordAM",
+        "fight": "tea",
+        "name": "Final Word automarker",
+        "priority": "",
+        "fields": [
+          {
+            "id": "LightBeacon",
+            "sign": 12,
+            "label": "Light beacon"
+          },
+          {
+            "id": "Light1",
+            "sign": 1,
+            "label": "Light 1"
+          },
+          {
+            "id": "Light2",
+            "sign": 2,
+            "label": "Light 2"
+          },
+          {
+            "id": "Light3",
+            "sign": 3,
+            "label": "Light 3"
+          },
+          {
+            "id": "DarkBeacon",
+            "sign": 14,
+            "label": "Dark beacon"
+          },
+          {
+            "id": "Dark1",
+            "sign": 6,
+            "label": "Dark 1"
+          },
+          {
+            "id": "Dark2",
+            "sign": 7,
+            "label": "Dark 2"
+          },
+          {
+            "id": "Dark3",
+            "sign": 8,
+            "label": "Dark 3"
+          }
+        ],
+        "presets": {}
+      },
+      {
+        "id": "FateAlphaAM",
+        "fight": "tea",
+        "name": "Fate Calibration α automarker",
+        "priority": "",
+        "fields": [
+          {
+            "id": "SharedSentence",
+            "sign": 13,
+            "label": "Shared Sentence"
+          },
+          {
+            "id": "Defamation",
+            "sign": 12,
+            "label": "Defamation"
+          },
+          {
+            "id": "Aggravated1",
+            "sign": 1,
+            "label": "Aggravated Assault 1"
+          },
+          {
+            "id": "Aggravated2",
+            "sign": 2,
+            "label": "Aggravated Assault 2"
+          },
+          {
+            "id": "Aggravated3",
+            "sign": 3,
+            "label": "Aggravated Assault 3"
+          },
+          {
+            "id": "Nothing1",
+            "sign": 6,
+            "label": "Nothing 1"
+          },
+          {
+            "id": "Nothing2",
+            "sign": 7,
+            "label": "Nothing 2"
+          },
+          {
+            "id": "Nothing3",
+            "sign": 8,
+            "label": "Nothing 3"
+          }
+        ],
+        "presets": {}
+      },
+      {
+        "id": "FateBetaAM",
+        "fight": "tea",
+        "name": "Fate Calibration β automarker",
+        "priority": "",
+        "fields": [
+          {
+            "id": "LightRestraining",
+            "sign": 9,
+            "label": "Light Restraining Order"
+          },
+          {
+            "id": "DarkRestraining",
+            "sign": 10,
+            "label": "Dark Restraining Order"
+          },
+          {
+            "id": "LightHouseArrest",
+            "sign": 6,
+            "label": "Light House Arrest"
+          },
+          {
+            "id": "DarkHouseArrest",
+            "sign": 7,
+            "label": "Dark House Arrest"
+          },
+          {
+            "id": "LightShared",
+            "sign": 13,
+            "label": "Light Shared Sentence"
+          },
+          {
+            "id": "DarkNothing",
+            "sign": 11,
+            "label": "Dark nothing"
+          },
+          {
+            "id": "LightBeacon",
+            "sign": 12,
+            "label": "Light beacon"
+          },
+          {
+            "id": "DarkBeacon",
+            "sign": 14,
+            "label": "Dark beacon"
+          }
+        ],
+        "presets": {}
+      }
+    ]
+  },
+  "encounters": {
+    "statuses": {
+      "562": "prey",
+      "2833": "thunder",
+      "2976": "doom",
+      "2759": "stacks",
+      "2758": "spreads",
+      "2142": "water",
+      "2143": "lightning",
+      "1122": "sentence",
+      "1124": "restraining",
+      "1121": "aggravated",
+      "1123": "house",
+      "2153": "light_beacon",
+      "2152": "light",
+      "2155": "dark_beacon",
+      "2154": "dark"
+    },
+    "number_prefix": "limit_cut_",
+    "crystal_tether": 12,
+    "projection_tether": 98,
+    "dragons": [
+      4954,
+      3458,
+      4535368
+    ],
+    "phases": {
+      "p3": "bjcc"
+    },
+    "calls": {
+      "j_kick": "bjcc",
+      "inception_formation": "inception",
+      "crystal_aoe": "post-crystals",
+      "wormhole_formation": "wormhole",
+      "fw_cast": "final",
+      "fp_alpha_cast": "alpha",
+      "fp_beta_cast": "beta"
+    },
+    "rules": [
+      {
+        "id": "MeteorAM",
+        "groups": [
+          [
+            "prey",
+            2
+          ],
+          [
+            "same_role",
+            2
+          ],
+          [
+            "rest",
+            4
+          ]
+        ]
+      },
+      {
+        "id": "ChainLightningAm",
+        "groups": [
+          [
+            "thunder",
+            2
+          ]
+        ]
+      },
+      {
+        "id": "DothAM",
+        "groups": [
+          [
+            "doom",
+            4
+          ],
+          [
+            "rest",
+            4
+          ]
+        ]
+      },
+      {
+        "id": "WrothAM",
+        "groups": [
+          [
+            "stacks",
+            2
+          ],
+          [
+            "unmarked",
+            2
+          ],
+          [
+            "spreads",
+            4
+          ]
+        ],
+        "order": [
+          0,
+          2,
+          1,
+          3,
+          4,
+          5,
+          6,
+          7
+        ]
+      },
+      {
+        "id": "WormholeAM",
+        "cues": [
+          "wormhole"
+        ],
+        "numbers": true,
+        "end": [
+          18484,
+          18539,
+          19279,
+          18883
+        ],
+        "hits": 8
+      },
+      {
+        "id": "LimitCutAM",
+        "numbers": true,
+        "hold": [
+          ""
+        ],
+        "end": [
+          18484,
+          18539,
+          19279,
+          18883
+        ],
+        "hits": 8
+      },
+      {
+        "id": "TemporalAM",
+        "cues": [
+          "bjcc"
+        ],
+        "groups": [
+          [
+            "house",
+            2
+          ],
+          [
+            "restraining",
+            2
+          ],
+          [
+            "aggravated",
+            2
+          ],
+          [
+            "rest",
+            2
+          ]
+        ]
+      },
+      {
+        "id": "WaterLightningAM",
+        "cues": [
+          "bjcc"
+        ],
+        "groups": [
+          [
+            "water",
+            1
+          ],
+          [
+            "lightning",
+            1
+          ]
+        ],
+        "transfer": true,
+        "end": [
+          18492
+        ]
+      },
+      {
+        "id": "InceptionAM",
+        "cues": [
+          "inception",
+          "post-crystals"
+        ],
+        "groups": [
+          [
+            "sentence",
+            1
+          ],
+          [
+            "restraining",
+            2
+          ],
+          [
+            "aggravated",
+            2
+          ],
+          [
+            "rest",
+            3
+          ]
+        ]
+      },
+      {
+        "id": "CrystalAM",
+        "cues": [
+          "inception"
+        ],
+        "groups": [
+          [
+            "untethered",
+            4
+          ]
+        ],
+        "end": [
+          18524
+        ]
+      },
+      {
+        "id": "FinalWordAM",
+        "cues": [
+          "final"
+        ],
+        "groups": [
+          [
+            "light_beacon",
+            1
+          ],
+          [
+            "light",
+            3
+          ],
+          [
+            "dark_beacon",
+            1
+          ],
+          [
+            "dark",
+            3
+          ]
+        ]
+      },
+      {
+        "id": "FateAlphaAM",
+        "cues": [
+          "alpha"
+        ],
+        "projections": [
+          128,
+          64,
+          56,
+          7
+        ],
+        "end": [
+          18569
+        ]
+      },
+      {
+        "id": "FateBetaAM",
+        "cues": [
+          "beta"
+        ],
+        "projections": [
+          1,
+          2,
+          4,
+          8,
+          16,
+          32,
+          64,
+          128
+        ],
+        "end": [
+          18566
+        ]
+      }
+    ]
+  }
+}

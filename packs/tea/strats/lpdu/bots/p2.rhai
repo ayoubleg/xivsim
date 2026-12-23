@@ -166,7 +166,15 @@ fn hawk_salvo(k) {
 // R7 (user 2026-12-02: "utiliser le sprint sur les bots avant le bait limit cut"), refined by the user 2026-12-05: the bot
 // of number n presses its Sprint 10 s before its own hit (timeline: alpha_sword / blassty - 10 s), like a player does
 // (the action, its status, its 60 s recast; the next Sprint of the strat is the BPOG walk, P2:1478, far later).
+fn lc_numbers() {
+    after(0.15, "lc_use_sprint", [1]);
+}
+
 fn lc_sprint(n) {
+    if n > 1 { lc_use_sprint(n); }
+}
+
+fn lc_use_sprint(n) {
     if !sp::SPRINT_TO_LC { return; }
     let role = role_of_number(mech_state(), n);
     if !is_human(role) { use_action(role, "sprint"); }
@@ -1023,20 +1031,25 @@ fn ice_spot(tank) {
 
 // P2:1182-1191
 fn move_mines() {
-    let m = mech_state();
     let spots = frame("P_MINES", 0.0);
-    if m.ice_tank == "t1" {
-        spots.t1 = ice_spot("t1");
-    } else {
-        spots.t1 = mt_north();                                                 // P_MINES t1 is the Ice spot (MT with the Ice only)
-    }
+    spots.remove("t1");
+    // The MT stays in position until the Ice headmarker is visible.
     for mm in ["m1", "m2"] { spots[mm] = on_bj(spot("P_MINES", mm)); }
     this.nplan(spots);
 }
 
+fn icons() {
+    after(0.15, "move_ice_mt");
+}
+
+fn move_ice_mt() {
+    let spot = if has_status("t1", "ice_missile") { ice_spot("t1") } else { mt_north() };
+    this.nplan(#{ t1: spot });
+}
+
 // P2:1212-1214: OT done with the missile bait, drops the Ice from the south, then soaks the mines.
 fn ice_and_soakers() {
-    if mech_state().ice_tank == "t2" {
+    if has_status("t2", "ice_missile") {
         this.nplan(#{ t2: ice_spot("t2") });
     }
 }
@@ -1280,30 +1293,36 @@ fn nisi_clear() {
 fn move_west() {
     let m = mech_state();
     let spots = frame("P_WEST", 0.0);
-    spots.remove("r1");                                                        // P2:1642
-    // P2:1643-1646 the group stands 1.5 y further east than drawn so that the 4th Lightning only takes the tanks [Déduit]
-    for role in ["h1", "h2", "m1", "m2", "r2"] {
-        spots[role] = spots[role] + v(sp::WEST_SHIFT_X, 0.0);
+    // Both tanks share Lightning (if still present) and Double Rocket Punch here.
+    let tanks = spots.t1 + v(0.0, -sp::WEST_TANK_SHIFT_Z);
+    spots.t1 = tanks;
+    spots.t2 = tanks;
+    if "water" in m.wl_sets[3] {
+        let water = m.wl_sets[3].water;
+        let stack = point("WEST_WATER");
+        for role in ["h1", "h2", "m1", "m2", "r1", "r2"] {
+            // A direct After Gavel start already places R1 on the Super Jump bait.
+            if role == "r1" && role != water && (pos(role) - spots.r1).length() < 0.5 {
+                spots.remove(role);
+                continue;
+            }
+            if role != water && wl_vuln_of(m, role, "water") {
+                // A vulnerable R1 can already wait on the Super Jump bait.
+                if role != "r1" { spots[role] = point("WEST_VULN"); }
+            } else {
+                spots[role] = stack;
+            }
+        }
+    } else {
+        // The Gavel checkpoint skips the fourth application. Keep its west formation.
+        spots.remove("r1");
+        for role in ["h1", "h2", "m1", "m2", "r2"] {
+            spots[role] = spots[role] + v(sp::WEST_SHIFT_X, 0.0);
+        }
     }
-    spots.t1 = spots.t1 + v(0.0, -sp::WEST_TANK_SHIFT_Z);                      // P2:1647
-    spots.t2 = spots.t2 + v(0.0, -sp::WEST_TANK_SHIFT_Z);                      // P2:1648
     move_all(spots);                                                           // P2:1649
     npc_goto("bj", point("BJ_WEST"));                                          // P2:1650
     npc_goto("cc", point("CC_WEST"));                                          // P2:1651
-    // P2:1652-1658 4th Water / Lightning [Déduit, no log]: Water in the group; players still under Water
-    // vulnerability stay out of it.
-    // Start "Gavel" (144 s, skip_to(7)): the 4th set was never applied (wl_apply(3) is at 141.43 s and skip_to(7)
-    // does not call it), so P2:1654 `wl_sets[3]["water"]` raises a GDScript error that aborts the rest of move_west in
-    // Godot; the moves above are done, the ones below are not.
-    if !("water" in m.wl_sets[3]) { return; }
-    let water = m.wl_sets[3].water;
-    move(water, point("WEST_WATER"));
-    for role in ["h1", "h2", "m1", "m2", "r1", "r2"] {
-        if role != water && wl_vuln_of(m, role, "water") {
-            // R1 (3rd Water holder) goes to its Super Jump bait spot (P_WEST), 26 y from the stack.
-            move(role, if role == "r1" { spot("P_WEST", "r1") } else { point("WEST_VULN") });
-        }
-    }
 }
 
 // P2:1676-1677

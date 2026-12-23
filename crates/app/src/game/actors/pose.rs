@@ -75,6 +75,8 @@ pub struct ActorPose {
     /// the effects of the worn pieces and where the held weapons sit (empty for a model without gear effects)
     pub gear: Arc<Vec<GearFx>>,
     pub held: Arc<Vec<xivsim_render::model::HeldFrame>>,
+    /// the model is drawn (not hidden by `--isolate`): what it carries (the effects of its gear) is drawn with it, hidden with it
+    pub drawn: bool,
     /// clip names playing (current, and the one fading out), for logs and checks
     pub clips: (Option<String>, Option<String>),
 }

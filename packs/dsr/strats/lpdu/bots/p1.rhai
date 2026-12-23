@@ -4,7 +4,17 @@
 // behaviour rewritten here); coordinates are in strat.toml.
 
 fn setup() {
-    teleport_all(frame("POS_IDLE", 0.0));
+    let spots = frame("POS_IDLE", 0.0);
+    spots.t1 = point("PULL_T1_START");
+    spots.t2 = point("PULL_T2_START");
+    teleport_all(spots);
+    tank_cue("t1", "aggro", "grinnaux", 0.0, 7.0);
+    tank_cue("t2", "aggro", "adelphel", 0.0, 7.0);
+}
+
+fn pull_tanks() {
+    move("t1", point("PULL_T1_DEST"));
+    move("t2", point("PULL_T2_DEST"));
 }
 
 fn idle() {
@@ -15,7 +25,8 @@ fn idle() {
 
 fn dimension_cast(n) {
     if n == 1 {
-        // the OT with the tether invulns, the party stacks south, the tank north [AS Ai:43], everybody back afterwards [AS Ai:44]
+        // The MT takes the tether north while the party stacks south.
+        tank_cue("t1", "invuln", t("dsr-tank-hit", #{ hit: game_ref("Action", ids::AID_HOLY_SHIELD_BASH) }), sp::INVULN_AT, 2.0);
         after(sp::INVULN_AT, "bash_invuln");
         after(sp::BASH_GROUP_AFTER, "group_bash");
         after(sp::BASH_BACK_AFTER, "idle");
@@ -32,7 +43,7 @@ fn group_bash() {
 }
 
 fn bash_invuln() {
-    use_action("t1", "holmgang");                        // the tether tank is the MT (t1) since the FF Logs check, was t2 Superbolide (AS)
+    use_action("t1", invuln_action("t1"));
 }
 
 fn dimension_hit(n) {
@@ -47,19 +58,18 @@ fn dimension_hit(n) {
 fn slash_icons(n) {
     let m = mech_state();
     let marked = m.marked;
-    let spots = if n == 1 { points("SLASH_N") } else { points("SLASH_S") };
-    let stack = if n == 1 { points("STACK_S") } else { points("STACK_N") };
-    let mi = 0;
-    let si = 0;
+    let stack = if n == 1 { point("STACK_S") } else { point("STACK_N") };
     for r in roles() {
-        if marked.contains(r) {
-            move(r, spots[mi]);
-            mi += 1;
-        } else {
-            move(r, stack[si]);
-            si += 1;
-        }
+        if !marked.contains(r) { move(r, stack); }
     }
+    this.slash_claim(n);
+    after(2.5, "slash_claim", [n]);
+}
+
+fn slash_claim(n) {
+    let spots = if n == 1 { points("SLASH_N") } else { points("SLASH_S") };
+    let assigned = bot_claims("p1_slash_" + n, mech_state().marked, spots, 2.0);
+    for i in 0..spots.len() { move(assigned[i], spots[i]); }
 }
 
 fn slash_hit(n) {
@@ -81,11 +91,7 @@ fn adelphel_returns() {
     }
     let sb = bearing_of(pos("adelphel") - center());
     let base = center() + bearing_dir(sb + 180.0) * sp::FU_R;
-    let side = bearing_dir(sb + 90.0);
-    let rs = roles();
-    for i in 0..rs.len() {
-        move(rs[i], base + side * ((i - 3.5) * sp::FU_SPACING));
-    }
+    for r in roles() { move(r, base); }
 }
 
 // Arm's Length / Surecast right away (video: "just arm's length it"), so nobody is knocked into the tears.
@@ -104,21 +110,33 @@ fn anti_kb() {
     }
 }
 
-// After the first charge everybody runs to the safe quadrant (between the first dash cardinal and the one opposite the landing) at 14.1;
-// the Execution tank (MT, t1) goes on the same bearing at 21.9 and gets its invulnerability [AS Ai:50-52, :119-125].
+// After the first charge the party runs to the safe quadrant (between the first dash cardinal and the opposite of the landing).
+// Stay inside the tears while giving the Execution tank (OT, t2) more than 5 yalms of separation.
 fn shining_blade_charge(k) {
     if k == 0 && exists("adelphel") {
         let sb = bearing_of(pos("adelphel") - center());
         after(sp::FIRST_DASH_RUN, "run_safe", [sb]);
     }
+    if k == 1 {
+        let delay = 2.14 + sp::EXEC_INVULN_AFTER; // two more charges at 1.07 s
+        tank_cue("t2", "invuln", t("dsr-tank-hit", #{ hit: game_ref("Action", ids::AID_EXECUTION) }), delay, 1.0);
+        after(delay, "exec_invuln");
+        let first_dash = bearing_of(pos("adelphel") - center());
+        after(2.55, "exec_bait", [first_dash]); // wait for the near inner Bright Flare from this charge
+    }
     if k == 3 {
-        after(sp::EXEC_INVULN_AFTER, "exec_invuln");
         after(sp::IDLE_AFTER_EXEC, "idle");
     }
 }
 
+fn exec_bait(first_dash) {
+    let away_from_landing = first_dash + 180.0 - 90.0 * mech_state().adelphel_sgn;
+    let away = bearing_dir(away_from_landing);
+    move("t2", center() + bearing_dir(first_dash) * 10.0 + away * 3.5);
+}
+
 fn exec_invuln() {
-    use_action("t2", "superbolide");                     // the Execution tank is the OT (t2), the tank holding Adelphel (FF Logs 6/6), was t1 Holmgang (AS)
+    use_action("t2", invuln_action("t2"));
 }
 
 fn safe_dir(sb) {
@@ -131,16 +149,9 @@ fn safe_dir(sb) {
 fn run_safe(sb) {
     let dir = safe_dir(sb);
     let safe = center() + dir * sp::SAFE_R;
-    let side = bearing_dir(bearing_of(dir) + 90.0);
-    let j = 0;
     for r in roles() {
         use_action(r, "sprint");
-        if r == "t2" {
-            move(r, center() + dir * sp::EXEC_BAIT_R);
-        } else {
-            move(r, safe + side * ((j - 3.0) * sp::SAFE_SPACING));
-            j += 1;
-        }
+        move(r, safe);
     }
 }
 
@@ -153,8 +164,24 @@ fn flame_icons() {
     for r in roles() {
         let b = m.flame_bearing[r];
         let radius = if b % 90.0 == 0.0 { sp::KB_CARD } else { sp::KB_DIAG };
-        move(r, center() + bearing_dir(b) * radius);
+        if m.flame_icon[r] != ids::ICON_HEAVENSFLAME_CIRCLE {
+            move(r, center() + bearing_dir(b) * radius);
+        }
     }
+    this.flame_circle_claim();
+    after(2.5, "flame_circle_claim");
+}
+
+// Both circle players may choose either side of Grinnaux.
+fn flame_circle_claim() {
+    let icons = mech_state().flame_icon;
+    let circle = [];
+    for r in roles() {
+        if icons[r] == ids::ICON_HEAVENSFLAME_CIRCLE { circle.push(r); }
+    }
+    let spots = [center() + bearing_dir(90.0) * sp::KB_CARD, center() + bearing_dir(270.0) * sp::KB_CARD];
+    let assigned = bot_claims("p1_flame_circle", circle, spots, 0.85);
+    for i in 0..spots.len() { move(assigned[i], spots[i]); }
 }
 
 fn heavensflame_aoe() {
@@ -166,7 +193,13 @@ fn heavensflame_aoe() {
 // drop 0.4 s after it and is back in the stack 5.7 s after it [AS Ai:59-68].
 
 fn planar_prison() {
-    move_all(frame("POS_PURE_GROUP", 0.0));
+    // Attract overwrites the walk in progress. Regroup as soon as the stun ends.
+    after(1.55, "prison_regroup");
+}
+
+fn prison_regroup() {
+    let stack = point("PURE_GROUP");
+    for r in roles() { move(r, stack); }
 }
 
 fn pure_cast() {
@@ -182,8 +215,17 @@ fn pair_of(k) {
 fn bait_pre(k) {
     let pair = pair_of(k);
     let spots = points("PURE_BAIT");
-    move(pair[0], spots[0]);
-    move(pair[1], spots[1]);
+    let assigned = bot_claims("p1_pure_" + k, pair, spots, 0.9);
+    for i in 0..spots.len() { move(assigned[i], spots[i]); }
+    if is_human(pair[0]) || is_human(pair[1]) { after(1.35, "bait_adjust", [assigned]); }
+}
+
+fn bait_adjust(previous) {
+    let spots = points("PURE_BAIT");
+    let assigned = bot_reclaim(previous, spots, 0.9);
+    for (r, i) in assigned {
+        if previous[i] != r { move(r, spots[i]); }
+    }
 }
 
 fn brightwing(k) {
@@ -192,15 +234,11 @@ fn brightwing(k) {
 }
 
 fn carry_out(k) {
-    let pair = pair_of(k);
-    let drop = if k % 2 == 0 { points("PURE_DROP_E") } else { points("PURE_DROP_W") };
-    move(pair[0], drop[0]);
-    move(pair[1], drop[1]);
+    let drop = if k % 2 == 0 { point("PURE_DROP_E") } else { point("PURE_DROP_W") };
+    for r in pair_of(k) { move(r, drop); }
 }
 
 fn pair_back(k) {
-    let pair = pair_of(k);
-    let g = frame("POS_PURE_GROUP", 0.0);
-    move(pair[0], g[pair[0]]);
-    move(pair[1], g[pair[1]]);
+    let stack = point("PURE_GROUP");
+    for r in pair_of(k) { move(r, stack); }
 }

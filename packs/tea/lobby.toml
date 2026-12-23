@@ -6,6 +6,7 @@
 phase = "p3"
 mechanic = "temporal_stasis"
 strat = "lpdu"
+audio = true
 # Phase seconds, phases/p3/timeline.toml: `stasis_debuffs` at 7.4 s (debuffs and the two tethers: Restraining Order, House
 # Arrest), `stasis_freeze` at 16.6 s (the party is frozen, the strat's bots turn their back to Cruise Chaser), the
 # tethers go at `stasis_resolve` 18.5 s. 16.6 s is the instant of the freeze, with the 3 bosses in place (spawned by

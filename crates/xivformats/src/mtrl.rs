@@ -114,7 +114,9 @@ impl ColorTable {
             return None;
         }
         let g = |i| self.get(row, i);
-        Some(TileRow { layer: (g(25)? * 64.0).round(), alpha: g(26)?, matrix: [g(28)?, g(29)?, g(30)?, g(31)?] })
+        // `round_z` (truncation) in the pixel shaders of both families (characterlegacy PS 130 to 144 l.155 / 184): the converted tables of the
+        // pre-7.0 monsters store `(index + 0.5) / 64` (half 25 = 1/128 for index 0), which rounding to nearest would send to layer 1
+        Some(TileRow { layer: (g(25)? * 64.0).trunc(), alpha: g(26)?, matrix: [g(28)?, g(29)?, g(30)?, g(31)?] })
     }
 }
 
@@ -379,6 +381,55 @@ mod tests {
         d.extend(1.5f32.to_le_bytes());
         d.extend(2.5f32.to_le_bytes());
         d
+    }
+
+    /// The tile layer is the truncation (`round_z`) of half 25 x 64: `(index + 0.5) / 64` is index, an exact `index / 64` is index.
+    #[test]
+    fn the_tile_layer_truncates_like_the_shaders() {
+        let mut halves = vec![0u16; 1024];
+        // binary16 of 1/128, 21.5 / 64, 21 / 64, 60 / 64, then 1.0 as the alpha
+        for (r, v) in [(0, 0x2000u16), (1, 0x3560), (2, 0x3540), (3, 0x3B80)] {
+            halves[r * 32 + 25] = v;
+            halves[r * 32 + 26] = 0x3C00;
+        }
+        let t = ColorTable::Dawntrail { halves };
+        let layers: Vec<f32> = (0..4).map(|r| t.tile(r).unwrap().layer).collect();
+        assert_eq!(layers, [0.0, 21.0, 21.0, 60.0]);
+    }
+
+    /// Every colour table of the TEA monsters of the pack (skipped without the game files): the tile layers are whole numbers once truncated,
+    /// and the converted tables keep their half-index marker (`(index + 0.5) / 64`), so none may land on layer 1 by rounding up.
+    #[test]
+    fn the_tea_monster_tables_read_their_stored_layers() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs/tea/game/chara/monster");
+        if !dir.is_dir() {
+            return;
+        }
+        let mut files = Vec::new();
+        let mut stack = vec![dir];
+        while let Some(d) = stack.pop() {
+            for e in std::fs::read_dir(&d).unwrap().flatten() {
+                let p = e.path();
+                if p.is_dir() {
+                    stack.push(p);
+                } else if p.extension().is_some_and(|x| x == "mtrl") {
+                    files.push(p);
+                }
+            }
+        }
+        let mut seen = 0;
+        for p in files {
+            let Ok(m) = MtrlFile::parse(&std::fs::read(&p).unwrap()) else { continue };
+            let Some(t) = m.color_table.as_ref().filter(|t| t.is_dawntrail()) else { continue };
+            for r in 0..32 {
+                let raw = t.get(r, 25).unwrap() * 64.0;
+                let layer = t.tile(r).unwrap().layer;
+                assert_eq!(layer, raw.floor(), "{} row {r}", p.display());
+                assert_eq!(raw.fract(), if raw.fract() == 0.0 { 0.0 } else { 0.5 }, "{} row {r}: a whole index or a half-index marker", p.display());
+                seen += 1;
+            }
+        }
+        assert!(seen > 0, "no Dawntrail table read");
     }
 
     #[test]

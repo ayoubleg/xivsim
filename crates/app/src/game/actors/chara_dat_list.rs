@@ -32,8 +32,10 @@ pub fn default_dir() -> Option<PathBuf> {
 
 #[cfg(windows)]
 fn documents_dir() -> Option<PathBuf> {
+    use std::os::windows::process::CommandExt;
     // the shell folder setting, as the registry stores it (`%USERPROFILE%\Documents` unless the user moved it)
     let out = std::process::Command::new("reg")
+        .creation_flags(0x0800_0000) // CREATE_NO_WINDOW
         .args(["query", r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders", "/v", "Personal"])
         .output()
         .ok()?;

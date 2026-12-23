@@ -18,6 +18,9 @@ fn setup() {
     this.dim_kind = 0;                                                              // 0 = Empty Dimension (donut), 1 = Full Dimension (circle)
     this.dimension2 = choice("p1_dimension2");
     // ---- state of the running mechanics ----
+    // Shield Bash replaces both values before the first of six Bladedance hits.
+    this.bladedance_origin = center();
+    this.bladedance_bearing = 0.0;
     this.marked = [];                                                               // roles holding the Hyperdimensional Slash icon
     this.tears = [];                                                                // Aetherial Tear positions (Vec2)
     this.blade_stage = 0;                                                           // 0 before Adelphel's first return, 1 after, 2 after the Execution
@@ -28,18 +31,19 @@ fn setup() {
     this.hit_wing = [];                                                             // roles already hit by a Brightwing cone
     this.sky_roles = [[], [], [], []];                                              // per Brightwing round: the 2 roles with Skyblind
     this.sky_pos = [[], [], [], []];                                                // per round: the puddle positions
+    this.prison_outside = [];
     this.prison = v(p::PRISON_CENTER.x, p::PRISON_CENTER.z);
 
     weather(p::WEATHER_START, 0.0);                                                 // [AS DsrZone.cs:19, :26] P1 = weather 2 (fair skies)
 
-    // ---- the knights. LPDU sheet: MT (t1) takes Grinnaux, OT (t2) takes Adelphel. Both start on the centre facing north [AS :300-301] ----
-    spawn_npc("adelphel", v(p::ADELPHEL_START.x, p::ADELPHEL_START.z), 0.0);
-    spawn_npc("grinnaux", v(p::GRINNAUX_START.x, p::GRINNAUX_START.z), 0.0);
+    // Both knights start facing south and walk toward their respective tanks through normal aggro pursuit.
+    // LPDU sheet: MT (t1) takes Grinnaux, OT (t2) takes Adelphel.
+    spawn_npc("adelphel", v(p::ADELPHEL_START.x, p::ADELPHEL_START.z), 180.0);
+    spawn_npc("grinnaux", v(p::GRINNAUX_START.x, p::GRINNAUX_START.z), 180.0);
     set_aggro("adelphel", "t2");
     set_aggro("grinnaux", "t1");
-    // BM1 OID comment: Charibert is initially untargetable; he is shown by his casts.
-    spawn_npc("charibert", v(p::CHARIBERT_DOOR.x, p::CHARIBERT_DOOR.z), 180.0);
-    set_visible("charibert", false);
+    // Charibert watches from the north and is untargetable during the door boss.
+    spawn_npc("charibert", v(p::CHARIBERT_START.x, p::CHARIBERT_START.z), 180.0);
     set_targetable("charibert", false);
 }
 
@@ -78,8 +82,8 @@ fn tear_pos(at) {
     c + d * (p::TEAR_EDGE / m)
 }
 
-// [AS :225-227] Thordan arrives: Layout 0x1E + Map 765 + weather 45 (Oppression), 42.81 s after the kill (decor: not scripted here).
-// Transition time is [inferred] (AS switches at once).
+// Eight DAT transitions. Layout 0x1E, map 765 and the one-second weather blend start together.
+// The room changes here (decor.toml). Thordan appears separately in P2.
 fn weather_thordan() {
     weather(p::WEATHER_THORDAN, 1.0);
 }

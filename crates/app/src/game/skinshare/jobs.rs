@@ -105,9 +105,9 @@ pub struct UpJob<H: HttpSend + Send> {
 
 impl<H: HttpSend + Send + 'static> UpJob<H> {
     /// `None` = the manifest may not be shared (a converted skin whose author did not allow it): nothing is started.
-    pub fn new(manifest: Manifest, src: Arc<dyn FileSource + Send + Sync>, http: HttpSkin<H>, kind: KindTag, sourced: &[Hash]) -> Result<(UpJob<H>, Arc<UpShared>), &'static str> {
-        let distinct = manifest.blobs().len() as u32;
-        let up = Uploader::checked(manifest, src.as_ref())?.with_kind(kind).with_sourced(sourced.iter().copied().collect());
+    pub fn new(manifest: Manifest, src: Arc<dyn FileSource + Send + Sync>, http: HttpSkin<H>, kind: KindTag, wanted: &std::collections::BTreeSet<Hash>) -> Result<(UpJob<H>, Arc<UpShared>), &'static str> {
+        let distinct = wanted.len() as u32;
+        let up = Uploader::requested(manifest, src.as_ref(), wanted)?.with_kind(kind);
         let counts = Arc::new(Counts::default());
         let shared = Arc::new(UpShared { progress: Mutex::new(up.progress().clone()), counts: counts.clone(), outcome: Mutex::new(None), cancel: AtomicBool::new(false), already: AtomicU32::new(0) });
         Ok((UpJob { up, t: Counted { inner: http, counts }, src, shared: shared.clone(), waits: 0, distinct }, shared))

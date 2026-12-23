@@ -41,21 +41,21 @@ row = [
   { t = 219.3167, aid = 18579, source = 0x2C55 },  # cactbot 1111.0
   { t = 220.4167, aid = 18579, source = 0x2C55 },  # cactbot 1112.1
   { t = 224.3167, aid = 18577, source = 0x2C55, cast_s = 5.0 },  # cactbot 1116.0
-  { t = 234.5167, aid = 18574, source = 0x2C55, cast_s = 3.0 },  # cactbot 1126.2 (cast end, no effect in the journal)
+  { t = 234.2167, aid = 18574, source = 0x2C55, cast_s = 2.7 },  # Candidate: recorded cast bar end, impact follows independently.
   { t = 245.6167, aid = 18576, source = 0x2C55 },  # cactbot 1137.4
   { t = 247.6167, aid = 18576, source = 0x2C55 },  # cactbot 1139.4
   { t = 249.6167, aid = 18576, source = 0x2C55 },  # cactbot 1141.4
-  { t = 250.7167, aid = 18580, source = 0x2C55, cast_s = 5.0 },  # cactbot 1142.5
+  { t = 250.4167, aid = 18580, source = 0x2C55, cast_s = 4.7 },  # Candidate: recorded cast bar end, impact follows independently.
   { t = 260.8167, aid = 18578, source = 0x2C55, cast_s = 3.0 },  # cactbot 1152.6 (cast end, no effect in the journal)
   { t = 263.9167, aid = 18579, source = 0x2C55 },  # cactbot 1155.7
   { t = 265.0167, aid = 18579, source = 0x2C55 },  # cactbot 1156.8
   { t = 266.1167, aid = 18579, source = 0x2C55 },  # cactbot 1157.9
   { t = 270.0167, aid = 18577, source = 0x2C55, cast_s = 5.0 },  # cactbot 1161.8
-  { t = 276.2167, aid = 18574, source = 0x2C55, cast_s = 3.0 },  # cactbot 1171.7 (cast end, no effect in the journal)
+  { t = 275.9167, aid = 18574, source = 0x2C55, cast_s = 2.7 },  # Candidate: recorded cast bar end, impact follows independently.
   { t = 287.3167, aid = 18576, source = 0x2C55 },  # cactbot 1182.9
   { t = 289.3167, aid = 18576, source = 0x2C55 },  # cactbot 1184.9
   { t = 291.3167, aid = 18576, source = 0x2C55 },  # cactbot 1186.9
-  { t = 292.4167, aid = 18580, source = 0x2C55, cast_s = 5.0 },  # cactbot 1187.9
+  { t = 292.1167, aid = 18580, source = 0x2C55, cast_s = 4.7 },  # Candidate: recorded cast bar end, impact follows independently.
   { t = 307.1167, aid = 18582, source = 0x2C55, cast_s = 5.0 },  # cactbot 1202.8 (cast end, no effect in the journal)
   { t = 352.3167, aid = 18583, source = 0x2C55, cast_s = 42.0 },  # cactbot 1247.6
 ]

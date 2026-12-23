@@ -11,9 +11,6 @@ path = "src/main.rs"
 
 [features]
 default = []
-# Optional extension layer (`src/ext/`, hook `ext::install`). The folder only exists in some trees; ship builds are
-# built WITHOUT this feature. Whatever the extension needs from Cargo is declared at the end of this file.
-ext = []
 # Gamepad input of the playable fight (left stick = movement). Off by default: it adds bevy_gilrs (not in the phase-0
 # feature list, docs/tech/bevy-0.20-notes.md §2); without it the stick code compiles but no pad is ever connected.
 gamepad = ["bevy/bevy_gilrs"]
@@ -24,6 +21,11 @@ trace = ["bevy/trace_chrome"]
 memstat = []
 
 [dependencies]
+xivsim-plugin-api = { path = "../plugin-api" }
+# Immediate-mode plugin windows. Rendering and game input stay in the same Bevy window.
+bevy_egui = { version = "=0.43.2", default-features = false, features = ["bevy_ui", "default_fonts"] }
+# Native filesystem and synchronous archive reads in the browser's dedicated worker.
+xivsim-extract = { path = "../extract" }
 xivsim-render = { path = "../render" }
 # VFX viewer (`--vfx`): AVFX / ATEX readers and the Apricot runtime.
 xivsim-xivformats = { path = "../xivformats" }
@@ -66,9 +68,8 @@ bevy = { workspace = true, features = [
 
 # Native only: PNG encoding for `--screenshot` (Screenshot + save_to_disk).
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-# Reads the installed game's archives (model viewer `--chara` / `--game-dir`, docs/tech/chara-import.md).
-xivsim-extract = { path = "../extract" }
 bevy = { workspace = true, features = ["png", "jpeg"] }
+miniz_oxide = "0.8.9"
 # Native only: the relay WebSocket transport of the multiplayer screens (src/game/net.rs, docs/tech/multiplayer.md).
 xivsim-session = { path = "../session", features = ["packs", "ws"] }
 # Sound effects (src/game/audio): rodio, the output Bevy's audio would use, but opened by the engine itself when the first sound
@@ -76,6 +77,25 @@ xivsim-session = { path = "../session", features = ["packs", "ws"] }
 # WASAPI (Windows), CoreAudio (macOS), ALSA (Linux, so PipeWire / PulseAudio through their ALSA layer; the Linux build links
 # libasound, see tools/linux-audio/README.md and docs/tech/audio.md).
 rodio = { version = "0.22", default-features = false, features = ["playback"] }
+# "Browse..." buttons (src/ui/picker.rs): rfd 0.18 (MIT), the system's file dialogs. Win32 and Cocoa natively; on Linux the XDG
+# desktop portal (default feature `xdg-portal`, pure Rust) and no GTK (the `gtk3` / `gtk4` features stay off). Same as the extractor.
+rfd = "0.18"
+
+[build-dependencies]
+miniz_oxide = "0.8.9"
+
+[target.'cfg(windows)'.build-dependencies]
+find-msvc-tools = "0.1"
+
+[target.'cfg(windows)'.dependencies]
+winit = { version = "0.30", default-features = false }
+# Reuse the caller's terminal when present, without creating one on desktop launch.
+windows-sys = { version = "0.61", features = ["Win32_Storage_FileSystem", "Win32_System_Console", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+
+# The legacy FXC backend recompiles terrain and effect shaders for up to minutes on first entry.
+# Keep DXC in the executable so a clean install needs no SDK or extra DLL.
+[target.'cfg(all(windows, target_env = "msvc", target_arch = "x86_64"))'.dependencies]
+bevy = { workspace = true, features = ["statically-linked-dxc"] }
 
 # Linux only: window backends (no gamepad: udev is not needed; rodio above links libasound there). Windows and web builds are unchanged.
 [target.'cfg(target_os = "linux")'.dependencies]
@@ -90,7 +110,7 @@ bevy = { workspace = true, features = ["webgpu", "web"] }
 rodio = { version = "0.22", default-features = false, features = ["playback", "wasm-bindgen"] }
 # Read the options from the page URL and fetch the pack files over HTTP (all already in the tree through winit/wgpu).
 # Storage: the interface settings in localStorage (src/ui/settings.rs)
-web-sys = { version = "0.3", features = ["Window", "Location", "Response", "Storage", "ClipboardEvent", "DataTransfer", "Navigator", "Clipboard", "EventTarget", "Headers", "RequestInit"] }
+web-sys = { version = "0.3", features = ["Window", "Location", "Response", "Storage", "ClipboardEvent", "DataTransfer", "Navigator", "Clipboard", "EventTarget", "Headers", "RequestInit", "RequestCredentials", "RequestCache", "AbortSignal"] }
 # the browser's relay WebSocket transport (xivsim_session::ws, docs/tech/multiplayer.md)
 xivsim-session = { path = "../session", features = ["packs", "ws"] }
 js-sys = "0.3"

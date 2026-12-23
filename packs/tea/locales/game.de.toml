@@ -7,6 +7,8 @@ version_key = "a6763f1ad063eb10"
 lang = "de"
 
 [Action]
+30 = "Heiliger Boden"
+3638 = "Totenerweckung"
 18462 = "Abgase"
 18464 = "Komplexitätsreduktion"
 18466 = "Proteische Welle"
@@ -127,6 +129,8 @@ lang = "de"
 19279 = "Super-Blassty-Ladung"
 
 [Status]
+82 = "Heiliger Boden"
+810 = "Totenerweckung"
 695 = "Erhöhte physische Verwundbarkeit"
 700 = "Erstickung"
 783 = "Am Boden"

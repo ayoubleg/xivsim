@@ -7,6 +7,7 @@ $s    = 'crates\app\tests\ui-scripts\'
 function Reset-Settings { Remove-Item -Recurse -Force "$root\target-ui\appdata" -ErrorAction SilentlyContinue; New-Item -ItemType Directory -Force "$root\target-ui\appdata" | Out-Null }
 function Run-Ui([string]$name, [string]$list) {
     $env:APPDATA = "$root\target-ui\appdata"
+    $env:XIVSIM_CONFIG_FILE = "$env:APPDATA\settings.json"
     $sw = [Diagnostics.Stopwatch]::StartNew()
     Start-Process -WorkingDirectory $root -FilePath $exe -ArgumentList $list.Split(' ') -Wait `
         -RedirectStandardOutput "$root\target-ui\$name.out" -RedirectStandardError "$root\target-ui\$name.err"

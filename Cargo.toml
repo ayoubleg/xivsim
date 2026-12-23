@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/*", "server", "tools/skinfit"]
+members = ["crates/*", "server"]
 
 [workspace.package]
 version = "0.0.1"
@@ -30,6 +30,17 @@ opt-level = 3
 [profile.release]
 lto = "thin"
 codegen-units = 1
+
+# Keep the client and the shared plugin UI small. The simulation, rendering
+# crates and shader compiler retain the native release speed optimizations.
+[profile.release.package.xivsim-app]
+opt-level = "s"
+
+[profile.release.package."egui:0.36.2"]
+opt-level = "s"
+
+[profile.release.package."epaint:0.36.2"]
+opt-level = "s"
 
 [profile.wasm-release]
 inherits = "release"

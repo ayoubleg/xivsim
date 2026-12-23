@@ -345,7 +345,7 @@ fn check_set(files: &[&FileInfo], target: ScriptTarget, en: &BTreeSet<String>, d
             // S011
             if c.method && (c.name == "keys" || c.name == "values") && !f.line(c.pos.0).contains("// sorted-ok") {
                 diags.push(f.diag(Diagnostic::warn("S011", &f.origin, format!(
-                    ".{}() is sorted by key, not in Godot insertion order (02 §9 rule 3); add `// sorted-ok` if intended", c.name)), c.pos));
+                    ".{}() uses key order (02 §9 rule 3). Add `// sorted-ok` if intended", c.name)), c.pos));
             }
             // T030
             if c.owner == "skip_to" {

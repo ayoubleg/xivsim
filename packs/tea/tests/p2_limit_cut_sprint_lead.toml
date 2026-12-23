@@ -1,5 +1,6 @@
 # P2 "Limit Cut", user ruling 2026-12-05: each bot presses Sprint (action 3) 10 s before its own hit: the Alpha Sword
 # (aid 18484, odd numbers) or the Super Blassty Charge (aid 19279, even numbers). Tolerance: one 60 Hz tick.
+# Number 1 reacts 0.15 s after lc_numbers (2.08 s plus the timeline tick, 2.25 s in the journal).
 [run]
 phase = "p2"
 mechanic = "limit_cut"
@@ -16,6 +17,7 @@ fail_count = 0
 action = 3
 before = 18484
 lead_s = 10.0
+not_before_s = 2.25
 tol_s = 0.0167
 
 [[expect.action_before]]

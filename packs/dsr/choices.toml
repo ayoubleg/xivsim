@@ -402,7 +402,7 @@ options = "roles"
 default = "random"
 
 [[choice]]
-key = "p5_altar"                   # the player who baits the four Altar Flare puddles; any player but the Cauterize one [AS St:Eruptions (marked only: FFL shows plain players in 2 of 5 kills, FFL wins)]
+key = "p5_altar"                   # the Altar Flare baiter: a tether holder, Skyward Leap target, or Cauterize target [AS St:Eruptions; LPDU divebomb POV confirms the overlap]
 label = "dsr-choice-p5-altar"
 options = "roles"
 default = "random"
@@ -533,15 +533,15 @@ options = ["dsr-opt-p6-caut2-nid-west", "dsr-opt-p6-caut2-nid-east"]
 default = "random"
 
 [[choice]]
-key = "p6_wroth_row"              # Wroth Flames: the side of the arena the party's Akh Morn path runs on (the side of the third orb set, LPDU video); the Hot Tail spots are on the other side [FFL Akh Morn centres: north, south, north, south, south]
+key = "p6_wroth_row"              # Wroth Flames: north/south half of the third Scarlet Price group; LPDU baits Akh Morn on this half.
 label = "dsr-choice-p6-wroth-row"
 options = ["dsr-opt-p6-row-n", "dsr-opt-p6-row-s"]
 default = "random"
 
 [[choice]]
-key = "p6_hra_lane"                # Hraesvelgr's Cauterize during Wroth Flames: x of the lane and the end he starts from [FFL 27967 #1: (111 ; 66), (111 ; 134), (100 ; 134), (111 ; 134), (100 ; 134); AS: lanes 89 / 100 / 111, never seen at 89 in 5 kills]
+key = "p6_hra_lane"                # Hraesvelgr's Cauterize during Wroth Flames: FFL sees x = 100 and 111, replay A pull 12 confirms x = 89.
 label = "dsr-choice-p6-hra-lane"
-options = ["dsr-opt-p6-lane-111n", "dsr-opt-p6-lane-111s", "dsr-opt-p6-lane-100n", "dsr-opt-p6-lane-100s"]
+options = ["dsr-opt-p6-lane-111n", "dsr-opt-p6-lane-111s", "dsr-opt-p6-lane-100n", "dsr-opt-p6-lane-100s", "dsr-opt-p6-lane-89n", "dsr-opt-p6-lane-89s"]
 default = "random"
 
 [[choice]]

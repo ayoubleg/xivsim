@@ -4,11 +4,9 @@
 //! ([`draw::DrawList`]) that a renderer turns into GPU work. No Bevy, no wgpu, no file system: builds for
 //! `wasm32-unknown-unknown`.
 //!
-//! Behaviour reference: the strict path of the Godot sim (Waju-Sims, `waju-sim/scenes/tea/visuals/xiv_vfx/`), itself a
-//! transcription of the game's units (project notes). Every function names the GDScript / C++ function
-//! and the unit it ports. Godot workarounds (node trees, sub-viewports, sRGB round trips, YALM scaling, the x mirror of
-//! the instance root) are NOT ported: matrices here are in the engine's own space (yalm, left-handed), see
-//! [`math`] for the convention.
+//! The original port used Waju-Sims' strict path and C++ reference tests. The Apricot
+//! units cited in each module document subsequent corrections. Matrices use engine
+//! space (yalms, left-handed), see [`math`] for the convention.
 //!
 //! Layout:
 //! - [`rng`]: the global xorshift stream (ONE per runtime; the order of draws is behaviour).
@@ -18,7 +16,7 @@
 //! - [`emitter`]: emitter clock, matrix chain (PICd modes), spawn driver D1, shape generators D2, child preamble D3.
 //! - [`particle`]: particle instance base (ctor rolls, curves, clock, life, loops) and the hook for particle types.
 //! - [`instance`]: one playing effect (scheduler, timeline items, clips, binders, root matrix, end of life).
-//! - [`runtime`]: the world that owns the RNG and the instances and steps them in the Godot tree order.
+//! - [`runtime`]: the world that owns the RNG and the instances and steps their live trees in creation order.
 //! - [`draw`]: the draw-list data model and the render state read from the AVFX flags.
 //! - [`kinds`]: the particle types (Model, LightModel, Quad, Decal, DecalRing, Disc, Laser, Windmill, Powder, Line):
 //!   ctor draws, per-frame evaluation, geometry; billboards and the [`kinds::Camera`] of [`Runtime::draw_list_cam`].
@@ -30,6 +28,7 @@ pub mod emitter;
 pub mod instance;
 pub mod kinds;
 pub mod math;
+mod owner_light;
 pub mod particle;
 pub mod rng;
 pub mod runtime;

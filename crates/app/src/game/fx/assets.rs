@@ -55,7 +55,7 @@ impl Loader {
         #[cfg(not(target_arch = "wasm32"))]
         {
             let (tx, rx) = std::sync::mpsc::channel::<(String, Kind)>();
-            let out = inbox.clone();
+            let weak = Arc::downgrade(&inbox);
             std::thread::Builder::new()
                 .name("xivsim-fx-loader".into())
                 .spawn(move || {
@@ -69,12 +69,16 @@ impl Loader {
                         Err(format!("{p}: not found in {dirs:?}"))
                     };
                     while let Ok((path, kind)) = rx.recv() {
+                        // Leaving the preview can discard hundreds of queued files.
+                        // Finish at most the current read when nobody can use the result.
+                        if weak.strong_count() == 0 { break; }
                         let result = read(&path).and_then(|bytes| match kind {
                             Kind::Bytes => Ok(Payload::Bytes(bytes)),
                             Kind::Avfx => {
                                 let file = AvfxFile::parse(&bytes).map_err(|e| format!("{path}: {e}"))?;
                                 let mut tex = Vec::new();
                                 for t in &file.textures {
+                                    if weak.strong_count() == 0 { return Err("scene unloaded".into()); }
                                     let tn = norm(t);
                                     if !seen.insert(tn.clone()) {
                                         tex.push((t.clone(), None));
@@ -89,6 +93,7 @@ impl Loader {
                                 Ok(Payload::Avfx(Box::new(file), tex))
                             }
                         });
+                        let Some(out) = weak.upgrade() else { break };
                         out.lock().unwrap().push(Loaded { path, result });
                     }
                 })
@@ -142,14 +147,8 @@ impl Loader {
         self.requested.contains(&norm(path))
     }
 
-    pub fn drain(&mut self) -> Vec<Loaded> {
-        let v = std::mem::take(&mut *self.inbox.lock().unwrap());
-        self.received += v.len();
-        v
-    }
-
-    /// The `max` oldest results (the others stay for the next frames and still count as "loading"): the web build turns the
-    /// arrivals into effects, textures included, a few per frame.
+    /// The `max` oldest results (the others stay for the next frames and still count as "loading"): the arrivals are turned
+    /// into effects, textures included, a few per frame.
     pub fn drain_some(&mut self, max: usize) -> Vec<Loaded> {
         let mut g = self.inbox.lock().unwrap();
         let n = max.min(g.len());
@@ -164,9 +163,21 @@ async fn web_read(dirs: &[String], p: &str) -> Result<Vec<u8>, String> {
     use xivsim_pack::remote::Fetch;
     let mut last = String::new();
     for d in dirs {
-        match super::super::load::WebFetch.fetch(&format!("{d}/{p}")).await {
-            Ok(b) => return Ok(b),
-            Err(e) => last = e,
+        // A read that fails for a passing reason (a range that came back short, a network error) is asked again; "HTTP 404" is the
+        // layer not having the file (the next layer is tried). A file given up on is never drawn white (render `push_item`).
+        for attempt in 0..3u32 {
+            match super::super::load::WebFetch.fetch(&format!("{d}/{p}")).await {
+                Ok(b) => return Ok(b),
+                Err(e) => {
+                    let absent = e.contains("HTTP 404");
+                    last = e;
+                    if absent {
+                        break;
+                    }
+                    bevy::log::warn!("XIVSIM_FETCH_RETRY {d}/{p}: {last} (attempt {} of 3)", attempt + 1);
+                    super::super::webio::sleep_ms(250 << attempt).await;
+                }
+            }
         }
     }
     Err(last)
@@ -192,6 +203,8 @@ async fn web_load(dirs: &[String], p: &str, kind: Kind, seen: &Mutex<HashSet<Str
                 };
                 if let Err(e) = &parsed {
                     bevy::log::warn!("XIVSIM_FX texture {t}: {e}");
+                    // not read: the next effect that names it asks again (it stays unseen), instead of never getting it
+                    seen.lock().unwrap().remove(&tn);
                 }
                 tex.push((t.clone(), parsed.ok()));
             }

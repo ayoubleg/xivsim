@@ -24,9 +24,10 @@ fn skip_to(start) {
         teleport("liquid", rel(point("BOSS_CENTER"), m.north1));                            // P1:192
         teleport("hand", rel(point("HAND_CENTER"), m.north1));                              // P1:193
     } else if start == "throttle" || start == "protean_2" {                                 // P1:194 index 5, 6
-        teleport_all(frame("POS_P2_STACK", m.north2));                                      // P1:195
-        teleport("liquid", rel(point("BOSS_CENTER"), m.north2));                            // P1:196
-        teleport("hand", rel(point("HAND_CENTER"), m.north2));                              // P1:197
+        let n = if start == "throttle" { m.north1 } else { m.north2 }; // The next tornado north is hidden until spawn.
+        teleport_all(frame("POS_P2_STACK", n));                                      // P1:195
+        teleport("liquid", rel(point("BOSS_CENTER"), n));                                   // P1:196
+        teleport("hand", rel(point("HAND_CENTER"), n));                                    // P1:197
     }
 }
 
@@ -152,7 +153,7 @@ fn hand_swap_mt() {
     if !exists("hand") || is_human("t1") {
         return;
     }
-    use_action("t1", "holmgang");
+    use_action("t1", invuln_action("t1"));
     hand_swap_try(bot_destination("t1"), 0.0);
 }
 
@@ -238,7 +239,7 @@ fn ranged_back(role) {
     move(role, rel(spot("POS_CENTER", role), mech_state().north1));
 }
 
-// P1:515-516 (timeline 63.5 with 1, 89.0 with 2)
+// P1:515-516. The second stack rotates only when its tornadoes appear.
 fn protean_stack(series) {
     let m = mech_state();
     if series == 1 { move_step("POS_PROTEAN_STACK", m.north1); } else { move_step("POS_P2_STACK", m.north2); }
@@ -292,11 +293,14 @@ fn bosses_center_2() {
     drag("t2", "hand", rel(point("HAND_CENTER"), n), rel(spot("POS_CENTER", "t2"), n));
 }
 
+// Safe central preposition before the second tornado north is revealed.
+fn prepare_protean_2() {
+    move_step("POS_P2_STACK", mech_state().north1);
+}
+
 // P1:663-664 (after the spawns of P1:662)
 fn tornadoes_2() {
-    // P1:663-664 npc_goto of both bosses to the centre spots of north 2 dropped (R6): the bosses stay on their tanks.
-    // Living Liquid is already held at its centre spot of north 1 (protean_stack, 1.6 y from the centre either way):
-    // a drag here makes the MT late for the stack and the 2nd Protean series (tested: 6 of 16 runs fail).
+    protean_stack(2);
 }
 
 // P1:677-683: LPDU Esuna order: regen healer (H1) self first then top to bottom of the party list,

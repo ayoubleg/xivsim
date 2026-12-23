@@ -83,6 +83,13 @@ fn every_mdl_parses_and_decodes() {
             assert_eq!(f.model_header.extra_vertex_record_count as usize, all, "{p}: extra vertex records vs vertices");
         }
         assert_eq!(f.neck_morph.len(), f.model_header.neck_morph_table_size as usize);
+        // the table read as (position, unit normal) pairs (c0801f0101: 10 entries, normals of length 1 to 3 decimals)
+        let ring = f.neck_ring();
+        assert_eq!(ring.len(), f.neck_morph.len());
+        for (pos, n) in &ring {
+            assert!(pos.iter().all(|v| v.abs() < 3.0), "{p}: neck ring position {pos:?}");
+            assert!(((n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt() - 1.0).abs() < 2e-3, "{p}: neck ring normal {n:?} is not a unit vector");
+        }
         assert!(f.padding.iter().all(|&b| b == 0) && f.padding.len() < 16, "{p}: padding block looks misread ({} bytes)", f.padding.len());
         if !f.runtime_tail.is_empty() {
             let mh = &f.model_header;

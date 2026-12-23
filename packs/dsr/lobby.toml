@@ -1,0 +1,14 @@
+# First Knights of the Round in Strength of the Ward. Thordan is back at the
+# centre at 21.86, summons at 22.97, the eight knights appear at 24.96.
+# Hold the ring after the summon flash clears, before Strength resolves at 30.07.
+[scene]
+phase = "p2"
+strat = "lpdu"
+play_from = 22.24
+at = 27.85
+audio = true
+
+[camera]
+pos = [132.36, 30.25, 152.37]
+look_at = [101.06, 0.00, 101.55]
+fov_deg = 45.0

@@ -87,6 +87,50 @@ fn dsr_models() {
     }
 }
 
+/// The eight `a2_gimk2` groups that MapEffect index 0..7 drives (P2 eye of Sanctity of the Ward, docs/tech/decor-re/dsr-eye-orders.md):
+/// where each is placed (bearing from the centre, compass degrees clockwise from north, +z = south), then the group's slot table
+/// (bit -> timeline), its timelines and what they target. Run with `dsr_eye_groups`.
+#[test]
+#[ignore]
+fn dsr_eye_groups() {
+    let src = DirSource::new(repo().join("packs/dsr/game"));
+    let lgb = LgbFile::parse(&src.read("bg/ffxiv/roc_r1/fld/r1fz/level/bg.lgb").unwrap()).unwrap();
+    let mut asset = String::new();
+    for l in &lgb.layers {
+        for o in &l.instances {
+            if (8600159..=8600166).contains(&o.instance_id) {
+                let p = mat_point(&o.transform.matrix(), [0.0; 3]);
+                let (dx, dz) = (f64::from(p[0]) - 100.0, f64::from(p[2]) - 100.0);
+                let bearing = dx.atan2(-dz).to_degrees().rem_euclid(360.0);
+                println!("index {} id {} at ({:.2}, {:.2}, {:.2}) bearing {:.1} radius {:.1}", o.instance_id - 8600159, o.instance_id, p[0], p[1], p[2], bearing, dx.hypot(dz));
+                if let InstanceKind::SharedGroup(s) = &o.kind {
+                    asset = s.asset_path.clone();
+                }
+            }
+        }
+    }
+    let sgb = xivsim_xivformats::sgb::SgbFile::parse(&src.read(&asset).unwrap()).unwrap();
+    println!("== {asset}");
+    println!("slots (bit -> timeline): {:?}; default timeline {:?}", sgb.slots(), sgb.default_timeline());
+    for l in sgb.layers() {
+        for i in &l.instances {
+            match &i.kind {
+                InstanceKind::Vfx(v) => println!(" vfx {} {:?} auto {}", i.instance_id, v.asset_path, v.is_auto_play),
+                InstanceKind::Bg(b) => println!(" bg {} {:?}", i.instance_id, b.asset_path),
+                InstanceKind::SharedGroup(g) => println!(" sg {} {:?}", i.instance_id, g.asset_path),
+                _ => println!(" other {} type {}", i.instance_id, i.asset_type),
+            }
+        }
+    }
+    for (k, c) in sgb.clips().iter().enumerate() {
+        println!(" tl {k} {:?} len {}", c.name, c.length);
+        for a in &c.actors {
+            let items: Vec<_> = a.items.iter().map(|t| format!("{}:{:?}", t.time, t.item)).collect();
+            println!("   target {:?} curves {} items {items:?}", a.target, a.curves.len());
+        }
+    }
+}
+
 /// Looks up the LayoutIds of ContentDirectorManagedSG row 76 (collect sheet-dump) among the instance ids of every LGB of r1fz.
 /// Also lists every top-level SharedGroup of bg.lgb whose id is not in the table. Run with `dsr_managed_sg`.
 #[test]

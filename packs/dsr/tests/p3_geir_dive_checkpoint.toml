@@ -1,0 +1,12 @@
+# From the Dive checkpoint, all three bait groups leave their locked Geirskogul lines.
+[run]
+phase = "p3"
+mechanic = "dive"
+strat = "lpdu"
+seed = 0
+pilots = "bots"
+
+[expect]
+clean = true
+fail_count = 0
+dead = []

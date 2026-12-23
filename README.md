@@ -14,7 +14,7 @@ and file lists, and the files of your own installation are added next to it by t
 - `packs/common` : the base pack; `packs/<fight>` : one fight each.
 - `server/` : the session relay for multiplayer.
 - `web/` : the browser build.
-- `tools/` : helper scripts. `docs/` : design contracts and technical notes. `oracle/` : reference journals tooling.
+- `docs/` holds design contracts and technical notes. Helper scripts, skinfit and reference tooling live in [xivsim-tools](https://github.com/ayoubleg/xivsim-tools).
 
 ## Build and run
 
@@ -29,7 +29,8 @@ cargo test -p xivsim-cli -- --test-threads=1
 Run the app from the repository root (it looks for `packs/` in the current folder). Local paths of external material are
 read from a `.env` file (copy `.env.example`); everything is optional for a plain build.
 
-On a Mac, one script builds the release binaries for Apple Silicon and Intel into `dist/release/`
+Set `XIVSIM_UPDATE_SITE` at build time to enable native update checks against your site. The default download destination is GitHub Releases.
+For the optional build scripts, link the tools checkout as described in its README. On a Mac, one script builds the release binaries for Apple Silicon and Intel into `dist/release/`
 (`xivsim-macos-arm64`, `xivsim-macos-x86_64`):
 
 ```sh

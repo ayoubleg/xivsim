@@ -336,10 +336,10 @@ impl Localizer {
     }
 }
 
-/// `%.Nf` (GDScript rounding: ties away from zero, `journal::godot_fixed`) with the decimal separator of the
+/// `%.Nf` (GDScript rounding: ties away from zero, `journal::format_fixed`) with the decimal separator of the
 /// language (06 §4: comma for fr and de).
 pub fn format_num(lang: &str, value: f64, decimals: u8) -> String {
-    let s = xivsim_sim_core::journal::godot_fixed(value, decimals);
+    let s = xivsim_sim_core::journal::format_fixed(value, decimals);
     let primary = lang.split(['-', '_']).next().unwrap_or(lang);
     if matches!(primary, "fr" | "de") {
         s.replace('.', ",")
@@ -380,7 +380,7 @@ mod tests {
         let l = loc();
         let t = Text::with("x-hit", vec![("who", TextArg::Role(Slot::T1)), ("n", TextArg::Int(2)),
             ("v", TextArg::Num { value: 1.25, decimals: 1 })]);
-        // GDScript "%.1f" rounds the tie 1.25 away from zero (godot_fixed; "%.0f" of 22.5 = "23", ORA p2/m4)
+        // GDScript "%.1f" rounds the tie 1.25 away from zero (format_fixed; "%.0f" of 22.5 = "23", ORA p2/m4)
         assert_eq!(l.render("en", &t), "Tank 1 was hit by 2 at 1.3.");
         assert_eq!(l.render("fr", &t), "Tank 1 fr touché 2 fois à 1,3.");
         // fr lacks fail-death: en is used, the nested argument still in fr

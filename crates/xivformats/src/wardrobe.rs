@@ -16,6 +16,8 @@ use crate::source::GameSource;
 use crate::stain::StainSheet;
 use crate::Result;
 
+pub mod presets;
+
 /// The four languages of the names, in the order of [`GearItem::names`] and [`Dye::names`].
 pub const NAME_LANGUAGES: [Language; 4] = [Language::Japanese, Language::English, Language::German, Language::French];
 

@@ -1,0 +1,17 @@
+# The co-tank takes Heel II after Death. WAR provokes back for the final three cleaves.
+[run]
+phase = "p5"
+mechanic = "quaga2"
+strat = "lpdu"
+pilots = "bots"
+
+[expect]
+clean = true
+fail_count = 0
+dead = []
+
+[[expect.action_before]]
+action = 7533
+before = 25541
+lead_s = 4.18
+tol_s = 1.75

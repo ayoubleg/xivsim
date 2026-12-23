@@ -30,7 +30,7 @@ enum Cmd {
     Check(CheckArgs),
     /// Run the pack's tests/*.toml
     Test(TestArgs),
-    /// List phases, mechanics and choices (`--json`: the format of Godot --list-choices)
+    /// List phases, mechanics and choices (use --json for machine-readable output)
     Choices(PackArgs),
     /// Human listing of phases, start points, mechanics and choices
     List(PackArgs),
@@ -79,7 +79,7 @@ struct RunArgs {
     /// mechanic key
     #[arg(long, conflicts_with_all = ["mech_index", "start", "full_pull"])]
     mech: Option<String>,
-    /// mechanic number of the phase menu, 1-based (Godot --mech=N)
+    /// mechanic number of the phase menu, 1-based
     #[arg(long, conflicts_with_all = ["start", "full_pull"])]
     mech_index: Option<usize>,
     /// start point key: the phase from there
@@ -134,6 +134,9 @@ struct CheckArgs {
     pack: PathBuf,
     #[arg(long)]
     base: Option<PathBuf>,
+    /// Validate missing indexed game assets against this game installation's SqPack files
+    #[arg(long)]
+    game_dir: Option<PathBuf>,
     /// skip the dry runs (R001) and the tests (R002)
     #[arg(long)]
     no_run: bool,
@@ -344,7 +347,8 @@ enum PackCmd {
         /// archive to write
         #[arg(short, long)]
         out: PathBuf,
-        /// leave out the raw game files of game/ (listed in game/files.toml for xivsim-extract); players/ stays
+        /// leave out the raw game files of game/ (listed in game/files.toml for xivsim-extract); players/ stays. The sound index of
+        /// packs/<id>-audio (lists only) is added when that folder exists
         #[arg(long)]
         public: bool,
         /// zstd level 1..19
@@ -587,6 +591,15 @@ fn cmd_check_audio(a: &CheckArgs) -> i32 {
 }
 
 fn cmd_check(a: CheckArgs) -> i32 {
+    let game = match a.game_dir.as_deref().map(|dir| xivsim_extract::Game::open_plain(Some(dir))).transpose() {
+        Ok(game) => game,
+        Err(e) => return usage_err(e),
+    };
+    if let Some(game) = &game {
+        if let Err(e) = game.sqpack.read("exd/root.exl") {
+            return usage_err(format!("cannot read SqPack installation at {}: {e}", game.root.display()));
+        }
+    }
     if xivsim_pack::audio::is_audio_dir(&a.pack) {
         return cmd_check_audio(&a);
     }
@@ -612,7 +625,17 @@ fn cmd_check(a: CheckArgs) -> i32 {
             return usage_err(e);
         }
     }
-    let mut diags = static_diagnostics(&pack);
+    let mut checked = std::collections::HashMap::new();
+    let mut game_has_file = |path: &str| {
+        if let Some(found) = checked.get(path) {
+            return *found;
+        }
+        let found = game.as_ref().is_some_and(|g| g.sqpack.read(path).is_ok());
+        checked.insert(path.to_owned(), found);
+        found
+    };
+    let fallback: Option<&mut dyn FnMut(&str) -> bool> = if game.is_some() { Some(&mut game_has_file) } else { None };
+    let mut diags = static_diagnostics(&pack, fallback);
     let static_errors = diags.iter().filter(|d| d.is_error()).count();
     if !a.no_run && static_errors == 0 {
         diags.extend(dry_runs(&loc, &pack, a.quick, a.jobs));

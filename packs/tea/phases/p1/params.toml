@@ -26,7 +26,7 @@ TORNADO_BEARINGS = [270.0, 180.0, 90.0]   # P1:286: W / S / E of the relative no
 EMBOLUS_TOUCH_Y = 1.5           # P1:56 [Déduit]
 EMBOLUS_SPEED = 0.35            # P1:720, P1:726 drift outwards, yalms/s
 HAND_TOGETHER_Y = 10.0          # P1:57 [Déduit] Parting needs the bosses closer than this, Prayer farther
-DOLL_FEED_Y = 2.0               # P1:58 contact distance for Reducible Complexity [Log: 1.35 y]
+DOLL_FEED_Y = 2.0               # INHERITED, NOT VERIFIED (P1:58) contact distance for Reducible Complexity. Replay log p30: the Hand was 1.35 y from the doll at the moment of absorption (tea_spec_p1_p2.md line 123): one sample, so the trigger distance is >= 1.35, not equal to it. Candidates to ask the user: 1.35 or 2.0 [open]
 DOLL_FEED_FROM = 40.0           # P1:734 dolls are not absorbed before this phase time
 DOLL_FEED_EFFECT_S = 1.07       # P1:764 delay of Reducible Complexity after the contact
 DOLL_READY_MELEE = 44.0         # P1:763 (melee ~44 s, from the log feeding times, P1:756-757)

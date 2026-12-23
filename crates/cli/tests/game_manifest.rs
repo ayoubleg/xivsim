@@ -67,7 +67,7 @@ fn manifest_lists_the_served_game_files_and_check_notices_a_change() {
     let layer = tmp("layer");
     put(&layer.join("game/bg/a.mdl"), b"abc");
     put(&layer.join("game/vfx/b.avfx"), b"");
-    // the pack's own texts and sounds are not in it
+    // Local SCDs are part of the fallback, pack metadata is excluded.
     put(&layer.join("game/index.toml"), b"[x]");
     put(&layer.join("game/sound/c.scd"), b"zz");
     let l = layer.to_str().unwrap();
@@ -78,7 +78,8 @@ fn manifest_lists_the_served_game_files_and_check_notices_a_change() {
     let text = std::fs::read_to_string(layer.join("game/manifest.tsv")).unwrap();
     assert!(text.contains("bg/a.mdl\t3\tba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\n"), "{text}");
     assert!(text.contains("vfx/b.avfx\t0\t"), "{text}");
-    assert!(!text.contains("index.toml") && !text.contains("sound") && !text.contains("manifest.tsv"), "{text}");
+    assert!(text.contains("sound/c.scd\t2\t"), "{text}");
+    assert!(!text.contains("index.toml") && !text.contains("manifest.tsv"), "{text}");
     assert_eq!(cli(&["pack", "game-manifest", "--check", l]).0, 0);
     put(&layer.join("game/bg/a.mdl"), b"abd");
     assert_eq!(cli(&["pack", "game-manifest", "--check", l]).0, 1, "a changed file is noticed");

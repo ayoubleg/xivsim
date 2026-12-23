@@ -304,7 +304,34 @@ pub struct GameFace {
     img: Entity,
     /// the colour the screen gave the text (the `Text` itself is kept transparent)
     fill: Color,
-    drawn: Option<(String, String, [u8; 4], i32, u32, i32)>,
+    drawn: Option<(String, FaceStyle)>,
+}
+
+/// A custom logical font size, shared with the kit's layout probe. Zero uses
+/// the style's nominal size. GameGfx::pick_font selects a real sheet for it.
+#[derive(Component, Default, PartialEq, Eq)]
+pub struct GameFontSize(pub u8);
+
+/// The bright outline used by labels directly over the character preview.
+#[derive(Component)]
+pub struct LobbyGlow;
+
+/// A control face shared by a label and its pictograms when their hit areas wrap the text nodes.
+#[derive(Component)]
+pub struct ButtonFace(pub(super) Entity);
+
+/// Compare the cheap inputs before allocating a font name or walking glyphs.
+/// Most labels and their parent plate do not change between successive frames.
+#[derive(Clone, Copy, PartialEq)]
+struct FaceStyle {
+    nominal: super::theme::GFont,
+    size: u8,
+    fill: [u8; 4],
+    edge: [u8; 4],
+    wrap: Option<(i32, bevy::text::Justify)>,
+    scale: u32,
+    plate_height: i32,
+    lobby_glow: bool,
 }
 
 fn rgba8(c: Color) -> [u8; 4] {
@@ -341,7 +368,7 @@ pub fn fonts(
     theme: Res<Theme>,
     mut gfx: ResMut<GameGfx>,
     mut images: ResMut<Assets<Image>>,
-    mut texts: Query<(Entity, Ref<Text>, &StyleTag, &mut TextColor, &mut TextShadow, &TextLayout, &ComputedNode, &mut Node, Option<&mut GameFace>, Option<&ChildOf>), Without<DecoNode>>,
+    mut texts: Query<(Entity, Ref<Text>, &StyleTag, &mut TextColor, &mut TextShadow, &TextLayout, &ComputedNode, &mut Node, Option<&mut GameFace>, Option<&ChildOf>, Option<&GameFontSize>, Option<&mut super::gfx::StreamingText>, Option<&ButtonFace>, Has<LobbyGlow>), Without<DecoNode>>,
     plates: Query<(&PlateLook, &ComputedNode), Without<Text>>,
     mut img_nodes: Query<&mut Node, (With<DecoNode>, Without<StyleTag>)>,
     mut last_on: Local<Option<bool>>,
@@ -351,7 +378,7 @@ pub fn fonts(
         // the theme went back to the kit's own fonts: the texts get their colour and shadow back, the images go
         if *last_on == Some(true) {
             *last_on = Some(false);
-            for (e, _, _, mut c, mut sh, _, _, mut n, f, _) in &mut texts {
+            for (e, _, _, mut c, mut sh, _, _, mut n, f, _, _, _, _, _) in &mut texts {
                 if let Some(f) = f {
                     c.0 = f.fill;
                     *sh = super::text::edge();
@@ -368,7 +395,7 @@ pub fn fonts(
     };
     *last_on = Some(true);
     let edge = rgba8(theme.text_edge);
-    for (e, text, tag, mut color, mut shadow, layout, computed, mut node, face, parent) in &mut texts {
+    for (e, text, tag, mut color, mut shadow, layout, computed, mut node, face, parent, size, mut stream, button_face, lobby_glow) in &mut texts {
         let tc = color.0.to_srgba();
         let transparent = tc.alpha <= 0.001;
         match face {
@@ -391,12 +418,33 @@ pub fn fonts(
                 if shadow.color != Color::NONE {
                     shadow.color = Color::NONE;
                 }
-                let mut font = skin.font(tag.0).name();
+                let wrapping = !matches!(layout.linebreak, bevy::text::LineBreak::NoWrap);
+                let wrap_w = (computed.size().x * computed.inverse_scale_factor()).round() as i32;
+                let fill = rgba8(f.fill);
+                let plate = button_face.map(|f| f.0).or_else(|| parent.map(ChildOf::parent))
+                    .and_then(|e| plates.get(e).ok()).filter(|(l, _)| art_of(l.0) == Some(Art::Button));
+                let plate_height = plate.map_or(0, |(_, c)| c.size().y.round() as i32);
+                if plate.is_some() && plate_height <= 0 {
+                    continue;
+                }
+                let style = FaceStyle {
+                    nominal: skin.font(tag.0), size: size.map_or(0, |s| s.0), fill, edge,
+                    wrap: wrapping.then_some((wrap_w, layout.justify)),
+                    scale: gfx.sc.to_bits(), plate_height, lobby_glow,
+                };
+                if f.drawn.as_ref().is_some_and(|(s, old)| *old == style && *s == text.0) {
+                    continue;
+                }
+                let mut family = style.nominal;
+                let mut font = family.name();
                 // characters the style's font lacks (the figures' font has no arrows): AXIS, the game's text font, has them
-                if gfx.covers(&font, &text.0) == Some(false) {
+                let mut covered = gfx.covers(&font, &text.0);
+                if covered == Some(false) {
                     let alt = skin.small.name();
                     if gfx.covers(&alt, &text.0) == Some(true) {
+                        family = skin.small;
                         font = alt;
+                        covered = Some(true);
                     }
                 }
                 // a lone pictogram the game's fonts have no glyph for (play / pause, fold): drawn by `GameGfx::pictogram_fit`
@@ -405,7 +453,7 @@ pub fn fonts(
                     _ => None,
                 };
                 // characters no game font has (pad symbols): the kit's font draws this text
-                if picto.is_none() && gfx.covers(&font, &text.0) == Some(false) {
+                if picto.is_none() && covered == Some(false) {
                     if color.0 != f.fill {
                         color.0 = f.fill;
                     }
@@ -420,23 +468,10 @@ pub fn fonts(
                     f.drawn = None;
                     continue;
                 }
-                let wrapping = !matches!(layout.linebreak, bevy::text::LineBreak::NoWrap);
-                let inv = computed.inverse_scale_factor();
-                let wrap_w = (computed.size().x * inv).round() as i32;
-                let fill = rgba8(f.fill);
-                // the label of a button is centred on its capitals (the line box also holds the descenders and the room
-                // above the capitals; the FDT's own ascent / glyph rows give where they lie) and on the pill of the face
-                // (the part's art has a highlight above and a shadow under its body: `body_center`), so it depends on the
-                // button's height
-                let plate = parent.and_then(|p| plates.get(p.parent()).ok()).filter(|(l, _)| art_of(l.0) == Some(Art::Button));
-                let plate_h = plate.map_or(0, |(_, c)| c.size().y.round() as i32);
-                if plate.is_some() && plate_h <= 0 {
-                    continue;
+                if style.size != 0 {
+                    font = super::gfx::font_name(family.0, style.size);
                 }
-                let key = (text.0.clone(), font.clone(), fill, if wrapping { wrap_w } else { 0 }, (gfx.sc * 16.0).round() as u32, plate_h);
-                if f.drawn.as_ref() == Some(&key) {
-                    continue;
-                }
+                let key = (text.0.clone(), style);
                 if text.0.is_empty() {
                     if let Ok(mut n) = img_nodes.get_mut(f.img) {
                         n.display = Display::None;
@@ -459,16 +494,23 @@ pub fn fonts(
                 };
                 let fitted = match picto {
                     Some(c) => gfx.pictogram_fit(&mut images, c, &font, fill, edge),
-                    None => gfx.text_fit(&mut images, &font, &shown, fill, edge),
+                    None if lobby_glow => gfx.text_glow_fit(&mut images, &font, &shown, fill, &super::gfx::Glow {
+                        fill,
+                        color: [0, 115, 222, 255],
+                        blur: 2.4,
+                        bold: 0.18,
+                        shadows: vec![(0., 0.), (-0.8, 0.), (0.8, 0.), (0., -0.8), (0., 0.8)],
+                    }),
+                    None => gfx.text_fit(&mut images, &font, &shown, fill, edge, stream.as_deref_mut()),
                 };
                 let Some(r) = fitted else { continue };
                 let pad = r.pad;
                 let (tw, th) = (r.text.x, r.text.y);
-                let lift = match (plate, r.caps) {
-                    (Some((_, c)), Some((a, b))) => {
+                let lift = match (plate, r.optical_offset) {
+                    (Some((_, c)), Some(optical_offset)) => {
                         let Some(body) = gfx.body_center(BUTTON_ULD, 9, 0) else { continue };
                         let h = c.size().y * c.inverse_scale_factor();
-                        (body - 0.5) * h - ((a + b) / 2.0 - th / 2.0)
+                        (body - 0.5) * h - optical_offset
                     }
                     (Some(_), None) => continue,
                     _ => 0.0,
@@ -550,7 +592,9 @@ pub fn scrollbars(
         let existing = kids.and_then(|kids| kids.iter().find(|x| thumbs.contains(*x)));
         if max <= 0.5 || view <= 0.0 {
             if let Some(Ok((mut n, _))) = existing.map(|t| thumbs.get_mut(t)) {
-                n.display = Display::None;
+                if n.display != Display::None {
+                    n.display = Display::None;
+                }
             }
             continue;
         }
@@ -559,9 +603,11 @@ pub fn scrollbars(
         match existing {
             Some(t) => {
                 if let Ok((mut n, _)) = thumbs.get_mut(t) {
-                    n.display = Display::Flex;
-                    n.top = px(top);
-                    n.height = px(h);
+                    if n.display != Display::Flex || n.top != px(top) || n.height != px(h) {
+                        n.display = Display::Flex;
+                        n.top = px(top);
+                        n.height = px(h);
+                    }
                 }
             }
             None => {

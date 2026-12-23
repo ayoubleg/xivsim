@@ -95,6 +95,7 @@ fn caut2_land() {
 fn touchdown_jump() {
     teleport("nidhogg", p::TOUCHDOWN_AT_N);
     teleport("hraesvelgr", p::TOUCHDOWN_AT_H);
+    face_point("hraesvelgr", center());
     effect("nidhogg", ids::AID_TOUCHDOWN);
     effect("hraesvelgr", ids::AID_TOUCHDOWN);
     show_circle(p::TOUCHDOWN_AT_N, p::TOUCHDOWN_R, p::TOUCHDOWN_S);
@@ -103,8 +104,13 @@ fn touchdown_jump() {
 
 // [FFL 28903 cast 158.23] nobody may stand within 20 of either landing (north wall: 20.5 from the first, 45.5 from the second)
 fn touchdown_land() {
-    effect("nidhogg", ids::AID_TOUCHDOWN_AOE);
-    effect("hraesvelgr", ids::AID_TOUCHDOWN_AOE);
+    // Both proximity hits reach the party. The smaller radius below is only
+    // the unsafe portion of the falloff.
+    let damage_range = 80.0;
+    helper_impact("touchdown_n", ids::AID_TOUCHDOWN_AOE, p::TOUCHDOWN_AT_N, 180.0,
+        alive_in_circle(p::TOUCHDOWN_AT_N, damage_range));
+    helper_impact("touchdown_h", ids::AID_TOUCHDOWN_AOE, p::TOUCHDOWN_AT_H, 0.0,
+        alive_in_circle(p::TOUCHDOWN_AT_H, damage_range));
     let at = [p::TOUCHDOWN_AT_N, p::TOUCHDOWN_AT_H];
     for r in roles() {
         if !alive(r) {

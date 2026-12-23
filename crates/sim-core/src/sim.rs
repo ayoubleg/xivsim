@@ -100,6 +100,17 @@ type Flow = Result<(), ScriptErrorInfo>;
 impl Sim {
     /// Runs the start sequence (§15.1). Events of the start are in `world.pending_events` (frame 0).
     pub fn start(defs: Arc<RunDefs>, config: RunConfig, scripts: &mut dyn Scripts) -> Result<Sim, SimError> {
+        Self::start_with_practice_rolls(defs, config, scripts, Default::default())
+    }
+
+    /// Rebuild a training branch. Some packs prepare an entire phase in setup(), including
+    /// derived assignments, so its new draws must already be in place before the first hook.
+    pub fn start_with_practice_rolls(
+        defs: Arc<RunDefs>,
+        config: RunConfig,
+        scripts: &mut dyn Scripts,
+        rolls: std::collections::BTreeMap<String, u32>,
+    ) -> Result<Sim, SimError> {
         let sel = select(&defs, &config.mode)?;
         let phase = &defs.phases[sel.phase];
         if sel.start >= phase.starts.len() {
@@ -109,7 +120,19 @@ impl Sim {
         let replay = sel.start > 0 && reach == StartReach::Replay;
         let mut world = World::new(config.clone(), &defs.party);
         world.init_choice_settings(&defs);
+        world.choices.practice_rolls = rolls;
         world.init_options(&defs);
+        // A replay start plays the opening with bots. They need the player's
+        // actual job before setup, or they may spend a different invulnerability.
+        if let Some(crate::OptionValue::Jobs(jobs)) = config.options.get(crate::defs::EQUIPPED_JOBS) {
+            for slot in Slot::ALL {
+                let job = jobs[slot.index()];
+                if config.pilots[slot.index()] == Pilot::Human
+                    && defs.jobs.actions.get(&slot).is_some_and(|kits| kits.contains_key(&job)) {
+                    world.personal_jobs.insert(slot, job);
+                }
+            }
+        }
         if replay {
             // Every seat on bots from the phase start, as fast as possible, then the pilots of the config (03 §3.5).
             for p in world.players.iter_mut() {
@@ -146,6 +169,8 @@ impl Sim {
         let p = &defs.phases[phase];
         let w = &mut self.world;
         w.clock.phase = phase as u8;
+        w.ground_cast = None;
+        w.tank_cues.clear();
         w.clock.end = Some(end);
         w.clock.paused_by_end = false;
         w.script.mech = Value::empty_map();
@@ -193,6 +218,14 @@ impl Sim {
         self.report(None)
     }
 
+    /// Reconstructs one skipped tick, advancing mechanics while protecting the party from new deaths and failures.
+    pub fn step_for_seek(&mut self, commands: &[PlayerCommand], scripts: &mut dyn Scripts) -> StepReport {
+        self.world.seek_protection = true;
+        let report = self.step(commands, scripts);
+        self.world.seek_protection = false;
+        report
+    }
+
     fn report(&self, script_error: Option<ScriptErrorInfo>) -> StepReport {
         let ended = !self.world.is_running();
         StepReport {
@@ -213,6 +246,8 @@ impl Sim {
     fn stop_everything(&mut self) {
         let w = &mut self.world;
         w.timers.clear();
+        w.ground_cast = None;
+        w.tank_cues.clear();
         w.tweens.clear();
         w.baits.clear();
         w.telegraphs.clear();
@@ -239,8 +274,8 @@ impl Sim {
         // Step 1: timeline entries due at k (shifted by the phase's entry lag), then the mechanic end marker.
         let lag = self.world.clock.entry_lag;
         let phase = &defs.phases[self.world.clock.phase as usize];
-        let lo = phase.entries.partition_point(|e| e.fire_tick + lag < k);
-        let hi = phase.entries.partition_point(|e| e.fire_tick + lag <= k);
+        let lo = phase.entries.partition_point(|e| e.fire_tick.saturating_add(lag) < k);
+        let hi = phase.entries.partition_point(|e| e.fire_tick.saturating_add(lag) <= k);
         for e in &phase.entries[lo..hi] {
             match e.source {
                 crate::defs::EntrySource::Phase => scripts.call_hook(&mut self.world, defs, &e.call, &e.args)?,
@@ -252,7 +287,7 @@ impl Sim {
             }
         }
         if let Some(end) = self.world.clock.end {
-            if end.kind == EndKind::Mechanic && end.tick + lag <= k {
+            if end.kind == EndKind::Mechanic && end.tick.saturating_add(lag) <= k {
                 self.mechanic_end();
                 return Ok(());
             }
@@ -269,6 +304,13 @@ impl Sim {
         // Step 3: physics (death-wall lines of the previous tick, physics, death-wall detection).
         self.world.deathwall_flush(defs);
         self.world.step_physics();
+        if let Some(cast) = self.world.update_ground_cast(defs) {
+            let args = [
+                Value::Str(cast.slot.key().to_string()), Value::Int(i64::from(cast.action)),
+                Value::Vec2(cast.at), Value::Float(f64::from(cast.radius)),
+            ];
+            scripts.call_fn(&mut self.world, defs, ScriptTarget::Mechanics, "ground_limit_break", &args)?;
+        }
         // Forced marches that ended at step 3 (slide_to): `on_done`, then the held move, AFTER this tick's physics: the
         // bot stands on its destination in this sample and walks from the next tick (measured: ORA p4/m5, the dark
         // nothing's march ends on its spot in the sample f = 3521, its held move walks from f = 3522; 09 "tea-p4").
@@ -281,6 +323,7 @@ impl Sim {
         // Step 4: clock.
         self.world.clock.advance();
         self.world.clock.run_tick += 1;
+        self.world.tank_cues.retain(|c| c.until > self.world.clock.run_tick);
         if let Some(end) = self.world.clock.end {
             if end.kind == EndKind::Phase && end.tick <= k {
                 return self.phase_end(scripts);
@@ -441,7 +484,10 @@ impl World {
         if from == to {
             return;
         }
-        let shift = |t: u64| (t + to).saturating_sub(from);
+        // Apply the signed change of origin without overflowing the intermediate sum.
+        let shift = |t: u64| {
+            if to >= from { t.saturating_add(to - from) } else { t.saturating_sub(from - to) }
+        };
         for t in self.timers.iter_mut().filter(|t| t.seq >= first_seq) {
             t.fire_tick = shift(t.fire_tick);
         }
@@ -482,6 +528,7 @@ impl World {
         for p in self.players.iter_mut() {
             p.nav.final_dest = None;
             p.nav.via = None;
+            p.flee = None;
         }
     }
 }

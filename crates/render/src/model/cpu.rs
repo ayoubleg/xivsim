@@ -11,6 +11,8 @@ use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 
 use super::material::{AlphaKind, ModelLighting, ShaderKind, XivMaterial, XivMaterialUniform};
+use super::emission::{EmissionPlayer, Track};
+use std::collections::BTreeMap;
 
 /// Rows `y0..y1` of the next mip level: each texel is the rounded mean of its 2x2 source texels (the last column / row
 /// repeats when the source size is odd).
@@ -30,13 +32,69 @@ fn box_rows(src: &[u8], w: u32, h: u32, dst: &mut [u8], nw: u32, y0: u32, y1: u3
     }
 }
 
+/// The mip chain of a decoded texture (level 0 first). Shared: the creator's preview keeps the textures it decoded ([`super::load::TexMemo`])
+/// and the next build of the character takes them without decoding or copying them again. Reads like a `Vec<Vec<u8>>`; a write
+/// copies the chain first when it is shared.
+#[derive(Clone, Debug, Default)]
+pub struct Mips(Arc<Vec<Vec<u8>>>);
+
+impl std::ops::Deref for Mips {
+    type Target = Vec<Vec<u8>>;
+    fn deref(&self) -> &Vec<Vec<u8>> {
+        &self.0
+    }
+}
+
+impl std::ops::DerefMut for Mips {
+    fn deref_mut(&mut self) -> &mut Vec<Vec<u8>> {
+        Arc::make_mut(&mut self.0)
+    }
+}
+
+impl From<Vec<Vec<u8>>> for Mips {
+    fn from(v: Vec<Vec<u8>>) -> Self {
+        Mips(Arc::new(v))
+    }
+}
+
+impl PartialEq<Vec<Vec<u8>>> for Mips {
+    fn eq(&self, other: &Vec<Vec<u8>>) -> bool {
+        *self.0 == *other
+    }
+}
+
+impl Mips {
+    /// All the levels one after the other in one buffer (the order of an image's data). A chain nobody else holds gives its first level's
+    /// buffer back as the start of the result (only the smaller levels are copied).
+    fn joined(self) -> Vec<u8> {
+        match Arc::try_unwrap(self.0) {
+            Ok(mut v) => {
+                let rest = v.split_off(1.min(v.len()));
+                let mut data = v.pop().unwrap_or_default();
+                data.reserve_exact(rest.iter().map(|m| m.len()).sum());
+                for m in rest {
+                    data.extend_from_slice(&m);
+                }
+                data
+            }
+            Err(shared) => {
+                let mut data = Vec::with_capacity(shared.iter().map(|m| m.len()).sum());
+                for m in shared.iter() {
+                    data.extend_from_slice(m);
+                }
+                data
+            }
+        }
+    }
+}
+
 /// RGBA8 texture with its mip chain (level 0 first), raw texel values.
 #[derive(Clone, Debug)]
 pub struct CpuTexture {
     pub path: String,
     pub width: u32,
     pub height: u32,
-    pub mips: Vec<Vec<u8>>,
+    pub mips: Mips,
     /// point sampling (index textures: their R channel selects a colour-table row pair)
     pub nearest: bool,
 }
@@ -54,7 +112,7 @@ impl CpuTexture {
             w = nw;
             h = nh;
         }
-        CpuTexture { path, width, height, mips, nearest }
+        CpuTexture { path, width, height, mips: mips.into(), nearest }
     }
 
     /// Same chain as [`CpuTexture::with_box_mips`] (same texels), made in slices of the web loaders (`slicer`); `level0`
@@ -81,18 +139,13 @@ impl CpuTexture {
             w = nw;
             h = nh;
         }
-        CpuTexture { path, width, height, mips, nearest }
+        CpuTexture { path, width, height, mips: mips.into(), nearest }
     }
 
     /// The image of the whole mip chain; level 0's buffer is reused for the data, so only one level is ever copied.
-    fn into_image(mut self) -> Image {
+    fn into_image(self) -> Image {
         let levels = self.mips.len() as u32;
-        let rest = self.mips.split_off(1.min(self.mips.len()));
-        let mut data = self.mips.pop().unwrap_or_default();
-        data.reserve_exact(rest.iter().map(|m| m.len()).sum());
-        for m in rest {
-            data.extend_from_slice(&m);
-        }
+        let data = self.mips.joined();
         let mut img = Image::new_uninit(
             Extent3d { width: self.width, height: self.height, depth_or_array_layers: 1 },
             TextureDimension::D2,
@@ -161,6 +214,11 @@ pub enum JointTweakKind {
     /// Rotation by this angle (radians) about the bone's local Z axis, multiplied on the right of its local rotation; the bones
     /// under it follow: the helmet's visor bones.
     RotateZ(f32),
+    /// The tail rule of races 4, 6, 7 (docs/tech/npc-re/customize-8.0-exe.md section 11.1): the bone moves along the line from its
+    /// parent to itself, `t' = P.t + s (B.t - P.t)` (model space), and is scaled along its own axes by `scale`; everything under it
+    /// is carried by the same offset (the game keeps the local translations, which its poses do not multiply by the parent scale)
+    /// and gets the same scale factors.
+    LerpFromParent { s: f32, scale: Vec3 },
 }
 
 /// One bone tweak of a figure (the spec of [`CpuModel::tweaks`]).
@@ -170,12 +228,42 @@ pub struct JointTweak {
     pub kind: JointTweakKind,
 }
 
+/// Binds bone tweaks to joints (by name): a bone no mesh is skinned to has no joint, so the tweak has nothing to move (a note says so).
+pub fn resolve_tweaks(joints: &[CpuJoint], tweaks: &[JointTweak]) -> (Vec<ResolvedTweak>, Vec<String>) {
+    let (mut out, mut notes) = (Vec::new(), Vec::new());
+    for t in tweaks {
+        let Some(joint) = joints.iter().position(|j| j.name == t.bone) else {
+            notes.push(format!("bone tweak {:?} on {}: no part is skinned to that bone, nothing moves", t.kind, t.bone));
+            continue;
+        };
+        let below = joints.iter().enumerate().filter(|(_, j)| j.ancestors.iter().any(|a| *a == t.bone)).map(|(i, _)| i).collect();
+        // the parent joint (nearest ancestor the model has a joint for), read by the rules that act from it
+        let parent = joints[joint].ancestors.iter().find_map(|a| joints.iter().position(|j| j.name == *a));
+        if matches!(t.kind, JointTweakKind::LerpFromParent { .. }) && parent.is_none() {
+            notes.push(format!("bone tweak {:?} on {}: no joint for its parent, nothing moves", t.kind, t.bone));
+            continue;
+        }
+        out.push(ResolvedTweak { joint, kind: t.kind, below, parent });
+        notes.push(format!("bone tweak {:?} on {}", t.kind, t.bone));
+    }
+    (out, notes)
+}
+
+impl ModelAssets {
+    /// The bone tweaks of the figure changed (the chest sliders): the same model, tweaked again.
+    pub fn retweak(&mut self, tweaks: &[JointTweak]) {
+        self.tweaks = Arc::new(resolve_tweaks(&self.joints, tweaks).0);
+    }
+}
+
 /// A [`JointTweak`] resolved against the model's joints: the joint index and the indices of the joints under it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ResolvedTweak {
     pub joint: usize,
     pub kind: JointTweakKind,
     pub below: Vec<usize>,
+    /// The joint of the nearest ancestor the model has a joint for (the origin of [`JointTweakKind::LerpFromParent`]).
+    pub parent: Option<usize>,
 }
 
 /// Applies the tweaks, in order, to the posed model-space joint matrices.
@@ -183,6 +271,19 @@ pub fn apply_tweaks(tweaks: &[ResolvedTweak], m: &mut [Mat4]) {
     for t in tweaks {
         let Some(&cur) = m.get(t.joint) else { continue };
         match t.kind {
+            JointTweakKind::LerpFromParent { s, scale } => {
+                let Some(p) = t.parent.and_then(|p| m.get(p)).map(|p| p.w_axis.truncate()) else { continue };
+                // B.t' = P.t + s (B.t - P.t): the whole branch shifts by the same offset, and each bone's own axes are scaled
+                let delta = (cur.w_axis.truncate() - p) * (s - 1.0);
+                let shift = Mat4::from_translation(delta);
+                let own = Mat4::from_scale(scale);
+                m[t.joint] = shift * cur * own;
+                for &i in &t.below {
+                    if let Some(c) = m.get_mut(i) {
+                        *c = shift * *c * own;
+                    }
+                }
+            }
             JointTweakKind::Scale(s) => m[t.joint] = cur * Mat4::from_scale(s),
             JointTweakKind::RotateZ(a) => {
                 // local pose x R_z, in model space: M R. What hangs under the bone is moved by the same change (M R M^-1).
@@ -327,9 +428,6 @@ pub struct CpuModel {
     pub notes: Vec<String>,
     /// the body mesh is not drawn (`MonsterSpec::hide_body`): instances get their joints, their parts spawn hidden
     pub hide_body: bool,
-    /// the model projects into the shadow maps of the level lights (`bg::shadow_lights`): players only `[choisi]`, see
-    /// `docs/tech/render-models.md` 12 quater
-    pub casts_light_shadow: bool,
     /// the detail tile arrays (`tile_orb_array`, `tile_norm_array`) when the loader found them: the materials whose
     /// `params.tile.x` is 1 read them
     pub tiles: Option<(CpuTexArray, CpuTexArray)>,
@@ -338,6 +436,8 @@ pub struct CpuModel {
     pub sphere: Option<CpuTexArray>,
     /// where each held weapon sits (dressed humans): the effect of a weapon follows this frame
     pub held: Vec<HeldFrame>,
+    /// Keyed by material name so dyed copies retain the same animation.
+    pub(super) emission: BTreeMap<String, Track>,
 }
 
 /// A held weapon's frame: the weapon model set, the hand it is in, the body bone it rides on and its offset in that bone's frame
@@ -356,6 +456,26 @@ pub struct HeldFrame {
     pub joint: String,
     /// pose of each attach state of the race's table (0 drawn, 1 sheathed, 2..5 tools), `None` when the table has no entry
     pub states: std::sync::Arc<Vec<Option<HeldPose>>>,
+    /// the weapon's own skeleton in the pose its mesh is drawn in (bone name, frame in the weapon mesh's space; the root first),
+    /// empty when the weapon has no skeleton of its own
+    pub points: std::sync::Arc<Vec<(String, Mat4)>>,
+    /// the attach points of the weapon's `.mdl` (its element ids): the table the client resolves a by-name bind id of the weapon's
+    /// effect in (docs/tech/npc-re/weapon-vfx-bind-re.md)
+    pub elements: std::sync::Arc<Vec<WeaponElement>>,
+    /// the clips of the weapon's own skeleton, when it has any: its mesh is then skinned by one model joint per weapon bone
+    /// ([`HeldFrame::bone_joints`]) which the animator moves every frame; `None` = rigid on [`HeldFrame::joint`]
+    pub play: Option<super::anim::PlayRef>,
+    /// the model joint (by name) of each weapon bone the mesh is skinned to, with the bone's index in [`super::anim::WeaponPlay::rig`]
+    pub bone_joints: std::sync::Arc<Vec<(String, usize)>>,
+}
+
+/// One element id of a weapon model (`ElementIdStruct`): the bind id, the weapon bone it is named on and its offset in that bone's frame
+/// (translation, rotation of the file's degrees).
+#[derive(Clone, Debug, PartialEq)]
+pub struct WeaponElement {
+    pub id: i32,
+    pub bone: String,
+    pub local: Mat4,
 }
 
 /// One attach state of a held weapon (`xivsim_xivformats::weapon::AttachState` placed for its hand).
@@ -373,7 +493,7 @@ pub struct CpuTexArray {
     pub height: u32,
     pub layers: u32,
     /// per mip level (level 0 first): the layers one after the other
-    pub mips: Vec<Vec<u8>>,
+    pub mips: Mips,
     /// clamp the edges (a sphere map is read inside the unit disc), instead of repeating
     pub clamp: bool,
 }
@@ -433,10 +553,9 @@ pub struct ModelAssets {
     pub bounds: Option<(Vec3, Vec3)>,
     /// parts spawn hidden ([`CpuModel::hide_body`])
     pub hide_body: bool,
-    /// [`CpuModel::casts_light_shadow`]
-    pub casts_light_shadow: bool,
     /// the held weapons' frames ([`CpuModel::held`])
     pub held: Arc<Vec<HeldFrame>>,
+    pub(super) emission: Vec<(AssetId<XivMaterial>, Track)>,
 }
 
 /// On the root entity of a model instance: its joint entities, parallel to `joints` (same index = same joint).
@@ -466,15 +585,25 @@ pub struct JointPose(pub Vec<Mat4>);
 pub fn write_joints(
     roots: Query<(Ref<GlobalTransform>, &ModelJoints, Option<Ref<JointPose>>), Without<ModelJoint>>,
     mut joints: Query<&mut GlobalTransform, With<ModelJoint>>,
+    mut scratch: Local<Vec<Mat4>>,
 ) {
     for (root, mj, pose) in &roots {
         if !root.is_changed() && !pose.as_ref().is_some_and(|p| p.is_changed()) {
             continue;
         }
         let r = root.affine();
-        let mut posed: Vec<Mat4> = mj.joints.iter().enumerate().map(|(i, j)| pose.as_ref().and_then(|p| p.0.get(i)).copied().unwrap_or(j.rest)).collect();
-        apply_tweaks(&mj.tweaks, &mut posed);
-        for (m, e) in posed.into_iter().zip(&mj.entities) {
+        let pose = pose.as_ref().map_or(&[][..], |p| p.0.as_slice());
+        let posed = if mj.tweaks.is_empty() && pose.len() >= mj.joints.len() {
+            &pose[..mj.joints.len()]
+        } else {
+            // The common case above can borrow the animated pose directly. Only
+            // fill in a partial one or copy a pose on which we need to apply tweaks.
+            scratch.clear();
+            scratch.extend(mj.joints.iter().enumerate().map(|(i, j)| pose.get(i).copied().unwrap_or(j.rest)));
+            apply_tweaks(&mj.tweaks, &mut scratch);
+            scratch.as_slice()
+        };
+        for (&m, e) in posed.iter().zip(&mj.entities) {
             if let Ok(mut g) = joints.get_mut(*e) {
                 *g = GlobalTransform::from(r * bevy::math::Affine3A::from_mat4(m));
             }
@@ -503,11 +632,12 @@ impl ModelAssets {
             .iter()
             .map(|_| commands.spawn((ModelJoint, GlobalTransform::IDENTITY, ChildOf(root))).id())
             .collect();
+        let mut player = EmissionPlayer::default();
         for p in &self.parts {
             let vis = if self.hide_body { Visibility::Hidden } else { Visibility::Inherited };
             let mut e = commands.spawn((Mesh3d(p.mesh.clone()), MeshMaterial3d(p.material.clone()), Transform::default(), vis, ChildOf(root)));
-            if self.casts_light_shadow {
-                e.insert(crate::bg::shadow_lights::caster_layers());
+            if let Some((_, track)) = self.emission.iter().find(|(id, _)| *id == p.material.id()) {
+                player.bind(e.id(), &p.material, track);
             }
             if let Some((ibm, slots)) = &p.skin {
                 let joints: Vec<Entity> = slots.iter().filter_map(|s| entities.get(*s).copied()).collect();
@@ -517,8 +647,132 @@ impl ModelAssets {
                 }
             }
         }
+        if player.active() { commands.entity(root).insert(player); }
         commands.entity(root).insert(ModelJoints { entities, joints: self.joints.clone(), tweaks: self.tweaks.clone() });
     }
+}
+
+/// One drawn part of a [`BuiltModel`]: the mesh, the index of its material in the model, and when skinned its inverse binds and joints.
+pub struct BuiltPart {
+    mesh: Mesh,
+    material: usize,
+    skin: Option<(Vec<Mat4>, Vec<usize>)>,
+}
+
+/// The image of one texture of a [`BuiltModel`]: made now, or the one an earlier model of the same reader already put on the graphics
+/// card ([`super::load::TexMemo`]).
+enum TexSlot {
+    New(Image, super::load::TexKey, usize),
+    Reused(Handle<Image>),
+}
+
+impl TexSlot {
+    /// The handle, the image being handed to the store when it is new (and remembered in the memo).
+    fn add(self, images: &mut Assets<Image>, memo: Option<&super::load::TexMemo>) -> Handle<Image> {
+        match self {
+            TexSlot::Reused(h) => h,
+            TexSlot::New(img, key, bytes) => {
+                // Another worker may have finished the same texture since build_with.
+                if let Some(h) = memo.and_then(|m| m.image(&key)) {
+                    return h;
+                }
+                let h = images.add(img);
+                if let Some(m) = memo {
+                    m.keep_image(key, h.clone(), bytes);
+                }
+                h
+            }
+        }
+    }
+}
+
+/// A model made into Bevy values (images, meshes) that no world has seen yet ([`CpuModel::build`]): it is `Send`, so a task can make
+/// it, and [`BuiltModel::add`] (main thread) only moves the values into the asset stores.
+pub struct BuiltModel {
+    images: Vec<TexSlot>,
+    tiles: Option<(TexSlot, TexSlot)>,
+    sphere: Option<TexSlot>,
+    materials: Vec<CpuMaterial>,
+    parts: Vec<BuiltPart>,
+    joints: Vec<CpuJoint>,
+    tweaks: Vec<ResolvedTweak>,
+    scale: f32,
+    bounds: Option<(Vec3, Vec3)>,
+    hide_body: bool,
+    held: Vec<HeldFrame>,
+    emission: BTreeMap<String, Track>,
+}
+
+impl BuiltModel {
+    /// Hands the images, materials and meshes to the asset stores (main thread, no copy of any buffer).
+    pub fn add(
+        self,
+        meshes: &mut Assets<Mesh>,
+        images: &mut Assets<Image>,
+        mats: &mut Assets<XivMaterial>,
+        ibms: &mut Assets<SkinnedMeshInverseBindposes>,
+        lighting: &ModelLighting,
+        memo: Option<&super::load::TexMemo>,
+    ) -> ModelAssets {
+        let tex: Vec<Handle<Image>> = self.images.into_iter().map(|i| i.add(images, memo)).collect();
+        let tiles = self.tiles.map(|(o, n)| (o.add(images, memo), n.add(images, memo)));
+        let sphere = self.sphere.map(|s| s.add(images, memo));
+        let mat_handles: Vec<Option<Handle<XivMaterial>>> = self
+            .materials
+            .iter()
+            .map(|m| {
+                if m.hidden {
+                    return None;
+                }
+                let get = |i: usize| m.textures[i].and_then(|t| tex.get(t).cloned());
+                Some(mats.add(XivMaterial {
+                    params: m.params.clone(),
+                    lights: super::material::MODEL_LIGHTS, level_lights: super::material::LEVEL_LIGHTS,
+                    local_lights: lighting.local_lighting.is_active(),
+                    emission_tint: super::material::NEUTRAL_EMISSION,
+                    diffuse: get(0),
+                    normal: get(1),
+                    mask: get(2),
+                    index: get(3),
+                    decal: get(4),
+                    decal2: get(5),
+                    decal3: get(6),
+                    env: lighting.env.clone(),
+                    tile_orb: tiles.as_ref().map(|t| t.0.clone()),
+                    tile_norm: tiles.as_ref().map(|t| t.1.clone()),
+                    sphere: sphere.clone(),
+                    cull_back: m.cull_back,
+                    alpha: m.alpha,
+                }))
+            })
+            .collect();
+        let parts = self
+            .parts
+            .into_iter()
+            .filter_map(|p| {
+                let material = mat_handles.get(p.material)?.clone()?;
+                let skin = p.skin.map(|(ibm, slots)| (ibms.add(SkinnedMeshInverseBindposes::from(ibm)), slots));
+                Some(ModelPart { mesh: meshes.add(p.mesh), material, skin })
+            })
+            .collect();
+        let emission = self.materials.iter().zip(&mat_handles).filter_map(|(mat, handle)| {
+            Some((handle.as_ref()?.id(), self.emission.get(&mat.name)?.clone()))
+        }).collect();
+        ModelAssets { parts, joints: Arc::new(self.joints), tweaks: Arc::new(self.tweaks), scale: self.scale, bounds: self.bounds, hide_body: self.hide_body, held: Arc::new(self.held), emission }
+    }
+}
+
+// The colour is static, so apply the character VS transfer once at upload. Squaring the
+// interpolated colour per pixel would darken edges between differently masked vertices.
+fn vertex_colors(kind: ShaderKind, mut src: Vec<[f32; 4]>) -> Vec<[f32; 4]> {
+    if kind == ShaderKind::Character {
+        for [r, g, b, _] in &mut src {
+            *r *= *r;
+            *g *= *g;
+            *b *= *b;
+        }
+    }
+    src
 }
 
 impl CpuModel {
@@ -544,7 +798,8 @@ impl CpuModel {
         acc
     }
 
-    /// Makes the Bevy assets (main thread).
+    /// Makes the Bevy assets (main thread). Everything that needs no world ([`CpuModel::build`]) is done by the loading task for the
+    /// models of a fight; this does both for the callers that have no task.
     pub fn to_assets(
         &mut self,
         meshes: &mut Assets<Mesh>,
@@ -553,57 +808,74 @@ impl CpuModel {
         ibms: &mut Assets<SkinnedMeshInverseBindposes>,
         lighting: &ModelLighting,
     ) -> ModelAssets {
+        std::mem::take(self).build().add(meshes, images, mats, ibms, lighting, None)
+    }
+
+    /// The images, meshes and material descriptions of the model, made without the world (so in the loading task, not in a frame):
+    /// the mip chains joined into one buffer per image (50-90 MB of copies for a model), the meshes with their skin and per-joint bounds.
+    /// [`BuiltModel::add`] then only hands them to the asset stores.
+    pub fn build(self) -> BuiltModel {
+        self.build_with(None)
+    }
+
+    /// [`CpuModel::build`] with the memo of the reader that loaded the model: a texture whose image is already on the graphics card
+    /// is not made into an image again (the materials will point at the old one).
+    pub fn build_with(mut self, memo: Option<&super::load::TexMemo>) -> BuiltModel {
+        let reuse = |key: &super::load::TexKey| memo.and_then(|m| m.image(key));
         // each texture is consumed (its CPU copy freed) as its image is made: 50-90 MB per model, see `CpuTexture::into_image`
-        let tex: Vec<Handle<Image>> = std::mem::take(&mut self.textures).into_iter().map(|t| images.add(t.into_image())).collect();
-        let lights = lighting.uniform();
-        let tiles = self.tiles.take().map(|(o, n)| (images.add(o.into_image()), images.add(n.into_image())));
-        let sphere = self.sphere.take().map(|s| images.add(s.into_image()));
-        let mat_handles: Vec<Option<Handle<XivMaterial>>> = self
-            .materials
-            .iter()
-            .map(|m| {
-                if m.hidden {
-                    return None;
+        let images: Vec<TexSlot> = std::mem::take(&mut self.textures)
+            .into_iter()
+            .map(|t| {
+                let key = (t.path.clone(), t.nearest);
+                match reuse(&key) {
+                    Some(h) => TexSlot::Reused(h),
+                    None => {
+                        let bytes = t.mips.iter().map(|m| m.len()).sum();
+                        TexSlot::New(t.into_image(), key, bytes)
+                    }
                 }
-                let get = |i: usize| m.textures[i].and_then(|t| tex.get(t).cloned());
-                Some(mats.add(XivMaterial {
-                    params: m.params.clone(),
-                    lights: lights.clone(),
-                    diffuse: get(0),
-                    normal: get(1),
-                    mask: get(2),
-                    index: get(3),
-                    decal: get(4),
-                    decal2: get(5),
-                    decal3: get(6),
-                    env: lighting.env.clone(),
-                    tile_orb: tiles.as_ref().map(|t| t.0.clone()),
-                    tile_norm: tiles.as_ref().map(|t| t.1.clone()),
-                    sphere: sphere.clone(),
-                    cull_back: m.cull_back,
-                    alpha: m.alpha,
-                }))
             })
             .collect();
+        let array = |a: CpuTexArray, path: &str| {
+            let key = (path.to_string(), false);
+            match reuse(&key) {
+                Some(h) => TexSlot::Reused(h),
+                None => {
+                    let bytes = a.mips.iter().map(|m| m.len()).sum();
+                    TexSlot::New(a.into_image(), key, bytes)
+                }
+            }
+        };
+        let [orb, norm] = super::monster::TILE_ARRAYS;
+        let tiles = self.tiles.take().map(|(o, n)| (array(o, orb), array(n, norm)));
+        let sphere = self.sphere.take().map(|s| array(s, super::monster::SPHERE_ARRAY));
+        let bounds = self.bounds();
         let mut parts = Vec::new();
-        for m in &self.meshes {
-            let Some(Some(mat)) = mat_handles.get(m.material) else { continue };
+        for m in self.meshes {
+            let Some(material) = self.materials.get(m.material).filter(|x| !x.hidden) else { continue };
             if m.indices.is_empty() {
                 continue;
             }
-            let mut mesh = Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::MAIN_WORLD | RenderAssetUsages::RENDER_WORLD)
-                .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, m.positions.clone())
-                .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, m.normals.clone())
-                .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, m.uv0.clone())
-                .with_inserted_attribute(Mesh::ATTRIBUTE_UV_1, m.uv1.clone())
-                .with_inserted_attribute(Mesh::ATTRIBUTE_TANGENT, m.tangents.clone())
-                .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, m.colors.clone())
-                .with_inserted_indices(Indices::U32(m.indices.clone()));
             let compact = if m.skin.is_empty() || m.joints.len() != m.positions.len() || m.weights.len() != m.positions.len() {
                 None
             } else {
                 m.compact_skin()
             };
+            // Bake unskinnable meshes once. Otherwise move the existing buffers
+            // directly into Bevy, including the appearance's vertex colours.
+            let (positions, normals, tangents) = if compact.is_none() && !m.skin.is_empty() {
+                m.posed(&m.rest_matrices(&self.joints))
+            } else {
+                (m.positions, m.normals, m.tangents)
+            };
+            let mut mesh = Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::MAIN_WORLD | RenderAssetUsages::RENDER_WORLD)
+                .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, positions)
+                .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, normals)
+                .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, m.uv0)
+                .with_inserted_attribute(Mesh::ATTRIBUTE_UV_1, m.uv1)
+                .with_inserted_attribute(Mesh::ATTRIBUTE_TANGENT, tangents)
+                .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, vertex_colors(material.kind, m.colors))
+                .with_inserted_indices(Indices::U32(m.indices));
             let skin = match compact {
                 Some((joints, weights, list)) => {
                     mesh.insert_attribute(Mesh::ATTRIBUTE_JOINT_INDEX, VertexAttributeValues::Uint16x4(joints));
@@ -612,21 +884,26 @@ impl CpuModel {
                     // Aabb stays the bind-space one
                     let _ = mesh.generate_skinned_mesh_bounds();
                     let ibm: Vec<Mat4> = list.iter().map(|(_, b)| *b).collect();
-                    Some((ibms.add(SkinnedMeshInverseBindposes::from(ibm)), list.iter().map(|(s, _)| *s).collect()))
-                }
-                None if !m.skin.is_empty() => {
-                    // not skinnable on the GPU (see `compact_skin`): drawn in its rest pose, CPU-skinned once
-                    let (p, n, t) = m.posed(&m.rest_matrices(&self.joints));
-                    mesh.insert_attribute(Mesh::ATTRIBUTE_POSITION, p);
-                    mesh.insert_attribute(Mesh::ATTRIBUTE_NORMAL, n);
-                    mesh.insert_attribute(Mesh::ATTRIBUTE_TANGENT, t);
-                    None
+                    Some((ibm, list.iter().map(|(s, _)| *s).collect::<Vec<usize>>()))
                 }
                 None => None,
             };
-            parts.push(ModelPart { mesh: meshes.add(mesh), material: mat.clone(), skin });
+            parts.push(BuiltPart { mesh, material: m.material, skin });
         }
-        ModelAssets { parts, joints: Arc::new(self.joints.clone()), tweaks: Arc::new(self.tweaks.clone()), scale: self.scale, bounds: self.bounds(), hide_body: self.hide_body, casts_light_shadow: self.casts_light_shadow, held: Arc::new(self.held.clone()) }
+        BuiltModel {
+            images,
+            tiles,
+            sphere,
+            materials: std::mem::take(&mut self.materials),
+            parts,
+            joints: std::mem::take(&mut self.joints),
+            tweaks: std::mem::take(&mut self.tweaks),
+            scale: self.scale,
+            bounds,
+            hide_body: self.hide_body,
+            held: std::mem::take(&mut self.held),
+            emission: std::mem::take(&mut self.emission),
+        }
     }
 
     /// Notes the meshes that cannot be skinned on the GPU (drawn in a CPU-baked rest pose). Joint matrices are held
@@ -643,6 +920,21 @@ impl CpuModel {
 mod tests {
     use super::*;
 
+    #[test]
+    fn scene_memory_concurrent_models_share_an_upload_without_crossing_sources() {
+        let mut images = Assets::<Image>::default();
+        let party = super::super::load::TexMemo::default();
+        let other = super::super::load::TexMemo::default();
+        let make = |nearest| TexSlot::New(Image::default(), ("skin.tex".into(), nearest), 4);
+        let a = make(false);
+        let b = make(false);
+        let uploaded = a.add(&mut images, Some(&party));
+        assert_eq!(b.add(&mut images, Some(&party)), uploaded);
+        assert_eq!(images.len(), 1);
+        assert_ne!(make(true).add(&mut images, Some(&party)), uploaded);
+        assert_ne!(make(false).add(&mut images, Some(&other)), uploaded);
+    }
+
     /// The visor rule (docs/tech/npc-re/visor.md section 3): the game multiplies the local rotation of `j_ex_met_va` on the right by a
     /// rotation of the entry's angle about local Z, with the standard quaternion convention (positive angle = counter-clockwise seen
     /// from +Z): a child hanging at +X of a hinge at the origin goes to +Y for +90 degrees, never to -Y; the bones under the hinge follow.
@@ -651,7 +943,7 @@ mod tests {
         let hinge = Mat4::from_translation(Vec3::new(0.0, 1.7, 0.1)) * Mat4::from_rotation_y(0.4);
         let child = hinge * Mat4::from_translation(Vec3::new(0.2, 0.0, 0.0));
         let mut m = vec![Mat4::IDENTITY, hinge, child];
-        let t = ResolvedTweak { joint: 1, kind: JointTweakKind::RotateZ(90f32.to_radians()), below: vec![2] };
+        let t = ResolvedTweak { joint: 1, kind: JointTweakKind::RotateZ(90f32.to_radians()), below: vec![2], parent: None };
         apply_tweaks(&[t], &mut m);
         // the hinge keeps its place and turns by R_z on the right
         assert!(m[1].w_axis.abs_diff_eq(hinge.w_axis, 1e-5));
@@ -665,6 +957,22 @@ mod tests {
         // the child follows the hinge: its own place is the old one turned about the hinge
         let moved = m[2].transform_point3(Vec3::ZERO);
         assert!(hinge.inverse().transform_point3(moved).abs_diff_eq(Vec3::new(0.0, 0.2, 0.0), 1e-5));
+    }
+
+    /// The tail rule (customize-8.0-exe.md 11.1): the second bone goes to `A.t + s (B.t - A.t)`, scaled along its own X; the bone
+    /// under it shifts by the same offset and gets the same scale, the first bone does not move.
+    #[test]
+    fn the_tail_bone_slides_along_its_parent_line_and_what_hangs_under_it_follows() {
+        let a = Mat4::from_translation(Vec3::new(0.0, 1.0, 0.0));
+        let b = Mat4::from_translation(Vec3::new(0.0, 1.0, -0.2));
+        let c = Mat4::from_translation(Vec3::new(0.0, 1.0, -0.5));
+        let mut m = vec![a, b, c];
+        let t = ResolvedTweak { joint: 1, kind: JointTweakKind::LerpFromParent { s: 1.5, scale: Vec3::new(1.5, 1.0, 1.0) }, below: vec![2], parent: Some(0) };
+        apply_tweaks(&[t], &mut m);
+        assert!(m[0].abs_diff_eq(a, 1e-6));
+        assert!(m[1].w_axis.truncate().abs_diff_eq(Vec3::new(0.0, 1.0, -0.3), 1e-6));
+        assert!(m[2].w_axis.truncate().abs_diff_eq(Vec3::new(0.0, 1.0, -0.6), 1e-6));
+        assert!((m[2].x_axis.x - 1.5).abs() < 1e-6 && (m[2].y_axis.y - 1.0).abs() < 1e-6);
     }
 
     fn mesh(joints: Vec<[u16; 4]>, weights: Vec<[f32; 4]>, skin: usize) -> CpuMesh {
@@ -739,6 +1047,36 @@ mod tests {
             let t = CpuTexture::with_box_mips("t".into(), w, h, px.clone(), false);
             assert_eq!(t.mips, naive_mips(w, h, px), "{w}x{h}");
         }
+    }
+
+    /// `build` is the part of the conversion that needs no world: the images come out with their whole mip chain in one buffer, and a part
+    /// whose material does not exist (or is hidden) is left out, as `to_assets` always did.
+    #[test]
+    fn build_makes_the_images_without_a_world_and_leaves_out_parts_without_material() {
+        let mut m = CpuModel::default();
+        m.textures.push(CpuTexture::with_box_mips("t".into(), 4, 4, vec![255; 64], false));
+        let mut part = mesh(vec![[0; 4]], vec![[1.0, 0.0, 0.0, 0.0]], 0);
+        part.indices = vec![0, 0, 0];
+        part.material = 3;
+        m.meshes.push(part);
+        let b = m.build();
+        assert_eq!(b.images.len(), 1);
+        let TexSlot::New(img, _, bytes) = &b.images[0] else { panic!("no memo: the image is made") };
+        assert_eq!(img.texture_descriptor.mip_level_count, 3);
+        assert_eq!(img.data.as_ref().map(|d| d.len()), Some(64 + 16 + 4));
+        assert_eq!(*bytes, 64 + 16 + 4);
+        assert!(b.parts.is_empty());
+    }
+
+    #[test]
+    fn only_character_gear_squares_rgb_at_upload_and_keeps_coverage() {
+        let c = [[1.0, 0.5, 0.25, 0.5]];
+        let colours = c.to_vec();
+        let ptr = colours.as_ptr();
+        let converted = vertex_colors(ShaderKind::Character, colours);
+        assert_eq!(converted.as_ptr(), ptr);
+        assert_eq!(converted, [[1.0, 0.25, 0.0625, 0.5]]);
+        assert_eq!(vertex_colors(ShaderKind::LegacyA, c.to_vec()), c);
     }
 
     #[test]

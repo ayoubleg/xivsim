@@ -12,7 +12,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use bevy::prelude::*;
+use bevy::{light::NotShadowCaster, prelude::*};
 use xivsim_pack::schema::{CompanionToml, IndicatorToml, PlaceholdersToml, ZoneToml};
 use xivsim_sim_core::view::WorldView;
 use xivsim_sim_core::{EntityRef, GameRef, GameSheet, NpcId, Text as MsgText};
@@ -248,7 +248,7 @@ pub fn sync(
         let chips = chips_of(&data, &st, lang, v, EntityRef::Player(p.slot), &p.statuses);
         if !chips.is_empty() {
             // the head point of the interface's name plate (ui/fight/targeting.rs `screen_points`): the stack goes over it
-            want.insert(EntityRef::Player(p.slot), (to_world(p.pos, p.y + 2.35), chips, ABOVE_PLATE));
+            want.insert(EntityRef::Player(p.slot), (to_world(super::party::drawn_pos(v, p), p.y + 2.35), chips, ABOVE_PLATE));
         }
     }
     for n in v.npcs.iter().filter(|n| n.visible) {
@@ -381,8 +381,8 @@ fn spawn_disc(commands: &mut Commands, meshes: &mut Assets<Mesh>, mats: &mut Ass
     commands
         .spawn((Transform::from_translation(at), Visibility::Inherited))
         .with_children(|p| {
-            p.spawn((Mesh3d(meshes.add(flat_mesh(body, 0.0))), MeshMaterial3d(fill), Transform::default()));
-            p.spawn((Mesh3d(meshes.add(flat_mesh(rim, 0.0))), MeshMaterial3d(edge), Transform::from_xyz(0.0, 0.01, 0.0)));
+            p.spawn((Mesh3d(meshes.add(flat_mesh(body, 0.0))), MeshMaterial3d(fill), NotShadowCaster, Transform::default()));
+            p.spawn((Mesh3d(meshes.add(flat_mesh(rim, 0.0))), MeshMaterial3d(edge), NotShadowCaster, Transform::from_xyz(0.0, 0.01, 0.0)));
         })
         .id()
 }

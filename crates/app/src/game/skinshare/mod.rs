@@ -1,7 +1,7 @@
 //! The personal looks of the players, shared through the session (docs/tech/skin-share.md sections 8 to 13).
 //!
 //! A player who sits with an appearance of the library announces it (`SkinMsg::Announce`: the manifest, the game files it is made of by path
-//! and SHA-256, and the index of the look as its description) and sends to the cache server only the files it lacks. Each other player
+//! and SHA-256, and the index of the look as its description) and deposits files only on another player's request. Each other player
 //! resolves the files at home first (installed game, `packs/*/game`, its cache of received files: path AND hash must agree), asks the
 //! server for the rest, checks every file (`guard::check_file` with the bounded readers of `xivformats`), and only then draws the look on
 //! that player's seat, assembled by the very code that draws the local player's own (`actors::Models::set_figure`, the index of the
@@ -198,7 +198,7 @@ enum Made {
 
 struct Upload {
     shared: Arc<UpShared>,
-    /// lazy deposit: the files this run was asked for (empty for an eager run)
+    /// Files requested in this run. Other requests can arrive while it is running.
     of: std::collections::BTreeSet<Hash>,
     #[allow(dead_code)] // the page steps it
     runner: Runner,
@@ -213,9 +213,8 @@ impl Drop for Upload {
 enum Sender {
     Idle { reads: u64, since: f64 },
     Building(Inbox<Made>),
-    /// `lazy` (an appearance made of the game's files): nothing is deposited at the announcement, only the files a receiver could not
-    /// get at home or from a hosted pack and asked for with `Resend` (`pending`). A converted skin has no other source: it is sent whole.
-    Ready { manifest: Manifest, src: Arc<dyn FileSource + Send + Sync>, kind: AppearanceKind, sourced: Vec<Hash>, for_client: u32, announced: bool, upload: Option<Upload>, uploaded: bool, lazy: bool, pending: std::collections::BTreeSet<Hash> },
+    /// All appearances, including converted skins, wait for a viewer's `Resend`.
+    Ready { manifest: Manifest, src: Arc<dyn FileSource + Send + Sync>, kind: AppearanceKind, sourced: Vec<Hash>, for_client: u32, announced: bool, upload: Option<Upload>, pending: std::collections::BTreeSet<Hash> },
     /// nothing to share (no look, not allowed, refused): idle for good until the next fight
     Off,
 }
@@ -542,8 +541,8 @@ pub fn skin_step(
             }
             SkinMsg::Uploaded { manifest_id, sourced } => {
                 // the files the owner does not send: this download may settle for the ones the server cannot give
-                if let Some(d) = share.inc.values().find(|d| d.id == manifest_id) {
-                    *d.shared.sourced.lock().unwrap_or_else(|e| e.into_inner()) = sourced;
+                for d in share.inc.values().filter(|d| d.id == manifest_id) {
+                    *d.shared.sourced.lock().unwrap_or_else(|e| e.into_inner()) = sourced.clone();
                 }
             }
             SkinMsg::Cleared { player } => {
@@ -559,20 +558,9 @@ pub fn skin_step(
                 status.local_only = Some(format!("{reason:?}"));
             }
             SkinMsg::Resend { manifest_id, hashes } => {
-                if let Sender::Ready { manifest, upload, uploaded, lazy, pending, .. } = &mut share.sender {
-                    if *lazy {
-                        // somebody could not get these at home nor from a hosted pack: they are deposited now, and only they
-                        if manifest.id() == manifest_id {
-                            let mine = manifest.blobs();
-                            let wanted: Vec<Hash> = hashes.into_iter().filter(|h| mine.contains_key(h)).collect();
-                            if !wanted.is_empty() {
-                                info!("XIVSIM_SKIN {} file(s) asked for: deposited on request", wanted.len());
-                            }
-                            pending.extend(wanted);
-                        }
-                    } else if upload.is_none() {
-                        // the server lost files of mine: the same plan finds what is missing and sends it again
-                        *uploaded = false;
+                if let Sender::Ready { manifest, sourced, for_client, announced: true, pending, .. } = &mut share.sender {
+                    if *for_client == my && manifest.id() == manifest_id {
+                        pending.extend(manifest.requested(hashes, sourced));
                     }
                 }
             }
@@ -586,22 +574,18 @@ pub fn skin_step(
     #[cfg(target_arch = "wasm32")]
     let _ = (&settings, &mut status);
 
-    // an upload that is not running (first time, a reconnection, a `Resend`): start it
-    if let Sender::Ready { manifest, src, kind, sourced, upload, uploaded, announced, lazy, pending, .. } = &mut share.sender {
-        let wanted = if *lazy { !pending.is_empty() } else { !*uploaded };
-        if *announced && upload.is_none() && wanted {
+    // Coalesce requests, keeping in-flight hashes pending until their batch finishes.
+    if let Sender::Ready { manifest, src, kind, upload, announced, pending, .. } = &mut share.sender {
+        if capable && *announced && upload.is_none() && !pending.is_empty() {
             let cfg = share.cfg.as_ref().expect("built above");
-            // lazy: what is not asked for is skipped (like the files of a hosted pack)
-            let of: std::collections::BTreeSet<Hash> = if *lazy { pending.clone() } else { Default::default() };
-            let skip: Vec<Hash> = if *lazy { manifest.blobs().into_keys().filter(|h| !of.contains(h)).collect() } else { sourced.clone() };
-            match UpJob::new(manifest.clone(), src.clone(), http_for(cfg), kind.tag(), &skip) {
+            let of = pending.clone();
+            match UpJob::new(manifest.clone(), src.clone(), http_for(cfg), kind.tag(), &of) {
                 Ok((job, shared)) => {
                     *upload = Some(Upload { shared, of, runner: Runner::start("skin-upload", Box::new(job)) });
                 }
                 Err(why) => {
                     warn!("XIVSIM_SKIN not shared: {why}");
                     status.local_only = Some(why.to_string());
-                    *uploaded = true;
                     pending.clear();
                 }
             }
@@ -619,36 +603,28 @@ pub fn skin_step(
                 share.last_logged_up = now;
                 info!("XIVSIM_SKIN progress up: {:?} files {}/{} bytes {}/{}", p.state, p.files_done, p.files_total, p.bytes_done, p.bytes_total);
             }
-            let of = u.of.clone();
+            if done.is_some() {
+                pending.retain(|h| !u.of.contains(h));
+            }
             match done {
                 Some(UpOutcome::Done) => {
                     let c = &u.shared.counts;
                     info!(
-                        "XIVSIM_SKIN upload done: {} files ({} of the 8.0 pack, not sent), {} already on the server, {} sent ({} bytes), {} plan(s)",
-                        manifest.blobs().len(),
-                        sourced.len(),
+                        "XIVSIM_SKIN upload done: {} files requested, {} already on the server, {} sent ({} bytes), {} plan(s)",
+                        u.of.len(),
                         u.shared.already.load(Ordering::Relaxed),
                         c.puts.load(Ordering::Relaxed),
                         c.put_bytes.load(Ordering::Relaxed),
                         c.plans.load(Ordering::Relaxed)
                     );
-                    if !*lazy {
-                        out.push(SkinMsg::Uploaded { manifest_id: manifest.id(), sourced: sourced.clone() });
-                    }
-                    *uploaded = true;
-                    pending.retain(|h| !of.contains(h));
                     *upload = None;
                 }
                 Some(UpOutcome::Disabled) => {
                     info!("XIVSIM_SKIN the server does not share looks: the default characters show");
-                    *uploaded = true;
-                    pending.retain(|h| !of.contains(h));
                     *upload = None;
                 }
                 Some(UpOutcome::Failed(e)) => {
                     warn!("XIVSIM_SKIN upload failed: {e}");
-                    *uploaded = true;
-                    pending.retain(|h| !of.contains(h)); // the receivers ask again
                     *upload = None;
                 }
                 None => {}
@@ -798,12 +774,12 @@ fn sender_tick(share: &mut Share, solo: &mut Solo, models: &Models, settings: &c
         return;
     }
     // a new client id = a reconnection: the host forgot the announcement, say it again (the files are on the server: nothing is sent)
-    if let Sender::Ready { for_client, announced, upload, uploaded, .. } = &mut share.sender {
+    if let Sender::Ready { for_client, announced, upload, pending, .. } = &mut share.sender {
         if *for_client != my {
             *for_client = my;
             *announced = false;
             *upload = None;
-            *uploaded = false;
+            pending.clear();
         }
     }
     let layers = share.cfg.as_ref().map(|c| c.layers.clone()).unwrap_or_default();
@@ -851,8 +827,7 @@ fn sender_tick(share: &mut Share, solo: &mut Solo, models: &Models, settings: &c
                     for f in manifest.files.iter().filter(|f| sourced.contains(&f.sha256)) {
                         info!("XIVSIM_SKIN pack-sourced {} {} bytes", f.path, f.size);
                     }
-                    let lazy = !matches!(kind, AppearanceKind::ConvertedSkin { .. });
-                    Sender::Ready { manifest, src, kind, sourced, for_client: my, announced: false, upload: None, uploaded: false, lazy, pending: Default::default() }
+                    Sender::Ready { manifest, src, kind, sourced, for_client: my, announced: false, upload: None, pending: Default::default() }
                 }
                 Made::Local(why) => {
                     info!("XIVSIM_SKIN my look stays on this machine: {why}; nothing is announced or sent");
@@ -865,7 +840,7 @@ fn sender_tick(share: &mut Share, solo: &mut Solo, models: &Models, settings: &c
                 }
             };
         }
-        Sender::Ready { manifest, kind, announced, lazy, sourced, .. } => {
+        Sender::Ready { manifest, kind, announced, sourced, .. } => {
             if !*announced {
                 let m = manifest.clone();
                 if let Err(e) = m.validate(&Limits::default().for_kind(*kind)) {
@@ -876,9 +851,7 @@ fn sender_tick(share: &mut Share, solo: &mut Solo, models: &Models, settings: &c
                 info!("XIVSIM_SKIN announce: manifest {} to the host (client {my}), type {kind:?}", short(&m.id()));
                 out.push(SkinMsg::Announce { manifest: m, kind: Some(kind.tag()) });
                 *announced = true;
-                if *lazy {
-                    // no deposit: the others look at home first, then ask for what they lack (`Resend`)
-                    info!("XIVSIM_SKIN deposit on request: nothing is sent at the announcement, only the files a player asks for");
+                if !sourced.is_empty() {
                     out.push(SkinMsg::Uploaded { manifest_id: manifest.id(), sourced: sourced.clone() });
                 }
             }

@@ -1,0 +1,229 @@
+# Cosmetic phase-clock estimates for the HUD. Method and coverage: docs/tech/dsr-hp.md.
+
+# Each target has its own bar. P5 redirects the damage as the party and the
+# Starstorm targets change. The 136 spawns in the December recordings agree.
+[curve.meteor_circle]
+npc = "meteor_circle"
+phase = "p5"
+max_hp = 116948
+source = "17 Holy Meteor sets in four December recordings"
+points = [{ at = "spawn", hp = 100.0 }]
+
+[curve.thordan]
+npc = "thordan"
+phase = "p2"
+max_hp = 7439000
+source = "13 aligned replay clears"
+points = [
+  { t = 0.0, hp = 100.0 },
+  { t = 10.0, hp = 90.7 },
+  { t = 20.0, hp = 75.8 },
+  { t = 30.0, hp = 66.1 },
+  { t = 40.0, hp = 63.6 },
+  { t = 50.0, hp = 63.6 },
+  { t = 65.0, hp = 63.4 },
+  { t = 75.0, hp = 55.5 },
+  { t = 85.0, hp = 46.4 },
+  { t = 95.0, hp = 39.7 },
+  { t = 101.0, hp = 35.9 },
+  { t = 110.0, hp = 35.4 },
+  { t = 145.0, hp = 35.4 },
+  { t = 160.0, hp = 26.4 },
+  { t = 167.0, hp = 15.7 },
+  { t = 175.0, hp = 4.4 },
+  { t = 178.0, hp = 1.9 },
+]
+
+[curve.nidhogg]
+npc = "nidhogg"
+phase = "p3"
+max_hp = 6449440
+source = "12 aligned replay clears"
+points = [
+  { t = 0.0, hp = 100.0 },
+  { t = 5.0, hp = 98.5 },
+  { t = 15.0, hp = 89.9 },
+  { t = 30.0, hp = 77.9 },
+  { t = 40.0, hp = 68.5 },
+  { t = 50.0, hp = 61.1 },
+  { t = 60.0, hp = 53.9 },
+  { t = 65.0, hp = 50.9 },
+  { t = 75.0, hp = 43.0 },
+  { t = 85.0, hp = 35.8 },
+  { t = 90.0, hp = 30.3 },
+  { t = 95.0, hp = 20.7 },
+  { t = 100.0, hp = 10.7 },
+  { t = 105.0, hp = 4.2 },
+  { t = 109.0, hp = 0.3 },
+]
+
+[curve.left_eye]
+npc = "left_eye"
+phase = "p4"
+max_hp = 3979000
+source = "10 aligned replay clears"
+points = [
+  { t = 0.0, hp = 100.0 },
+  { t = 10.0, hp = 95.3 },
+  { t = 20.0, hp = 87.7 },
+  { t = 25.0, hp = 83.7 },
+  { t = 30.0, hp = 63.1 },
+  { t = 35.0, hp = 42.9 },
+  { t = 40.0, hp = 39.6 },
+  { t = 45.0, hp = 39.3 },
+  { t = 50.0, hp = 28.9 },
+  { t = 55.0, hp = 18.5 },
+  { t = 60.0, hp = 8.3 },
+]
+
+[curve.right_eye]
+npc = "right_eye"
+phase = "p4"
+max_hp = 4860608
+source = "10 aligned replay clears"
+points = [
+  { t = 6.0, hp = 49.2 },
+  { t = 10.0, hp = 47.3 },
+  { t = 20.0, hp = 41.2 },
+  { t = 30.0, hp = 36.5 },
+  { t = 40.0, hp = 29.7 },
+  { t = 45.0, hp = 24.5 },
+  { t = 50.0, hp = 18.8 },
+  { t = 55.0, hp = 14.1 },
+  { t = 60.0, hp = 9.9 },
+  { t = 62.0, hp = 8.1 },
+]
+
+[curve.thordan_p5]
+npc = "thordan_p5"
+phase = "p5"
+max_hp = 5821796
+source = "8 aligned replay surrenders, then one complete late tank swap anchored on the second Quaga"
+points = [
+  { t = 0.0, hp = 100.0 },
+  { t = 10.0, hp = 88.8 },
+  { t = 20.0, hp = 78.4 },
+  { t = 30.0, hp = 69.8 },
+  { t = 45.0, hp = 68.2 },
+  { t = 55.0, hp = 68.2 },
+  { t = 60.0, hp = 65.0 },
+  { t = 70.0, hp = 47.6 },
+  { t = 80.0, hp = 31.6 },
+  { t = 90.0, hp = 22.1 },
+  { t = 100.0, hp = 19.9 },
+  { t = 130.0, hp = 19.9 },
+  # Replay 1, pull 8. Quaga II +0.92 through +26.69, shifted to the practice clock.
+  { t = 139.18, hp = 18.9 },
+  { t = 144.37, hp = 16.44 },
+  { t = 149.94, hp = 13.28 },
+  { t = 153.58, hp = 11.37 },
+  { t = 155.98, hp = 9.21 },
+  { t = 158.98, hp = 7.38 },
+  { t = 161.95, hp = 4.83 },
+  { t = 164.95, hp = 2.3 },
+]
+
+[curve.nidhogg_p6]
+npc = "nidhogg_p6"
+phase = "p6"
+max_hp = 4535368
+source = "3 aligned replay clears"
+points = [
+  { t = 0.0, hp = 100.0 },
+  { t = 10.0, hp = 94.6 },
+  { t = 20.0, hp = 82.5 },
+  { t = 30.0, hp = 69.0 },
+  { t = 40.0, hp = 65.7 },
+  { t = 50.0, hp = 64.7 },
+  { t = 60.0, hp = 63.3 },
+  { t = 70.0, hp = 58.0 },
+  { t = 80.0, hp = 51.7 },
+  { t = 90.0, hp = 43.2 },
+  { t = 100.0, hp = 34.3 },
+  { t = 110.0, hp = 29.4 },
+  { t = 120.0, hp = 24.1 },
+  { t = 130.0, hp = 19.4 },
+  { t = 140.0, hp = 12.1 },
+  { t = 145.0, hp = 9.6 },
+  { t = 150.0, hp = 7.7 },
+  { t = 155.0, hp = 6.7 },
+  { t = 158.0, hp = 6.7 },
+  { t = 161.0, hp = 5.2 },
+]
+
+[curve.hraesvelgr_p6]
+npc = "hraesvelgr_p6"
+phase = "p6"
+max_hp = 4535368
+source = "3 aligned replay clears"
+points = [
+  { t = 0.0, hp = 100.0 },
+  { t = 10.0, hp = 92.4 },
+  { t = 20.0, hp = 79.7 },
+  { t = 30.0, hp = 71.0 },
+  { t = 40.0, hp = 63.9 },
+  { t = 50.0, hp = 55.1 },
+  { t = 60.0, hp = 46.5 },
+  { t = 70.0, hp = 41.1 },
+  { t = 80.0, hp = 40.8 },
+  { t = 90.0, hp = 38.3 },
+  { t = 100.0, hp = 34.1 },
+  { t = 110.0, hp = 30.9 },
+  { t = 120.0, hp = 25.4 },
+  { t = 130.0, hp = 19.4 },
+  { t = 140.0, hp = 11.7 },
+  { t = 145.0, hp = 7.5 },
+  { t = 150.0, hp = 5.8 },
+  { t = 155.0, hp = 5.8 },
+  { t = 158.0, hp = 5.8 },
+  { t = 161.0, hp = 5.7 },
+]
+
+[curve.dragonking]
+npc = "dragonking"
+phase = "p7"
+max_hp = 12178508
+source = "5 aligned cached FF Logs kills; replay spawn HP"
+points = [
+  { t = 0.0, hp = 100.0 },
+  { t = 10.2, hp = 94.3 },
+  { t = 20.0, hp = 89.2 },
+  { t = 30.0, hp = 85.5 },
+  { t = 40.0, hp = 81.6 },
+  { t = 45.0, hp = 79.7 },
+  { t = 80.0, hp = 58.1 },
+  { t = 90.0, hp = 52.6 },
+  { t = 100.0, hp = 48.6 },
+  { t = 110.0, hp = 45.3 },
+  { t = 120.0, hp = 41.8 },
+  { t = 160.0, hp = 22.7 },
+  { t = 170.0, hp = 19.0 },
+  { t = 180.0, hp = 15.1 },
+  { t = 185.0, hp = 11.5 },
+  { t = 190.0, hp = 7.6 },
+  { t = 195.0, hp = 3.5 },
+  { t = 196.0, hp = 2.3 },
+]
+
+# Rewind-only expected HP. The clear follows the median progress of 10 replays from December 12,
+# with each damage window scaled from targetable to 0 HP, then fitted to the practice kill time.
+# Success and insufficient damage are scripted by inter_enrage in phases/intermission/boss.rhai.
+[curve.rewind_spear_clear]
+max_hp = 548756
+points = [
+  { at = "spawn", hp = 100.0 },
+  { entry = "pierce_cast", hp = 84.6 },
+  { entry = "pierce_cast", offset = 2.76, hp = 66.0 },
+  { entry = "pierce_cast", offset = 5.46, hp = 43.6 },
+  { entry = "pierce_cast", offset = 8.17, hp = 20.5 },
+  { entry = "spear_dies", offset = -0.016667, hp = 0.0 },
+]
+
+# The recordings all cleared. This curve represents an example of insufficient damage.
+[curve.rewind_spear_enrage]
+max_hp = 548756
+points = [
+  { at = "spawn", hp = 100.0 },
+  { entry = "pierce_cast", hp = 84.0 },
+  { entry = "pierce_lands", hp = 20.0 },
+]

@@ -1,5 +1,6 @@
-# P2 #4 with the OT aiming the Plasma Shield 35° off (p2_ot_shield = 2, choice_or P2:1371): one fail at 120.97 s, in
-# Godot too (oracle/README.md "Échecs trouvés en P2"). "%.0f" of 22.5 is "23" (GDScript rounding, godot_fixed).
+# P2 #4 with the OT aiming the Plasma Shield 50° off (p2_ot_shield = 2, choice_or P2:1371): one fail at 120.97 s, in
+# Godot too with its 35° and 22.5° (oracle/README.md "Échecs trouvés en P2"). User ruling 2026-12-12: tolerance 40° (AsuMech),
+# so the wipe option moved from 35° to 50°.
 # User ruling 2026-12-02: reported as a WIPE with its reason (tea-p2-wipe-plasma-shield); the oracle comparison passes
 # through the approved exception R2-plasma-shield-wipe (fail text only). 35° off is never_rolled: only fixed by hand.
 [run]
@@ -14,5 +15,5 @@ focus = "r1"
 clean = false
 fail_count = 1
 dead = []
-fails = ["WIPE: Plasma Shield not turned toward the group (35° off, max 23°): it cannot be damaged, Cruise Chaser's enrage wipes the party."]
+fails = ["WIPE: Plasma Shield not turned toward the group (50° off, max 40°): it cannot be damaged, Cruise Chaser's enrage wipes the party."]
 oracle = "oracle/p2/m4_verdict_water_lightning_2__p2_water2-0+p2_nisi_initial-1+p2_ot_shield-2.jsonl"

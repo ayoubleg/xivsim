@@ -8,15 +8,12 @@
 //! time/1403be1e0 (clips), time/1403ae820 (fade API), time/1408ccf00 (scheduler life), binder/1403c19d0 (Point binder
 //! N * A), binder/1403bf020 (root scale), spawn/D1..D3.
 //!
-//! THE TREE. The Godot sim keeps one node per effect, emitter and particle; `_process` runs over them in tree order
-//! (parent before children, children in creation order) and a node created during a frame is first processed on the
-//! next frame (Godot 4 copies the process list before iterating: `SceneTree::_process_group`). `queue_free` deletes at
-//! the end of the frame, so a node freed during the frame is still processed and still counted by `get_child_count`
-//! until then. The global RNG is drawn in that order, so this arena reproduces it: [`Slot::children`] keeps creation
-//! order, [`EffectInstance::snapshot`] lists the nodes to process, deletions wait for [`EffectInstance::end_frame`].
+//! The active roots are fixed at the start of each timeline step. Each root then walks the live
+//! child list in creation order, including children appended in that pass (1403ae820, slot 13).
+//! This order determines global RNG consumption. Deletions wait for [`EffectInstance::end_frame`].
 
 use crate::def::{BinderDef, EffectDef};
-use crate::draw::{texture_slots, DrawItem, DrawList, RenderState, UvState};
+use crate::draw::{DrawItem, DrawList, UvState};
 use crate::emitter::{bump_counter, child_life, spawn_shape, ChildSpawn, EmitterInst, ShapeSample, TopLevel, CHILD_CAP, FOREVER};
 use crate::kinds::{geom, prvt, Camera};
 use crate::math::{engine_mode, root_matrix_r, Basis, Vec3, Xform};
@@ -30,7 +27,7 @@ use std::sync::Arc;
 pub const ENDLESS: f64 = 1.0e9;
 
 /// What the host gives when it starts an effect (instance.gd:7 `opts`).
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct SpawnParams {
     /// Placement of the effect in the world, engine space (the holder node of the sim: position + orientation).
     pub host: Xform,
@@ -108,8 +105,6 @@ pub struct Slot {
     pub children: Vec<usize>,
     /// `queue_free` called: deleted at the end of the frame.
     pub queued: bool,
-    /// Frame number of creation (a node is not processed on its creation frame).
-    pub born: u64,
     /// Creation serial (registration order).
     pub serial: u64,
     /// The top-level emitter above (itself for a top-level emitter): its node transform is the binder matrix.
@@ -159,19 +154,31 @@ pub trait KindRegistry {
 #[derive(Debug)]
 pub struct EffectInstance {
     pub id: u64,
+    /// Registration order for the owner sort. A level placement can be registered
+    /// before the weather starts its scheduler. The runtime handle stays unique.
+    pub owner_serial: u64,
     pub def: Arc<EffectDef>,
     pub params: SpawnParams,
+    /// Host RGB multiplier (14038f910). Particle curves still control the base colour.
+    pub color_multiplier: [f32; 3],
     /// Frames of the current run.
     pub t: f64,
     pub speed: f64,
     elapsed: f64,
     pub run_length: f64,
+    /// Storage addresses are valid only until the node is freed at end of frame.
+    /// Use Slot::serial for the identity of a node across successive frames.
     pub slots: Vec<Option<Slot>>,
+    free: Vec<usize>,
+    pending_free: Vec<usize>,
+    /// Stable registration order even when slot addresses are recycled.
+    particles: Vec<usize>,
     pub roots: Vec<usize>,
     pub spawns: Vec<TlSpawn>,
     fades: Vec<Fade>,
     clip_ends: Vec<ClipEnd>,
     bound: Vec<Bound>,
+    target_point_follow_through_cutoff: bool,
     /// Emitters detached by a closed binder (CoUF over): their node world matrix is kept (instance.gd:757-761).
     frozen: BTreeMap<usize, Xform>,
     /// Top-level emitters placed in WORLD space this frame by a Target binder (instance.gd:787 `_follow_target`: the
@@ -189,6 +196,8 @@ pub struct EffectInstance {
     /// The instance itself was freed (queue_free).
     pub queued: bool,
     pub born: u64,
+    /// Host calls that start a timeline outside a step (`fire_trigger`, `release`): [`crate::Runtime::revision`] reads it.
+    edits: u64,
     next_serial: u64,
     /// Root matrix (time/1403b1350) and the header root scale |RvS| (instance.gd:79-90).
     pub root: Xform,
@@ -209,8 +218,7 @@ pub struct Stats {
 pub struct Ctx<'a> {
     pub rng: &'a mut Rng,
     pub kinds: &'a dyn KindRegistry,
-    pub frame: u64,
-    /// Frame time in seconds (Godot `delta`).
+    /// Frame time in seconds.
     pub delta: f64,
     /// The view camera in engine world space (emitter billboards RBDT 4/5/6/8/9 and RoTp, xiv_vfx_emitter.gd:662
     /// `_camera_frame`); `None` = the identity frame (no camera given to the runtime).
@@ -227,18 +235,24 @@ impl EffectInstance {
         let mut inst = EffectInstance {
             created,
             id,
+            owner_serial: id,
             def,
             params,
+            color_multiplier: [1.0; 3],
             t: 0.0,
             speed: 1.0,
             elapsed: 0.0,
             run_length: 0.0,
             slots: Vec::new(),
+            free: Vec::new(),
+            pending_free: Vec::new(),
+            particles: Vec::new(),
             roots: Vec::new(),
             spawns: Vec::new(),
             fades: Vec::new(),
             clip_ends: Vec::new(),
             bound: Vec::new(),
+            target_point_follow_through_cutoff: false,
             frozen: BTreeMap::new(),
             placed: BTreeMap::new(),
             linear_pts: BTreeMap::new(),
@@ -247,6 +261,7 @@ impl EffectInstance {
             loops_ended: false,
             queued: false,
             born: frame,
+            edits: 0,
             next_serial: 0,
             root,
             rvs_abs,
@@ -255,6 +270,12 @@ impl EffectInstance {
         inst.run_length = inst.length();
         inst.init_spawns();
         inst
+    }
+
+    /// Keep Target Point emitters following their actor past the authored CoUF cutoff.
+    /// The override is off by default. Set it before stepping the effect.
+    pub fn set_target_point_follow_through_cutoff(&mut self, enabled: bool) {
+        self.target_point_follow_through_cutoff = enabled;
     }
 
     fn scheduler_items(&self) -> Vec<(i64, f64, i64)> {
@@ -283,8 +304,8 @@ impl EffectInstance {
         ed.items.iter().filter(|i| i.is_emitter).any(|it| self.emitter_holds(it.target, depth + 1))
     }
 
-    /// `_length` (instance.gd:110, strict, H21/H22): ENDLESS when a trigger record names a timeline, when an item's
-    /// emitter holds an infinite particle, or when an item has no end; else the latest item end.
+    /// A trigger, an unbounded timeline item or an infinite particle can keep an effect alive.
+    /// EdTm is relative to the timeline, like StTm, and is not an extra duration after StTm.
     fn length(&self) -> f64 {
         let d = &self.def;
         if let Some(s) = d.file.schedulers.first() {
@@ -297,18 +318,12 @@ impl EffectInstance {
             if tl < 0 || tl as usize >= d.file.timelines.len() {
                 continue;
             }
-            for it in &d.file.timelines[tl as usize].items {
+            for it in d.file.timelines[tl as usize].items.iter().filter(|it| it.enabled) {
                 let e = i64::from(it.emitter);
-                let life = if e >= 0 && (e as usize) < d.emitters.len() { d.emitters[e as usize].life } else { -1.0 };
-                let end = f64::from(it.end);
-                let stop = if end >= 0.0 { end } else { life };
-                if e >= 0 && self.emitter_holds(e, 0) {
+                if it.end < 0 || (e >= 0 && self.emitter_holds(e, 0)) {
                     return ENDLESS;
                 }
-                if stop < 0.0 {
-                    return ENDLESS;
-                }
-                longest = longest.max(start + f64::from(it.start) + stop);
+                longest = longest.max(start + f64::from(it.end.max(it.start)));
             }
         }
         longest
@@ -367,11 +382,17 @@ impl EffectInstance {
         self.spawns.push(sp);
     }
 
+    /// How many times the host started a timeline by hand (`fire_trigger`, `release`).
+    pub fn edits(&self) -> u64 {
+        self.edits
+    }
+
     /// Host `FireTrigger(n + 1)` = trigger record `n` (time/1408ccf00, xiv_vfx_decor.gd `_spawn_by_trigger`): starts that
     /// record's timeline now. Used by hosts that start an effect whose scheduler has no item (a level effect driven by
     /// its shared group's timeline). Returns false when the record does not exist or names no timeline.
     pub fn fire_trigger(&mut self, record: i64) -> bool {
         let ok = self.def.file.schedulers.first().and_then(|s| s.triggers.get(usize::try_from(record).ok()?)).is_some_and(|t| t.timeline >= 0);
+        self.edits += 1;
         if ok {
             self.spawn_by_trigger(record);
         }
@@ -382,6 +403,7 @@ impl EffectInstance {
     /// Returns true when the trigger fired.
     pub fn release(&mut self) -> bool {
         let fires = self.def.file.schedulers.first().map(|s| s.triggers.first().map(|t| t.timeline >= 0).unwrap_or(false)).unwrap_or(false);
+        self.edits += 1;
         if !fires {
             self.queued = true;
             return false;
@@ -395,15 +417,25 @@ impl EffectInstance {
 
     // ---------------------------------------------------------------- tree helpers
 
-    fn add_slot(&mut self, parent: Option<usize>, node: Node, frame: u64) -> usize {
-        let id = self.slots.len();
+    fn add_slot(&mut self, parent: Option<usize>, node: Node) -> usize {
+        let id = self.free.pop().unwrap_or_else(|| {
+            self.slots.push(None);
+            self.slots.len() - 1
+        });
         let top = match (&node, parent) {
             (Node::Emitter(_), None) => id,
             (_, Some(p)) => self.slots[p].as_ref().map(|s| s.top).unwrap_or(id),
             (_, None) => id,
         };
         self.next_serial += 1;
-        self.slots.push(Some(Slot { node, parent, children: Vec::new(), queued: false, born: frame, serial: self.next_serial, top }));
+        match node {
+            Node::Emitter(_) => self.stats.emitters += 1,
+            Node::Particle(_) => {
+                self.stats.particles += 1;
+                self.particles.push(id);
+            }
+        }
+        self.slots[id] = Some(Slot { node, parent, children: Vec::new(), queued: false, serial: self.next_serial, top });
         match parent {
             Some(p) => {
                 if let Some(s) = self.slots[p].as_mut() {
@@ -436,7 +468,10 @@ impl EffectInstance {
     /// `queue_free` of a node (its subtree goes with it at the end of the frame).
     fn queue_free(&mut self, id: usize) {
         if let Some(s) = self.slots[id].as_mut() {
-            s.queued = true;
+            if !s.queued {
+                s.queued = true;
+                self.pending_free.push(id);
+            }
         }
     }
 
@@ -444,11 +479,20 @@ impl EffectInstance {
     /// child list from the head, reading `next` as it goes, so a child its own advance just appended (an emitter's new
     /// particle or sub-emitter) is advanced in this same pass. `roots` = the top-level emitters that existed before the
     /// instance's timeline step: the timeline creates its emitters in slot 14, after slot 13, so they are first advanced
-    /// on the next tick. (The Godot sim processed every node created during a frame on the next frame only,
-    /// `SceneTree::_process_group`: [`EffectInstance::snapshot`], kept for reference.)
+    /// on the next tick.
     pub fn process_tree(&mut self, roots: &[usize], cx: &mut Ctx) {
         for &r in roots {
             self.process_subtree(r, cx);
+        }
+    }
+
+    /// Timeline updates only append roots. Deletion waits for end_frame, so
+    /// the original prefix is a snapshot without cloning a Vec per effect.
+    pub(crate) fn advance(&mut self, cx: &mut Ctx) {
+        let n = self.roots.len();
+        self.process(cx);
+        for i in 0..n {
+            self.process_subtree(self.roots[i], cx);
         }
     }
 
@@ -470,40 +514,34 @@ impl EffectInstance {
         }
     }
 
-    /// Nodes to process this frame, in tree order, created before this frame (the Godot sim's order, see the module doc).
-    pub fn snapshot(&self, frame: u64) -> Vec<usize> {
-        let mut out = Vec::new();
-        let mut stack: Vec<usize> = self.roots.iter().rev().copied().collect();
-        while let Some(id) = stack.pop() {
-            let Some(s) = self.slots[id].as_ref() else { continue };
-            if s.born < frame {
-                out.push(id);
-            }
-            for c in s.children.iter().rev() {
-                stack.push(*c);
-            }
-        }
-        out
-    }
-
-    /// Deferred deletions of the frame (Godot deletes queued nodes after the process pass).
+    /// Release queued subtrees after the live traversal.
     pub fn end_frame(&mut self) {
-        let queued: Vec<usize> = (0..self.slots.len()).filter(|i| self.slots[*i].as_ref().map(|s| s.queued).unwrap_or(false)).collect();
-        for id in queued {
+        if self.pending_free.is_empty() {
+            return;
+        }
+        let root_count = self.roots.len();
+        while let Some(id) = self.pending_free.pop() {
             self.delete_subtree(id);
         }
-        let mut st = Stats::default();
-        for s in self.slots.iter().flatten() {
-            match s.node {
-                Node::Emitter(_) => st.emitters += 1,
-                Node::Particle(_) => st.particles += 1,
+        // No allocation is possible during deletion. Purge every surviving
+        // reference now, before the next timeline can claim a freed slot.
+        self.particles.retain(|&id| self.slots[id].is_some());
+        if self.roots.len() != root_count {
+            self.bound.retain(|b| self.slots[b.em].is_some());
+            for spawn in &mut self.spawns {
+                spawn.ems.retain(|&id| self.slots[id].is_some());
             }
         }
-        self.stats = st;
+        debug_assert_eq!(self.stats.particles, self.particles.len());
     }
 
     fn delete_subtree(&mut self, id: usize) {
         let Some(s) = self.slots[id].take() else { return };
+        self.free.push(id);
+        match s.node {
+            Node::Particle(_) => self.stats.particles -= 1,
+            Node::Emitter(_) => self.stats.emitters -= 1,
+        }
         match s.parent {
             Some(p) => {
                 if let Some(ps) = self.slots[p].as_mut() {
@@ -563,7 +601,7 @@ impl EffectInstance {
         )
     }
 
-    /// The instance's world frame (Godot `global_transform` of the instance node): host x root, the host without its
+    /// The instance's world frame: host x root, the host without its
     /// rotation for an emitter on world axes (instance.gd:622-625).
     fn instance_frame(&self, world_axes: bool) -> Xform {
         let host = if world_axes { Xform::new(Basis::IDENTITY, self.params.host.origin) } else { self.params.host };
@@ -741,7 +779,7 @@ impl EffectInstance {
                         }
                     }
                     let em = EmitterInst::new(&def.emitters[e as usize], None, top);
-                    let id = self.add_slot(None, Node::Emitter(em), cx.frame);
+                    let id = self.add_slot(None, Node::Emitter(em));
                     self.spawns[si].ems.push(id);
                     self.emitter_setup(id, cx);
                     // EFX.spawn_for (RadialBlur effectors): renderer-side, not in the core
@@ -893,7 +931,8 @@ impl EffectInstance {
             let kind_target = has_target && bd.is_target();
             let linear = has_target && matches!(bd.kind, 1 | 4);
             let couf = bd.couf_s;
-            if couf < 0.0 || (self.t - b.t0) <= couf {
+            let keep_following = self.target_point_follow_through_cutoff && kind_target && bd.is_point();
+            if keep_following || couf < 0.0 || (self.t - b.t0) <= couf {
                 if !kind_target && !linear && !self.frozen.contains_key(&b.em) {
                     self.apply_bind_point(b.em, b.binder, self.t - b.t0, true, rng);
                 }
@@ -919,6 +958,12 @@ impl EffectInstance {
         // world axes (binder without bFTO): the root does not take the host's rotation (instance.gd:622-625)
         let host = if world_axes { Xform::new(Basis::IDENTITY, self.params.host.origin) } else { self.params.host };
         host.mul(&self.root).mul(&node)
+    }
+
+    /// Two owner-local AVFX point lights for lit models, in shader order. Each
+    /// pair is world position in engine space, followed by linear RGB and reach.
+    pub fn owner_point_lights(&self) -> [[f32; 4]; 4] {
+        self.def.owner_lights.gather(self)
     }
 
     // ---------------------------------------------------------------- emitters
@@ -1008,9 +1053,7 @@ impl EffectInstance {
             let n = if kind == 0 { crc as i64 } else { it.cnt };
             for _ in 0..n.max(0) {
                 if cx.rng.chance(it.pr as i32) {
-                    bump_counter(&mut self.em(id).st, idx);
-                    let sh = self.shape(id, idx, cx.rng);
-                    self.spawn_item(id, idx, sh, cx);
+                    self.spawn_item(id, idx, cx);
                 }
             }
         }
@@ -1057,20 +1100,23 @@ impl EffectInstance {
         Some(spawn_shape(&ed.shape, &mut e.st, &m, mode, &def.file.models, rng))
     }
 
-    /// `_d1_spawn` (emitter.gd:881): ItPr -> particle, ItEm -> child emitter.
-    fn spawn_item(&mut self, id: usize, idx: usize, sh: Option<ShapeSample>, cx: &mut Ctx) {
+    /// D1 EMIT and timer wrappers advance E+0x264[idx] once per successful CrPr roll, before D2
+    /// and the child cap. Separate ItPr / ItEm records can point at the same target.
+    fn spawn_item(&mut self, id: usize, idx: usize, cx: &mut Ctx) {
         let def = self.def.clone();
         let ed = &def.emitters[self.em(id).def];
+        let counter = bump_counter(&mut self.em(id).st, idx);
+        let sh = self.shape(id, idx, cx.rng);
+        let cs = self.em(id).eng_child(id, &ed.items[idx], sh.as_ref(), counter);
         if idx >= ed.n_pr {
-            self.spawn_child(id, idx, sh, cx);
+            self.spawn_child(id, idx, cs, cx);
         } else {
-            self.spawn_particle(id, idx, sh, cx);
+            self.spawn_particle(id, idx, cs, cx);
         }
     }
 
-    /// `_spawn_particle` + `_spawn_sprite` (emitter.gd:958-1025), D1 path: cap, ClCn, the D3 life preamble (draws, its
-    /// result unused for a particle), then the particle ctor and its first `_apply(0)`.
-    fn spawn_particle(&mut self, id: usize, idx: usize, sh: Option<ShapeSample>, cx: &mut Ctx) {
+    /// D3 (1403ce620) passes both the nominal life and the computed speed to the particle ctor.
+    fn spawn_particle(&mut self, id: usize, idx: usize, cs: ChildSpawn, cx: &mut Ctx) {
         let def = self.def.clone();
         let ed = &def.emitters[self.em(id).def];
         let it = &ed.items[idx];
@@ -1083,9 +1129,7 @@ impl EffectInstance {
         }
         let pd = &def.particles[pi as usize];
         let parent_life = self.em(id).st.life;
-        child_life(&pd.life_rec, it, parent_life, cx.rng);
-        // a 1:1 Powder pool is ONE particle (mesh_particle.gd:982 `powder_engine`): n = 1 for every type here
-        let cs: ChildSpawn = self.em(id).eng_child(id, it, sh.as_ref());
+        let (_, ratio) = child_life(&pd.life_rec, it, parent_life, cx.rng);
         let state = cx.kinds.kind(pd.kind).construct(&def, pd, cx.rng);
         // `_hide` in `setup` (mesh_particle.gd:917): the node exists (it counts as a child of the emitter until the end of
         // the frame) but is never applied nor drawn
@@ -1097,6 +1141,7 @@ impl EffectInstance {
         let p = ParticleInst {
             def: pi as usize,
             t: 0.0,
+            ratio,
             life: if pd.life >= 0.0 { pd.life } else { -1.0 },
             eng: cs.eng,
             wvel: cs.vel,
@@ -1111,7 +1156,7 @@ impl EffectInstance {
             dead: hidden,
             visible: !hidden,
         };
-        let pid = self.add_slot(Some(id), Node::Particle(p), cx.frame);
+        let pid = self.add_slot(Some(id), Node::Particle(p));
         if hidden {
             self.queue_free(pid);
             return;
@@ -1120,7 +1165,7 @@ impl EffectInstance {
     }
 
     /// `_spawn_child` (emitter.gd:1043), D1 path: cap, ClCn, the D3 ratio, then the child emitter's setup.
-    fn spawn_child(&mut self, id: usize, idx: usize, sh: Option<ShapeSample>, cx: &mut Ctx) {
+    fn spawn_child(&mut self, id: usize, idx: usize, mut cs: ChildSpawn, cx: &mut Ctx) {
         let def = self.def.clone();
         let ed = &def.emitters[self.em(id).def];
         let it = &ed.items[idx];
@@ -1135,11 +1180,9 @@ impl EffectInstance {
             return; // (the sim creates an empty emitter node here: nothing it does draws or spawns)
         }
         let parent_life = self.em(id).st.life;
-        let (_, ratio) = child_life(&def.emitters[ei as usize].life_rec, it, parent_life, cx.rng);
-        let mut cs = self.em(id).eng_child(id, it, sh.as_ref());
-        cs.ratio = ratio;
+        cs.ratio = child_life(&def.emitters[ei as usize].life_rec, it, parent_life, cx.rng).1;
         let child = EmitterInst::new(&def.emitters[ei as usize], Some(&cs), TopLevel::default());
-        let cid = self.add_slot(Some(id), Node::Emitter(child), cx.frame);
+        let cid = self.add_slot(Some(id), Node::Emitter(child));
         self.emitter_setup(cid, cx);
     }
 
@@ -1148,10 +1191,7 @@ impl EffectInstance {
         let edi = self.em(id).def;
         let pr = self.def.emitters[edi].items[idx].pr;
         if cx.rng.chance(pr as i32) {
-            let e = self.em(id);
-            e.st.counters[idx] = (e.st.counters[idx] + 1) & 0xffff;
-            let sh = self.shape(id, idx, cx.rng);
-            self.spawn_item(id, idx, sh, cx);
+            self.spawn_item(id, idx, cx);
         }
     }
 
@@ -1279,7 +1319,7 @@ impl EffectInstance {
                 if p.dead {
                     return;
                 }
-                p.tick_clock(&def.particles[p.def], cx.delta * FPS * 1.0, loops_ended)
+                p.tick_clock(&def.particles[p.def], cx.delta * FPS, loops_ended)
             }
             _ => return,
         };
@@ -1296,8 +1336,13 @@ impl EffectInstance {
     /// and the camera-dependent geometry (Powder, Windmill, Laser, camera-facing Disc, DecalRing mode) are resolved;
     /// without one, camera-facing items keep `diag(size)` + translation and those geometries are left `Default`.
     pub fn draw(&self, out: &mut DrawList, cam: Option<&Camera>) {
-        for (id, s) in self.slots.iter().enumerate() {
-            let Some(s) = s else { continue };
+        let owner_origin = self.params.host.xform(self.root.origin);
+        // Consecutive particles of a top-level emitter share its node and its local camera.
+        let mut last_top = None;
+        let mut node = Xform::IDENTITY;
+        let mut cam_local = None;
+        for &id in &self.particles {
+            let Some(s) = &self.slots[id] else { continue };
             let Node::Particle(p) = &s.node else { continue };
             if p.dead || !p.visible || s.queued {
                 continue;
@@ -1311,7 +1356,11 @@ impl EffectInstance {
                 }
                 a = self.slots[pi].as_ref().and_then(|x| x.parent);
             }
-            let node = self.node_world(s.top);
+            if last_top != Some(s.top) {
+                last_top = Some(s.top);
+                node = self.node_world(s.top);
+                cam_local = cam.map(|c| geom::camera_to_local(c, &node));
+            }
             // FitGround (particle/1403e7180): the world translation goes down (or up) to the floor; expressed back in
             // node space so that every later step (billboard, local world) uses it
             let pworld = if p.eng.snap {
@@ -1332,7 +1381,7 @@ impl EffectInstance {
                 chain: &p.chain,
                 node,
                 cam,
-                cam_local: cam.map(|c| geom::camera_to_local(c, &node)),
+                cam_local,
                 billboard,
             };
             let (geometry, space) = p.state.geometry(&gin);
@@ -1352,6 +1401,10 @@ impl EffectInstance {
                 })
                 .collect();
             let c = p.frame.col;
+            let mut color = [c[0] as f32, c[1] as f32, c[2] as f32, c[3] as f32];
+            for (channel, factor) in color.iter_mut().zip(self.color_multiplier) {
+                *channel *= factor;
+            }
             let distortion = match &pd.dpow {
                 None => 0.0,
                 // model-like classes: CV.eval1(DPow, tf, 0) (mesh_particle.gd:1983, :2434)
@@ -1361,26 +1414,28 @@ impl EffectInstance {
             } as f32;
             out.items.push(DrawItem {
                 effect: self.id,
+                owner_serial: self.owner_serial,
+                owner_origin,
                 particle: p.def,
                 kind: pd.kind,
                 serial: s.serial,
                 world,
                 billboard_euler: p.bb_euler,
                 billboard_rot_order: pd.rot_order,
-                color: [c[0] as f32, c[1] as f32, c[2] as f32, c[3] as f32],
+                color,
                 fade: fade as f32,
                 age: p.t as f32,
                 life: p.life as f32,
                 uv,
-                textures: texture_slots(&self.def, &pd.src),
-                state: RenderState::of(&self.def, &pd.src),
+                textures: Arc::clone(&pd.textures),
+                state: pd.render_state,
                 geometry,
                 billboard_resolved: billboard.is_some(),
                 items: p.state.live_items(),
                 distortion,
+                palette_offset: pd.palette_offset.eval_stored(p.t, p.life, p.state.palette_roll()) as f32,
                 distortion_uv_sets: pd.td_uv_sets,
             });
-            let _ = id;
         }
     }
 }
@@ -1493,4 +1548,66 @@ pub fn fade_factor(timer: f64, dur: f64, mode: i32) -> f64 {
         };
     }
     1.0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use xivsim_xivformats::avfx::{chunk::Tag, AvfxFile};
+
+    fn chunk(name: &str, content: &[u8]) -> Vec<u8> {
+        let mut bytes = Tag::from_name(name).0.to_vec();
+        bytes.extend_from_slice(&(content.len() as u32).to_le_bytes());
+        bytes.extend_from_slice(content);
+        bytes.resize(bytes.len().next_multiple_of(4), 0);
+        bytes
+    }
+
+    #[test]
+    fn target_point_follow_override_preserves_other_binder_cutoffs() {
+        let int = |name, val: i32| chunk(name, &val.to_le_bytes());
+        let node = |name, children: &[Vec<u8>]| chunk(name, &children.concat());
+        let entry = |binder| [int("bEna", 1), int("EdTm", 60), int("EmNo", 0), int("BdNo", binder)];
+        let bind = |point| node("Bind", &[int("BnVr", 0), node("PrpS", &[int("BPT", point), int("CoUF", 0)])]);
+        let file = node("AVFX", &[
+            int("Ver", 0x2014_0408),
+            node("Schd", &[node("Item", &[int("bEna", 1), int("StTm", 0), int("TlNo", 0)])]),
+            node("TmLn", &[node("Item", &[entry(0), entry(1)].concat())]),
+            node("Emit", &[int("EVT", 0), node("Life", &[chunk("Val", &60.0_f32.to_le_bytes())])]),
+            bind(1),
+            bind(0),
+        ]);
+        let def = EffectDef::new(AvfxFile::parse(&file).unwrap());
+        let mut rt = crate::Runtime::new_base_only();
+        let params = SpawnParams {
+            target: Some(ActorFrame { root: Xform::new(Basis::IDENTITY, Vec3::RIGHT), points: Vec::new() }),
+            ..Default::default()
+        };
+        let default = rt.spawn(def.clone(), params.clone());
+        let follows = rt.spawn(def, params);
+        rt.effect_mut(follows).unwrap().set_target_point_follow_through_cutoff(true);
+        for _ in 0..3 {
+            rt.step(1.0 / 30.0);
+        }
+
+        let new_target = Vec3::new(3.0, 0.0, 0.0);
+        for id in [default, follows] {
+            let effect = rt.effect_mut(id).unwrap();
+            effect.params.target.as_mut().unwrap().root.origin = new_target;
+            effect.params.host.origin = Vec3::new(5.0, 0.0, 0.0);
+        }
+        rt.step(1.0 / 30.0);
+
+        let origin = |id, binder| {
+            let effect = rt.effect(id).unwrap();
+            let emitter = effect.top_binder.iter()
+                .find_map(|(&emitter, &index)| (index == binder).then_some(emitter))
+                .unwrap();
+            effect.node_world(emitter).origin
+        };
+        assert_eq!(origin(default, 0), Vec3::RIGHT);
+        assert_eq!(origin(follows, 0), new_target);
+        assert_eq!(origin(default, 1), Vec3::ZERO);
+        assert_eq!(origin(follows, 1), Vec3::ZERO);
+    }
 }

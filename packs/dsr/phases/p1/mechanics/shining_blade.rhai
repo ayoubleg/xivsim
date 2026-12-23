@@ -40,21 +40,26 @@ fn faith_hit(n) {
             knockback(r, p::FAITH_KB, g);
         }
     }
-    if n == 1 {
-        after(0.7, "tear_check", [n]);
-    }
 }
 
-// BM1 DimensionalTorsion: a player closer than 9 to a tear is hit (the "ghostly clouds" of the LPDU video: instant death).
-fn tear_check(n) {
-    for tp in this.tears {
-        for r in roles_where(|q| q.distance(tp) < p::TEAR_R) {
-            if alive(r) {
-                effect("adelphel", ids::AID_DIMENSIONAL_TORSION, [r]);
-                kill(r, t("dsr-p1-death-torsion", #{ who: role_ref(r) }));
+// The tears themselves zap nearby players from spawn until despawn. Polling cadence is simulated.
+fn tear_check() {
+    if this.tears.len() == 0 {
+        return;
+    }
+    for i in 1..(this.tears.len() + 1) {
+        let tear = "tear_" + i;
+        if exists(tear) {
+            let tp = this.tears[i - 1];
+            for r in roles_where(|q| q.distance(tp) < p::TEAR_R) {
+                if alive(r) {
+                    effect(tear, ids::AID_DIMENSIONAL_TORSION, [r]);
+                    kill(r, t("dsr-p1-death-torsion", #{ who: role_ref(r) }));
+                }
             }
         }
     }
+    after(0.1, "tear_check");
 }
 
 // k = 0..3: Adelphel charges S->E, E->-E, -E->-S, -S->S (BM1 flares [0],[2],[5],[7],[10] are the landing points). The charge

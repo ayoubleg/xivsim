@@ -2,8 +2,8 @@
 //! materials select, and the rules the lit passes derive from them (docs/tech/npc-re/chara-7x-shaders.md, "Table d'ombrage").
 //!
 //! The values below are the rows of the `CHARA` group as the game's file holds them (`xivsim_xivformats::spm`, checked on the real
-//! file by `crates/xivformats/tests/spm.rs`). Only the rows a player material reaches are written out: skin (constant `0x59bda0b1` = 1),
-//! hair (3) and the iris (row 47 of the buffer = index 15, fixed in `iris.shpk`'s geometry pass).
+//! file by `crates/xivformats/tests/spm.rs`). Only the rows a player material reaches are written out: skin (constant `0x59bda0b1` = 1, 6 or 16),
+//! hair (3), fur cards (4 and 5) and the iris (row 47 of the buffer = index 15, fixed in `iris.shpk`'s geometry pass).
 
 use xivsim_xivformats::spm::{LightingType, ShaderTypeRow};
 
@@ -13,12 +13,24 @@ pub const IRIS_INDEX: u8 = 15;
 pub const SKIN_INDEX: u8 = 1;
 /// Index of the `CHARA` row of the hair.
 pub const HAIR_INDEX: u8 = 3;
+/// Hair shader on fur cards, e.g. the third Miqo'te tail.
+pub const FUR_INDEX: u8 = 5;
 
 /// The `CHARA` row at `index` for the indices above; every other index reads as the default row (index 0: all zero).
 pub fn chara_row(index: u8) -> ShaderTypeRow {
     let z = ShaderTypeRow { sheen_aperture: 1.0, ..ShaderTypeRow::default() };
     match index {
         SKIN_INDEX => ShaderTypeRow { sub_surface_width: 0.5, sub_surface_power: 1.0, back_scatter_power: 1.0, ..z },
+        // Hrothgar (buffer row 38) has no second specular lobe. Au Ra (48) does.
+        4 => ShaderTypeRow { fur_length: 3.0, ..chara_row(FUR_INDEX) },
+        FUR_INDEX => ShaderTypeRow {
+            lighting_type: LightingType::Default,
+            fur_length: 0.6,
+            back_scatter_power: 0.5,
+            ..chara_row(HAIR_INDEX)
+        },
+        6 => ShaderTypeRow { sub_surface_profile_id: 5, fur_length: 1.5, back_scatter_power: 0.5, ..z },
+        16 => ShaderTypeRow { sub_surface_profile_id: 6, sub_surface_width: 0.25, sub_surface_power: 0.6, back_scatter_power: 0.5, ..z },
         HAIR_INDEX => ShaderTypeRow {
             lighting_type: LightingType::Hair,
             sub_surface_profile_id: 5,
@@ -88,6 +100,12 @@ mod tests {
     fn skin_and_hair_rows_follow_the_table() {
         let s = chara_row(SKIN_INDEX);
         assert_eq!((s.sub_surface_width, s.back_scatter_power, s.lighting_type), (0.5, 1.0, LightingType::Default));
+        assert_eq!((chara_row(6).sub_surface_width, chara_row(6).fur_length), (0.0, 1.5));
+        assert_eq!((chara_row(16).sub_surface_width, chara_row(16).sub_surface_profile_id), (0.25, 6));
         assert_eq!(chara_row(HAIR_INDEX).lighting_type, LightingType::Hair);
+        assert_eq!((chara_row(4).fur_length, chara_row(4).back_scatter_power), (3.0, 0.5));
+        let tail = chara_row(FUR_INDEX);
+        assert_eq!(tail.sub_surface_profile_id, 5);
+        assert_eq!((tail.lighting_type, tail.fur_length, tail.back_scatter_power), (LightingType::Default, 0.6, 0.5));
     }
 }

@@ -3,15 +3,14 @@
 //! §5 (French): the two generated meshes, the world matrices, the contents of `g_VSParam` / `g_PSParam` and the pixel formulas
 //! of `cloud.wgsl`. §6 of that note lists what is transcribed, what is deduced and what stays open.
 //!
-//! Frame position (deduced, the note's §5.5 leaves it open): after the encode (the sky is painted, the scene is in the stored
-//! domain the pixel shaders write) and after the distance fog, before the effects. Depth: the level's depth buffer as a read-only
-//! attachment, test `GreaterEqual` (reverse-Z), no write. The vertex shader pushes `z` to `max(w * 1.5e-5, z)`, so the level
-//! (always nearer) stays in front without the clouds writing depth, and the clouds show where the sky is.
+//! Paint the sheets over the sky before transparent geometry. Both are sampled by
+//! alpha-blended hair, cloth, and the water pass. Depth is read-only (reverse Z).
+//! The sheets never write foreground depth.
 
 use std::collections::HashMap;
 use std::num::NonZeroU64;
 
-use bevy::core_pipeline::core_3d::CORE_3D_DEPTH_FORMAT;
+use bevy::core_pipeline::core_3d::{main_transparent_pass_3d, CORE_3D_DEPTH_FORMAT};
 use bevy::core_pipeline::schedule::Core3d;
 use bevy::image::{CompressedImageFormatSupport, CompressedImageFormats};
 use bevy::mesh::VertexBufferLayout;
@@ -144,7 +143,7 @@ pub struct Frame {
     pub cam: [f32; 3],
     /// game -> Bevy offset of the level root (the matrices are written in the game frame)
     pub offset: [f32; 3],
-    /// `EM+0x690` direction: the sky's sun placeholder (`bg::fog::SUN_DIR`, NOT PROVEN, zenith)
+    /// Direction toward the sky's sun, in world space (EM+0x690).
     pub sun: [f32; 3],
 }
 
@@ -208,8 +207,8 @@ pub fn side_params(key: &EnvCloud, f: &Frame) -> DrawParams {
     DrawParams { world, vs, ps: ps_params(key, cov, f.sun) }
 }
 
-/// Draw parameters of the sheet. No wind (kind 6 not read) and no scroll yet: `C+0x428 = C+0x42c = 0`, corner weights `(1, 1, 1, 1)` /
-/// `(0, 0, 0, 0)` (`b = 1`, `kx = kz = 1`).
+/// Draw parameters of the sheet at full texture weight. In the absence of a cross-fade the
+/// corner weights are uniform. The UV offset is set by the sheet clock before each draw.
 pub fn top_params(key: &EnvCloud, f: &Frame) -> DrawParams {
     let (r, h) = (engine::SHEET_RADIUS, engine::SHEET_HEIGHT);
     // rotation `C+0x414` = 0: cos = 1, sin = 0
@@ -225,13 +224,26 @@ pub fn top_params(key: &EnvCloud, f: &Frame) -> DrawParams {
     DrawParams { world, vs, ps: ps_params(key, cov, f.sun) }
 }
 
-/// What the main world hands to the render world: the active weather's cloud key, the two textures (by number) and the level offset.
+/// R32 140074d90 and 1402b01b0, C+0x418..42c. Nothing scrolls the horizon band.
+/// Take the fractional UV in f64 so a very long session keeps subpixel motion.
+fn sheet_scroll(key: &EnvCloud, wind: Option<xivsim_xivformats::envb::WindKey>, seconds: f64) -> [f32; 2] {
+    if key.alt == 0 || !seconds.is_finite() { return [0.; 2]; }
+    let Some(wind) = wind else { return [0.; 2] };
+    let [x, _, z] = wind.cloud_velocity();
+    let u = if x * x + z * z < 1.0 { (1. - z * z).sqrt() } else { x };
+    let scale = f64::from(1.0 - coverage(key.alt)) * 0.001 * seconds;
+    [u, -z].map(|v| (f64::from(super::wind::compress(v * 0.1)) * scale).rem_euclid(1.) as f32)
+}
+
+/// Active weather, texture pair, world offset, direction and held scroll phase.
 #[derive(Resource, Clone, Default, ExtractResource)]
 #[extract_app(RenderApp)]
 pub struct CloudScene {
     pub key: Option<EnvCloud>,
     pub top: Option<(u32, Handle<Image>)>,
     pub side: Option<(u32, Handle<Image>)>,
+    pub sun: [f32; 3],
+    pub scroll: [f32; 2],
     pub offset: [f32; 3],
 }
 
@@ -251,7 +263,7 @@ pub(super) fn build(app: &mut App) {
     if let Some(render_app) = app.get_sub_app_mut(RenderApp) {
         render_app.add_systems(
             Core3d,
-            cloud_pass.after(super::screenfog::fog_pass).after(crate::gpu::encode_pass).before(crate::gpu::vfx_pass).in_set(crate::GamePostSystems),
+            cloud_pass.after(crate::gpu::sky_pass).before(main_transparent_pass_3d),
         );
     }
 }
@@ -271,7 +283,13 @@ fn follow_scene(
     let bc = support.map(|s| s.0.contains(CompressedImageFormats::BC)).unwrap_or(false);
     // the video setting "clouds" off: no key, no texture, nothing drawn
     let cloud = scene.env.cloud.filter(|_| gfx.clouds);
-    let mut want = CloudScene { key: cloud, top: None, side: None, offset: lighting.map_or([0.0; 3], |l| l.offset) };
+    let tilt = lighting.as_ref().map_or(0, |l| l.weather.tilt);
+    let time = scene.sky.as_ref().and_then(|s| s.hour).map(|h| h * 3600.)
+        .or_else(|| lighting.as_ref().and_then(|l| l.weather.time))
+        .or_else(|| scene.env.fog.map(|f| f.time));
+    let sun = time.map_or(super::fog::SUN_DIR, |time| super::sun::sky_toward(time, tilt));
+    let scroll = cloud.as_ref().map_or([0.; 2], |key| sheet_scroll(key, scene.env.wind, scene.decor_clock));
+    let mut want = CloudScene { key: cloud, top: None, side: None, sun, scroll, offset: lighting.map_or([0.0; 3], |l| l.offset) };
     if let (Some(key), Some(src)) = (cloud, scene.cloud.as_ref()) {
         let mut load = |is_top: bool, n: u32, bytes: &std::sync::Arc<Vec<u8>>| -> Option<Handle<Image>> {
             cache
@@ -280,7 +298,7 @@ fn follow_scene(
                     let path = if is_top { top_path(n) } else { side_path(n) };
                     let decoded = TexFile::parse(bytes).map_err(|e| e.to_string()).and_then(|t| super::cpu::texture(&path, &t, bc));
                     match decoded {
-                        Ok(t) => Some(images.add(super::image_of(&t))),
+                        Ok(mut t) => Some(images.add(super::image_of(&mut t, false))),
                         Err(e) => {
                             warn!("XIVSIM_CLOUD {path}: {e}");
                             None
@@ -296,7 +314,7 @@ fn follow_scene(
             want.side = src.side.as_ref().filter(|(n, _)| *n == key.main).and_then(|(n, b)| load(false, *n, b).map(|h| (*n, h)));
         }
     }
-    let same = out.key == want.key
+    let same = out.key == want.key && out.sun == want.sun && out.scroll == want.scroll
         && out.offset == want.offset
         && out.top.as_ref().map(|t| (t.0, t.1.id())) == want.top.as_ref().map(|t| (t.0, t.1.id()))
         && out.side.as_ref().map(|t| (t.0, t.1.id())) == want.side.as_ref().map(|t| (t.0, t.1.id()));
@@ -312,7 +330,7 @@ struct Mesh2 {
 }
 
 #[derive(Default)]
-struct State {
+pub(super) struct State {
     layout: Option<BindGroupLayoutDescriptor>,
     /// (side, top) pipelines of the target format
     pipelines: Option<(TextureFormat, CachedRenderPipelineId, CachedRenderPipelineId)>,
@@ -375,7 +393,7 @@ fn descriptor(layout: &BindGroupLayoutDescriptor, format: TextureFormat, vs: &'s
 }
 
 #[allow(clippy::too_many_arguments)]
-fn cloud_pass(
+pub(super) fn cloud_pass(
     view: ViewQuery<(&ExtractedView, &ViewTarget, &ViewDepthStencilTexture), With<GamePostCamera>>,
     scene: Option<Res<CloudScene>>,
     images: Res<RenderAssets<GpuImage>>,
@@ -431,7 +449,7 @@ fn cloud_pass(
 
     let clip_from_world = extracted.clip_from_view * Mat4::from(extracted.world_from_view.affine().inverse());
     let eye = extracted.world_from_view.translation();
-    let frame = Frame { cam: eye.to_array(), offset: scene.offset, sun: super::fog::SUN_DIR };
+    let frame = Frame { cam: eye.to_array(), offset: scene.offset, sun: scene.sun };
     let write = |ub: &Buffer, p: &DrawParams| {
         let u = Uniform { clip_from_world: clip_from_world.to_cols_array(), world: p.world, vs: p.vs, ps: p.ps, misc2: [super::EXPOSURE, 0.0, 0.0, 0.0] };
         queue.write_buffer(ub, 0, bytemuck::bytes_of(&u));
@@ -445,7 +463,9 @@ fn cloud_pass(
         bind(side_ub, img)
     });
     let top_bind = top.map(|img| {
-        write(top_ub, &top_params(&key, &frame));
+        let mut draw = top_params(&key, &frame);
+        draw.vs[0][2..].copy_from_slice(&scene.scroll);
+        write(top_ub, &draw);
         bind(top_ub, img)
     });
 
@@ -557,6 +577,23 @@ mod tests {
         assert_eq!(p.world, [[20000.0, 0.0, 0.0, -100.0], [0.0, 2000.0, 0.0, 1000.0], [0.0, 0.0, 20000.0, -100.0]]);
         assert_eq!(p.vs[0], [10.0, 10.0, 0.0, 0.0]);
         assert_eq!(p.ps[0][3], 0.20);
+    }
+
+    #[test]
+    fn only_a_cloud_sheet_advances_and_a_held_clock_reproduces_it() {
+        use xivsim_xivformats::envb::{WindKey, WindLayer};
+        let wind = Some(WindKey { time: 0., layers: [
+            WindLayer { azimuth: -std::f32::consts::FRAC_PI_2, elevation: 0., speed: 30. },
+            WindLayer::default(),
+        ] });
+        let band = dsr_entry_1();
+        assert_eq!(sheet_scroll(&band, wind, 8.), [0.; 2]);
+        let sheet = EnvCloud { alt: 6, ..band };
+        assert_eq!(sheet_scroll(&sheet, None, 8.), [0.; 2]);
+        let uv = sheet_scroll(&sheet, wind, 8.);
+        assert!((uv[0] - 0.9936).abs() < 1e-6);
+        assert_eq!(uv, sheet_scroll(&sheet, wind, 8.));
+        assert_ne!(uv, sheet_scroll(&sheet, wind, 9.));
     }
 
     #[test]

@@ -11,7 +11,7 @@ use crate::{ItemLabel, Pack, ENGINE_API_VERSION};
 
 /// Extensions of game paths in `game/index.toml` (03 §3.13).
 pub const GAME_EXTENSIONS: &[&str] =
-    &[".avfx", ".atex", ".tex", ".mdl", ".mtrl", ".pap", ".sklb", ".tmb", ".sgb", ".lgb", ".amb", ".shpk", ".eid"];
+    &[".avfx", ".atex", ".tex", ".mdl", ".mtrl", ".pap", ".sklb", ".tmb", ".sgb", ".lgb", ".obsb", ".amb", ".shpk", ".eid"];
 
 /// Keys the engine itself emits (sim-core `types::keys`): they must exist in `en` (06 §3.1).
 pub const ENGINE_KEYS: &[&str] = &[
@@ -168,6 +168,11 @@ pub fn strat_inheritance(pack: &Pack) -> Vec<Diagnostic> {
 }
 
 pub fn check_static(pack: &Pack) -> Vec<Diagnostic> {
+    check_static_with_game(pack, None)
+}
+
+/// Check indexed game assets against an optional installation after looking in the pack layers.
+pub fn check_static_with_game(pack: &Pack, mut game_has_file: Option<&mut dyn FnMut(&str) -> bool>) -> Vec<Diagnostic> {
     let mut d = pack.mount_warnings.clone();
     let mf = format!("{}:pack.toml", pack.id());
     let mtext = pack.file("pack.toml").map(|f| f.text().to_string()).unwrap_or_default();
@@ -265,13 +270,15 @@ pub fn check_static(pack: &Pack) -> Vec<Diagnostic> {
     d.extend(strat_inheritance(pack));
 
     // A001 / A002
-    if pack.has_game_files() {
+    if pack.has_game_files() || game_has_file.is_some() {
         if let Some(idx) = pack.file("game/index.toml") {
             if let Ok(t) = idx.text().parse::<toml::Table>() {
                 let mut paths = Vec::new();
                 collect_game_paths(&toml::Value::Table(t), &mut paths);
                 for p in paths {
-                    if pack.resolve_game_path(&p).is_none() {
+                    if pack.resolve_game_path(&p).is_none()
+                        && !(crate::source::installation_serves(&p) && game_has_file.as_mut().is_some_and(|has_file| has_file(&p)))
+                    {
                         d.push(Diagnostic::error("A001", idx.origin(), format!("game file {p:?} is missing")).near(idx.text(), &p));
                     }
                 }

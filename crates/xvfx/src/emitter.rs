@@ -14,7 +14,6 @@ use crate::curve::KeyCurve;
 use crate::def::{EmitterDef, ItemDef, LifeRec, ShapeDef};
 use crate::math::{engine_mode, rot_matrix, rotation_order, Basis, Vec3, Xform};
 use crate::rng::{i16_of, spawn_idx, Rng};
-use std::collections::BTreeMap;
 use std::f64::consts::{PI, TAU};
 
 /// Endless life / no stop (emitter.gd:24 `FOREVER`).
@@ -52,7 +51,7 @@ pub struct ChildSpawn {
     pub root_scale: Vec3,
     /// Remaining frames of the parent's timeline item (`stop_at - t`), [`FOREVER`] when none.
     pub stop: f64,
-    /// D3 frame ratio (child emitters only).
+    /// D3 frame ratio, base lifetime divided by the sampled duration.
     pub ratio: f64,
 }
 
@@ -97,7 +96,7 @@ pub struct EmitterInst {
     /// Emitter clock in frames.
     pub t: f64,
     pub ratio: f64,
-    /// `Life` or [`FOREVER`].
+    /// Timeline span on a root, `Life` on a child, or [`FOREVER`].
     pub life: f64,
     pub stop_at: f64,
     /// `None` = top-level emitter (created by a timeline item).
@@ -117,8 +116,6 @@ pub struct EmitterInst {
     pub stepped: i64,
     pub stopped: bool,
     pub timers: Vec<ItemTimer>,
-    /// BIA spawn counters keyed like `_ctr` (emitter.gd:619): (is particle item, target, CrTm, GenD).
-    pub ctr: BTreeMap<(bool, i64, i64, i64), i64>,
     /// Transform of the emitter NODE (binder matrix for a top-level emitter, identity below).
     pub node: Xform,
     /// `xvfx_fade` meta (KILL / FADI clips), 1 when none.
@@ -129,7 +126,13 @@ impl EmitterInst {
     /// `setup` up to (excluded) `_d1_init` (emitter.gd:96-126). `inh` = the child spawn data, `None` for a top-level
     /// emitter whose binder values are given by the caller.
     pub fn new(def: &EmitterDef, inh: Option<&ChildSpawn>, top: TopLevel) -> EmitterInst {
-        let life = if def.life >= 0.0 { def.life } else { FOREVER };
+        // 1403bcf60 -> 1403bd1d0 / 1403bd4f0 construct a root with EdTm - StTm,
+        // or no expiry. Keep the nominal curve/D3 life in st even on that root.
+        let life = match inh {
+            None => top.stop,
+            Some(_) if def.life >= 0.0 => def.life,
+            Some(_) => FOREVER,
+        };
         let (eng, root_scale, stop_at, evel, ratio) = match inh {
             Some(c) => (Some(c.eng.clone()), c.root_scale, c.stop, c.vel, c.ratio),
             None => (None, top.root_scale, top.stop, Vec3::ZERO, 1.0),
@@ -165,7 +168,6 @@ impl EmitterInst {
             stepped: 0,
             stopped: false,
             timers: Vec::new(),
-            ctr: BTreeMap::new(),
             node: Xform::IDENTITY,
             fade: 1.0,
         }
@@ -188,9 +190,8 @@ impl EmitterInst {
         }
     }
 
-    /// `emitter_ctor_rolls` (engine.gd:4297, emitter base ctor 1403cb860): colour R, G, B, A, bri; scale / rot / pos
-    /// xyz; CrC; CrI; IAX / IAY / IAZ; then the shape class rolls (Cone 7, ConeModel 6, SphereModel 5, CylinderModel 6,
-    /// Model 3). Absent records are mode 0 = one draw.
+    /// spawn/1403cb860_emitter_ctor_rolls: 24 base records in call order, then the shape.
+    /// Even unused motion records advance the shared stream. An absent record has mode 0.
     pub fn ctor_rolls(&mut self, def: &EmitterDef, rng: &mut Rng) {
         for m in def.color_modes {
             rng.roll_of(m);
@@ -200,10 +201,13 @@ impl EmitterInst {
                 rng.roll_of(m);
             }
         }
-        self.st.roll_crc = rng.roll_of(0);
-        self.st.roll_cri = rng.roll_of(0);
-        for _ in 0..3 {
-            rng.roll_of(0);
+        for &mode in &def.motion_modes[..2] {
+            rng.roll_of(mode);
+        }
+        self.st.roll_crc = rng.roll_of(def.crc.rand.mode);
+        self.st.roll_cri = rng.roll_of(def.cri.rand.mode);
+        for &mode in &def.motion_modes[2..] {
+            rng.roll_of(mode);
         }
         let n = match def.kind {
             1 => 7,
@@ -336,8 +340,8 @@ impl EmitterInst {
         self.ipbv = if had { self.m.origin - prev_o } else { Vec3::ZERO };
     }
 
-    /// `_eng_child` (emitter.gd:581-630) in the D1 form (`sample_shape` false, `d1_shape` = the D2 result or none).
-    pub fn eng_child(&mut self, self_id: usize, it: &ItemDef, sh: Option<&ShapeSample>) -> ChildSpawn {
+    /// D1 child transform. `counter` is the item's signed 16-bit value before this spawn.
+    pub fn eng_child(&self, self_id: usize, it: &ItemDef, sh: Option<&ShapeSample>, counter: i64) -> ChildSpawn {
         let mode = engine_mode(it.pic);
         let (mut fs, mut fr, mut fp) = (it.inf_scale, it.inf_rot, it.inf_pos);
         if matches!(mode, 2 | 3 | 8) {
@@ -365,11 +369,7 @@ impl EmitterInst {
         if it.ipbv != 0 {
             vel = vel + self.ipbv;
         }
-        // strict: BIA x (per-item spawn counter before this spawn)
-        let key = (!it.is_emitter, it.target, it.kind, it.gend);
-        let c = *self.ctr.get(&key).unwrap_or(&0);
-        let bia_e = Vec3::from_arr(it.bia).scale(c as f64);
-        self.ctr.insert(key, c + 1);
+        let bia_e = Vec3::from_arr(it.bia).scale(counter as f64);
         let link = EngLink {
             mode,
             fs,

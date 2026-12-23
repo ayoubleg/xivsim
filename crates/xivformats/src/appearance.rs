@@ -105,6 +105,16 @@ pub struct Appearance {
     pub direct_colors: Option<DirectColors>,
 }
 
+impl Appearance {
+    /// The optional top-level field `"job"` (a ClassJob abbreviation) with which a pack forces the job a character is shown with. It is
+    /// kept as an unknown field, so a program that does not know it ignores it and writes it back (docs/tech/pack-format.md).
+    /// Order of the job shown: this field, else the one deduced from the main-hand weapon ([`crate::items::pick_job`]), else the role's
+    /// `party.toml` job.
+    pub fn job_override(&self) -> Option<&str> {
+        self.unknown.get("job").and_then(Value::as_str).filter(|s| !s.is_empty())
+    }
+}
+
 impl Default for Appearance {
     /// Hyur Midlander, masculine, adult, the first face and hairstyle, height and body sliders at their middle, no equipment. These are
     /// the values a field absent from a file takes.
@@ -674,7 +684,7 @@ mod tests {
     #[test]
     fn unknown_fields_survive_a_round_trip_at_every_level() {
         let text = r#"{
-            "format":"xivsim-appearance","version":7,"name":"n","future_top":{"a":[1,2]},
+            "format":"xivsim-appearance","version":7,"name":"n","job":"MNK","future_top":{"a":[1,2]},
             "customize":{"Race":1,"Tribe":1,"FutureByte":9},
             "pieces":{"body":{"set":3,"variant":1,"future_piece":"x"},"tail_wings":{"set":1}},
             "main_hand":{"set":10,"kind":1,"variant":2,"future_weapon":true},
@@ -690,6 +700,9 @@ mod tests {
         assert_eq!(out["pieces"]["tail_wings"]["set"], 1);
         assert_eq!(out["main_hand"]["future_weapon"], true);
         assert_eq!(out["extras"]["future_extra"], 1);
+        // the optional job field of the pack is read and written back
+        assert_eq!(a.job_override(), Some("MNK"));
+        assert_eq!(out["job"], "MNK");
         // the version of a newer file is never lowered
         assert_eq!(out["version"], 7);
         // and what this program knows is still read

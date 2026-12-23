@@ -154,11 +154,16 @@ impl LightGrid {
         };
         let inv = 1.0 / cell;
         let n = (dims[0] * dims[1] * dims[2]) as usize;
-        let mut cells: Vec<Vec<u32>> = vec![Vec::new(); n];
-        let mut outside = Vec::new();
+        // `XIVSIM_LIGHT_GRID_BOX=1`: the former lists (every light whose range box touches the cell), for the A/B of the image
+        let box_only = std::env::var_os("XIVSIM_LIGHT_GRID_BOX").is_some();
+        // Count memberships in the GPU header itself. One list per cell
+        // caused thousands of small allocations on a live change of room.
+        let mut words = vec![0u32; 2 * n];
+        let outside_off = words.len() as u32;
+        let mut pairs = Vec::<(u32, u32)>::with_capacity(n);
         for (i, (bl, bh)) in boxes.iter().enumerate() {
             if lights[i].pos_range[3] > GRID_LOCAL_RANGE {
-                outside.push(i as u32);
+                words.push(i as u32);
             }
             let range = |a: usize| -> Option<(u32, u32)> {
                 let l = ((bl[a] - lo[a]) * inv).floor().max(0.0);
@@ -169,21 +174,79 @@ impl LightGrid {
             for iz in z.0..=z.1 {
                 for iy in y.0..=y.1 {
                     for ix in x.0..=x.1 {
-                        cells[((iz * dims[1] + iy) * dims[0] + ix) as usize].push(i as u32);
+                        let c = [ix, iy, iz];
+                        let cmin: [f32; 3] = std::array::from_fn(|a| lo[a] + c[a] as f32 * cell);
+                        if box_only || cell_may_be_reached(&lights[i], cmin, cell) {
+                            let index = (iz * dims[1] + iy) * dims[0] + ix;
+                        words[2 * index as usize + 1] += 1;
+                        pairs.push((index, i as u32));
+                        }
                     }
                 }
             }
         }
-        let mut words = vec![0u32; 2 * n];
-        let outside_off = words.len() as u32;
-        words.extend_from_slice(&outside);
-        for (c, list) in cells.iter().enumerate() {
-            words[2 * c] = words.len() as u32;
-            words[2 * c + 1] = list.len() as u32;
-            words.extend_from_slice(list);
+        let outside = (outside_off, words.len() as u32 - outside_off);
+        // Prefix ends become start offsets when filled backwards. Reverse
+        // traversal preserves the light order, including for overlapping cells.
+        let mut end = words.len() as u32;
+        for header in words[..2 * n].chunks_exact_mut(2) {
+            end += header[1];
+            header[0] = end;
         }
-        Some(LightGrid { origin: lo, cell, dims, outside: (outside_off, outside.len() as u32), words })
+        words.resize(end as usize, 0);
+        for (cell, light) in pairs.into_iter().rev() {
+            let at = &mut words[2 * cell as usize];
+            *at -= 1;
+            let index = *at as usize;
+            words[index] = light;
+        }
+        Some(LightGrid { origin: lo, cell, dims, outside, words })
     }
+}
+
+/// False only when no point of the cell (the cube of edge `cell` at `cmin`) can be reached by the light: farther than its range
+/// (the point, or the closest point of the segment of a line light) or outside its cone, with margins that absorb the float
+/// rounding of the GPU (the shader tests the same two things per pixel, so a cell that drops a light drops only zero terms).
+/// Plane lights are kept: their volume is not a sphere or a cone.
+fn cell_may_be_reached(l: &GpuLight, cmin: [f32; 3], cell: f32) -> bool {
+    if l.color[3] > 3.5 && l.color[3] < 4.5 {
+        return true;
+    }
+    let pad = 0.02 + cell * 0.001;
+    let range = f64::from(l.pos_range[3]) * 1.0002 + 0.001;
+    let a = [f64::from(l.pos_range[0]), f64::from(l.pos_range[1]), f64::from(l.pos_range[2])];
+    let lo: [f64; 3] = std::array::from_fn(|k| f64::from(cmin[k]) - f64::from(pad));
+    let hi: [f64; 3] = std::array::from_fn(|k| f64::from(cmin[k]) + f64::from(cell) + f64::from(pad));
+    let centre: [f64; 3] = std::array::from_fn(|k| 0.5 * (lo[k] + hi[k]));
+    let half = 0.5 * 3f64.sqrt() * (hi[0] - lo[0]);
+    if l.color[3] > 4.5 {
+        // a line light: the segment A .. A + B against the sphere that holds the cell
+        let b = [f64::from(l.axis[0]), f64::from(l.axis[1]), f64::from(l.axis[2])];
+        let bb: f64 = b.iter().map(|v| v * v).sum();
+        let t = if bb > 0.0 { ((0..3).map(|k| (centre[k] - a[k]) * b[k]).sum::<f64>() / bb).clamp(0.0, 1.0) } else { 0.0 };
+        let d2: f64 = (0..3).map(|k| (centre[k] - a[k] - t * b[k]).powi(2)).sum();
+        return d2.sqrt() <= range + half;
+    }
+    // the closest point of the cell to the light
+    let d2: f64 = (0..3).map(|k| (a[k].clamp(lo[k], hi[k]) - a[k]).powi(2)).sum();
+    if d2 > range * range {
+        return false;
+    }
+    if l.axis[3] > -1.5 {
+        let axis = [f64::from(l.axis[0]), f64::from(l.axis[1]), f64::from(l.axis[2])];
+        let n = axis.iter().map(|v| v * v).sum::<f64>().sqrt();
+        let v: [f64; 3] = std::array::from_fn(|k| centre[k] - a[k]);
+        let dv = v.iter().map(|x| x * x).sum::<f64>().sqrt();
+        if n > 0.0 && dv > half * 1.001 {
+            let ang = ((0..3).map(|k| v[k] * axis[k]).sum::<f64>() / (n * dv)).clamp(-1.0, 1.0).acos();
+            let seen = (half * 1.001 / dv).min(1.0).asin();
+            let cone = f64::from(l.axis[3]).clamp(-1.0, 1.0).acos();
+            if ang - seen > cone + 0.002 {
+                return false;
+            }
+        }
+    }
+    true
 }
 
 /// The part of `cb2` / `cb3` the host fills for `bg_composite` (one global volume, `paramNum = 1`, so the volume loop
@@ -225,6 +288,7 @@ pub fn ambient_mode_new() -> bool {
 #[derive(Clone, Debug, PartialEq)]
 pub struct EngineLight {
     pub instance_id: u32,
+    pub specular_enabled: bool,
     pub light_type: i32,
     pub position: [f32; 3],
     pub axis: [f32; 3],
@@ -425,6 +489,7 @@ pub fn engine_light(instance_id: u32, l: &LightInstance, world: &Mat4) -> Result
     let axis = plane.as_ref().map_or(axis, |p| p.dir);
     Ok(EngineLight {
         instance_id,
+        specular_enabled: l.specular_enabled != 0,
         light_type: l.light_type,
         position,
         axis,
@@ -584,6 +649,28 @@ pub fn lut_sample(lut: &[f32], u: f32) -> f32 {
     lut[i] * (1.0 - f) + lut[j] * f
 }
 
+/// The light the directional map (the characters' cascade of Bevy's sun) stands for, as `index + 1` in `lights` (0 = none). IMPLEMENTATION
+/// CHOICE (not read from the game), the rendering of the default setting of the level light shadows (off): one map serves one light,
+/// and in the arena of TEA P1 the one that lights the floor is the ceiling spot (docs/tech/decor.md): the brightest spot light.
+pub fn shadow_light(lights: &[GpuLight]) -> usize {
+    let lum = |l: &GpuLight| 0.29891 * l.color[0] + 0.58661 * l.color[1] + 0.11448 * l.color[2];
+    lights
+        .iter()
+        .enumerate()
+        .filter(|(_, l)| l.color[3] > 2.5 && l.color[3] < 3.5)
+        .max_by(|a, b| lum(a.1).total_cmp(&lum(b.1)))
+        .map_or(0, |(i, _)| i + 1)
+}
+
+/// Marks the light of [`shadow_light`] for the shader (`plane[0][1] = 1`, free for every light but a plane): its share is multiplied by
+/// the visibility read in the directional map. Called only while no level light holds a map of its own.
+pub fn mark_sun_light(lights: &mut [GpuLight]) {
+    let i = shadow_light(lights);
+    if i > 0 {
+        lights[i - 1].plane[0][1] = 1.0;
+    }
+}
+
 /// Index of the vec4 where the shadow table of the buffer starts: after the lights and the grid words (0 = no table).
 pub fn shadow_table_offset(lights: usize, grid: Option<&LightGrid>) -> usize {
     lights.max(1) * LIGHT_STRIDE + grid.map_or(0, |g| g.words.len().div_ceil(4))
@@ -591,14 +678,23 @@ pub fn shadow_table_offset(lights: usize, grid: Option<&LightGrid>) -> usize {
 
 /// Writes the shadow slot of `slot_of` lights into the `plane[0][0]` of the lights (`slot + 1`, 0 = none; free for every light but
 /// a plane) and returns the table the shader reads: a vec4 `(count, 0, 0, 0)` then, for each slot's light, its world position and its
-/// type (2 point, 3 spot: `slots[k] = (x, y, z, type)`), which the shader matches to the Bevy light of that slot.
-pub fn apply_shadow_slots(lights: &mut [GpuLight], slots: &[[f32; 4]]) -> Vec<[f32; 4]> {
+/// type (2 point, 3 spot: `slots[k] = (x, y, z, type)`), which the shader matches to the Bevy light of that slot; after the
+/// positions come the strengths of the shadows (`1 - fd`, the ramps of `shadow_lights::step_fade`), four to a vec4, slot `k` in
+/// component `k % 4` of the vec4 `1 + count + k / 4` of the table (a slot with no value counts 1).
+pub fn apply_shadow_slots(lights: &mut [GpuLight], slots: &[[f32; 4]], strengths: &[f32]) -> Vec<[f32; 4]> {
     let mut table = vec![[slots.len() as f32, 0.0, 0.0, 0.0]];
     for (k, s) in slots.iter().enumerate() {
         if let Some(l) = lights.iter_mut().find(|l| l.color[3] == s[3] && l.pos_range[..3] == s[..3]) {
             l.plane[0][0] = (k + 1) as f32;
         }
         table.push([s[0], s[1], s[2], s[3]]);
+    }
+    for chunk in 0..slots.len().div_ceil(4) {
+        let mut v = [1.0f32; 4];
+        for (j, x) in v.iter_mut().enumerate() {
+            *x = strengths.get(chunk * 4 + j).copied().unwrap_or(1.0).clamp(0.0, 1.0);
+        }
+        table.push(v);
     }
     table
 }
@@ -650,13 +746,26 @@ mod tests {
     fn shadow_slots_mark_the_spots_and_fill_the_table() {
         let g = |ty: f32, x: f32| GpuLight { pos_range: [x, 1.0, 2.0, 5.0], color: [1.0, 1.0, 1.0, ty], ..Default::default() };
         let mut ls = vec![g(2.0, 7.0), g(3.0, 7.0), g(3.0, 8.0)];
-        let table = apply_shadow_slots(&mut ls, &[[8.0, 1.0, 2.0, 3.0], [7.0, 1.0, 2.0, 3.0]]);
-        assert_eq!(table.len(), 3);
+        let table = apply_shadow_slots(&mut ls, &[[8.0, 1.0, 2.0, 3.0], [7.0, 1.0, 2.0, 3.0]], &[0.25, 1.0]);
+        assert_eq!(table.len(), 4, "count, two positions, one vec4 of strengths");
+        assert_eq!(table[3], [0.25, 1.0, 1.0, 1.0]);
         assert_eq!(table[0][0], 2.0);
         assert_eq!((ls[0].plane[0][0], ls[1].plane[0][0], ls[2].plane[0][0]), (0.0, 2.0, 1.0), "the point at x = 7 is not the spot of the slot");
-        let table = apply_shadow_slots(&mut ls, &[[7.0, 1.0, 2.0, 2.0]]);
+        let table = apply_shadow_slots(&mut ls, &[[7.0, 1.0, 2.0, 2.0]], &[]);
         assert_eq!((table[1][3], ls[0].plane[0][0]), (2.0, 1.0), "a point takes a slot by its own type");
         assert_eq!(shadow_table_offset(3, None), 30);
+    }
+
+    /// The directional map stands for the brightest spot (type 3): it is the only light marked, none without a spot.
+    #[test]
+    fn the_sun_mark_goes_to_the_brightest_spot() {
+        let g = |ty: f32, c: f32| GpuLight { color: [c, c, c, ty], ..Default::default() };
+        let mut none = vec![g(2.0, 9.0), g(4.0, 9.0)];
+        mark_sun_light(&mut none);
+        assert!(none.iter().all(|l| l.plane[0][1] == 0.0), "points and planes do not cast");
+        let mut ls = vec![g(2.0, 9.0), g(3.0, 0.5), g(3.0, 2.0), g(3.0, 1.0)];
+        mark_sun_light(&mut ls);
+        assert_eq!(ls.iter().map(|l| l.plane[0][1]).collect::<Vec<_>>(), vec![0.0, 0.0, 1.0, 0.0]);
     }
 
     fn light(ty: i32, rgb: [u8; 3], i: f32, att: f32, cone: f32, cc: f32) -> LightInstance {
@@ -848,13 +957,23 @@ mod tests {
                 GpuLight {
                     pos_range: [(f * 7.3) % 90.0 - 45.0, (f * 3.1) % 20.0, (f * 11.7) % 90.0 - 45.0, if i % 9 == 0 { 120.0 } else { 3.0 + f % 11.0 }],
                     color: [1.0, 1.0, 1.0, if i % 13 == 0 { 5.0 } else { 2.0 }],
-                    axis: [4.0, 0.0, 1.0, -2.0],
+                    // every third point light is a spot light looking down (or sideways) in a 25 to 40 degree half cone
+                    axis: if i % 13 != 0 && i % 3 == 1 { [0.0, -1.0, 0.0, (0.44 + 0.1 * (f % 3.0)).cos()] } else if i % 13 != 0 && i % 3 == 2 { [1.0, 0.0, 0.0, 0.8] } else { [4.0, 0.0, 1.0, -2.0] },
                     att: [0.0; 4],
                     plane: [[0.0; 4]; 6],
                 }
             })
             .collect();
         let g = LightGrid::build(&lights).expect("grid");
+        let (offset, outside) = g.outside;
+        assert_eq!(offset, 2 * g.dims.iter().product::<u32>());
+        assert_eq!(&g.words[offset as usize..(offset + outside) as usize], &[0, 9, 18, 27, 36]);
+        let mut next = offset + outside;
+        for header in g.words[..offset as usize].chunks_exact(2) {
+            assert_eq!(header[0], next, "no gap or overlap between cell lists");
+            next += header[1];
+        }
+        assert_eq!(next as usize, g.words.len());
         let inv = 1.0 / g.cell;
         let word = |k: u32| g.words[k as usize];
         for ix in 0..60 {
@@ -882,7 +1001,9 @@ mod tests {
                             a
                         };
                         let d2: f32 = (0..3).map(|k| (q[k] - p[k]).powi(2)).sum();
-                        if d2 <= l.pos_range[3] * l.pos_range[3] {
+                        // the shader's own tests: range, then the cone of a spot light
+                        let in_cone = l.color[3] > 4.5 || l.axis[3] < -1.5 || d2 <= 0.0 || (0..3).map(|k| (p[k] - q[k]) * l.axis[k]).sum::<f32>() / d2.sqrt() >= l.axis[3];
+                        if d2 <= l.pos_range[3] * l.pos_range[3] && in_cone {
                             assert!(list.contains(&(i as u32)), "light {i} missing at {p:?}");
                         }
                     }

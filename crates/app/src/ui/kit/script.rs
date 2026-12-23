@@ -142,6 +142,8 @@ fn parse(text: &str) -> Result<VecDeque<(f64, Vec<Act>)>, String> {
                 s.chars().flat_map(|c| [Act::Down(key_code(&c.to_string()).unwrap_or(KeyCode::Unidentified(NativeKeyCode::Unidentified)), Some(c)), Act::Up(key_code(&c.to_string()).unwrap_or(KeyCode::Unidentified(NativeKeyCode::Unidentified)))]).collect()
             }
             "click" => vec![Act::Move(Vec2::new(num(0)?, num(1)?)), Act::Press, Act::Release],
+            // the pointer rests on the spot (a tool tip shows after 0.45 s: put the `shot` a second later)
+            "hover" => vec![Act::Move(Vec2::new(num(0)?, num(1)?))],
             "drag" => {
                 let (a, b) = (Vec2::new(num(0)?, num(1)?), Vec2::new(num(2)?, num(3)?));
                 let mut v = vec![Act::Move(a), Act::Press];
@@ -263,6 +265,10 @@ mod tests {
         assert_eq!(s[1].1.len(), 3);
         assert_eq!(s[2].1.len(), 11);
         assert_eq!(s[3].1.len(), 4);
+        // the pointer rests on a spot (tool tips): one move, no press
+        let h = parse("2 hover 10 20").unwrap();
+        assert_eq!(h[0].1.len(), 1);
+        assert!(parse("2 hover 10").is_err());
         assert!(parse("1 key Nope").is_err());
         assert!(parse("x key a").is_err());
     }

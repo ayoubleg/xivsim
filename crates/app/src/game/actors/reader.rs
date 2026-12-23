@@ -2,7 +2,57 @@
 //! web: HTTP next to the page (the pack folders are served as they are; nothing is converted or cached).
 
 use bevy::tasks::BoxedFuture;
-use xivsim_render::model::load::FileReader;
+use std::sync::{Arc, Weak};
+use xivsim_render::model::load::{FileReader, TexMemo};
+
+/// Only the scene owns the results. A slow worker must not keep the other
+/// workers' decoded meshes or animations alive after a reset.
+pub(super) struct SceneReader<T> {
+    source: Arc<dyn FileReader>,
+    pub inbox: Weak<T>,
+}
+
+impl<T> SceneReader<T> {
+    pub fn new(source: Arc<dyn FileReader>, inbox: &Arc<T>) -> Self {
+        Self { source, inbox: Arc::downgrade(inbox) }
+    }
+
+    pub fn cancelled(&self) -> bool {
+        self.inbox.strong_count() == 0
+    }
+}
+
+impl<T: Send + Sync + 'static> FileReader for SceneReader<T> {
+    fn read(&self, path: &str) -> BoxedFuture<'static, Result<Vec<u8>, String>> {
+        if self.cancelled() {
+            return Box::pin(async { Err("scene unloaded".into()) });
+        }
+        self.source.read(path)
+    }
+
+    fn memo(&self) -> Option<&TexMemo> {
+        self.source.memo()
+    }
+}
+
+#[test]
+fn scene_memory_drops_completed_results_while_a_worker_is_still_running() {
+    struct Source;
+    impl FileReader for Source {
+        fn read(&self, _: &str) -> BoxedFuture<'static, Result<Vec<u8>, String>> {
+            panic!("a cancelled loader must not start another read");
+        }
+    }
+    let result = Arc::new(vec![1u8; 1024]);
+    let alive = Arc::downgrade(&result);
+    let queue = Arc::new(vec![result]);
+    let worker = SceneReader::new(Arc::new(Source), &queue);
+    assert!(!worker.cancelled());
+    drop(queue);
+    assert!(alive.upgrade().is_none());
+    assert!(worker.inbox.upgrade().is_none());
+    assert!(bevy::tasks::block_on(worker.read("old.tex")).is_err());
+}
 
 /// Folder (native) or URL prefix (web) of the fight pack and of its base, in lookup order.
 /// An `.xpk` location gives virtual roots (`<archive>#xpk/fight`, `#xpk/common`), see `xivsim_pack::xpk`.
@@ -64,6 +114,9 @@ impl FileReader for PackReader {
         let urls: Vec<String> = self.roots.iter().map(|r| format!("{r}/{path}")).collect();
         let path = path.to_string();
         Box::pin(async move {
+            if let Some(b) = crate::game::webio::preferred_file(&path).await {
+                return Ok(b);
+            }
             for u in &urls {
                 if let Some(b) = fetch(u).await? {
                     return Ok(b);
@@ -71,5 +124,25 @@ impl FileReader for PackReader {
             }
             Err(format!("{path}: HTTP 404 in {} pack layer(s)", urls.len()))
         })
+    }
+}
+
+/// A custom figure uses only the installation selected in this tab. The worker returns its
+/// description, never an address or an arbitrary reader supplied by a session.
+#[cfg(target_arch = "wasm32")]
+pub fn local_appearance(mut models: bevy::prelude::ResMut<super::Models>, mut checked: bevy::prelude::Local<bool>) {
+    if *checked {
+        return;
+    }
+    *checked = true;
+    let Some(text) = crate::game::webio::appearance() else { return };
+    match toml::from_str(&text) {
+        Ok(root) => {
+            models.local = Some(super::LocalFigure {
+                reader: std::sync::Arc::new(PackReader { roots: Vec::new() }),
+                index: Some(Ok(super::index::GameIndex::from_root(root))),
+            });
+        }
+        Err(e) => bevy::log::warn!("XIVSIM_LOCAL_LOOK invalid web character: {e}"),
     }
 }

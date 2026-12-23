@@ -18,7 +18,7 @@ use bevy::text::LetterSpacing;
 use super::input::ReticleFrame;
 use super::plate::{self, PlateCache, PlateGeo, PlateLook, PlateMaterial};
 use super::text::StyleTag;
-use super::theme::{Theme, THEMES};
+use super::theme::Theme;
 use super::widgets::InkSet;
 use crate::ui::settings::UiSettings;
 
@@ -60,13 +60,14 @@ pub fn reticle_spread(theme: &Theme) -> Val {
     if theme.geo.shadow_scale > 0.0 { px(0) } else { px(-1000) }
 }
 
-pub fn pick(s: Option<Res<UiSettings>>, mut theme: ResMut<Theme>) {
+pub fn pick(s: Option<Res<UiSettings>>, mut theme: ResMut<Theme>, mut last_available: Local<bool>) {
     let Some(s) = s else { return };
-    if !s.is_changed() {
+    let available = super::gfx::available();
+    if !s.is_changed() && *last_available == available {
         return;
     }
-    let offered = super::theme::offered();
-    let want = THEMES.iter().find(|t| **t == s.theme && offered.contains(t)).copied().unwrap_or(THEMES[0]);
+    *last_available = available;
+    let want = super::theme::selected(&s.theme, available);
     if theme.id != want {
         *theme = Theme::by_id(want);
         theme.activate();
@@ -196,7 +197,7 @@ mod tests {
     /// The identifiers of the themes build themselves.
     #[test]
     fn ids_round_trip() {
-        for id in THEMES {
+        for id in super::super::theme::THEMES {
             assert_eq!(Theme::by_id(id).id, id);
         }
     }

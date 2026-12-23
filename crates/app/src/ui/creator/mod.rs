@@ -10,7 +10,10 @@
 //! Nothing here is invented: every list (faces, hairstyles, colours, items, dyes) is read on demand from the game folder; the
 //! appearances are the player's own files (`game::actors::appearance_store`).
 
+mod camera;
+mod loading;
 mod preview;
+mod selectors;
 mod script;
 mod view;
 
@@ -18,19 +21,22 @@ use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 use bevy::prelude::*;
+use xivsim_render::progress::{LoadProgress, LoadStep};
 use xivsim_xivformats::appearance::{Appearance, Piece};
 use xivsim_xivformats::chara::{CharaFile, CharaGlasses, CharaSlot};
 use xivsim_xivformats::chara_dat::CharaDat;
 use xivsim_xivformats::creator::{Catalog, Creator, Field};
-use xivsim_xivformats::excel::{ColumnType, Language, Sheet};
+use xivsim_xivformats::excel::Language;
 use xivsim_xivformats::glamourer::Design;
 use xivsim_xivformats::items::ItemSheet;
 use xivsim_xivformats::library::{Library, LibraryError};
+use xivsim_xivformats::wardrobe::presets::{Outfit, JOBS};
 use xivsim_xivformats::wardrobe::{GearSlot, Wardrobe};
 
 use crate::game::actors::appearance_store::{self, DefaultStore};
 use crate::game::actors::chara::{GameDir, LayerError};
 use crate::game::actors::chara_dat_list::{self, CharaDatEntry};
+use crate::game::studio::{self, Studio};
 use crate::ui::kit::text::Tr;
 use crate::ui::settings::{Dirty, UiSettings};
 
@@ -54,45 +60,41 @@ pub struct Data {
     pub glasses: Vec<(u32, String)>,
     /// the item and dye lists were read from the installed game alone (the benchmark folder has no readable item sheet)
     pub items_from_game: bool,
+    studio_atlas: Option<selectors::StudioAtlas>,
     /// seconds the reading took
     pub secs: f64,
 }
 
-/// The glasses the game lists (sheet `Glasses`: the name is the string column at byte 12 of the row, the model the `u32` at byte 24,
-/// docs/tech/chara-import.md section 12.6). A row without a name or a model is left out; a sheet that cannot be read gives no list
-/// (the creator then offers no glasses, it never invents one).
-fn read_glasses(dir: &GameDir, language: Language) -> Vec<(u32, String)> {
-    let Ok(sheet) = Sheet::load(dir, "Glasses", language) else { return Vec::new() };
-    let cols = &sheet.header.columns;
-    let name = cols.iter().position(|c| c.offset == 12 && c.ty == ColumnType::String);
-    let model = cols.iter().position(|c| c.offset == 24 && c.ty == ColumnType::U32);
-    let (Some(name), Some(model)) = (name, model) else { return Vec::new() };
-    sheet
-        .row_ids()
-        .filter_map(|r| {
-            let n = sheet.cell(r, name)?.as_str()?.trim().to_string();
-            let m = sheet.cell(r, model)?.as_u64()?;
-            (!n.is_empty() && m & 0xFFFF != 0).then_some((r, n))
-        })
-        .collect()
-}
-
 /// `plain`: the installed game alone, when a benchmark folder is laid over `dir`. The benchmark carries no (or cut) item sheets, so
 /// the gear lists come from the installed game when the layered ones cannot be read (`items_from_game` says so).
-fn load_data(dir: &GameDir, plain: Option<&GameDir>, language: Language) -> Result<Data, String> {
+fn load_data(dir: &GameDir, plain: Option<&GameDir>, language: Language, progress: &LoadProgress) -> Result<Data, String> {
     let t = Instant::now();
     let creator = Creator::load(dir, language).map_err(|e| format!("creator tables: {e}"))?;
+    progress.advance();
     let mut items_from_game = false;
+    // Both tables must come from the same source. Count only the pair we keep.
     let (wardrobe, items) = match (Wardrobe::load(dir), ItemSheet::load(dir, Language::English)) {
-        (Ok(w), Ok(i)) => (w, i),
+        (Ok(w), Ok(i)) => {
+            progress.advance();
+            progress.advance();
+            (w, i)
+        }
         (w, i) => {
+            info!("XIVSIM_CREATOR layered item sheets unreadable (wardrobe: {:?}, items: {:?})", w.as_ref().err().map(|e| e.to_string()), i.as_ref().err().map(|e| e.to_string()));
             let Some(p) = plain else { return Err(format!("item table: {}", w.err().or(i.err()).map(|e| e.to_string()).unwrap_or_default())) };
             items_from_game = true;
-            (Wardrobe::load(p).map_err(|e| format!("item table: {e}"))?, ItemSheet::load(p, Language::English).map_err(|e| format!("item table: {e}"))?)
+            let wardrobe = Wardrobe::load(p).map_err(|e| format!("item table: {e}"))?;
+            progress.advance();
+            let items = ItemSheet::load(p, Language::English).map_err(|e| format!("item table: {e}"))?;
+            progress.advance();
+            (wardrobe, items)
         }
     };
-    let glasses = read_glasses(dir, language);
-    Ok(Data { creator, wardrobe, items, language, glasses, items_from_game, secs: t.elapsed().as_secs_f64() })
+    let glasses = studio::read_glasses(dir, language);
+    progress.advance();
+    let studio_atlas = selectors::StudioAtlas::load(dir);
+    progress.advance();
+    Ok(Data { creator, wardrobe, items, language, glasses, items_from_game, studio_atlas, secs: t.elapsed().as_secs_f64() })
 }
 
 /// Which page of the screen.
@@ -111,6 +113,7 @@ pub enum Tab {
     Body,
     Gear,
     Weapons,
+    Studio,
 }
 
 /// The window on top of the screen, if any.
@@ -153,6 +156,14 @@ pub enum Job {
 #[derive(Clone, Debug)]
 pub enum Act {
     Tab(Tab),
+    TogglePanels,
+    Scene(u8),
+    Night(bool),
+    Dynamic(bool),
+    StaticPose(u8),
+    Outfit(Option<Outfit>),
+    PreviewJob(u32),
+    PreviewWeapon(bool),
     New,
     Duplicate,
     Rename(String),
@@ -165,6 +176,8 @@ pub enum Act {
     ImportDesignClipboard,
     /// a converted skin (`tools/skinfit` output folder) becomes an appearance of the library
     ImportSkin(String),
+    /// the class of a converted skin (a ClassJob abbreviation; `None` = the skin's own, from its index snippet): the one setting of a skin
+    Class(Option<String>),
     ImportDesignFile(String),
     Race(u8),
     Clan(u8),
@@ -189,6 +202,31 @@ pub enum Act {
     EyesSame(bool),
     /// a free RGB colour (8.0 source: skin, hair, highlights, an eye) written into the bytes of the extension
     Rgb(Field, [u8; 3]),
+}
+
+impl Act {
+    /// The actions that change what an appearance looks like: a converted skin's entry refuses them (its look is its files; only its
+    /// class, name and existence are the player's: `Act::Class`, rename, duplicate, delete, use).
+    pub fn edits_look(&self) -> bool {
+        matches!(
+            self,
+            Act::Tab(Tab::Gear | Tab::Weapons)
+                | Act::Outfit(_)
+                | Act::PreviewJob(_)
+                | Act::PreviewWeapon(_)
+                | Act::Race(_)
+                | Act::Clan(_)
+                | Act::Gender(_)
+                | Act::Field(..)
+                | Act::Item(..)
+                | Act::Dye(..)
+                | Act::Show(..)
+                | Act::Glasses(_)
+                | Act::EyesSame(_)
+                | Act::Rgb(..)
+                | Act::Open(Modal::Chooser(_) | Modal::Swatches(_) | Modal::Pictures(_))
+        )
+    }
 }
 
 /// The display switches the appearance carries (`Extras`): a missing one means "as the game shows it" (hat and weapon shown, visor
@@ -233,6 +271,7 @@ pub struct Cr {
     pub stage: Stage,
     /// a worker is checking the folder / reading the tables
     pub busy: bool,
+    pub(super) tables_progress: LoadProgress,
     pub dir: Option<Arc<GameDir>>,
     pub data: Option<Arc<Data>>,
     pub lib: Option<Library<DefaultStore>>,
@@ -241,6 +280,12 @@ pub struct Cr {
     pub work: Appearance,
     pub catalog: Option<Arc<Catalog>>,
     pub tab: Tab,
+    pub studio: Studio,
+    studio_atlas_image: Option<Handle<Image>>,
+    pub outfit: Option<Outfit>,
+    pub job: u32,
+    /// Preview only. The custom equipment uses the saved Extras switch.
+    pub show_job_weapon: bool,
     pub modal: Modal,
     pub chooser: Chooser,
     pub notice: Option<Say>,
@@ -250,6 +295,7 @@ pub struct Cr {
     pub rev: u64,
     /// regions to build again
     pub rebuild_page: bool,
+    pub panels_hidden: bool,
     pub rebuild_left: bool,
     pub rebuild_right: bool,
     pub rebuild_modal: bool,
@@ -278,6 +324,7 @@ impl Cr {
         Cr {
             stage: Stage::Folder,
             busy: false,
+            tables_progress: LoadProgress::default(),
             dir: None,
             data: None,
             lib: None,
@@ -285,6 +332,11 @@ impl Cr {
             work: Appearance::default(),
             catalog: None,
             tab: Tab::Body,
+            studio: Studio::default(),
+            studio_atlas_image: None,
+            outfit: None,
+            job: 19,
+            show_job_weapon: true,
             modal: Modal::None,
             chooser: Chooser::default(),
             notice: None,
@@ -292,6 +344,7 @@ impl Cr {
             dats: Vec::new(),
             rev: 1,
             rebuild_page: true,
+            panels_hidden: false,
             rebuild_left: true,
             rebuild_right: true,
             rebuild_modal: false,
@@ -308,12 +361,35 @@ impl Cr {
         }
     }
 
+    /// The edited entry is a converted skin (`skinshare::folder`): its look is locked, only its class can be set.
+    pub fn is_skin(&self) -> bool {
+        crate::game::skinshare::folder::is_locked(&self.work)
+    }
+
+    /// The class of the edited skin (the player's choice, else its snippet's), and the one its snippet gives (what "default" means).
+    pub fn skin_class(&self) -> (Option<String>, Option<String>) {
+        let own = crate::game::skinshare::folder::skin_dir_of(&self.work).and_then(|d| crate::game::skinshare::folder::snippet_class(&d));
+        (crate::game::skinshare::folder::class_of(&self.work, own.as_deref()), own)
+    }
+
     fn say(&mut self, key: &str, args: &[(&str, String)]) {
         self.notice = Some((key.to_string(), args.iter().map(|(k, v)| (k.to_string(), v.clone())).collect()));
     }
 
+    fn reset_table_load(&mut self) {
+        // The inbox carries only the directory and table results from this request.
+        self.inbox = Arc::default();
+        self.tables_progress = LoadProgress::default();
+        self.busy = false;
+    }
+
     /// Checks the game folder on a worker (opening the archives takes a moment), then reads the tables.
     pub fn check_dir(&mut self, path: &str) {
+        self.reset_table_load();
+        if self.stage == Stage::Loading {
+            self.stage = Stage::Folder;
+            self.rebuild_page = true;
+        }
         let path = path.trim().to_string();
         self.folder_error = None;
         if path.is_empty() {
@@ -332,7 +408,8 @@ impl Cr {
         }
         self.busy = true;
         let inbox = self.inbox.clone();
-        let (inbox2, lang) = (inbox.clone(), language(&self.lang));
+        let progress = self.tables_progress.clone();
+        let lang = language(&self.lang);
         let r = std::thread::Builder::new().name("creator-dir".into()).spawn(move || {
             let dir = match GameDir::open_layered(&path, Some(&overlay)) {
                 Ok(d) => d,
@@ -345,11 +422,12 @@ impl Cr {
                     return;
                 }
             };
+            progress.begin(LoadStep::Tables, 5);
             let first = Job::Dir(Ok(dir.clone()));
             inbox.lock().unwrap_or_else(|e| e.into_inner()).push(first);
             let plain = if overlay.is_empty() { None } else { GameDir::open_plain(&path) };
-            let data = load_data(&dir, plain.as_deref(), lang);
-            inbox2.lock().unwrap_or_else(|e| e.into_inner()).push(Job::Data(data));
+            let data = load_data(&dir, plain.as_deref(), lang, &progress);
+            inbox.lock().unwrap_or_else(|e| e.into_inner()).push(Job::Data(data));
         });
         if r.is_err() {
             self.busy = false;
@@ -381,6 +459,7 @@ impl Cr {
                 Job::Data(Ok(d)) => {
                     info!("XIVSIM_CREATOR tables read in {:.2} s ({} items, {} dyes)", d.secs, d.wardrobe.len(), d.wardrobe.dyes().len());
                     self.data = Some(Arc::new(d));
+                    self.studio_atlas_image = None;
                     self.busy = false;
                     self.stage = Stage::Ready;
                     // the folder is good: remembered in the sim's settings
@@ -447,6 +526,10 @@ impl Cr {
         let Some(a) = self.lib.as_ref().and_then(|l| l.get(id)).cloned() else { return };
         self.sel = Some(id.to_string());
         self.work = a;
+        self.outfit = None;
+        if self.is_skin() && self.tab != Tab::Studio {
+            self.tab = Tab::Body;
+        }
         // an appearance with two different eye colours opens with the box unticked (the screen must not hide the difference)
         // once per appearance loaded: the settings (8.0 layout) that are kept but not drawn yet
         if let Some(n) = self.work.unrendered_settings_note() {
@@ -529,16 +612,92 @@ impl Cr {
         self.rebuild_results = true;
     }
 
+    /// The piece before (`dir` < 0) or after the one worn in `slot`, in the order of the search window's list, "none" first (wraps).
+    pub fn step_item(&self, slot: GearSlot, dir: i32) -> Option<Act> {
+        let d = self.data.as_ref()?;
+        let found = d.wardrobe.find(slot, "", d.language, true);
+        let worn = match slot {
+            GearSlot::Piece(s) => self.work.piece(s).map(|p| p.item),
+            GearSlot::MainHand => self.work.main_hand.as_ref().filter(|w| !w.is_empty()).map(|w| w.item),
+            GearSlot::OffHand => self.work.off_hand.as_ref().filter(|w| !w.is_empty()).map(|w| w.item),
+        };
+        let at = worn.and_then(|i| found.iter().position(|x| x.id == i)).map_or(0, |p| p + 1);
+        let k = (at as i32 + dir).rem_euclid(found.len() as i32 + 1) as usize;
+        Some(Act::Item(slot, k.checked_sub(1).map(|p| found[p].id)))
+    }
+
     /// What an action does. `s` / `dirty` keep the game folder in the sim's settings.
     pub fn apply(&mut self, act: Act, tr: &Tr, s: &mut UiSettings, dirty: &mut Dirty, now: f64) {
         self.notice = None;
+        // a converted skin's look is its files: nothing that edits a look reaches it
+        if self.is_skin() && act.edits_look() {
+            return;
+        }
         match act {
+            Act::Class(job) => {
+                if self.is_skin() {
+                    crate::game::skinshare::folder::set_class(&mut self.work, job.as_deref());
+                    // (the model on the screen does not change: no rebuild, only the selector and the list follow)
+                    self.commit();
+                    self.resync = true;
+                    self.rebuild_left = true;
+                }
+            }
+            Act::TogglePanels => {
+                self.panels_hidden = !self.panels_hidden;
+                self.rebuild_page = true;
+            }
             Act::Tab(t) => {
                 self.tab = t;
                 self.rebuild_right = true;
             }
+            Act::Scene(scene) if (1..=5).contains(&scene) => {
+                self.studio.scene = scene;
+                self.resync = true;
+            }
+            Act::Scene(_) => {}
+            Act::Night(night) => {
+                self.studio.night = night;
+                self.resync = true;
+            }
+            Act::Dynamic(dynamic) => {
+                self.studio.dynamic = dynamic;
+                self.resync = true;
+            }
+            Act::StaticPose(id) => {
+                if usize::from(id) <= studio::motion::STATIC_POSES.len() {
+                    self.studio.static_pose = id;
+                    self.studio.dynamic = false;
+                    self.resync = true;
+                }
+            }
+            Act::Outfit(outfit) => {
+                if self.outfit != outfit {
+                    self.outfit = outfit;
+                    self.changed(false);
+                }
+            }
+            Act::PreviewJob(job) => {
+                if JOBS.iter().any(|&(id, _)| id == job) && self.outfit != Some(Outfit::Job(job)) {
+                    self.job = job;
+                    self.outfit = Some(Outfit::Job(job));
+                    self.changed(false);
+                }
+            }
+            Act::PreviewWeapon(visible) => {
+                let outfit = Some(Outfit::Job(self.job));
+                if self.show_job_weapon != visible || self.outfit != outfit {
+                    self.show_job_weapon = visible;
+                    self.outfit = outfit;
+                    self.changed(false);
+                }
+            }
             Act::Open(m) => {
                 if let Modal::Chooser(slot) = &m {
+                    if self.outfit.take().is_some() {
+                        self.changed(false);
+                        self.rebuild_right |= self.tab == Tab::Studio;
+                    }
                     self.chooser = Chooser::default();
                     let slot = *slot;
                     self.search(slot);
@@ -557,10 +716,14 @@ impl Cr {
             }
             Act::Overlay(p) => self.overlay_text = p,
             Act::Show(which, on) => {
+                self.outfit = None;
+                self.rebuild_right |= self.tab == Tab::Studio;
                 which.write(&mut self.work, on);
                 self.changed(true);
             }
             Act::Glasses(row) => {
+                self.outfit = None;
+                self.rebuild_right |= self.tab == Tab::Studio;
                 self.work.extras.glasses = row.map(|r| CharaGlasses { row: r, set: 0, variant: 0 });
                 self.changed(true);
             }
@@ -585,7 +748,7 @@ impl Cr {
             }
             Act::ChangeDir => {
                 self.stage = Stage::Folder;
-                self.busy = false;
+                self.reset_table_load();
                 self.rebuild_page = true;
             }
             Act::New => {
@@ -622,6 +785,7 @@ impl Cr {
                 self.modal = Modal::None;
                 self.rebuild_modal = true;
                 self.sel = None;
+                self.outfit = None;
                 let next = self.lib.as_ref().and_then(|l| l.list().first().map(|s| s.id.clone()));
                 if let Some(n) = next {
                     self.select(&n);
@@ -715,22 +879,33 @@ impl Cr {
                 self.changed(true);
             }
             // the right eye alone (the field would write the left one too while they are equal)
-            Act::Field(Field::EyeColor, v) if !self.eyes_same => {
+            Act::Field(Field::EyeColor, v) if !self.eyes_same && self.work.customize.byte(26) == 0 => {
                 self.work.customize.set_byte(9, v);
                 self.changed(true);
             }
+            // a palette index of a colour that is a free RGB one on the extended branch: the entry's colour goes to the three bytes
+            // (the index alone would only be the red channel)
+            Act::Field(f, v) if f.rgb_bytes().is_some() && self.work.customize.byte(26) != 0 && self.catalog.as_ref().is_some_and(|c| c.is_extended() && c.palette_of(f).is_some()) => {
+                let Some(cat) = self.catalog.clone() else { return };
+                if let Some(rgb) = cat.palette_of(f).and_then(|p| p.swatches.iter().find(|s| s.index == v)).map(|s| s.rgb) {
+                    cat.rgb_write(&mut self.work.customize, f, rgb);
+                    if f == Field::EyeColor && self.eyes_same {
+                        cat.rgb_write(&mut self.work.customize, Field::EyeColorLeft, rgb);
+                    }
+                    self.changed(true);
+                }
+            }
             Act::Field(f, v) => {
                 match self.catalog.clone() {
-                    Some(cat) => match cat.control(f) {
-                        Some(c) => c.apply(&mut self.work.customize, v),
-                        None => f.apply(&mut self.work.customize, v),
-                    },
+                    // (the fields of the extended branch switch the appearance to it first: the pupil size shares byte 15 with the left eye)
+                    Some(cat) => cat.apply_field(&mut self.work.customize, f, v),
                     None => f.apply(&mut self.work.customize, v),
                 }
                 self.changed(true);
             }
             Act::Item(slot, id) => {
                 let Some(d) = self.data.clone() else { return };
+                self.outfit = None;
                 let (d1, d2) = self.dyes_of(slot);
                 match (slot, id.and_then(|i| d.wardrobe.get(i))) {
                     (GearSlot::Piece(s), Some(item)) => self.work.set_piece(s, Some(item.piece(d1, d2))),
@@ -754,6 +929,8 @@ impl Cr {
                 self.rebuild_right = true;
             }
             Act::Dye(slot, which, id) => {
+                self.outfit = None;
+                self.rebuild_right |= self.tab == Tab::Studio;
                 let (mut d1, mut d2) = self.dyes_of(slot);
                 if which == 0 {
                     d1 = id;
@@ -884,10 +1061,12 @@ pub fn before_enter(world: &mut World) {
     world.insert_resource(preview::Pv::default());
     world.insert_resource(script::Script::from_args());
     world.insert_resource(crate::ui::icons::GameIcons::default());
+    studio::enter(world);
 }
 
 /// The screen is left: the preview's models and the state go.
 pub fn leave(world: &mut World) {
+    studio::leave(world);
     world.remove_resource::<Cr>();
     world.remove_resource::<preview::Pv>();
     world.remove_resource::<script::Script>();
@@ -895,10 +1074,108 @@ pub fn leave(world: &mut World) {
     *world.resource_mut::<crate::game::actors::Models>() = Default::default();
 }
 
+#[cfg(test)]
+mod skin_tests {
+    use super::*;
+    use crate::game::skinshare::folder::MARK;
+
+    fn skin_work() -> Appearance {
+        let mut a = Appearance::default();
+        a.unknown.insert(MARK.into(), serde_json::json!({"folder": "0123456789abcdef"}));
+        a
+    }
+
+    #[test]
+    fn showing_job_weapons_is_independent_of_the_saved_outfit() {
+        let tr = Tr::new("fr");
+        let (mut prefs, mut dirty) = (UiSettings::default(), Dirty::default());
+        let mut cr = Cr::new("fr");
+        let before = cr.work.clone();
+        let mut apply = |cr: &mut Cr, act| cr.apply(act, &tr, &mut prefs, &mut dirty, 0.0);
+        assert!(cr.show_job_weapon);
+        apply(&mut cr, Act::PreviewWeapon(false));
+        assert_eq!(cr.outfit, Some(Outfit::Job(19)));
+        assert!(!cr.show_job_weapon);
+        let rev = cr.rev;
+        apply(&mut cr, Act::PreviewWeapon(false));
+        assert_eq!(cr.rev, rev);
+        apply(&mut cr, Act::PreviewJob(24));
+        assert!(!cr.show_job_weapon);
+        apply(&mut cr, Act::Outfit(None));
+        assert_eq!(cr.work, before);
+        apply(&mut cr, Act::Show(Show::Weapon, false));
+        apply(&mut cr, Act::PreviewWeapon(true));
+        assert_eq!(cr.outfit, Some(Outfit::Job(24)));
+        assert!(cr.show_job_weapon);
+        assert_eq!(cr.work.extras.weapon_visible, Some(false));
+    }
+
+    /// Every action that edits a look is refused for a converted skin, whatever it is; the rest stays possible.
+    #[test]
+    fn a_converted_skin_refuses_every_look_setting_but_keeps_its_class_and_its_entry() {
+        let tr = Tr::new("en");
+        let (mut s, mut d) = (UiSettings::default(), Dirty::default());
+        let before = skin_work();
+        let mut cr = Cr::new("en");
+        cr.work = before.clone();
+        assert!(cr.is_skin());
+        let edits = [
+            Act::Race(2),
+            Act::Clan(2),
+            Act::Gender(1),
+            Act::Field(Field::Height, 80),
+            Act::Item(GearSlot::MainHand, Some(1)),
+            Act::Dye(GearSlot::MainHand, 0, 3),
+            Act::Show(Show::Hat, false),
+            Act::PreviewWeapon(false),
+            Act::Glasses(Some(2)),
+            Act::EyesSame(false),
+            Act::Rgb(Field::SkinColor, [1, 2, 3]),
+            Act::Tab(Tab::Gear),
+            Act::Open(Modal::Chooser(GearSlot::MainHand)),
+            Act::Open(Modal::Swatches(Field::SkinColor)),
+            Act::Open(Modal::Pictures(Field::Face)),
+        ];
+        for e in edits {
+            assert!(e.edits_look(), "{e:?}");
+            let rev = cr.rev;
+            cr.apply(e.clone(), &tr, &mut s, &mut d, 0.0);
+            assert_eq!(cr.work, before, "{e:?} must not touch a skin's entry");
+            assert_eq!((cr.rev, cr.modal.clone(), cr.tab), (rev, Modal::None, Tab::Body), "{e:?}");
+        }
+        for ok in [Act::New, Act::Duplicate, Act::Delete, Act::UseThis, Act::UseNone, Act::Close, Act::Select("x".into()), Act::Rename("n".into()), Act::Class(None), Act::Open(Modal::Rename), Act::Open(Modal::Delete), Act::Open(Modal::Import)] {
+            assert!(!ok.edits_look(), "{ok:?}");
+        }
+    }
+
+    /// The class is the one setting a skin keeps: written as the library's `job` field, cleared by `None`, ignored on an ordinary appearance.
+    #[test]
+    fn the_class_is_the_one_setting_of_a_skin() {
+        let tr = Tr::new("en");
+        let (mut s, mut d) = (UiSettings::default(), Dirty::default());
+        let mut cr = Cr::new("en");
+        cr.work = skin_work();
+        cr.apply(Act::Class(Some("MCH".into())), &tr, &mut s, &mut d, 0.0);
+        assert_eq!(cr.work.job_override(), Some("MCH"));
+        assert_eq!(cr.skin_class().0.as_deref(), Some("MCH"));
+        cr.apply(Act::Class(Some("???".into())), &tr, &mut s, &mut d, 0.0);
+        assert_eq!(cr.work.job_override(), None, "an unknown class is no class");
+        cr.work = Appearance::default();
+        cr.apply(Act::Class(Some("MCH".into())), &tr, &mut s, &mut d, 0.0);
+        assert_eq!(cr.work.job_override(), None, "an ordinary appearance has no class setting");
+        cr.apply(Act::Race(2), &tr, &mut s, &mut d, 0.0);
+        assert!(!cr.is_skin());
+    }
+}
+
 /// Registers the screen's systems (gated by the screen).
 pub fn install(app: &mut App) {
     use crate::shell::CreatorEnter;
-    app.init_resource::<crate::game::actors::animate::ViewerClip>().add_systems(CreatorEnter, view::setup);
+    // capture aid: `--anim-t <s>` freezes the preview's idle clip at that time (the shots of two values of one setting then differ by that
+    // setting alone; without it the clip loops on real time and the head sways between shots)
+    let args = crate::game::args::raw_args();
+    let at = args.iter().position(|a| a == "--anim-t").and_then(|i| args.get(i + 1)).and_then(|v| v.parse().ok());
+    app.insert_resource(crate::game::actors::animate::ViewerClip { clip: None, at }).add_systems(CreatorEnter, view::setup);
     view::install_systems(app);
     preview::install(app);
 }

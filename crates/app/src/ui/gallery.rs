@@ -36,7 +36,7 @@ pub fn run() {
         modal: args.iter().any(|a| a == "--gallery-modal"),
     };
     App::new()
-        .add_plugins(DefaultPlugins.set(WindowPlugin {
+        .add_plugins(crate::default_plugins().set(WindowPlugin {
             primary_window: Some(crate::game::args::window(Window {
                 title: "xivsim - ui gallery".into(),
                 present_mode: PresentMode::AutoNoVsync,

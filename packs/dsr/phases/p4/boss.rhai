@@ -18,7 +18,6 @@ fn setup() {
     // ---- state of the running mechanics ----
     this.orbs = [];                 // [#{ key, at, gilded, popped, stage }]
     this.orb_t0 = 0.0;
-    this.teth = #{};                // role -> eye key holding its tether
     this.tethered = false;          // the red / blue tethers exist (Hatebound -> end of the phase)
     this.dive_hits = [];            // per Mirage Dive: the roles it was aimed at (visible to the players: the circles and the debuff)
     this.dive_pos = [];             // per Mirage Dive: [[role, position at the hit]]
@@ -27,11 +26,7 @@ fn setup() {
     weather(p::WEATHER, 0.0);
 
     // ---- the eyes stand together at the centre until they drift apart [FFL 29050 TeleportEye 0.00: (97.98 ; 99.99) and (102.00 ; 100.00)]; Estinien stands between them ----
-    spawn_npc("eye_w", "right_eye", p::EYE_START_W, 90.0);
-    spawn_npc("eye_e", "left_eye", p::EYE_START_E, 270.0);
-    set_targetable("eye_w", false);
-    set_targetable("eye_e", false);
-    spawn_npc("estinien", p::ESTINIEN, 180.0);
+    show_eyes();
     spawn_npc("alphinaud", p::ALPHINAUD, 0.0);   // [AS Sc:SpawnAlphinaud facing north]
     spawn_npc("haurchefant", v(97.0, 102.0), 0.0);                       // [AS Sc:SpawnYsayleAndHaurchefant (-3 ; 2) and (3 ; 2)]
     spawn_npc("ysayle", v(103.0, 102.0), 0.0);
@@ -62,12 +57,13 @@ fn alive_in_circle(at, r) {
 // ---- start of the phase ----------------------------------------------------------------------------------------------------------
 
 // [FFL 29050 at 0.00; AS Sc:EyesDriftApart 14.46 = FFL 0.01] the eyes drift apart to their spots; [AS Sc:MarkSouls 12.36 = FFL -2.09: before the phase clock starts, shown at 0.00]
-// the marked player gets the Soul of Friendship icon (286) and Haurchefant's tether (id 12), Ysayle's goes to Alphinaud
+// C/D: Haurchefant and Ysayle link up before the phase clock starts. Show both Soul links and icons at the existing phase-start cue.
 fn eyes_appear() {
-    npc_move("eye_w", p::EYE_W, p::EYE_DRIFT_S);
-    npc_move("eye_e", p::EYE_E, p::EYE_DRIFT_S);
+    separate_eyes();
     headmarker(this.soul_to, ids::ICON_SOUL_OF_FRIENDSHIP);
     tether("haurchefant", this.soul_to, ids::TETHER_SOUL_OF_FRIENDSHIP_DEVOTION);
+    headmarker("alphinaud", ids::ICON_SOUL_OF_DEVOTION);
+    tether("ysayle", "alphinaud", ids::TETHER_SOUL_OF_FRIENDSHIP_DEVOTION);
 }
 
 // [AS Sc:EyesEngage 17.30 = FFL 2.85] the eyes become targetable; each tank holds one eye: the main tank the west one (FFL: the Warrior is hit by the eye at (89.98 ; 99.99) in the kill where the
@@ -85,8 +81,10 @@ fn eyes_engage() {
 // only a player under both can hurt the eyes (AS: the others die; kept as a fail, the sim does not compute the damage to the eyes)
 fn souls_grant() {
     let friend_at = pos(this.soul_to);
-    effect("haurchefant", ids::AID_SOUL_OF_FRIENDSHIP, alive_in_circle(friend_at, p::SOUL_R));
-    effect("ysayle", ids::AID_SOUL_OF_DEVOTION, alive_in_circle(p::ALPHINAUD, p::SOUL_R));
+    // Replay 26821 / 26822: one impact per marked actor. The surrounding
+    // players receive both statuses without repeating the two large effects.
+    effect("haurchefant", ids::AID_SOUL_OF_FRIENDSHIP, [this.soul_to]);
+    effect("ysayle", ids::AID_SOUL_OF_DEVOTION, ["alphinaud"]);
     for r in roles() {
         if !alive(r) {
             continue;
@@ -104,12 +102,44 @@ fn souls_grant() {
         }
     }
     untether("haurchefant");
+    untether("ysayle", "alphinaud");
+    clear_headmarker(this.soul_to, ids::ICON_SOUL_OF_FRIENDSHIP);
+    clear_headmarker("alphinaud", ids::ICON_SOUL_OF_DEVOTION);
 }
 
 // [AS Sc:SpawnYsayleAndHaurchefant fade 19.30 = FFL 4.85]
 fn souls_leave() {
     rm("haurchefant");
     rm("ysayle");
+}
+
+// The soul check still uses the original south position. The NPC walks
+// to the casting spot after it, then assists the party with visual spells.
+fn alphinaud_approach() {
+    face_point("alphinaud", p::ALPHINAUD_CAST_AT);
+    npc_move("alphinaud", p::ALPHINAUD_CAST_AT, 1.28);
+}
+
+fn alphinaud_aim(west) {
+    face_point("alphinaud", if west { p::EYE_W } else { p::EYE_E });
+}
+
+fn alphinaud_cast(second, eye) {
+    let aid = if second { ids::AID_ALPHINAUD_VISUAL2 } else { ids::AID_ALPHINAUD_VISUAL1 };
+    cast("alphinaud", aid, 1.7, #{ target: eye });
+    after(1.95, "alphinaud_hit", [aid, eye]);
+}
+
+fn alphinaud_hit(aid, eye) {
+    effect("alphinaud", aid, [eye]);
+}
+
+fn alphinaud_instant(eye) {
+    effect("alphinaud", ids::AID_ALPHINAUD_VISUAL3, [eye]);
+}
+
+fn estinien_pose() {
+    model_state("estinien", 27, 0.0);
 }
 
 // [FFL 26811 median of the 5 kills, 14 per eye; the 15th of one kill is not kept] the eyes hit their tanks: one tank each, from the first Attack to the last before the Steep in Rage
@@ -169,8 +199,7 @@ fn eyes_die() {
     }
     remove_npc("eye_w", #{ fx: "die" });
     remove_npc("eye_e", #{ fx: "die" });
-    rm("estinien");
-    rm("alphinaud");
+    // The two witnesses remain here until their own Rewind exit animations.
     rm("haurchefant");
     rm("ysayle");
 }

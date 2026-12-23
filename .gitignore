@@ -31,9 +31,12 @@ extracted/
 __pycache__/
 
 # Oracle journals are regenerated from Waju-Sims.
-/oracle/**/*.jsonl
+/oracle/
+/tools/
 
 # Local settings and captures
+/settings.json
+.xivsim-settings.*.tmp
 /local/
 /captures/
 *.log
