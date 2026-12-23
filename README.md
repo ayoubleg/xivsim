@@ -6,25 +6,13 @@
 
 [Play in your browser](https://xivsim.raidslop.workers.dev/play/) · [Desktop downloads](https://xivsim.raidslop.workers.dev/download.html) · [Strategy guides](https://xivsim.raidslop.workers.dev/strats.html) · [Pull analyzer](https://xivsim.raidslop.workers.dev/analyze.html)
 
-[Releases](https://github.com/ayoubleg/xivsim/releases/latest) · [Illustrated guide](docs/guide.md) · [Contribute a strategy](docs/contributing/strategies.md) · [Build a fight](docs/contributing/fights.md) · [Contributor guide](CONTRIBUTING.md)
+[Releases](https://github.com/ayoubleg/xivsim/releases/latest) · [Guide](https://github.com/ayoubleg/xivsim/wiki) · [Contribute a strategy](docs/contributing/strategies.md) · [Build a fight](docs/contributing/fights.md) · [Contributor guide](CONTRIBUTING.md)
 
 </div>
 
 XIVSim is an independent **FINAL FANTASY XIV raid simulator** built with Rust and Bevy. Pick a role, start at a mechanic and play through it in 3D. A run can be as short as Limit Cut or as long as a full pull.
 
-### Create your character with the 8.0 options
-
-[![Black mage with cyan and pink hair, mismatched eyes and layered face paint in the character creator](docs/images/creator-face-80.webp)](docs/guide.md#character-creator)
-
-The creator supports the new 8.0 character customization today, and lets you change more than the official benchmark does.
-
-- **Any colour, not a palette.** Set skin, hair, highlights and each eye with RGB sliders or a hex code.
-- **The new 8.0 face settings.** Pupil size, eye highlights, eyelash and eyebrow colours, lip opacity, gloss and contour, and three independent face paint layers.
-- **Your own outfit.** Pick each gear piece, both dyes, glasses, main hand and off hand.
-- **Your existing looks.** Import saved appearances from the game, `.chara` files or Glamourer designs.
-- **Then play with it.** Preview it in the five benchmark scenes by day or night, then take it into solo practice or a session, where the other players see it.
-
-The 8.0 options are read from the official 8.0 benchmark, laid over your installed game. Without the benchmark, the creator offers the options of your current game version. [See the creator guide](docs/guide.md#character-creator).
+[![A late phase of Dragonsong's Reprise in XIVSim](docs/images/fight-dsr-late.webp)](https://github.com/ayoubleg/xivsim/wiki/Practice)
 
 ### Start with one mechanic
 
@@ -43,6 +31,10 @@ The 8.0 options are read from the official 8.0 benchmark, laid over your install
 **Visual cues you can learn.** The renderer uses your local game files to bring arena layouts, character models, animations and visual effects (VFX) into the same timeline as combat. Practice reading a cast, a tether or a ground effect in context. Timing and visual fidelity vary by mechanic. Reproducible corrections are welcome.
 
 **Multiplayer with less uploading.** For converted appearances, the client announces file names and hashes first. A transfer starts when another player is missing a file. Players who already have the files can reuse them.
+
+### Bonus: character creator
+
+Make your own character with the 8.0 customization options, dress it and bring it into practice. [See the creator guide](https://github.com/ayoubleg/xivsim/wiki/Character-Creator).
 
 ### Where the data comes from
 
@@ -76,7 +68,7 @@ The desktop build uses [the public relay configuration](.cargo/config.toml). Set
 
 ### Make practice better for your group
 
-A pull request can start with one reproducible mistake or a different way to solve one mechanic. Pick a [scenario](docs/contributing/scenarios.md), [strategy](docs/contributing/strategies.md), [new encounter](docs/contributing/fights.md) or [feature](docs/contributing/features.md). New to Git? The [Git guide](docs/contributing/git.md) goes from a fork to a pull request, with or without a terminal. Read [CONTRIBUTING.md](CONTRIBUTING.md) for the branch, validation and review process. Coding assistants can start with [AGENTS.md](AGENTS.md).
+A pull request can start with one reproducible mistake or a different way to solve one mechanic. Pick a [scenario](docs/contributing/scenarios.md), [strategy](docs/contributing/strategies.md), [new encounter](docs/contributing/fights.md) or [feature](docs/contributing/features.md). New to Git? The [Git guide](https://github.com/ayoubleg/xivsim/wiki/Git-Guide) goes from a fork to a pull request, with or without a terminal. Read [CONTRIBUTING.md](CONTRIBUTING.md) for the branch, validation and review process. Coding assistants can start with [AGENTS.md](AGENTS.md).
 
 ### License and credits
 
