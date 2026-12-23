@@ -11,6 +11,8 @@ You can contribute a single corrected position, another regional strategy, a det
 
 ## From a fork to a pull request
 
+New to Git, or prefer to work without a terminal? Follow the [Git guide](docs/contributing/git.md). The short version is below.
+
 Fork the repository that owns the change. Clone your fork, then branch from the current upstream `main`. Replace `YOUR_ACCOUNT` and the example branch with your own.
 
 ```sh

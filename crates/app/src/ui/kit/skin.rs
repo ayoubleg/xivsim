@@ -90,10 +90,8 @@ pub fn retheme(
     mut sets: Query<&mut InkSet>,
     mut plates: Query<(&PlateLook, &mut PlateGeo, &mut Node), Without<ReticleFrame>>,
 ) {
-    let Some(old) = applied.take() else {
-        *applied = Some(theme.clone());
-        return;
-    };
+    // The first run starts from the default theme: `pick` may already have changed it after a screen built its plates.
+    let old = applied.take().unwrap_or_default();
     if !theme.is_changed() || old.id == theme.id {
         *applied = Some(if theme.is_changed() { theme.clone() } else { old });
         return;

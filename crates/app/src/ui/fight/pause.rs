@@ -907,7 +907,7 @@ fn build(kit: &mut Kit, focus: &mut Focus, settings: &UiSettings, page: Page, ha
             button(kit, body, "ui-set-audio", Btn::Audio, false, true);
             button(kit, body, "ui-gf-title", Btn::Files, false, true);
             if players.in_session {
-                button(kit, body, "ui-pause-players", Btn::Players, false, true);
+                button(kit, body, "ui-pause-multiplayer", Btn::Players, false, true);
             }
             button(kit, body, if has_seat { "ui-pause-seat-bot" } else { "ui-pause-seat-take" }, Btn::Seat, false, true);
             button(kit, body, "ui-pause-layout", Btn::Layout, false, true);
