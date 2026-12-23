@@ -1,0 +1,43 @@
+name: macOS release candidates
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: aarch64-apple-darwin
+            suffix: arm64
+          - target: x86_64-apple-darwin
+            suffix: intel
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Fetch the public packs for this tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$GITHUB_REF_TYPE" = tag
+          gh release download "$GITHUB_REF_NAME" -D dist -p tea-public.xpk -p dsr-public.xpk
+          test -s dist/tea-public.xpk && test -s dist/dsr-public.xpk
+      - name: Compile the desktop player
+        env:
+          CARGO_PROFILE_RELEASE_LTO: "false"
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
+          TARGET: ${{ matrix.target }}
+        run: |
+          rustup target add "$TARGET"
+          export RUSTFLAGS="--remap-path-prefix=$HOME=/build --remap-path-prefix=$PWD=/xivsim"
+          cargo build --locked --release -p xivsim-app --target "$TARGET"
+          cp "target/$TARGET/release/xivsim" "xivsim-macos-${{ matrix.suffix }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: xivsim-macos-${{ matrix.suffix }}
+          path: xivsim-macos-${{ matrix.suffix }}
+          if-no-files-found: error
+          retention-days: 7

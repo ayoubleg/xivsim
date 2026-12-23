@@ -1,53 +1,73 @@
-# xivsim
+<div align="center">
 
-A simulator for FINAL FANTASY XIV raid fights, driven by packs. The engine (Rust, Bevy) is generic; each fight is a
-**pack**: timelines, mechanics scripts (Rhai), tables, strategies and texts, laid over a shared base pack.
+# XIVSim
 
-This repository holds the engine and the packs. It contains **no file from the game**: a public pack carries only logic
-and file lists, and the files of your own installation are added next to it by the extractor
-([xivsim-extract](https://github.com/ayoubleg/xivsim-extract)).
+**Practice a raid mechanic solo. Bring your party. Review the pull.**
 
-## Layout
+[Play in your browser](https://xivsim.raidslop.workers.dev/play/) · [Desktop downloads](https://xivsim.raidslop.workers.dev/download.html) · [Strategy guides](https://xivsim.raidslop.workers.dev/strats.html) · [Pull analyzer](https://xivsim.raidslop.workers.dev/analyze.html)
 
-- `crates/` : the simulation core (no rendering), the script layer, packs, the session protocol, readers for the game
-  formats, VFX, the renderer, the Bevy app (`xivsim-app`) and the command line (`xivsim-cli`).
-- `packs/common` : the base pack; `packs/<fight>` : one fight each.
-- `server/` : the session relay for multiplayer.
-- `web/` : the browser build.
-- `docs/` holds design contracts and technical notes. Helper scripts, skinfit and reference tooling live in [xivsim-tools](https://github.com/ayoubleg/xivsim-tools).
+[Releases](https://github.com/ayoubleg/xivsim/releases/latest) · [Contribute a strategy](docs/contributing/strategies.md) · [Build a fight](docs/contributing/fights.md) · [Contributor guide](CONTRIBUTING.md)
 
-## Build and run
+</div>
 
-Requires a recent stable Rust toolchain.
+XIVSim is an independent **FINAL FANTASY XIV raid simulator** built with Rust and Bevy. Pick a role, start at a mechanic and play through it in 3D. A run can be as short as Limit Cut or as long as a full pull.
+
+### Start with one mechanic
+
+1. Open [Play](https://xivsim.raidslop.workers.dev/play/) in a WebGPU browser or launch the desktop build. Select your local game folder when prompted for visuals.
+2. Choose **The Epic of Alexander** → **P2** → **Limit Cut**. Pick a seat and let the bots take the other positions. Repeat the same pattern or change the assignments.
+3. For group practice, choose **Create a session** and share the invitation link or code. Friends can join from the browser or desktop. The [public server](https://xivsim.raidslop.workers.dev/) is already configured. No server setup is required.
+4. Walk through the mechanic in [Strategies](https://xivsim.raidslop.workers.dev/strats.html). Open a sample or a supported FF Logs pull in the [Analyzer](https://xivsim.raidslop.workers.dev/analyze.html) to review movement, timing and mistakes by role.
+
+### What you can practice
+
+| Encounter | Practice | Current strategy coverage |
+| --- | --- | --- |
+| [The Epic of Alexander (TEA)](packs/tea) | P1 through P4, including Limit Cut, Wormhole and Perfect Alexander | LPDU. The NAUR and JP variants inherit LPDU placements where their own data is missing. |
+| [Dragonsong's Reprise (DSR)](packs/dsr) | P1 through P7, including the intermission and Rewind | LPDU. Alternate positions and bot plans are welcome. |
+
+**Visual cues you can learn.** The renderer uses your local game files to bring arena layouts, character models, animations and visual effects (VFX) into the same timeline as combat. Practice reading a cast, a tether or a ground effect in context. Timing and visual fidelity vary by mechanic. Reproducible corrections are welcome.
+
+**A character creator that goes beyond the 8.0 benchmark.** Combine individual gear pieces, pick main-hand and off-hand weapons, adjust both dye channels on supported items and try custom colours. Compare the result in different studio scenes, lighting and poses. The creator reads your local installation and can layer the 8.0 benchmark over it. Save the look for practice.
+
+**Multiplayer with less uploading.** For converted appearances, the client announces file names and hashes first. A transfer starts when another player is missing a file. Players who already have the files can reuse them.
+
+### Where the data comes from
+
+The public release ships combat logic and file lists. Game assets come from your own installation. The app can read local game data directly. For a separate local copy, use [xivsim-extract](https://github.com/ayoubleg/xivsim-extract). Keep extracted assets and personal exports local.
+
+### Project map
+
+| Repository | Start here |
+| --- | --- |
+| **[xivsim](https://github.com/ayoubleg/xivsim)** | This repository. The simulator, combat packs, web player, session protocol and local relay. |
+| [xivsim-site](https://github.com/ayoubleg/xivsim-site) | Website, strategy diagrams, mitigation sheets and FF Logs analysis. |
+| [xivsim-server](https://github.com/ayoubleg/xivsim-server) | Hosted multiplayer relay, website delivery, session cache and local Python server. |
+| [xivsim-extract](https://github.com/ayoubleg/xivsim-extract) | Desktop and command-line tools for completing public packs from your game files. |
+| [xivsim-tools](https://github.com/ayoubleg/xivsim-tools) | Build scripts, pack authoring, appearance conversion and multiplayer test tools. |
+
+Inside this repository, [packs/common](packs/common) supplies shared data. Each fight adds its own timelines, Rhai mechanics, strategies, choices, translations and tests. The [simulation core](crates/sim-core), [script layer](crates/sim-script) and [pack loader](crates/pack) can run without a GPU through the [CLI](crates/cli).
+
+The [app](crates/app) connects [animation](crates/anim), [effects](crates/xvfx) and [rendering](crates/render) to a [session](crates/session). The [web player](web) uses WebAssembly. The [standalone relay](server) is available if you want to host your own sessions.
+
+### Run from source
+
+Use a current stable Rust toolchain. From the repository root, try a headless pull first.
 
 ```sh
-cargo build -p xivsim-app --release
-cargo run -p xivsim-cli -- --help      # pack tooling: build, check, run headless
-cargo test -p xivsim-cli -- --test-threads=1
+cargo run --locked -p xivsim-cli -- run packs/tea --phase p2 --mech limit_cut --strat lpdu --seed 0
+cargo run --locked -p xivsim-cli -- test packs/dsr p1_shining_blade
+cargo run --locked --release -p xivsim-app
 ```
 
-Run the app from the repository root (it looks for `packs/` in the current folder). Local paths of external material are
-read from a `.env` file (copy `.env.example`); everything is optional for a plain build.
+The desktop build uses [the public relay configuration](.cargo/config.toml). Set `XIVSIM_DEFAULT_SERVER` to override it, or use `--server ws://127.0.0.1:8787` with a local relay. The hosted web player connects to its own host. Additional build instructions are in [xivsim-tools](https://github.com/ayoubleg/xivsim-tools#scripts-that-run-from-the-simulator-checkout).
 
-Set `XIVSIM_UPDATE_SITE` at build time to enable native update checks against your site. The default download destination is GitHub Releases.
-For the optional build scripts, link the tools checkout as described in its README. On a Mac, one script builds the release binaries for Apple Silicon and Intel into `dist/release/`
-(`xivsim-macos-arm64`, `xivsim-macos-x86_64`):
+### Make practice better for your group
 
-```sh
-xcode-select --install                               # once
-brew install rustup && rustup default stable         # once (or https://rustup.rs)
-sh tools/build-macos.sh
-```
+A pull request can start with one reproducible mistake or a different way to solve one mechanic. Pick a [scenario](docs/contributing/scenarios.md), [strategy](docs/contributing/strategies.md), [new encounter](docs/contributing/fights.md) or [feature](docs/contributing/features.md). Read [CONTRIBUTING.md](CONTRIBUTING.md) for the branch, validation and review process. Coding assistants can start with [AGENTS.md](AGENTS.md).
 
-## Related repositories
+### License and credits
 
-- [xivsim-extract](https://github.com/ayoubleg/xivsim-extract) : reads your own game installation and completes a public pack.
-- [xivsim-site](https://github.com/ayoubleg/xivsim-site) : the website (strategy viewer, log analysis, help pages).
-- [xivsim-server](https://github.com/ayoubleg/xivsim-server) : Cloudflare Worker (relay, hosting) and a local Python server.
+[GPL-3.0-only](LICENSE) · [Credits and third-party notices](NOTICE.md) · [License texts](licenses)
 
-## Licence
-
-GPL-3.0-only (`LICENSE`). What the project derives from, with each licence: `NOTICE.md`. Third-party licence texts: `licenses/`.
-
-FINAL FANTASY is a registered trademark of Square Enix Holdings Co., Ltd. This project contains no file from the game and is
-not affiliated with or endorsed by SQUARE ENIX.
+FINAL FANTASY is a registered trademark of Square Enix Holdings Co., Ltd. XIVSim is a community project and is unaffiliated with Square Enix. No game files are distributed in this repository.

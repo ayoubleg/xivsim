@@ -1,0 +1,4 @@
+[env]
+# Local overrides in the build environment take precedence.
+XIVSIM_DEFAULT_SERVER = "wss://xivsim.raidslop.workers.dev"
+XIVSIM_UPDATE_SITE = "https://xivsim.raidslop.workers.dev"
