@@ -145,6 +145,8 @@ struct ClientRec {
     rtt_ms: Option<f64>,
     /// host clock of the last probe
     ping_at: f64,
+    /// it announced `signs/1`
+    signs: bool,
 }
 
 /// A client that left: its token gives back its nickname and seat (04 §7).
@@ -328,6 +330,9 @@ pub struct Host {
     info_at: f64,
     /// who announced which appearance, who speaks `skin/1` (docs/tech/skin-share.md section 2)
     skin: xivsim_skinshare::HostBook,
+    /// party signs of the attempt (`signs/1`)
+    signs: crate::signs::Board,
+    signs_dirty: bool,
 }
 
 fn splitmix(mut z: u64) -> u64 {
@@ -386,6 +391,8 @@ impl Host {
             info_sent: None,
             info_at: f64::NEG_INFINITY,
             skin: xivsim_skinshare::HostBook::new(xivsim_skinshare::Limits::default(), skin_share),
+            signs: Default::default(),
+            signs_dirty: false,
         }
     }
 
@@ -693,6 +700,7 @@ impl Host {
             ping_nonce: 0,
             rtt_ms: None,
             ping_at: self.now,
+            signs: false,
         });
     }
 
@@ -747,6 +755,15 @@ impl Host {
                     }
                 }
             },
+            ClientMsg::Signs { run_id, seek_epoch, signs } => {
+                if !crate::signs::valid(&signs) {
+                    if let Some(c) = self.client_mut(cid) {
+                        c.abuse += 1;
+                    }
+                } else if seek_epoch == self.seek_epoch && self.run.as_ref().is_some_and(|r| r.run_id == run_id) {
+                    self.signs_dirty |= self.signs.place(cid, signs);
+                }
+            }
             ClientMsg::TakeSeat { slot } => {
                 if self.lobby.seat_policy != SeatPolicy::Free {
                     self.send_to(cid, &HostMsg::Error(ProtocolError::SeatPolicy));
@@ -898,6 +915,7 @@ impl Host {
             c.rejoin_token = token;
             c.last_heard = now;
             c.pack_ok = pack_ok;
+            c.signs = crate::signs::has_capability(&app_version);
         }
         if let Some(s) = seat_back {
             if !matches!(self.lobby.seats[s.index()], Seat::Human(_)) {
@@ -909,11 +927,11 @@ impl Host {
             client: cid,
             nickname: nick,
             rejoin_token: token,
-            host_app_version: if self.config.skin_share {
+            host_app_version: crate::signs::with_capability(&if self.config.skin_share {
                 xivsim_skinshare::with_capability(&self.config.app_version)
             } else {
                 self.config.app_version.clone()
-            },
+            }),
             packs: self.packs.packs.clone(),
             lobby: self.lobby.clone(),
         };
@@ -921,6 +939,9 @@ impl Host {
         // the appearances already announced (only for a client that announced the capability; an old program gets nothing)
         let outs = self.skin.join(cid, &app_version);
         self.send_skin_outs(outs);
+        if self.signs.signs() != [0; 8] && self.client(cid).is_some_and(|c| c.signs) {
+            self.send_to(cid, &HostMsg::Signs(self.signs.signs()));
+        }
         // A fight change is being loaded: the joiner loads it with the others (it answers `FightReady` too).
         if let Some(announce) = self.change.as_ref().map(|w| w.announce.clone()) {
             self.send_to(cid, &HostMsg::Time(self.time_state()));
@@ -1058,6 +1079,7 @@ impl Host {
             self.clear_seat_inputs(s);
             self.lobby.seats[s.index()] = Seat::Bot;
         }
+        self.signs_dirty |= self.signs.leave(cid);
         let outs = self.skin.leave(cid);
         self.send_skin_outs(outs);
         self.refresh_lobby_clients();
@@ -1427,6 +1449,7 @@ impl Host {
             HostCtl::StopRun => {
                 self.change = None;
                 self.run = None;
+                self.signs_dirty |= self.signs.clear();
                 self.seeking = None;
                 self.paused = false;
                 self.pending.clear();
@@ -1629,6 +1652,7 @@ impl Host {
             choices_changed: false,
         });
         self.seek_epoch += 1;
+        self.signs_dirty |= self.signs.clear();
         self.seeking = None;
         self.paused = false;
         self.acc = 0.0;
@@ -1946,6 +1970,7 @@ impl Host {
         }
         self.acc = 0.0;
         self.seek_epoch += 1;
+        self.signs_dirty |= self.signs.clear();
         self.versioner.reset();
         self.lobby_dirty = true;
         self.send_all(&HostMsg::Time(self.time_state()));
@@ -2095,6 +2120,13 @@ impl Host {
     }
 
     fn flush_dirty(&mut self) {
+        if std::mem::take(&mut self.signs_dirty) {
+            let msg = HostMsg::Signs(self.signs.signs());
+            let ids: Vec<ClientId> = self.clients.iter().filter(|c| c.welcomed && c.signs).map(|c| c.id).collect();
+            for id in ids {
+                self.send_to(id, &msg);
+            }
+        }
         if self.lobby_dirty {
             self.info_dirty = true;
             self.refresh_pack_ok();

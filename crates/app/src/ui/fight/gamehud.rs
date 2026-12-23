@@ -42,7 +42,6 @@ struct PartyLabel {
 #[derive(Clone, Copy, PartialEq)]
 struct PartyLabelKey {
     bot: bool,
-    sign_text: Option<super::nameplates::PartySign>,
     job: Option<u32>,
     level: Option<u8>,
     scale: f32,
@@ -51,21 +50,17 @@ struct PartyLabelKey {
 impl PartyLabel {
     fn fitted(
         &mut self, st: &Static, shown: &Shown, tr: &super::super::kit::Tr,
-        player: &xivsim_sim_core::view::PlayerView, gfx: &mut GameGfx, sign_text: Option<super::nameplates::PartySign>,
+        player: &xivsim_sim_core::view::PlayerView, gfx: &mut GameGfx,
     ) -> &str {
         let nick = &shown.seat_nicks[player.slot.index()];
         let key = PartyLabelKey {
-            sign_text,
             bot: player.pilot == xivsim_sim_core::Pilot::Bot, job: seat_job(st, player.slot),
             level: st.pack.manifest.pack.level, scale: gfx.sc,
         };
         if self.key == Some(key) && self.lang == tr.lang && self.nick == *nick {
             return &self.text;
         }
-        let mut name = super::nameplates::player_label(st, shown, tr, player);
-        if let Some(sign) = sign_text {
-            name = format!("{} {name}", sign.text(tr));
-        }
+        let name = super::nameplates::player_label(st, shown, tr, player);
         self.key = Some(key);
         self.lang.clone_from(&tr.lang);
         self.nick.clone_from(nick);
@@ -392,7 +387,7 @@ pub fn update(
     mut t: ResMut<Targeting>,
     mut rig: ResMut<crate::game::control::Rig>,
     settings: Res<crate::ui::settings::UiSettings>,
-    (compact, hidden, binds, mut ground, local): (Res<Compact>, Res<super::HudHidden>, Res<Bindings>, ResMut<super::ground::GroundPreview>, Option<Res<super::LocalPartySigns>>),
+    (compact, hidden, binds, mut ground): (Res<Compact>, Res<super::HudHidden>, Res<Bindings>, ResMut<super::ground::GroundPreview>),
 ) {
     let _cost = super::super::kit::Cost::start();
     let (Some(st), true) = (st, visible_when_game(&theme, &compact) && hud.root.is_some() && !hidden.0) else {
@@ -554,19 +549,15 @@ pub fn update(
                     }
                 }
             }
-            let sign = super::nameplates::party_sign(pl.slot, local.as_deref());
-            let img = sign.and_then(|s| icons.ui_icon(s.icon));
+            let img = super::nameplates::party_sign(pl.slot, &shown).and_then(|s| icons.sign(s)).map(|(img, _)| img);
             let slot = h.party_signs[k];
             show(&mut nodes, slot, img.is_some());
-            let fallback = if let (Some(image), Some(mut node)) = (img, slot.and_then(|e| slots_img.get_mut(e).ok())) {
+            if let (Some(image), Some(mut node)) = (img, slot.and_then(|e| slots_img.get_mut(e).ok())) {
                 if node.image != image {
                     node.image = image;
                 }
-                None
-            } else {
-                sign
-            };
-            let who = h.party_labels[pl.slot.index()].fitted(&st, &shown, &tr, pl, &mut gfx, fallback);
+            }
+            let who = h.party_labels[pl.slot.index()].fitted(&st, &shown, &tr, pl, &mut gfx);
             set_text(&mut texts, p.get(&[2, 9, m, 14, 17]), who);
             // place number in its box: glyphs E08F + n (E090 = boxed 1 ... E098 = boxed 9) of the same font
             let boxed = target::seat_number(k);

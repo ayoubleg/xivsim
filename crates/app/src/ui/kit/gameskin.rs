@@ -687,7 +687,7 @@ pub struct GameSkinPlugin;
 impl Plugin for GameSkinPlugin {
     fn build(&self, app: &mut App) {
         // before the layout (so a new decoration and a text's size are laid out the same frame)
-        app.add_systems(PostUpdate, (orphans, decorate, snap_frames, fonts, baselines, scrollbars).chain().after(super::skin::retheme).before(bevy::ui::UiSystems::Prepare).run_if(resource_exists::<GameGfx>));
+        app.add_systems(PostUpdate, (orphans, decorate, snap_frames, fonts, baselines, scrollbars).chain().before(bevy::ui::UiSystems::Prepare).run_if(resource_exists::<GameGfx>));
     }
 }
 

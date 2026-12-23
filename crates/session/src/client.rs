@@ -114,6 +114,11 @@ pub struct Client {
     host_skin: Option<u16>,
     /// skin frames received and not yet taken by the application (`take_skin`)
     skin_in: VecDeque<xivsim_skinshare::SkinMsg>,
+    /// the host shares the party signs (`signs/1`)
+    host_signs: bool,
+    signs: crate::signs::Signs,
+    /// last request sent: run, seek epoch, signs
+    signs_sent: Option<(u32, u32, crate::signs::Signs)>,
 }
 
 /// Skin frames kept for the application at most (an application that never drains them does not grow without bound).
@@ -159,6 +164,25 @@ impl Client {
             loading: false,
             host_skin: None,
             skin_in: VecDeque::new(),
+            host_signs: false,
+            signs: [0; 8],
+            signs_sent: None,
+        }
+    }
+
+    /// The signs everybody sees. `None` when the host does not share them (older program): each client shows its own.
+    pub fn signs(&self) -> Option<crate::signs::Signs> {
+        (self.host_signs && self.status == ClientStatus::Welcomed).then_some(self.signs)
+    }
+
+    /// The signs this client places now, called every frame: only a change is sent. A restart or a rewind empties the host's
+    /// board, so what is still placed is sent again.
+    pub fn place_signs(&mut self, signs: crate::signs::Signs) {
+        let Some(run) = self.run_id.filter(|_| self.signs().is_some() && !self.loading) else { return };
+        let known = self.signs_sent.filter(|(r, e, _)| (*r, *e) == (run, self.seek_epoch)).map_or([0; 8], |(_, _, s)| s);
+        if known != signs {
+            self.signs_sent = Some((run, self.seek_epoch, signs));
+            self.send(&ClientMsg::Signs { run_id: run, seek_epoch: self.seek_epoch, signs });
         }
     }
 
@@ -194,7 +218,7 @@ impl Client {
         let h = self.hello.clone();
         self.send(&ClientMsg::Hello {
             protocol: PROTOCOL_VERSION,
-            app_version: xivsim_skinshare::with_capability(&h.app_version),
+            app_version: crate::signs::with_capability(&xivsim_skinshare::with_capability(&h.app_version)),
             nickname: h.nickname,
             packs: h.packs,
             rejoin_token: h.rejoin_token,
@@ -257,8 +281,10 @@ impl Client {
                     self.skin_in.push_back(m);
                 }
             }
+            HostMsg::Signs(s) => self.signs = s,
             HostMsg::Welcome { client, nickname, rejoin_token, host_app_version, packs, lobby } => {
                 self.host_skin = xivsim_skinshare::parse_capability(&host_app_version);
+                self.host_signs = crate::signs::has_capability(&host_app_version);
                 self.status = ClientStatus::Welcomed;
                 self.id = Some(client);
                 self.nickname = nickname;

@@ -552,7 +552,7 @@ fn job_badge(kit: &mut Kit, icons: &mut Icons, st: &Static, lang: &str, parent: 
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct PartyMember {
     human: bool,
-    sign: Option<(super::nameplates::PartySign, bool)>,
+    sign: Option<(u8, bool)>,
     alive: bool,
     immortal: bool,
     saved: u32,
@@ -591,7 +591,6 @@ impl PartyCache {
 pub(super) fn party(
     st: Option<Res<Static>>,
     shown: Res<Shown>,
-    local: Option<Res<super::LocalPartySigns>>,
     mut kit: Kit,
     refs: Option<Res<HudRefs>>,
     mut icons: ResMut<Icons>,
@@ -633,7 +632,7 @@ pub(super) fn party(
     for p in &v.players {
         let job = seat_job(&st, p.slot);
         display.by_slot[p.slot.index()] = Some(PartyMember {
-            sign: super::nameplates::party_sign(p.slot, local.as_deref()).map(|s| (s, icons.ui_icon(s.icon).is_some())),
+            sign: super::nameplates::party_sign(p.slot, &shown).and_then(|s| Some((s, icons.sign(s)?.1))),
             human: p.pilot != xivsim_sim_core::Pilot::Bot,
             alive: p.alive,
             immortal: p.immortal,

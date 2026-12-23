@@ -6,7 +6,7 @@ use crate::game::{
     Shown, Static,
 };
 use crate::ui::{
-    fight::{HudHidden, LocalPartySigns},
+    fight::HudHidden,
     icons::Icons,
     settings::{Dirty, UiSettings},
 };
@@ -112,7 +112,6 @@ pub(super) fn install(app: &mut App) {
     }
     app.insert_resource(list)
         .init_resource::<overlay::Frame>()
-        .init_resource::<LocalPartySigns>()
         .add_systems(Update, prepare)
         .add_systems(
             PostUpdate,
@@ -211,7 +210,7 @@ fn update(
     rig: Option<Res<Rig>>,
     ui: Option<Res<UiSettings>>,
     time: Res<Time>,
-    mut signs: ResMut<LocalPartySigns>,
+    outbox: Option<ResMut<crate::game::Outbox>>,
     mut frame: ResMut<overlay::Frame>,
 ) {
     let current = ui.as_deref().and_then(|ui| {
@@ -239,9 +238,11 @@ fn update(
         }
     }
     frame.shapes = out.shapes;
-    let next = (out.signs != [0; 8]).then_some(out.signs);
-    if signs.0 != next {
-        signs.0 = next;
+    // the session shares them with everybody (`session_step`)
+    if let Some(mut o) = outbox {
+        if o.signs != out.signs {
+            o.signs = out.signs;
+        }
     }
 }
 
@@ -284,6 +285,7 @@ fn draw(
         let img = icons.plugin_icon(id);
         #[cfg(not(target_arch = "wasm32"))]
         let img = img.or_else(|| game.as_mut().and_then(|g| g.plugin_icon(id)));
+        let img = img.or_else(|| icons.sign_stand_in(id));
         Some(textures.add_image(EguiTextureHandle::Weak(img?.id())))
     };
     let mut edited = false;

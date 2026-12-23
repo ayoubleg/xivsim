@@ -76,7 +76,8 @@ fn attach(
         }
     }
     if let Some(e) = next.filter(|e| !previous.contains(*e)) {
-        commands.entity(e).insert(PrimaryEguiContext);
+        // the home page may drop this camera in the same frame, when its scene changes
+        commands.entity(e).try_insert(PrimaryEguiContext);
     }
 }
 

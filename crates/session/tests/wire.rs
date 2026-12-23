@@ -136,6 +136,7 @@ fn client_msgs() -> Vec<ClientMsg> {
         ClientMsg::FightReady { change: 2, packs: vec![pack()] },
         // appended after 0.1.4 (not in its frozen table)
         ClientMsg::Skin(vec![1, 2, 3]),
+        ClientMsg::Signs { run_id: 3, seek_epoch: 2, signs: [1, 0, 6, 0, 0, 0, 0, 0] },
     ]
 }
 
@@ -190,6 +191,7 @@ fn host_msgs() -> Vec<HostMsg> {
     ];
     // appended after 0.1.4 (not in its frozen table)
     v.push(HostMsg::Skin(vec![1, 2, 3]));
+    v.push(HostMsg::Signs([1, 0, 6, 0, 0, 0, 0, 0]));
     v
 }
 
@@ -222,6 +224,7 @@ fn client_name(m: &ClientMsg) -> &'static str {
         ClientMsg::Bye => "Bye",
         ClientMsg::FightReady { .. } => "FightReady",
         ClientMsg::Skin(_) => "Skin",
+        ClientMsg::Signs { .. } => "Signs",
     }
 }
 
@@ -268,6 +271,7 @@ fn host_name(m: &HostMsg) -> &'static str {
         HostMsg::Error(_) => "Error",
         HostMsg::NewFight(_) => "NewFight",
         HostMsg::Skin(_) => "Skin",
+        HostMsg::Signs(_) => "Signs",
     }
 }
 

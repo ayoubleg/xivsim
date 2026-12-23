@@ -722,7 +722,7 @@ impl Plugin for VideoPlugin {
             .add_systems(Startup, fps::spawn)
             .add_systems(Update, (apply_quality, (apply_decor, apply_gfx).chain(), apply_filters, apply_scale, fps::update, sections::select))
             .add_systems(Update, sections::character_light.after(super::kit::slider::slider_input))
-            .add_systems(PostUpdate, fps::style.after(super::kit::skin::retheme).before(super::kit::gameskin::fonts).before(bevy::ui::UiSystems::Prepare));
+            .add_systems(PostUpdate, fps::style.before(super::kit::gameskin::fonts).before(bevy::ui::UiSystems::Prepare));
         #[cfg(not(target_arch = "wasm32"))]
         app.add_systems(Update, (read_monitor, apply_window).chain()).add_systems(Last, frame_limit);
     }

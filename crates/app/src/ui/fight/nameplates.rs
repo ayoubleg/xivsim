@@ -3,7 +3,7 @@
 //! game's enemy tint), the current target a gold frame. The debug tags of `game::scene` are separate (F3) and untouched.
 
 use bevy::prelude::*;
-use xivsim_sim_core::{EntityRef, GameSheet, Pilot, Slot, TextArg};
+use xivsim_sim_core::{EntityRef, GameSheet, Pilot, Slot};
 
 use super::super::icons::Icons;
 use super::super::settings::UiSettings;
@@ -138,12 +138,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn party_marks_only_accept_local_sign_indices() {
-        for (index, id) in [(1, 61201), (17, 61208), (11, 61231), (7, 61212), (9, 61221)] {
-            assert_eq!(indexed_sign(index).unwrap().icon, id);
-        }
-        assert_eq!(indexed_sign(0), None);
-        assert_eq!(indexed_sign(18), None);
+    fn only_known_party_signs_are_shown() {
+        let mut shown = Shown { party_signs: [17, 18, 0, 0, 0, 0, 0, 0], ..default() };
+        assert_eq!(party_sign(Slot::ALL[0], &shown), Some(17));
+        assert_eq!(party_sign(Slot::ALL[1], &shown), None);
+        assert_eq!(party_sign(Slot::ALL[2], &shown), None);
+        shown.party_signs[2] = 7;
+        assert_eq!(party_sign(Slot::ALL[2], &shown), Some(7));
     }
 
     #[test]
@@ -210,45 +211,17 @@ mod tests {
     }
 }
 
-// Party signs use a separate namespace from boss headmarkers. Only the known party signs
-// can reach the icon loader. Packs never provide arbitrary icon paths or display strings here.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) struct PartySign {
-    pub icon: u32,
-    label: &'static str,
-    number: u8,
+/// Sign of a seat (`Shown::party_signs`). Only the known party signs reach the icon loader: a separate namespace from the boss
+/// headmarkers of the packs.
+pub(super) fn party_sign(slot: Slot, shown: &Shown) -> Option<u8> {
+    let sign = shown.party_signs[slot.index()];
+    xivsim_plugin_api::LocalPartySigns::icon(sign).map(|_| sign)
 }
 
-impl PartySign {
-    pub fn text(self, tr: &Tr) -> String {
-        if self.number == 0 { return self.label.to_owned(); }
-        tr.ta(self.label, vec![("number", TextArg::Int(self.number.into()))])
-    }
-}
-
-fn indexed_sign(index: u8) -> Option<PartySign> {
-    let icon = super::LocalPartySigns::icon(index)?;
-    let (label, number) = match index {
-        1..=5 => ("ui-hud-sign-attack", index),
-        6..=8 => ("ui-hud-sign-bind", index - 5),
-        9..=10 => ("ui-hud-sign-ignore", index - 8),
-        11..=14 => (["□", "○", "+", "△"][usize::from(index - 11)], 0),
-        15..=17 => ("ui-hud-sign-attack", index - 9),
-        _ => return None,
-    };
-    Some(PartySign { icon, label, number })
-}
-
-pub(super) fn party_sign(slot: Slot, local: Option<&super::LocalPartySigns>) -> Option<PartySign> {
-    indexed_sign(local?.0?[slot.index()])
-}
-
-pub(super) fn draw_sign(kit: &mut Kit, icons: &mut Icons, parent: Entity, sign: PartySign, size: f32) {
-    if let Some(img) = icons.ui_icon(sign.icon) {
+pub(super) fn draw_sign(kit: &mut Kit, icons: &mut Icons, parent: Entity, sign: u8, size: f32) {
+    if let Some((img, _)) = icons.sign(sign) {
         let node = Node { width: px(size), height: px(size), flex_shrink: 0.0, ..default() };
         kit.commands.spawn((ImageNode::new(img), node, ChildOf(parent)));
-    } else {
-        kit.text(parent, sign.text(&kit.tr), Style::Body, Color::WHITE);
     }
 }
 
@@ -291,7 +264,8 @@ pub struct PlateCache {
     own: Option<xivsim_sim_core::Slot>,
     target: Option<EntityRef>,
     nicks: [Option<String>; 8],
-    signs: [Option<(PartySign, bool)>; 8],
+    // sign, and whether the game's own picture is there
+    signs: [Option<(u8, bool)>; 8],
     // Entity, job, pilot is a bot, icon has finished loading.
     roster: Vec<(EntityRef, Option<u32>, bool, bool)>,
     // A scripted tell may temporarily replace the name without changing the NPC id.
@@ -319,7 +293,6 @@ impl PlateCache {
 pub fn update(
     st: Option<Res<Static>>,
     shown: Res<Shown>,
-    local: Option<Res<super::LocalPartySigns>>,
     poses: Res<crate::game::actors::ActorPoses>,
     mut kit: Kit,
     mut icons: ResMut<Icons>,
@@ -343,7 +316,7 @@ pub fn update(
         }
     };
     let cache = &mut *cache;
-    let signs = Slot::ALL.map(|s| party_sign(s, local.as_deref()).map(|sign| (sign, icons.ui_icon(sign.icon).is_some())));
+    let signs = Slot::ALL.map(|s| party_sign(s, &shown).and_then(|sign| Some((sign, icons.sign(sign)?.1))));
     let mut dirty = cache.signs != signs || cache.root != Some(root) || cache.theme != kit.theme.id || cache.lang != kit.tr.lang
         || cache.role != settings.plate_role || cache.own != shown.seat || cache.target != t.target
         || cache.nicks != shown.seat_nicks;

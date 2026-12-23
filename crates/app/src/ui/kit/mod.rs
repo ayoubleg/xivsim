@@ -86,6 +86,7 @@ impl Plugin for KitPlugin {
         app.add_plugins((uibatch::UiBatchPlugin, plate::PlatePlugin, input::InputPlugin, touch::TouchPlugin, gfx::GfxPlugin, gameskin::GameSkinPlugin))
             .init_resource::<gfx::GameGfx>()
             .init_resource::<Theme>()
+            .init_resource::<skin::Built>()
             .insert_resource(Tr::new(&self.lang))
             .init_resource::<Hints>()
             .add_message::<ToastMsg>()
@@ -93,12 +94,12 @@ impl Plugin for KitPlugin {
             .add_message::<SliderMsg>()
             .add_message::<CheckMsg>()
             .init_resource::<DropState>()
+            .add_systems(PreStartup, skin::pick)
             .add_systems(Startup, (widgets::spawn_tooltip, widgets::spawn_hint_bar))
+            .add_systems(First, (skin::remember, skin::pick, skin::retheme).chain())
             .add_systems(
                 PostUpdate,
                 (
-                    skin::pick,
-                    skin::retheme,
                     text::refresh_i18n,
                     widgets::retranslate_tips,
                     widgets::control_looks,

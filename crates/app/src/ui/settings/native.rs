@@ -58,12 +58,14 @@ fn compatible(path: &Path) -> bool {
     let Ok(serde_json::Value::Object(fields)) = serde_json::from_str(&text) else {
         return false;
     };
-    let Ok(settings) = read_settings(&text) else {
+    let Ok(mut settings) = read_settings(&text) else {
         return false;
     };
     if fields.contains_key("gfx_v") && fields.contains_key("scale_v") {
         return true;
     }
+    // The keys we do not know are kept in `extra`: they must not vouch for the file.
+    settings.extra.clear();
     let Ok(serde_json::Value::Object(known)) = serde_json::to_value(settings) else {
         return false;
     };

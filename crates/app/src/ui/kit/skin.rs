@@ -53,13 +53,26 @@ impl Remap {
     }
 }
 
-/// Keeps the `Theme` resource at the theme the settings name (hot switch from the settings selector).
 /// Spread of the focus frame's shadow: none at all when the theme has no shadow (offset 0 would leave a dark box of the
 /// frame's size drawn over the focused control; the game theme has no shadow).
 pub fn reticle_spread(theme: &Theme) -> Val {
     if theme.geo.shadow_scale > 0.0 { px(0) } else { px(-1000) }
 }
 
+/// The theme what is on screen was built with.
+#[derive(Resource, Default)]
+pub struct Built(Option<Theme>);
+
+/// Runs in `First`, before [`pick`] and [`retheme`]: a switch then always finds nodes of one theme only, the old one. In the middle of
+/// a frame it would also convert what the frame had just built in the new colours (two tokens may share a value: the timeline's
+/// background took the colour of the shadow).
+pub fn remember(theme: Res<Theme>, mut built: ResMut<Built>) {
+    if built.0.is_none() {
+        built.0 = Some(theme.clone());
+    }
+}
+
+/// Keeps the `Theme` resource at the theme the settings name (hot switch from the settings selector).
 pub fn pick(s: Option<Res<UiSettings>>, mut theme: ResMut<Theme>, mut last_available: Local<bool>) {
     let Some(s) = s else { return };
     let available = super::gfx::available();
@@ -77,7 +90,7 @@ pub fn pick(s: Option<Res<UiSettings>>, mut theme: ResMut<Theme>, mut last_avail
 #[allow(clippy::too_many_arguments)]
 pub fn retheme(
     theme: Res<Theme>,
-    mut applied: Local<Option<Theme>>,
+    mut built: ResMut<Built>,
     mut cache: ResMut<PlateCache>,
     mut mats: ResMut<Assets<PlateMaterial>>,
     mut texts: Query<(&StyleTag, &mut TextFont, &mut LetterSpacing, &mut TextShadow)>,
@@ -90,12 +103,10 @@ pub fn retheme(
     mut sets: Query<&mut InkSet>,
     mut plates: Query<(&PlateLook, &mut PlateGeo, &mut Node), Without<ReticleFrame>>,
 ) {
-    // The first run starts from the default theme: `pick` may already have changed it after a screen built its plates.
-    let old = applied.take().unwrap_or_default();
-    if !theme.is_changed() || old.id == theme.id {
-        *applied = Some(if theme.is_changed() { theme.clone() } else { old });
+    if !theme.is_changed() {
         return;
     }
+    let Some(old) = built.0.replace(theme.clone()).filter(|old| old.id != theme.id) else { return };
     let _cost = super::Cost::start();
     theme.activate();
     let map = Remap::new(&old, &theme);
@@ -168,7 +179,6 @@ pub fn retheme(
         geo.room = room;
         geo.slant = slant;
     }
-    *applied = Some(theme.clone());
 }
 
 #[cfg(test)]
@@ -190,6 +200,33 @@ mod tests {
         assert!((c.alpha - b.head_rule.to_srgba().alpha).abs() < 1e-3);
         // transparent stays transparent
         assert_eq!(m.color(Color::NONE), Color::NONE);
+    }
+
+    /// A node built before the switch is converted once, one built after it keeps its colour, also at the start of the program.
+    #[test]
+    fn a_switch_converts_only_what_the_old_theme_built() {
+        #[derive(Component)]
+        struct Late;
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, bevy::asset::AssetPlugin::default()))
+            .init_asset::<PlateMaterial>()
+            .init_asset::<Image>()
+            .init_resource::<PlateCache>()
+            .init_resource::<Built>()
+            .insert_resource(Theme::ffxiv())
+            .add_systems(First, (remember, retheme).chain())
+            .add_systems(Update, |theme: Res<Theme>, late: Query<(), With<Late>>, mut c: Commands| {
+                if late.is_empty() {
+                    c.spawn((Late, BackgroundColor(theme.bar_track)));
+                }
+            });
+        let color = |app: &mut App| app.world_mut().query_filtered::<&BackgroundColor, With<Late>>().single(app.world()).unwrap().0;
+        app.update();
+        app.update();
+        assert_eq!(color(&mut app), Theme::ffxiv().bar_track, "started in the game theme");
+        app.insert_resource(Theme::strike_xiv_dark());
+        app.update();
+        assert_eq!(color(&mut app).to_srgba(), Theme::strike_xiv_dark().bar_track.to_srgba());
     }
 
     /// The identifiers of the themes build themselves.

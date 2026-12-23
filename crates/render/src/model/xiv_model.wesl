@@ -236,6 +236,15 @@ fn tile_sample(m: vec4<f32>, param: vec2<f32>, uv: vec2<f32>, rot: bool, extra_b
     let last = min(textureNumLayers(tile_norm_tex), textureNumLayers(tile_orb_tex)) - 1u;
     let layer = clamp(i32(param.x + 0.5), 0, i32(last));
     let tuv = vec2<f32>(m.x * uv.x + m.y * uv.y, m.z * uv.x + m.w * uv.y);
+    if (lights.misc.w <= 0.5) {
+        // Details off: no relief, but the tile's mean (its last mip) still sets the roughness and the tint. Without it the material is
+        // another one: skin has most of its roughness there and looked wet.
+        if (c0 >= 1e-4 && c1 >= 1e-4) {
+            let mean = textureSampleLevel(tile_orb_tex, tile_orb_smp, vec2<f32>(0.5), layer, f32(textureNumLevels(tile_orb_tex) - 1u));
+            t.orb = mix(t.orb, mean, sat(a));
+        }
+        return t;
+    }
     let bias = max(log2(max(min(c0, c1) * 0.0078125, 1.0)), 0.0) + extra_bias;
     // both samples come before the early return: the row `r` differs from pixel to pixel, and a browser's validator (WebGPU) refuses
     // an implicit-derivative sample after a return that depends on it ("must only be called from uniform control flow")
@@ -1016,9 +1025,9 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> @locatio
         }
         // detail tiles (G-buffer pass): the two rows' tiles, blended by the row weight, turn the normal (reoriented normal mapping of
         // the tile onto the base normal, as the pass does it) and give the orb value (x metal for some shader types: not read, y roughness,
-        // z albedo, w specular strength). Off when the arrays are not bound (older pack) or at the lowest graphics level.
+        // z albedo, w specular strength). Off when the arrays are not bound (older pack); at the lowest graphics level only the tile's mean is read.
         var orb = vec4<f32>(1.0, 0.5, 1.0, 1.0);
-        if (mat.tile.x > 0.5 && lights.misc.w > 0.5 && mat.has.w > 0.5) {
+        if (mat.tile.x > 0.5 && mat.has.w > 0.5) {
             let ta = tile_one(row.ra, uv, true);
             let tb = tile_one(row.rb, uv, true);
             orb = mix(ta.orb, tb.orb, row.w);
@@ -1211,7 +1220,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> @locatio
             // skin.shpk PS 0/6/10. Faces read UV1, bodies and fur read UV0.
             // The body uses N.a as a detail mask. Fur suppresses the tile at M.b = 1.
             var orb = vec4<f32>(1.0, 0.5, 1.0, 1.0);
-            if (mat.tile.x > 0.5 && lights.misc.w > 0.5) {
+            if (mat.tile.x > 0.5) {
                 let tile_uv = select(uv, uv2, kind == K_SKIN_FACE);
                 let mask = select(select(1.0, N.a, kind == K_SKIN_BODY), 0.0, kind == K_SKIN_FUR && M.b >= 1.0);
                 let weight = mask * N.b * vc.w * mat.row_tile[0].y;

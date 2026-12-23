@@ -1,8 +1,8 @@
 //! Game icons of the interface, read at run time from the pack's `game/` folders exactly like models and effects
 //! (docs/tech/ui.md "Icônes"): status icons (`[status."<sid>"] icon` of the merged `game/index.toml`), waymark icons
 //! (`[marker."<n>"] ui_icon`), job icons (ClassJob: `ui/icon/062000/0621<id>_hr1.tex`, gathered by `tools/collect`)
-//! and action icons (`[action."<id>"] icon` when the collector wrote one). No icon is drawn by us: when a file is
-//! missing the widgets show a text tag instead.
+//! and action icons (`[action."<id>"] icon` when the collector wrote one). When a file is missing the
+//! widgets show a text tag instead; the party signs have drawn stand-ins (`sign_art.rs`).
 //!
 //! [`GameIcons`] (native) is the other source: icons read from the player's installed game and its overlay, by icon id, for the
 //! creator's pictures; nothing is copied into a pack.
@@ -35,6 +35,8 @@ pub struct Icons {
     action: HashMap<u32, String>,
     ui_paths: HashMap<u32, String>,
     premultiplied: HashMap<u32,Handle<Image>>,
+    /// stand-ins of the party signs, by icon id (`sign_art.rs`): straight alpha, premultiplied
+    signs: HashMap<u32, (Handle<Image>, Handle<Image>)>,
     /// path -> image (None = requested, not there yet / missing)
     images: HashMap<String, Option<Handle<Image>>>,
     inbox: Arc<Mutex<Vec<Done>>>,
@@ -127,6 +129,20 @@ impl Icons {
         }
         let path = p.clone();
         self.get(&path)
+    }
+
+    /// Picture of a party sign (1 to 17), and whether it is the game's own: the drawn one stands in when the pack has no game file.
+    pub fn sign(&mut self, sign: u8) -> Option<(Handle<Image>, bool)> {
+        let id = xivsim_plugin_api::LocalPartySigns::icon(sign)?;
+        match self.ui_icon(id) {
+            Some(img) => Some((img, true)),
+            None => self.signs.get(&id).map(|(img, _)| (img.clone(), false)),
+        }
+    }
+
+    /// The same stand-in for the module windows, by icon id.
+    pub fn sign_stand_in(&self, id: u32) -> Option<Handle<Image>> {
+        self.signs.get(&id).map(|(_, img)| img.clone())
     }
 
     /// The image of a game path once loaded (requests it on first call).
@@ -367,6 +383,19 @@ pub fn drain_game(mut icons: ResMut<GameIcons>, mut images: ResMut<Assets<Image>
 
 /// Turns decoded icons into images.
 pub fn drain(mut icons: ResMut<Icons>, mut images: ResMut<Assets<Image>>) {
+    // one stand-in a frame: no hitch when the fight opens
+    let sign = icons.signs.len() as u8 + 1;
+    if let (Some(id), Some(rgba)) = (xivsim_plugin_api::LocalPartySigns::icon(sign), super::sign_art::raster(sign)) {
+        let size = super::sign_art::SIZE as u32;
+        let mut window = HashMap::new();
+        for_windows(id, size, size, &rgba, &mut window, &mut images);
+        if let Some(window) = window.remove(&id) {
+            let extent = Extent3d { width: size, height: size, depth_or_array_layers: 1 };
+            let img = Image::new(extent, TextureDimension::D2, rgba, TextureFormat::Rgba8UnormSrgb, RenderAssetUsages::RENDER_WORLD);
+            let img = images.add(img);
+            icons.signs.insert(id, (img, window));
+        }
+    }
     let done: Vec<Done> = std::mem::take(&mut *icons.inbox.lock().unwrap());
     for (path, r) in done {
         match r {

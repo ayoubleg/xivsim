@@ -34,16 +34,6 @@ use crate::shell::{FightApp, FightEnter};
 
 pub use targeting::Targeting;
 
-/// Optional local sign layer, indexed by party seat. Empty seats carry zero.
-/// The presentation layer draws these signs without touching the
-/// simulation, its boss headmarkers, recorded events or other clients.
-#[derive(Resource, Default)]
-pub struct LocalPartySigns(pub Option<[u8; 8]>);
-
-impl LocalPartySigns {
-    pub fn icon(sign:u8)->Option<u32> { xivsim_plugin_api::LocalPartySigns::icon(sign) }
-}
-
 /// The fight's interface: icons, HUD, targeting, nameplates, timeline, debrief (the kit and the settings are the
 /// app's, `shell`).
 pub struct FightUiPlugin;

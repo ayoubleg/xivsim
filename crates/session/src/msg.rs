@@ -7,6 +7,7 @@ use xivsim_sim_core::view::WorldView;
 use xivsim_sim_core::{ChoiceSetting, CommandKind, RunConfig, RunMode, Slot, StampedEvent};
 
 use crate::delta::ViewDelta;
+use crate::signs::Signs;
 
 /// `PROTOCOL_VERSION` (04 §3.2). 2: `CommandKind::UseAction` carries the player's target (R26; postcard has no field
 /// defaults, so the frame layout changed). 3: the host can change the fight inside a live session (`HostCtl::ChangeFight`,
@@ -66,6 +67,9 @@ pub enum ClientMsg {
     /// A frame of the appearance sharing (`xivsim_skinshare::msg`, docs/tech/skin-share.md). Added LAST (the wire numbers of
     /// the variants above do not move) and only ever sent to a host that announced `skin/1` in `Welcome.host_app_version`.
     Skin(Vec<u8>),
+    /// The party signs this client places now (`signs.rs`), for the run and the seek epoch it sees: the host drops a request made
+    /// before a restart or a rewind. Added LAST, only sent to a host that announced `signs/1`.
+    Signs { run_id: u32, seek_epoch: u32, signs: Signs },
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -153,6 +157,8 @@ pub enum HostMsg {
     NewFight(FightChange),
     /// A frame of the appearance sharing, added LAST; only sent to a client that announced `skin/1` in `Hello.app_version`.
     Skin(Vec<u8>),
+    /// The party signs everybody sees (`signs.rs`). Added LAST, only sent to a client that announced `signs/1`.
+    Signs(Signs),
 }
 
 /// What a client needs to get ready for the host's next fight.

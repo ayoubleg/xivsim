@@ -1,5 +1,5 @@
 //! Client-side automarkers and plugin window, provided by the optional native module.
-//! Only reads the presentation snapshot. Nothing is sent to the server.
+//! Only reads the presentation snapshot. The session shares the signs it places with everybody, soft markers stay on this screen.
 mod config;
 mod encounter;
 mod engine;

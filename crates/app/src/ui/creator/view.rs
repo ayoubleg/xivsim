@@ -901,8 +901,9 @@ fn build_body(kit: &mut Kit, list: Entity, cr: &Cr, tr: &Tr) {
         };
         // menus that share a group (the 8.0 sheets: eyes, lips, face paints) get the group's name once, as a header
         if !c.group.is_empty() && c.group != c.label && last_group != c.group {
-            let h = kit.text(list, c.group.clone(), Style::Label, th.accent);
-            kit.commands.entity(h).insert(Node { margin: UiRect::top(px(6)), ..default() });
+            // (padding of a node of its own: the game theme sets the margins of the texts)
+            let h = kit.node(list, Node { padding: UiRect::new(px(0), px(0), px(8), px(6)), flex_shrink: 0.0, ..default() });
+            kit.text(h, c.group.clone(), Style::Label, th.accent);
         }
         last_group = c.group.clone();
         // a byte or bits deduced, not read: marked, and explained once at the end

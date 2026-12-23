@@ -2150,3 +2150,91 @@ mod skin_frames {
         assert_eq!(decode(&encode(&SkinMsg::Cleared { player: owner })), xivsim_skinshare::Decoded::Msg(SkinMsg::Cleared { player: owner }));
     }
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Party signs (`signs/1`): one board for everybody
+// ---------------------------------------------------------------------------------------------------------------------
+
+mod party_signs {
+    use super::*;
+
+    fn session(clients: usize) -> (Host, Vec<Client>, MemoryTransport, f64) {
+        let mut host = Host::new(HostConfig { app_version: "test".into(), nickname: Some("Host".into()), ..HostConfig::default() }, library());
+        let (ht, mut cts) = MemoryTransport::hub(clients + 1);
+        host.add_transport(Box::new(ht), TransportRole::Remote).unwrap();
+        let spare = cts.pop().unwrap();
+        let mut cl: Vec<_> = cts.into_iter().enumerate().map(|(i, t)| Client::new(Box::new(t), hello(&format!("P{i}")), ClientConfig { interp_delay_s: None })).collect();
+        let mut now = 0.0;
+        turn(&mut host, &mut cl, &mut now, 0.3);
+        host.control(HostCtl::StartRun(request())).unwrap();
+        turn(&mut host, &mut cl, &mut now, 0.5);
+        (host, cl, spare, now)
+    }
+
+    fn turn(host: &mut Host, clients: &mut [Client], now: &mut f64, seconds: f64) {
+        for _ in 0..(seconds * 60.0) as usize {
+            *now += 1.0 / 60.0;
+            for c in clients.iter_mut() {
+                c.poll(*now);
+            }
+            host.poll(*now);
+        }
+        for c in clients.iter_mut() {
+            c.poll(*now);
+        }
+    }
+
+    #[test]
+    fn everybody_sees_the_same_signs_and_a_late_joiner_too() {
+        let (mut host, mut cl, spare, mut now) = session(2);
+        cl[0].place_signs([1, 2, 0, 0, 0, 0, 0, 0]);
+        cl[1].place_signs([0, 0, 6, 0, 0, 0, 0, 0]);
+        turn(&mut host, &mut cl, &mut now, 0.2);
+        for c in &cl {
+            assert_eq!(c.signs(), Some([1, 2, 6, 0, 0, 0, 0, 0]));
+        }
+        // the last one placed wins, and the sign leaves its old seat
+        cl[1].place_signs([0, 0, 6, 1, 0, 0, 0, 0]);
+        turn(&mut host, &mut cl, &mut now, 0.2);
+        assert_eq!(cl[0].signs(), Some([0, 2, 6, 1, 0, 0, 0, 0]));
+        cl.push(Client::new(Box::new(spare), hello("Late"), ClientConfig { interp_delay_s: None }));
+        turn(&mut host, &mut cl, &mut now, 0.3);
+        assert_eq!(cl[2].signs(), Some([0, 2, 6, 1, 0, 0, 0, 0]));
+    }
+
+    #[test]
+    fn a_new_attempt_clears_the_signs_and_what_is_still_placed_comes_back() {
+        let (mut host, mut cl, _spare, mut now) = session(2);
+        cl[0].place_signs([1, 0, 0, 0, 0, 0, 0, 0]);
+        turn(&mut host, &mut cl, &mut now, 0.2);
+        host.control(HostCtl::StartRun(request())).unwrap();
+        turn(&mut host, &mut cl, &mut now, 0.3);
+        assert_eq!(cl[1].signs(), Some([0; 8]));
+        cl[0].place_signs([1, 0, 0, 0, 0, 0, 0, 0]);
+        turn(&mut host, &mut cl, &mut now, 0.2);
+        assert_eq!(cl[1].signs(), Some([1, 0, 0, 0, 0, 0, 0, 0]));
+    }
+
+    /// A program from before the feature gets no message it cannot read, and joins as before.
+    #[test]
+    fn an_older_client_receives_no_sign() {
+        let (mut host, mut cl, mut old, mut now) = session(1);
+        let h = ClientMsg::Hello { protocol: PROTOCOL_VERSION, app_version: "0.1.29 skin/1".into(), nickname: "Old".into(), packs: hello("Old").packs, rejoin_token: None, admin_token: None };
+        old.send(HOST_PEER, Channel::Reliable, msg::encode(&h)).unwrap();
+        turn(&mut host, &mut cl, &mut now, 0.3);
+        cl[0].place_signs([1, 0, 0, 0, 0, 0, 0, 0]);
+        turn(&mut host, &mut cl, &mut now, 0.3);
+        assert_eq!(cl[0].signs(), Some([1, 0, 0, 0, 0, 0, 0, 0]));
+        let mut welcomed = false;
+        let mut events = Vec::new();
+        old.poll(&mut events);
+        for e in events {
+            if let TransportEvent::Message { bytes, .. } = e {
+                let m = msg::decode::<HostMsg>(&bytes).expect("a message of an older program");
+                welcomed |= matches!(m, HostMsg::Welcome { .. });
+                assert!(!matches!(m, HostMsg::Signs(_)));
+            }
+        }
+        assert!(welcomed);
+    }
+}

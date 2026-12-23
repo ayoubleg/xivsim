@@ -282,6 +282,8 @@ pub struct Shown {
     pub next: Option<RunRequest>,
     /// the host changed the fight and the session waits for everybody to load it: no run is shown meanwhile
     pub loading: bool,
+    /// party sign of each seat (Slot order, 0 = none): the board the host shares, or this window's own with an older host
+    pub party_signs: [u8; 8],
 }
 
 impl Shown {
@@ -310,6 +312,8 @@ pub struct Outbox {
     pub change: Option<ChangeAsk>,
     /// the multiplayer panel: the own nickname asked for (any client; the host checks it like a typed one)
     pub rename: Option<String>,
+    /// party signs the modules of this window place now (kept from frame to frame, the client sends the changes)
+    pub signs: [u8; 8],
 }
 
 /// The solo fight (and web host) starts paused until phase assets and graphics are ready, even with `--no-ui`.
@@ -963,6 +967,8 @@ pub(crate) fn session_step(
     }
     shown.events = events;
     shown.seek_epoch = solo.client.seek_epoch();
+    solo.client.place_signs(outbox.signs);
+    shown.party_signs = solo.client.signs().unwrap_or(outbox.signs);
     let iv = solo.client.view_at(now);
     shown.tick = iv.as_ref().map(|v| v.tick).unwrap_or(0.0);
     shown.view = iv.map(|v| v.view);

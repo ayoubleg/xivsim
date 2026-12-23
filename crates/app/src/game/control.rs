@@ -78,6 +78,8 @@ pub struct Rig {
     pub top: bool,
     /// Distance that fitted the arena on the previous frame. Keep an explicit wheel zoom across resizes.
     top_fit: Option<f32>,
+    /// phase, and how far [`Rig::clear_boss`] moved the camera back for its boss
+    boss_back: (u32, f32),
     /// Apply a saved preference once on entry, then only when the user edits
     /// it. Toggling the camera or zooming manually must remain possible.
     overview_setting: Option<bool>,
@@ -235,6 +237,20 @@ impl Rig {
         }
     }
 
+    /// Spectating from the arena's centre: the launch distance puts the eye inside a boss as wide as the arena's middle (TEA P4). It then
+    /// moves back by the boss's radius, once for the phase. A distance the user or the command line chose is kept.
+    fn clear_boss(&mut self, phase: u32, spectating: bool, hitbox: f32) {
+        let (seen, back) = self.boss_back;
+        if self.top || self.dist != DEFAULT_DISTANCE + back {
+            return;
+        }
+        let reach = self.pitch.to_radians().cos() * DEFAULT_DISTANCE;
+        let need = if spectating && hitbox > reach { hitbox.min(FFXIV_ZOOM_MAX - DEFAULT_DISTANCE) } else { 0.0 };
+        let back = if spectating && seen == phase { need.max(back) } else { need };
+        self.boss_back = (phase, back);
+        self.dist = DEFAULT_DISTANCE + back;
+    }
+
     fn fit_overview(&mut self, distance: f32) {
         if self.top_fit.is_none_or(|old| self.dist == old) {
             self.dist = distance;
@@ -315,6 +331,7 @@ impl Default for Rig {
             follow: None,
             top: false,
             top_fit: None,
+            boss_back: (0, 0.0),
             overview_setting: None,
             saved: (0.0, DEFAULT_PITCH, DEFAULT_DISTANCE),
             prev_seat: None,
@@ -516,7 +533,9 @@ pub fn read_input(
             f32::from(binds.just_pressed(Act::CamZoomIn, &keys))
                 - f32::from(binds.just_pressed(Act::CamZoomOut, &keys))
         } else { 0.0 };
-        rig.zoom(notches + key_notches, settings.is_some_and(|s| s.ffxiv_zoom_limits), opts.0.cam_dist);
+        // a distance asked on the command line (`--cam-dist`, captures) may lie outside the game's range
+        let ffxiv_zoom = settings.is_some_and(|s| s.ffxiv_zoom_limits) && (FFXIV_ZOOM_MIN..=FFXIV_ZOOM_MAX).contains(&opts.0.cam_dist);
+        rig.zoom(notches + key_notches, ffxiv_zoom, opts.0.cam_dist);
     }
 
     // movement: WASD / arrows-free (arrows seek) and the left stick
@@ -743,6 +762,12 @@ pub fn place_camera(
             bearing = (face as f32 + rig.bearing).rem_euclid(360.0);
         }
     }
+    if let Some(v) = &shown.view {
+        // the widest boss standing over the pivot
+        let hitbox = v.npcs.iter().filter(|n| n.visible && (to_world(n.pos, 0.0) - target).xz().length() < n.hitbox as f32).map(|n| n.hitbox as f32).fold(0.0, f32::max);
+        let spectating = orbit_seat.is_none() && !opts.0.cam_center && opts.0.cam_target.is_none();
+        rig.clear_boss(v.phase as u32, spectating, hitbox);
+    }
     let look = look_dir(bearing, rig.pitch);
     let eye = target - look * rig.dist;
     tf.set_if_neq(Transform::from_translation(eye).looking_at(target, Vec3::Y));
@@ -764,6 +789,25 @@ mod tests {
         assert!(rig.dist > 1.5);
         rig.zoom(-100.0, true, 60.0);
         assert_eq!(rig.dist, 20.0);
+    }
+
+    #[test]
+    fn the_spectator_starts_outside_a_huge_boss_and_keeps_a_chosen_distance() {
+        let mut rig = Rig::default();
+        rig.clear_boss(2, true, 5.0);
+        assert_eq!(rig.dist, DEFAULT_DISTANCE);
+        rig.clear_boss(3, true, 10.8);
+        assert!(rig.dist > 10.8 && rig.dist <= FFXIV_ZOOM_MAX);
+        // the boss leaves for a moment: the camera does not jump
+        let far = rig.dist;
+        rig.clear_boss(3, true, 0.0);
+        assert_eq!(rig.dist, far);
+        // taking a seat goes back to the player's distance
+        rig.clear_boss(3, false, 10.8);
+        assert_eq!(rig.dist, DEFAULT_DISTANCE);
+        rig.dist = 6.0;
+        rig.clear_boss(3, true, 10.8);
+        assert_eq!(rig.dist, 6.0);
     }
 
     #[test]

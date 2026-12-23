@@ -271,7 +271,7 @@ impl Default for UiSettings {
             gfx_level_shadows: false,
             decor_arena: false,
             arena_overview: false,
-            ffxiv_zoom_limits: false,
+            ffxiv_zoom_limits: true,
             target_ring: true,
             plate_role: false,
             theme: String::new(),
@@ -398,8 +398,9 @@ pub const NATIVE_TELEGRAPHS_ONLY: u8 = 3;
 
 /// Fine graphics settings: 0 preset only, 1 individual switches, 2 water,
 /// 3 AA / sharpening / latency, 4 scaling, 5 glare, 6 model detail / reflections,
-/// 7 presets include the room and distinguish sky and lighting levels.
-pub const GFX_VERSION: u8 = 7;
+/// 7 presets include the room and distinguish sky and lighting levels,
+/// 8 the game's zoom range by default.
+pub const GFX_VERSION: u8 = 8;
 
 impl UiSettings {
     /// Ordered party seats for the supplied local seat, without changing the saved preferences.
@@ -485,6 +486,10 @@ impl UiSettings {
         // room choice, so their saved label may no longer describe the image.
         if self.gfx_v < 7 && self.quality != 3 {
             self.quality = super::video::detect_preset(&self);
+        }
+        // Version 8: the game's own zoom range is the default. Every older file holds the former default (extended), chosen or not.
+        if self.gfx_v < 8 {
+            self.ffxiv_zoom_limits = true;
         }
         self.gfx_v = GFX_VERSION;
         self
@@ -590,12 +595,14 @@ mod persistence_tests {
     }
 
     #[test]
-    fn ffxiv_camera_limits_are_opt_in_and_persist() {
-        let mut settings = read_settings("{}").unwrap();
-        assert!(!settings.ffxiv_zoom_limits);
-        settings.ffxiv_zoom_limits = true;
+    fn ffxiv_camera_limits_are_the_default_and_the_extended_choice_persists() {
+        assert!(read_settings("{}").unwrap().ffxiv_zoom_limits);
+        let old = r#"{"gfx_v":7,"ffxiv_zoom_limits":false}"#;
+        let mut settings = read_settings(old).unwrap().migrated();
+        assert!(settings.ffxiv_zoom_limits, "the former default moves once");
+        settings.ffxiv_zoom_limits = false;
         let saved = serde_json::to_string(&settings).unwrap();
-        assert!(read_settings(&saved).unwrap().ffxiv_zoom_limits);
+        assert!(!read_settings(&saved).unwrap().migrated().ffxiv_zoom_limits);
     }
 
     #[test]

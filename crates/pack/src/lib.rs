@@ -68,7 +68,7 @@ pub const SUPPORTED_FORMATS: &[u32] = &[1];
 pub const MIN_FORMAT: u32 = 1;
 /// Version of the sim the `[pack].engine_min` / `engine_best` thresholds are compared with (gate.rs). Raised at each
 /// release, together with the version announced on the site.
-pub const SIM_VERSION: &str = "0.1.29";
+pub const SIM_VERSION: &str = "0.1.30";
 
 /// A run's starting jobs, before each player's own character takes precedence.
 pub const PARTY_JOBS: &str = "_party_jobs";

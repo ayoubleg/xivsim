@@ -21,6 +21,7 @@ pub mod gallery;
 pub mod gamefiles;
 pub mod home;
 pub mod icons;
+mod sign_art;
 /// "Browse..." buttons next to the path fields: the system's file dialog (native only).
 #[cfg(not(target_arch = "wasm32"))]
 pub mod picker;

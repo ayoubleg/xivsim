@@ -15,6 +15,7 @@ pub mod nick;
 #[cfg(feature = "packs")]
 pub mod pack_run;
 pub mod record;
+pub mod signs;
 pub mod transport;
 /// Relay address helpers shared by both WebSocket transports.
 #[cfg(feature = "ws")]
