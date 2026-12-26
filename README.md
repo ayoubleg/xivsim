@@ -6,7 +6,7 @@
 
 [Play in your browser](https://xivsim.raidslop.workers.dev/play/) · [Desktop downloads](https://xivsim.raidslop.workers.dev/download.html) · [Strategy guides](https://xivsim.raidslop.workers.dev/strats.html) · [Pull analyzer](https://xivsim.raidslop.workers.dev/analyze.html)
 
-[Releases](https://github.com/ayoubleg/xivsim/releases/latest) · [Guide](https://github.com/ayoubleg/xivsim/wiki) · [Contribute a strategy](docs/contributing/strategies.md) · [Build a fight](docs/contributing/fights.md) · [Contributor guide](CONTRIBUTING.md)
+[Releases](https://github.com/ayoubleg/xivsim/releases/latest) · [Guide](https://github.com/ayoubleg/xivsim/wiki) · [Bonus: character creator](#bonus-character-creator) · [Contribute a strategy](docs/contributing/strategies.md) · [Build a fight](docs/contributing/fights.md) · [Contributor guide](CONTRIBUTING.md)
 
 </div>
 
@@ -34,7 +34,15 @@ XIVSim is an independent **FINAL FANTASY XIV raid simulator** built with Rust an
 
 ### Bonus: character creator
 
-Make your own character with the 8.0 customization options, dress it and bring it into practice. [See the creator guide](https://github.com/ayoubleg/xivsim/wiki/Character-Creator).
+Make your own character with the **8.0 customization options**, then play your pulls with it.
+
+[![XIVSim character creator: a black mage with cyan and pink hair next to the settings panel](docs/images/creator-hero.webp)](https://github.com/ayoubleg/xivsim/wiki/Character-Creator)
+
+- **8.0 options:** free RGB colours for skin, hair and each eye, plus three face paint layers. They are read from the official 8.0 benchmark. Without it, you get the options of your current game version.
+- **Outfit:** every gear slot, two dyes per piece, glasses and weapons.
+- **Import:** game saves, `.chara` files and Glamourer designs.
+
+[See the creator guide](https://github.com/ayoubleg/xivsim/wiki/Character-Creator)
 
 ### Where the data comes from
 
